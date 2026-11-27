@@ -426,6 +426,8 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 		events.RuleRunRemoved{ID: "run-id"},
 		events.AlarmStatusUpdated{ID: "alarm-id", Status: "cleared"},
 		events.AlarmRemoved{ID: "alarm-id"},
+		events.ShadowDesiredStateUpdated{ThingID: "thing-id", Desired: metadata},
+		events.ShadowRemoved{ThingID: "thing-id"},
 	}
 
 	for _, action := range actions {
