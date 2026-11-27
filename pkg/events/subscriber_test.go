@@ -428,6 +428,12 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 		events.AlarmRemoved{ID: "alarm-id"},
 		events.ShadowDesiredStateUpdated{ThingID: "thing-id", Desired: metadata},
 		events.ShadowRemoved{ThingID: "thing-id"},
+		events.ThingFileCreated{ThingID: "thing-id", Name: "name", Class: "class", Format: "bin", Metadata: metadata},
+		events.ThingFileUpdated{ThingID: "thing-id", Name: "name", Class: "class", Format: "bin", Metadata: metadata},
+		events.ThingFileRemoved{ThingID: "thing-id", Name: "name", Class: "class", Format: "bin"},
+		events.GroupFileCreated{Name: "name", Class: "class", Format: "bin", Metadata: metadata},
+		events.GroupFileUpdated{Name: "name", Class: "class", Format: "bin", Metadata: metadata},
+		events.GroupFileRemoved{Name: "name", Class: "class", Format: "bin"},
 	}
 
 	for _, action := range actions {

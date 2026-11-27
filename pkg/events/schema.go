@@ -207,6 +207,18 @@ func decodeEvent(re redisEvent) (Event, error) {
 		action = decodeShadowDesiredStateUpdated(re)
 	case ShadowRemove:
 		action = decodeShadowRemoved(re)
+	case ThingFileCreate:
+		action = decodeThingFileCreated(re)
+	case ThingFileUpdate:
+		action = decodeThingFileUpdated(re)
+	case ThingFileRemove:
+		action = decodeThingFileRemoved(re)
+	case GroupFileCreate:
+		action = decodeGroupFileCreated(re)
+	case GroupFileUpdate:
+		action = decodeGroupFileUpdated(re)
+	case GroupFileRemove:
+		action = decodeGroupFileRemoved(re)
 	default:
 		return Event{}, fmt.Errorf("unknown event operation %s", op)
 	}

@@ -157,6 +157,7 @@ func main() {
 		mfevents.RulesStream,
 		mfevents.AlarmsStream,
 		mfevents.ShadowsStream,
+		mfevents.FilestoreStream,
 	}
 	for _, stream := range streams {
 		g.Go(func() error {
