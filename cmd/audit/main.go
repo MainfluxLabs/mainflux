@@ -153,6 +153,7 @@ func main() {
 		mfevents.SMTPNotifierStream,
 		mfevents.SMPPNotifierStream,
 		mfevents.DownlinksStream,
+		mfevents.ModbusStream,
 	}
 	for _, stream := range streams {
 		g.Go(func() error {
