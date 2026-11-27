@@ -152,6 +152,7 @@ func main() {
 		mfevents.WebhooksStream,
 		mfevents.SMTPNotifierStream,
 		mfevents.SMPPNotifierStream,
+		mfevents.DownlinksStream,
 	}
 	for _, stream := range streams {
 		g.Go(func() error {

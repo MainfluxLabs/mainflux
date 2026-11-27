@@ -404,6 +404,9 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 			Metadata: metadata,
 		},
 		events.NotifierRemoved{ID: "notifier-id"},
+		events.DownlinkCreated{ID: "downlink-id", ThingID: "thing-id", Name: "name", Metadata: metadata},
+		events.DownlinkUpdated{ID: "downlink-id", Name: "name", Metadata: metadata},
+		events.DownlinkRemoved{ID: "downlink-id"},
 	}
 
 	for _, action := range actions {
