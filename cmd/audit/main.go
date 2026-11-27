@@ -155,6 +155,7 @@ func main() {
 		mfevents.DownlinksStream,
 		mfevents.ModbusStream,
 		mfevents.RulesStream,
+		mfevents.AlarmsStream,
 	}
 	for _, stream := range streams {
 		g.Go(func() error {

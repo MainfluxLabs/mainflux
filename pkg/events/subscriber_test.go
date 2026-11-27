@@ -424,6 +424,8 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 		events.ScriptUpdated{ID: "script-id", Name: "name", Description: "description"},
 		events.ScriptRemoved{ID: "script-id"},
 		events.RuleRunRemoved{ID: "run-id"},
+		events.AlarmStatusUpdated{ID: "alarm-id", Status: "cleared"},
+		events.AlarmRemoved{ID: "alarm-id"},
 	}
 
 	for _, action := range actions {

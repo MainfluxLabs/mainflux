@@ -199,6 +199,10 @@ func decodeEvent(re redisEvent) (Event, error) {
 		action = decodeScriptRemoved(re)
 	case RuleRunRemove:
 		action = decodeRuleRunRemoved(re)
+	case AlarmUpdateStatus:
+		action = decodeAlarmStatusUpdated(re)
+	case AlarmRemove:
+		action = decodeAlarmRemoved(re)
 	default:
 		return Event{}, fmt.Errorf("unknown event operation %s", op)
 	}
