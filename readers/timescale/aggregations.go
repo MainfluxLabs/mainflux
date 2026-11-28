@@ -288,6 +288,8 @@ func sqlAggFunc(aggType string) string {
 		return strings.ToUpper(readers.AggregationAvg)
 	case readers.AggregationCount:
 		return strings.ToUpper(readers.AggregationCount)
+	case readers.AggregationSum:
+		return strings.ToUpper(readers.AggregationSum)
 	default:
 		return ""
 	}
