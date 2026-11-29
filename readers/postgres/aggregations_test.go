@@ -14,24 +14,28 @@ import (
 func TestBuildJSONPath(t *testing.T) {
 	cases := []struct {
 		desc  string
+		field string
 		index int
 		res   string
 	}{
 		{
-			desc:  "first field",
+			desc:  "single field",
+			field: "temperature",
 			index: 0,
 			res:   "payload #>> CAST(:agg_path_0 AS text[])",
 		},
 		{
-			desc:  "second field",
+			desc:  "nested field by its name or path",
+			field: "sensor.temperature",
 			index: 1,
-			res:   "payload #>> CAST(:agg_path_1 AS text[])",
+			res: "COALESCE(payload->>CAST(:agg_field_1 AS text), " +
+				"payload #>> CAST(:agg_path_1 AS text[]))",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			result := buildJSONPath(tc.index)
+			result := buildJSONPath("payload", tc.field, tc.index)
 			assert.Equal(t, tc.res, result)
 		})
 	}
@@ -302,6 +306,35 @@ func TestSqlAggFuncSelectedFields(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
 			result := tc.fn.selectedFields(tc.qp)
+			assert.Contains(t, result, tc.resPart)
+		})
+	}
+}
+
+func TestFirstLastSelectedFields(t *testing.T) {
+	cases := []struct {
+		desc      string
+		aggFields []string
+		resPart   string
+	}{
+		{
+			desc:      "single field",
+			aggFields: []string{"temperature"},
+			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), " +
+				"ia.agg_payload #>> CAST(:agg_path_0 AS text[]))",
+		},
+		{
+			desc:      "nested field by its name or path",
+			aggFields: []string{"temperature.value"},
+			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), " +
+				"COALESCE(ia.agg_payload->>CAST(:agg_field_0 AS text), " +
+				"ia.agg_payload #>> CAST(:agg_path_0 AS text[])))",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.desc, func(t *testing.T) {
+			result := firstLastSelectedFields(queryParams{aggFields: tc.aggFields})
 			assert.Contains(t, result, tc.resPart)
 		})
 	}

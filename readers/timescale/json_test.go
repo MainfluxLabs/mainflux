@@ -544,6 +544,63 @@ func TestJSONAggregationFieldName(t *testing.T) {
 	}
 }
 
+func TestJSONAggregationNestedField(t *testing.T) {
+	reader := treader.NewJSONRepository(db)
+	writer := twriter.New(db)
+
+	payloads := map[string][]string{
+		"nested field":                         {`{"nested":{"value":1}}`, `{"nested":{"value":3}}`},
+		"nested field stored by a data filter": {`{"nested.value":1}`, `{"nested.value":3}`},
+	}
+	values := map[string]any{
+		readers.AggregationMax:   3.0,
+		readers.AggregationMin:   1.0,
+		readers.AggregationAvg:   2.0,
+		readers.AggregationCount: 2.0,
+		readers.AggregationFirst: 1.0,
+		readers.AggregationLast:  3.0,
+	}
+
+	for desc, pyds := range payloads {
+		thingID, err := idProvider.ID()
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", desc, err))
+
+		now := time.Now().Unix()
+		for i, pyd := range pyds {
+			msg := protomfx.Message{
+				ThingId:     thingID,
+				Subtopic:    subtopic,
+				Protocol:    mqttProt,
+				ContentType: jsonCT,
+				Created:     now + int64(i),
+				Records:     []*protomfx.Record{{Payload: []byte(pyd), Time: now + int64(i)}},
+			}
+			err := writer.ConsumeMessage(subject, msg)
+			require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", desc, err))
+		}
+
+		for aggType, value := range values {
+			result, err := reader.Retrieve(context.Background(), readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:       noLimit,
+					ThingID:     thingID,
+					AggType:     aggType,
+					AggInterval: "hour",
+					AggValue:    1,
+					AggFields:   []string{"nested.value"},
+				},
+			})
+			require.Nil(t, err, fmt.Sprintf("%s of %s: expected no error got %s", aggType, desc, err))
+			require.Len(t, result.Messages, 1, fmt.Sprintf("%s of %s: expected one bucket", aggType, desc))
+
+			msg := result.Messages[0].(map[string]any)
+			got := msg["payload"].(map[string]any)["nested.value"]
+			valueMsg := fmt.Sprintf("%s of %s: expected %v got %v", aggType, desc, value, got)
+			assert.Equal(t, value, got, valueMsg)
+		}
+	}
+}
+
 func TestDeleteJSONMessagesByArea(t *testing.T) {
 	reader := treader.NewJSONRepository(db)
 	writer := twriter.New(db)
