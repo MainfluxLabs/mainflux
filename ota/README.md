@@ -141,6 +141,8 @@ default values.
 | `MF_AUTH_GRPC_URL`              | Auth service gRPC URL                                                      | localhost:8181                  |
 | `MF_AUTH_GRPC_TIMEOUT`          | Auth service gRPC request timeout in seconds                               | 1s                              |
 | `MF_OTA_ES_URL`                 | Event store URL                                                            | redis://localhost:6379/0        |
+| `MF_OTA_ES_STREAM_MAXLEN`       | Approximate maximum number of entries kept in the event stream             | 100000                          |
+| `MF_OTA_ES_BUFFER_SIZE`         | Capacity of the in-memory buffer for events awaiting publishing            | 10000                           |
 | `MF_OTA_FIRMWARE_URL`           | Public base URL things download firmware group files from                  | https://localhost/fs/groupfiles |
 | `MF_OTA_TIMEOUT_CHECK_INTERVAL` | How often things without progress are checked for timeout                  | 10m                             |
 

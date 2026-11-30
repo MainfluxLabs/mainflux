@@ -219,6 +219,12 @@ func decodeEvent(re redisEvent) (Event, error) {
 		action = decodeGroupFileUpdated(re)
 	case GroupFileRemove:
 		action = decodeGroupFileRemoved(re)
+	case OTAUpdateCreate:
+		action = decodeOTAUpdateCreated(re)
+	case OTAUpdateRetryFailed:
+		action = decodeOTAUpdateFailedRetried(re)
+	case OTAUpdateRemove:
+		action = decodeOTAUpdateRemoved(re)
 	default:
 		return Event{}, fmt.Errorf("unknown event operation %s", op)
 	}

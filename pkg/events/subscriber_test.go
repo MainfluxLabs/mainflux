@@ -434,6 +434,14 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 		events.GroupFileCreated{Name: "name", Class: "class", Format: "bin", Metadata: metadata},
 		events.GroupFileUpdated{Name: "name", Class: "class", Format: "bin", Metadata: metadata},
 		events.GroupFileRemoved{Name: "name", Class: "class", Format: "bin"},
+		events.OTAUpdateCreated{
+			ID:       "update-id",
+			FileName: "fw.bin",
+			Version:  "1.4.0",
+			ThingIDs: []string{"thing-id", "other-thing-id"},
+		},
+		events.OTAUpdateFailedRetried{ID: "update-id"},
+		events.OTAUpdateRemoved{ID: "update-id"},
 	}
 
 	for _, action := range actions {
