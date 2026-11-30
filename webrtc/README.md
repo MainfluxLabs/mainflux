@@ -69,7 +69,7 @@ Any unset variable is replaced with its default value.
 | Variable                      | Description                                                                         | Default                          |
 |-------------------------------|-------------------------------------------------------------------------------------|----------------------------------|
 | `MF_WEBRTC_LOG_LEVEL`         | Log level (debug, info, warn, error)                                                | error                            |
-| `MF_WEBRTC_HTTP_PORT`         | HTTP port                                                                           | 9032                             |
+| `MF_WEBRTC_HTTP_PORT`         | HTTP port                                                                           | 9034                             |
 | `MF_WEBRTC_UDP_PORT`          | Single UDP port all ICE traffic is multiplexed over                                 | 50000                            |
 | `MF_WEBRTC_SERVER_CERT`       | Path to server certificate in PEM format                                            |                                  |
 | `MF_WEBRTC_SERVER_KEY`        | Path to server key in PEM format                                                    |                                  |
