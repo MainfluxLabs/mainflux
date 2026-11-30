@@ -13,6 +13,8 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -297,6 +299,42 @@ func TestRotateCert(t *testing.T) {
 			assert.NotEmpty(t, newCert.ClientCert, fmt.Sprintf("%s: client cert should not be empty", tc.desc))
 			assert.NotEmpty(t, newCert.ClientKey, fmt.Sprintf("%s: client key should not be empty", tc.desc))
 		}
+	}
+}
+
+func TestRotateCertFailure(t *testing.T) {
+	svc, _, err := newService()
+	require.Nil(t, err, fmt.Sprintf("unexpected service creation error: %s\n", err))
+
+	issuedCert, err := svc.IssueCert(context.Background(), token, thingID, ttl, keyBits, keyType)
+	require.Nil(t, err, fmt.Sprintf("unexpected cert creation error: %s\n", err))
+
+	cases := []struct {
+		desc    string
+		ttl     string
+		keyBits int
+		keyType string
+	}{
+		{
+			desc:    "rotate cert with invalid key bits",
+			ttl:     ttl,
+			keyBits: 1,
+			keyType: ecdsaKeyType,
+		},
+		{
+			desc:    "rotate cert with invalid ttl",
+			ttl:     "invalid",
+			keyBits: keyBits,
+			keyType: keyType,
+		},
+	}
+
+	for _, tc := range cases {
+		_, err := svc.RotateCert(context.Background(), token, issuedCert.Serial, thingID, tc.ttl, tc.keyBits, tc.keyType)
+		assert.True(t, errors.Contains(err, certs.ErrFailedCertCreation), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, certs.ErrFailedCertCreation, err))
+
+		_, err = svc.ViewCert(context.Background(), token, issuedCert.Serial)
+		assert.Nil(t, err, fmt.Sprintf("%s: old cert should remain valid when issuing the new one fails: %s\n", tc.desc, err))
 	}
 }
 
@@ -686,6 +724,33 @@ func TestRenewCert(t *testing.T) {
 	}
 }
 
+func TestGenerateCRLFile(t *testing.T) {
+	tlsCert, caCert, err := loadCertificates(caPath, caKeyPath)
+	require.Nil(t, err, fmt.Sprintf("unexpected CA loading error: %s\n", err))
+
+	pkiAgent, err := pki.NewAgent(tlsCert)
+	require.Nil(t, err, fmt.Sprintf("unexpected PKI agent creation error: %s\n", err))
+
+	crlPath := filepath.Join(t.TempDir(), "crl.pem")
+	err = certs.GenerateCRLFile(context.Background(), mocks.NewCertsRepository(), pkiAgent, crlPath)
+	require.Nil(t, err, fmt.Sprintf("unexpected CRL generation error: %s\n", err))
+
+	crlPEM, err := os.ReadFile(crlPath)
+	require.Nil(t, err, fmt.Sprintf("unexpected CRL read error: %s\n", err))
+
+	block, _ := pem.Decode(crlPEM)
+	require.NotNil(t, block, "expected PEM encoded CRL")
+
+	crl, err := x509.ParseRevocationList(block.Bytes)
+	require.Nil(t, err, fmt.Sprintf("unexpected CRL parsing error: %s\n", err))
+
+	err = crl.CheckSignatureFrom(caCert)
+	assert.Nil(t, err, fmt.Sprintf("expected CRL signed by the CA, got %s\n", err))
+	validity := crl.NextUpdate.Sub(crl.ThisUpdate)
+	assert.Equal(t, pki.CRLValidity, validity,
+		fmt.Sprintf("expected CRL validity %s got %s\n", pki.CRLValidity, validity))
+}
+
 func loadCertificates(caPath, caKeyPath string) (tls.Certificate, *x509.Certificate, error) {
 	caPrivKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -700,7 +765,7 @@ func loadCertificates(caPath, caKeyPath string) (tls.Certificate, *x509.Certific
 		},
 		NotBefore:             time.Now(),
 		NotAfter:              time.Now().Add(10 * 365 * 24 * time.Hour),
-		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 		BasicConstraintsValid: true,
 		IsCA:                  true,

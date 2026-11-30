@@ -320,7 +320,11 @@ func (ts *thingsService) UpdateThingGroupAndProfile(ctx context.Context, token s
 		return errors.ErrAuthorization
 	}
 
-	return ts.things.UpdateGroupAndProfile(ctx, thing)
+	if err := ts.things.UpdateGroupAndProfile(ctx, thing); err != nil {
+		return err
+	}
+
+	return ts.thingCache.RemoveProfile(ctx, thing.ID)
 }
 
 func (ts *thingsService) UpdateThingsMetadata(ctx context.Context, token string, things ...Thing) error {
@@ -390,13 +394,13 @@ func (ts *thingsService) ViewMetadataByKey(ctx context.Context, key ThingKey) (M
 }
 
 func (ts *thingsService) ListThings(ctx context.Context, token string, pm PageMetadata) (ThingsPage, error) {
-	if err := ts.isAdmin(ctx, token); err == nil {
+	if err := ts.canAccessPlatform(ctx, token); err == nil {
 		return ts.things.RetrieveAll(ctx, pm)
 	}
 
 	res, err := ts.auth.Identify(ctx, token)
 	if err != nil {
-		return ThingsPage{}, errors.Wrap(errors.ErrAuthentication, err)
+		return ThingsPage{}, err
 	}
 
 	grIDs, err := ts.getGroupIDsByMember(ctx, res.ID)
@@ -456,6 +460,10 @@ func (ts *thingsService) RemoveThings(ctx context.Context, token string, ids ...
 		if err := ts.thingCache.RemoveType(ctx, id); err != nil {
 			return err
 		}
+
+		if err := ts.thingCache.RemoveProfile(ctx, id); err != nil {
+			return err
+		}
 	}
 
 	if err := ts.things.Remove(ctx, ids...); err != nil {
@@ -504,7 +512,11 @@ func (ts *thingsService) UpdateProfile(ctx context.Context, token string, profil
 		return err
 	}
 
-	return ts.profiles.Update(ctx, profile)
+	if err := ts.profiles.Update(ctx, profile); err != nil {
+		return err
+	}
+
+	return ts.profileCache.RemoveConfig(ctx, profile.ID)
 }
 
 func (ts *thingsService) ViewProfile(ctx context.Context, token, id string) (Profile, error) {
@@ -526,13 +538,13 @@ func (ts *thingsService) ViewProfile(ctx context.Context, token, id string) (Pro
 }
 
 func (ts *thingsService) ListProfiles(ctx context.Context, token string, pm PageMetadata) (ProfilesPage, error) {
-	if err := ts.isAdmin(ctx, token); err == nil {
+	if err := ts.canAccessPlatform(ctx, token); err == nil {
 		return ts.profiles.RetrieveAll(ctx, pm)
 	}
 
 	res, err := ts.auth.Identify(ctx, token)
 	if err != nil {
-		return ProfilesPage{}, errors.Wrap(errors.ErrAuthentication, err)
+		return ProfilesPage{}, err
 	}
 
 	grIDs, err := ts.getGroupIDsByMember(ctx, res.ID)
@@ -585,6 +597,10 @@ func (ts *thingsService) RemoveProfiles(ctx context.Context, token string, ids .
 		if err := ts.profileCache.RemoveGroup(ctx, id); err != nil {
 			return err
 		}
+
+		if err := ts.profileCache.RemoveConfig(ctx, id); err != nil {
+			return err
+		}
 	}
 
 	return ts.profiles.Remove(ctx, ids...)
@@ -604,26 +620,21 @@ func (ts *thingsService) GetPubConfigByKey(ctx context.Context, key ThingKey) (P
 		}
 	}
 
-	profile, err := ts.profiles.RetrieveByThing(ctx, thID)
+	config, err := ts.getConfigByThing(ctx, thID)
 	if err != nil {
 		return PubConfigInfo{}, err
 	}
 
 	res := PubConfigInfo{
 		ThingID:       thID,
-		ProfileConfig: profile.Config,
+		ProfileConfig: config,
 	}
 
 	return res, nil
 }
 
 func (ts *thingsService) GetConfigByThing(ctx context.Context, thingID string) (*domain.ProfileConfig, error) {
-	profile, err := ts.profiles.RetrieveByThing(ctx, thingID)
-	if err != nil {
-		return nil, err
-	}
-
-	return profile.Config, nil
+	return ts.getConfigByThing(ctx, thingID)
 }
 
 func (ts *thingsService) CanUserAccessThing(ctx context.Context, req UserAccessReq) error {
@@ -835,7 +846,7 @@ func (ts *thingsService) GetOrgIDByGroup(ctx context.Context, groupID string) (s
 }
 
 func (ts *thingsService) Backup(ctx context.Context, token string) (Backup, error) {
-	if err := ts.isAdmin(ctx, token); err != nil {
+	if err := ts.canAccessPlatform(ctx, token); err != nil {
 		return Backup{}, err
 	}
 
@@ -868,7 +879,7 @@ func (ts *thingsService) Backup(ctx context.Context, token string) (Backup, erro
 }
 
 func (ts *thingsService) Restore(ctx context.Context, token string, backup Backup) error {
-	if err := ts.isAdmin(ctx, token); err != nil {
+	if err := ts.canAccessPlatform(ctx, token); err != nil {
 		return err
 	}
 
@@ -931,12 +942,8 @@ func (ts *thingsService) ListProfilesByGroup(ctx context.Context, token, groupID
 	return ts.profiles.RetrieveByGroups(ctx, []string{groupID}, pm)
 }
 
-func (ts *thingsService) isAdmin(ctx context.Context, token string) error {
-	if err := ts.auth.Authorize(ctx, domain.AuthzReq{Token: token, Subject: domain.RootSub}); err != nil {
-		return errors.Wrap(errors.ErrAuthorization, err)
-	}
-
-	return nil
+func (ts *thingsService) canAccessPlatform(ctx context.Context, token string) error {
+	return ts.auth.Authorize(ctx, domain.AuthzReq{Token: token, Subject: domain.PlatformSub})
 }
 
 func (ts *thingsService) canAccessOrg(ctx context.Context, token, orgID, subject, action string) error {
@@ -1069,6 +1076,38 @@ func (ts *thingsService) getGroupIDByProfile(ctx context.Context, prID string) (
 	return grID, nil
 }
 
+func (ts *thingsService) getConfigByThing(ctx context.Context, thID string) (*Config, error) {
+	if prID, err := ts.thingCache.ViewProfile(ctx, thID); err == nil {
+		if config, err := ts.profileCache.ViewConfig(ctx, prID); err == nil {
+			return config, nil
+		}
+	}
+
+	profile, err := ts.profiles.RetrieveByThing(ctx, thID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Group membership is cached so that group removal also removes the cached profile and config.
+	if err := ts.thingCache.SaveGroup(ctx, thID, profile.GroupID); err != nil {
+		return nil, err
+	}
+
+	if err := ts.profileCache.SaveGroup(ctx, profile.ID, profile.GroupID); err != nil {
+		return nil, err
+	}
+
+	if err := ts.thingCache.SaveProfile(ctx, thID, profile.ID); err != nil {
+		return nil, err
+	}
+
+	if err := ts.profileCache.SaveConfig(ctx, profile.ID, profile.Config); err != nil {
+		return nil, err
+	}
+
+	return profile.Config, nil
+}
+
 func (ts *thingsService) getGroupIDsByMember(ctx context.Context, memberID string) ([]string, error) {
 	grIDs, err := ts.groupCache.RetrieveGroupIDsByMember(ctx, memberID)
 	if err != nil {
@@ -1077,7 +1116,51 @@ func (ts *thingsService) getGroupIDsByMember(ctx context.Context, memberID strin
 			return []string{}, err
 		}
 	}
+
+	// Org owners and org admins access every group in their orgs without group memberships.
+	orgIDs, err := ts.auth.GetOrgIDsByAdmin(ctx, memberID)
+	if err != nil {
+		return []string{}, err
+	}
+
+	seen := make(map[string]bool, len(grIDs))
+	for _, grID := range grIDs {
+		seen[grID] = true
+	}
+
+	orgGrIDs, err := ts.groups.RetrieveIDsByOrgs(ctx, orgIDs)
+	if err != nil {
+		return []string{}, err
+	}
+
+	for _, grID := range orgGrIDs {
+		if !seen[grID] {
+			seen[grID] = true
+			grIDs = append(grIDs, grID)
+		}
+	}
+
 	return grIDs, nil
+}
+
+func (ts *thingsService) getOrgAdminRoles(ctx context.Context, groupID string) (map[string]string, error) {
+	orgID, err := ts.getOrgIDByGroup(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+
+	oms, err := ts.auth.GetAdminsByOrg(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+
+	roles := make(map[string]string, len(oms))
+	// Org admins hold every right of the org owner within groups.
+	for _, om := range oms {
+		roles[om.MemberID] = Owner
+	}
+
+	return roles, nil
 }
 
 func (ts *thingsService) GetGroupIDsByOrg(ctx context.Context, orgID string, token string) ([]string, error) {

@@ -13,30 +13,85 @@ import (
 
 const (
 	// Event prefixes
-	thingPrefix    = "thing."
-	profilePrefix  = "profile."
-	groupPrefix    = "group."
-	orgPrefix      = "org."
-	mainfluxPrefix = "mainflux."
+	thingPrefix           = "thing."
+	profilePrefix         = "profile."
+	groupPrefix           = "group."
+	groupMembershipPrefix = "group_membership."
+	orgPrefix             = "org."
+	orgMembershipPrefix   = "org_membership."
+	orgInvitePrefix       = "org_invite."
+	apiKeyPrefix          = "api_key."
+	sessionPrefix         = "session."
+	userPrefix            = "user."
+	platformInvitePrefix  = "platform_invite."
+	certPrefix            = "cert."
+	mainfluxPrefix        = "mainflux."
 
 	// Event operation strings
 	ThingCreate                = thingPrefix + "create"
 	ThingUpdate                = thingPrefix + "update"
 	ThingUpdateGroupAndProfile = thingPrefix + "update_group_and_profile"
+	ThingUpdateMetadata        = thingPrefix + "update_metadata"
+	ThingUpdateExternalKey     = thingPrefix + "update_external_key"
+	ThingRemoveExternalKey     = thingPrefix + "remove_external_key"
 	ThingRemove                = thingPrefix + "remove"
 
 	ProfileCreate = profilePrefix + "create"
 	ProfileUpdate = profilePrefix + "update"
 	ProfileRemove = profilePrefix + "remove"
 
+	GroupCreate = groupPrefix + "create"
+	GroupUpdate = groupPrefix + "update"
 	GroupRemove = groupPrefix + "remove"
 
+	GroupMembershipCreate = groupMembershipPrefix + "create"
+	GroupMembershipUpdate = groupMembershipPrefix + "update"
+	GroupMembershipRemove = groupMembershipPrefix + "remove"
+
 	OrgCreate = orgPrefix + "create"
+	OrgUpdate = orgPrefix + "update"
 	OrgRemove = orgPrefix + "remove"
+
+	OrgMembershipCreate = orgMembershipPrefix + "create"
+	OrgMembershipUpdate = orgMembershipPrefix + "update"
+	OrgMembershipRemove = orgMembershipPrefix + "remove"
+
+	OrgInviteCreate  = orgInvitePrefix + "create"
+	OrgInviteRevoke  = orgInvitePrefix + "revoke"
+	OrgInviteAccept  = orgInvitePrefix + "accept"
+	OrgInviteDecline = orgInvitePrefix + "decline"
+
+	APIKeyIssue  = apiKeyPrefix + "issue"
+	APIKeyRevoke = apiKeyPrefix + "revoke"
+
+	SessionLogoutAll = sessionPrefix + "logout_all"
+
+	UserRegister          = userPrefix + "register"
+	UserLogin             = userPrefix + "login"
+	UserLoginFail         = userPrefix + "login_fail"
+	UserUpdate            = userPrefix + "update"
+	UserChangePassword    = userPrefix + "change_password"
+	UserResetPassword     = userPrefix + "reset_password"
+	UserEnable            = userPrefix + "enable"
+	UserDisable           = userPrefix + "disable"
+	UserAssignAdminRole   = userPrefix + "assign_admin_role"
+	UserUnassignAdminRole = userPrefix + "unassign_admin_role"
+	UserImpersonate       = userPrefix + "impersonate"
+
+	PlatformInviteCreate = platformInvitePrefix + "create"
+	PlatformInviteRevoke = platformInvitePrefix + "revoke"
+
+	CertIssue  = certPrefix + "issue"
+	CertRotate = certPrefix + "rotate"
+	CertRevoke = certPrefix + "revoke"
+	CertRenew  = certPrefix + "renew"
 
 	// General redis event map fields
 	jwtIdentityUserID    = "jwt_identity_user_id"
 	jwtIdentityUserEmail = "jwt_identity_user_email"
+
+	jwtIdentityImpersonatorID    = "jwt_identity_impersonator_id"
+	jwtIdentityImpersonatorEmail = "jwt_identity_impersonator_email"
 
 	occurredAt = "occurred_at"
 
@@ -46,6 +101,8 @@ const (
 	// Redis event streams
 	ThingsStream = mainfluxPrefix + "things"
 	AuthStream   = mainfluxPrefix + "auth"
+	UsersStream  = mainfluxPrefix + "users"
+	CertsStream  = mainfluxPrefix + "certs"
 )
 
 // redisEvent is the raw payload delivered on a Redis stream.
@@ -62,6 +119,15 @@ func (e redisEvent) jwtUserIdentity() domain.Identity {
 
 	identity.ID, _ = e[jwtIdentityUserID].(string)
 	identity.Email, _ = e[jwtIdentityUserEmail].(string)
+
+	impersonatorID, _ := e[jwtIdentityImpersonatorID].(string)
+	if impersonatorID != "" {
+		impersonatorEmail, _ := e[jwtIdentityImpersonatorEmail].(string)
+		identity.Impersonator = &domain.Identity{
+			ID:    impersonatorID,
+			Email: impersonatorEmail,
+		}
+	}
 
 	return identity
 }

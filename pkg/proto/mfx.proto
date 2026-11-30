@@ -46,11 +46,12 @@ message Alarm {
 }
 
 message Notification {
-    string thing_id  = 1;
-    string subtopic  = 2;
-    string protocol  = 3;
-    bytes  payload   = 4;
-    int64  created   = 5;
+    oneof source {
+        Alarm   alarm   = 1;
+        Message message = 2;
+    }
+    string rule_id   = 3;
+    bytes  rule_info = 4;
 }
 
 message Webhook {
@@ -75,6 +76,7 @@ service ThingsService {
     rpc GetGroupIDsByOrg(OrgAccessReq) returns (GroupIDs) {}
     rpc GetThingIDsByProfile(ProfileID) returns (ThingIDs) {}
     rpc CreateGroupMemberships(CreateGroupMembershipsReq) returns (google.protobuf.Empty) {}
+    rpc RemoveGroupMembershipsByOrg(RemoveGroupMembershipsByOrgReq) returns (google.protobuf.Empty) {}
     rpc GetGroup(GetGroupReq) returns (Group) {}
     rpc GetKeyByThingID(ThingID) returns (ThingKey) {}
 }
@@ -88,15 +90,22 @@ service AuthService {
     rpc Issue(IssueReq) returns (Token) {}
     rpc Refresh(Token) returns (Token) {}
     rpc RevokeSessions(RevokeSessionsReq) returns (google.protobuf.Empty) {}
+    rpc RevokeAPIKeys(RevokeAPIKeysReq) returns (google.protobuf.Empty) {}
     rpc Identify(Token) returns (UserIdentity) {}
+    rpc IdentifyRecovery(Token) returns (UserIdentity) {}
     rpc Authorize(AuthorizeReq) returns (google.protobuf.Empty) {}
     rpc GetOwnerIDByOrg(OrgID) returns (OwnerID) {}
     rpc AssignRole(AssignRoleReq) returns (google.protobuf.Empty) {}
     rpc RetrieveRole(RetrieveRoleReq) returns (RetrieveRoleRes) {}
+    rpc RetrieveRoles(RetrieveRolesReq) returns (RetrieveRolesRes) {}
+    rpc UnassignRole(UnassignRoleReq) returns (google.protobuf.Empty) {}
     rpc CreateDormantOrgInvite(CreateDormantOrgInviteReq) returns (google.protobuf.Empty) {}
     rpc ActivateOrgInvite(ActivateOrgInviteReq) returns (google.protobuf.Empty) {}
     rpc GetDormantOrgInviteByPlatformInvite(GetDormantOrgInviteByPlatformInviteReq) returns (OrgInvite) {}
     rpc ViewOrg(ViewOrgReq) returns (Org) {}
+    rpc GetAdminsByOrg(OrgID) returns (OrgMemberships) {}
+    rpc GetOrgIDsByAdmin(MemberID) returns (OrgIDs) {}
+    rpc GetOrgMembership(OrgMembershipReq) returns (OrgMembership) {}
 }
 
 message ThingKey {
@@ -157,6 +166,14 @@ message OwnerID {
     string value = 1;
 }
 
+message OrgIDs {
+    repeated string ids = 1;
+}
+
+message MemberID {
+    string value = 1;
+}
+
 // If a token is not carrying any information itself, the type
 // field can be used to determine how to validate the token.
 // Also, different tokens can be encoded in different ways.
@@ -165,17 +182,25 @@ message Token {
 }
 
 message UserIdentity {
-    string id    = 1;
-    string email = 2;
+    string id                 = 1;
+    string email              = 2;
+    string impersonator_id    = 3;
+    string impersonator_email = 4;
 }
 
 message IssueReq {
-    string id    = 1;
-    string email = 2;
-    uint32 type  = 3;
+    string id                 = 1;
+    string email              = 2;
+    uint32 type               = 3;
+    string impersonator_id    = 4;
+    string impersonator_email = 5;
 }
 
 message RevokeSessionsReq {
+    string id = 1;
+}
+
+message RevokeAPIKeysReq {
     string id = 1;
 }
 
@@ -256,6 +281,23 @@ message RetrieveRoleRes {
     string role = 1;
 }
 
+message RetrieveRolesReq {
+    repeated string ids = 1;
+}
+
+message UserRole {
+    string user_id = 1;
+    string role = 2;
+}
+
+message RetrieveRolesRes {
+    repeated UserRole roles = 1;
+}
+
+message UnassignRoleReq {
+    string id = 1;
+}
+
 message OrgAccessReq {
     string org_id = 1;
     string token  = 2;
@@ -290,6 +332,11 @@ message CreateGroupMembershipsReq {
     repeated GroupMembership memberships = 1;
 }
 
+message RemoveGroupMembershipsByOrgReq {
+    string org_id = 1;
+    repeated string member_ids = 2;
+}
+
 message GetDormantOrgInviteByPlatformInviteReq {
     string platform_invite_id = 1;
 }
@@ -313,6 +360,20 @@ message Org {
     string name = 3;
 }
 
+message OrgMembership {
+    string member_id = 1;
+    string role = 2;
+}
+
+message OrgMemberships {
+    repeated OrgMembership memberships = 1;
+}
+
+message OrgMembershipReq {
+    string org_id = 1;
+    string member_id = 2;
+}
+
 message GetGroupReq {
     string group_id = 1;
 }
@@ -324,22 +385,26 @@ message Group {
 }
 
 message ListJSONMessagesReq {
-    ThingKey        thing_key    = 1;
-    uint64          offset       = 2;
-    uint64          limit        = 3;
-    string          subtopic     = 4;
-    string          thing_id     = 5;
-    string          protocol     = 6;
-    int64           from         = 7;
-    int64           to           = 8;
-    string          key          = 9;
-    string          agg_interval = 10;
-    uint64          agg_value    = 11;
-    string          agg_type     = 12;
-    repeated string agg_fields   = 13;
-    string          dir          = 14;
-    string          value        = 15;
-    string          comparator   = 16;
+    ThingKey          thing_key    = 1;
+    uint64            offset       = 2;
+    uint64            limit        = 3;
+    string            subtopic     = 4;
+    string            thing_id     = 5;
+    string            protocol     = 6;
+    int64             from         = 7;
+    int64             to           = 8;
+    string            agg_interval = 9;
+    uint64            agg_value    = 10;
+    string            agg_type     = 11;
+    repeated string   agg_fields   = 12;
+    string            dir          = 13;
+    string            comparator   = 14;
+    repeated KeyValue key_values   = 15;
+}
+
+message KeyValue {
+    string key   = 1;
+    string value = 2;
 }
 
 message ListJSONMessagesRes {

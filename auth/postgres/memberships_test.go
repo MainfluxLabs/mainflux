@@ -79,9 +79,18 @@ func TestSaveOrgMemberships(t *testing.T) {
 		invalidMembershipData = append(invalidMembershipData, m)
 	}
 
+	newMemberID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	newOm := auth.OrgMembership{
+		OrgID:    orgID,
+		MemberID: newMemberID,
+		Role:     auth.Viewer,
+	}
+
 	cases := []struct {
 		desc           string
 		orgMemberships []auth.OrgMembership
+		unsavedIDs     []string
 		err            error
 	}{
 		{
@@ -114,11 +123,22 @@ func TestSaveOrgMemberships(t *testing.T) {
 			orgMemberships: invalidMembershipData,
 			err:            dbutil.ErrMalformedEntity,
 		},
+		{
+			desc:           "create org memberships with an invalid member id among valid ones",
+			orgMemberships: []auth.OrgMembership{newOm, invalidMembershipData[0]},
+			unsavedIDs:     []string{newMemberID},
+			err:            dbutil.ErrMalformedEntity,
+		},
 	}
 
 	for _, tc := range cases {
 		err := repoMembs.Save(context.Background(), tc.orgMemberships...)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+
+		for _, id := range tc.unsavedIDs {
+			_, err := repoMembs.RetrieveRole(context.Background(), id, orgID)
+			assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("%s: %s\n", tc.desc, err))
+		}
 	}
 }
 
@@ -165,10 +185,11 @@ func TestRemoveOrgMemberships(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	cases := []struct {
-		desc      string
-		orgID     string
-		memberIDs []string
-		err       error
+		desc        string
+		orgID       string
+		memberIDs   []string
+		retainedIDs []string
+		err         error
 	}{
 		{
 			desc:      "remove org memberships with invalid org id",
@@ -194,7 +215,13 @@ func TestRemoveOrgMemberships(t *testing.T) {
 			memberIDs: []string{invalidID},
 			err:       dbutil.ErrMalformedEntity,
 		},
-
+		{
+			desc:        "remove org memberships with an invalid member id among valid ones",
+			orgID:       orgID,
+			memberIDs:   append([]string{invalidID}, memberIDs...),
+			retainedIDs: memberIDs,
+			err:         dbutil.ErrMalformedEntity,
+		},
 		{
 			desc:      "remove org memberships",
 			orgID:     orgID,
@@ -212,6 +239,16 @@ func TestRemoveOrgMemberships(t *testing.T) {
 	for _, tc := range cases {
 		err := repoMembs.Remove(context.Background(), tc.orgID, tc.memberIDs...)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+
+		for _, id := range tc.retainedIDs {
+			_, err := repoMembs.RetrieveRole(context.Background(), id, orgID)
+			assert.Nil(t, err, fmt.Sprintf("%s: expected %s retained got %s\n", tc.desc, id, err))
+		}
+	}
+
+	for _, id := range memberIDs {
+		_, err := repoMembs.RetrieveRole(context.Background(), id, orgID)
+		assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("%s: %s\n", id, err))
 	}
 }
 
@@ -519,6 +556,164 @@ func TestRetrieveOrgMemberships(t *testing.T) {
 		assert.Equal(t, tc.size, uint64(size), fmt.Sprintf("%v: expected size %d got %d\n", desc, tc.size, size))
 		assert.Equal(t, tc.pageMetadata.Total, page.Total, fmt.Sprintf("%v: expected total %d got %d\n", desc, tc.pageMetadata.Total, page.Total))
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+	}
+}
+
+func TestRetrieveAdminsByOrg(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	repoOrg := postgres.NewOrgRepo(dbMiddleware)
+	repoMembs := postgres.NewOrgMembershipsRepo(dbMiddleware)
+
+	orgID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	ownerID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	adminID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	editorID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	unknownID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	org := auth.Org{
+		ID:          orgID,
+		OwnerID:     ownerID,
+		Name:        orgName,
+		Description: orgDesc,
+	}
+	err = repoOrg.Save(context.Background(), org)
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	oms := []auth.OrgMembership{
+		{
+			OrgID:    orgID,
+			MemberID: ownerID,
+			Role:     auth.Owner,
+		},
+		{
+			OrgID:    orgID,
+			MemberID: adminID,
+			Role:     auth.Admin,
+		},
+		{
+			OrgID:    orgID,
+			MemberID: editorID,
+			Role:     auth.Editor,
+		},
+	}
+	err = repoMembs.Save(context.Background(), oms...)
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	cases := []struct {
+		desc  string
+		orgID string
+		roles map[string]string
+		err   error
+	}{
+		{
+			desc:  "retrieve admins by org",
+			orgID: orgID,
+			roles: map[string]string{
+				ownerID: auth.Owner,
+				adminID: auth.Admin,
+			},
+			err: nil,
+		},
+		{
+			desc:  "retrieve admins by org with unknown org id",
+			orgID: unknownID,
+			roles: map[string]string{},
+			err:   nil,
+		},
+		{
+			desc:  "retrieve admins by org with invalid org id",
+			orgID: invalidID,
+			roles: map[string]string{},
+			err:   dbutil.ErrMalformedEntity,
+		},
+	}
+
+	for _, tc := range cases {
+		admins, err := repoMembs.RetrieveAdminsByOrg(context.Background(), tc.orgID)
+		roles := make(map[string]string)
+		for _, om := range admins {
+			roles[om.MemberID] = om.Role
+		}
+		msg := fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.roles, roles)
+		assert.Equal(t, tc.roles, roles, msg)
+		msg = fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), msg)
+	}
+}
+
+func TestRetrieveOrgIDsByAdmin(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	repoOrg := postgres.NewOrgRepo(dbMiddleware)
+	repoMembs := postgres.NewOrgMembershipsRepo(dbMiddleware)
+
+	memberID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	unknownID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	var orgIDs []string
+	roles := []string{auth.Owner, auth.Admin, auth.Editor, auth.Viewer}
+	for _, role := range roles {
+		orgID, err := idProvider.ID()
+		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+		org := auth.Org{
+			ID:          orgID,
+			OwnerID:     memberID,
+			Name:        orgName,
+			Description: orgDesc,
+		}
+		err = repoOrg.Save(context.Background(), org)
+		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+		om := auth.OrgMembership{
+			OrgID:    orgID,
+			MemberID: memberID,
+			Role:     role,
+		}
+		err = repoMembs.Save(context.Background(), om)
+		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+		orgIDs = append(orgIDs, orgID)
+	}
+
+	cases := []struct {
+		desc     string
+		memberID string
+		orgIDs   []string
+		err      error
+	}{
+		{
+			desc:     "retrieve org ids by admin",
+			memberID: memberID,
+			orgIDs:   orgIDs[:2],
+			err:      nil,
+		},
+		{
+			desc:     "retrieve org ids by admin with unknown member id",
+			memberID: unknownID,
+			orgIDs:   nil,
+			err:      nil,
+		},
+		{
+			desc:     "retrieve org ids by admin with invalid member id",
+			memberID: invalidID,
+			orgIDs:   nil,
+			err:      dbutil.ErrMalformedEntity,
+		},
+	}
+
+	for _, tc := range cases {
+		ids, err := repoMembs.RetrieveOrgIDsByAdmin(context.Background(), tc.memberID)
+		msg := fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.orgIDs, ids)
+		assert.ElementsMatch(t, tc.orgIDs, ids, msg)
+		msg = fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), msg)
 	}
 }
 

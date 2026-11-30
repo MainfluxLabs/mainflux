@@ -27,6 +27,7 @@ volumes:
   mainfluxlabs-smpp-notifier-db-volume:
   mainfluxlabs-downlinks-db-volume:
   mainfluxlabs-shadows-db-volume:
+  mainfluxlabs-ota-db-volume:
   mainfluxlabs-modbus-db-volume:
   mainfluxlabs-alarms-db-volume:
   mainfluxlabs-rules-db-volume:
@@ -34,6 +35,7 @@ volumes:
   mainfluxlabs-crl-volume:
   mainfluxlabs-uiconfigs-db-volume:
   mainfluxlabs-broker-volume:
+  mainfluxlabs-pyscripts-db-volume:
 
 services:
   ui:
@@ -47,9 +49,11 @@ services:
     environment:
       MF_UI_PORT: ${MF_UI_PORT}
       MF_USERS_SELF_REGISTER_ENABLED: ${MF_USERS_SELF_REGISTER_ENABLED}
+      MF_OIDC_ENABLED: ${MF_OIDC_ISSUER_URL:+true}
+      MF_OIDC_LABEL: ${MF_OIDC_LABEL}
 
   nginx:
-    image: nginx:1.20.0-alpine
+    image: nginx:1.30.8-alpine
     container_name: mainfluxlabs-nginx
     restart: unless-stopped
     volumes:
@@ -122,7 +126,7 @@ services:
       MF_AUTH_MAX_SESSION_DURATION: ${MF_AUTH_MAX_SESSION_DURATION}
       MF_INVITE_DURATION: ${MF_INVITE_DURATION}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_USERS_ADMIN_EMAIL: ${MF_USERS_ADMIN_EMAIL}
+      MF_USERS_PLATFORM_OWNER_EMAIL: ${MF_USERS_PLATFORM_OWNER_EMAIL}
       MF_USERS_GRPC_URL: ${MF_USERS_GRPC_URL}
       MF_USERS_CA_CERTS: ${MF_USERS_CA_CERTS}
       MF_USERS_CLIENT_TLS: ${MF_USERS_CLIENT_TLS}
@@ -237,8 +241,9 @@ services:
       MF_EMAIL_TEMPLATES_DIR: ${MF_EMAIL_TEMPLATES_DIR}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
-      MF_USERS_ADMIN_EMAIL: ${MF_USERS_ADMIN_EMAIL}
-      MF_USERS_ADMIN_PASSWORD: ${MF_USERS_ADMIN_PASSWORD}
+      MF_USERS_PLATFORM_OWNER_EMAIL: ${MF_USERS_PLATFORM_OWNER_EMAIL}
+      MF_USERS_PLATFORM_OWNER_PASSWORD: ${MF_USERS_PLATFORM_OWNER_PASSWORD}
+      MF_USERS_PASS_MIN_LENGTH: ${MF_USERS_PASS_MIN_LENGTH}
       MF_USERS_SELF_REGISTER_ENABLED: ${MF_USERS_SELF_REGISTER_ENABLED}
       MF_USERS_GRPC_PORT: ${MF_USERS_GRPC_PORT}
       MF_REQUIRE_EMAIL_VERIFICATION: ${MF_REQUIRE_EMAIL_VERIFICATION}
@@ -253,7 +258,14 @@ services:
       MF_GITHUB_REDIRECT_URL: ${MF_GITHUB_REDIRECT_URL}
       MF_GITHUB_USER_INFO: ${MF_GITHUB_USER_INFO}
       MF_GITHUB_USER_EMAILS: ${MF_GITHUB_USER_EMAILS}
+      MF_OIDC_ISSUER_URL: ${MF_OIDC_ISSUER_URL}
+      MF_OIDC_CLIENT_ID: ${MF_OIDC_CLIENT_ID}
+      MF_OIDC_CLIENT_SECRET: ${MF_OIDC_CLIENT_SECRET}
+      MF_OIDC_REDIRECT_URL: ${MF_OIDC_REDIRECT_URL}
       MF_REDIRECT_LOGIN_URL: ${MF_REDIRECT_LOGIN_URL}
+      MF_USERS_ES_URL: redis://es-redis:${MF_REDIS_TCP_PORT}/0
+      MF_USERS_ES_STREAM_MAXLEN: ${MF_USERS_ES_STREAM_MAXLEN}
+      MF_USERS_ES_BUFFER_SIZE: ${MF_USERS_ES_BUFFER_SIZE}
     ports:
       - ${MF_USERS_HTTP_PORT}:${MF_USERS_HTTP_PORT}
       - ${MF_USERS_GRPC_PORT}:${MF_USERS_GRPC_PORT}
@@ -439,6 +451,9 @@ services:
     environment:
       MF_COAP_ADAPTER_LOG_LEVEL: ${MF_COAP_ADAPTER_LOG_LEVEL}
       MF_COAP_ADAPTER_PORT: ${MF_COAP_ADAPTER_PORT}
+      MF_COAP_ADAPTER_PLAIN_ENABLED: ${MF_COAP_ADAPTER_PLAIN_ENABLED}
+      MF_COAP_ADAPTER_DTLS_PORT: ${MF_COAP_ADAPTER_DTLS_PORT}
+      MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT: ${MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT}
       MF_BROKER_URL: ${MF_NATS_URL}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
       MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
@@ -446,6 +461,7 @@ services:
     ports:
       - ${MF_COAP_ADAPTER_PORT}:${MF_COAP_ADAPTER_PORT}/udp
       - ${MF_COAP_ADAPTER_PORT}:${MF_COAP_ADAPTER_PORT}/tcp
+      - ${MF_COAP_ADAPTER_DTLS_PORT}:${MF_COAP_ADAPTER_DTLS_PORT}/udp
     networks:
       - mainfluxlabs-base-net
 
@@ -700,6 +716,71 @@ services:
     networks:
       - mainfluxlabs-base-net
 
+  pyscripts-db:
+    image: postgres:13.3-alpine
+    container_name: mainfluxlabs-pyscripts-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${MF_PYSCRIPTS_DB_USER}
+      POSTGRES_PASSWORD: ${MF_PYSCRIPTS_DB_PASS}
+      POSTGRES_DB: ${MF_PYSCRIPTS_DB}
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-pyscripts-db-volume:/var/lib/postgresql/data
+
+  pyscripts:
+    image: ${MF_RELEASE_PREFIX}/pyscripts:${MF_RELEASE_TAG}
+    container_name: mainfluxlabs-pyscripts
+    depends_on:
+      - things
+      - pyscripts-db
+    restart: unless-stopped
+    environment:
+      MF_PYSCRIPTS_LOG_LEVEL: ${MF_PYSCRIPTS_LOG_LEVEL}
+      MF_PYSCRIPTS_DB_HOST: pyscripts-db
+      MF_PYSCRIPTS_DB_PORT: ${MF_PYSCRIPTS_DB_PORT}
+      MF_PYSCRIPTS_DB_USER: ${MF_PYSCRIPTS_DB_USER}
+      MF_PYSCRIPTS_DB_PASS: ${MF_PYSCRIPTS_DB_PASS}
+      MF_PYSCRIPTS_DB: ${MF_PYSCRIPTS_DB}
+      MF_PYSCRIPTS_HTTP_PORT: ${MF_PYSCRIPTS_HTTP_PORT}
+      MF_PYSCRIPTS_SERVER_CERT: ${MF_PYSCRIPTS_SERVER_CERT}
+      MF_PYSCRIPTS_SERVER_KEY: ${MF_PYSCRIPTS_SERVER_KEY}
+      MF_PYSCRIPTS_CLIENT_TLS: ${MF_PYSCRIPTS_CLIENT_TLS}
+      MF_PYSCRIPTS_CA_CERTS: ${MF_PYSCRIPTS_CA_CERTS}
+      MF_JAEGER_URL: ${MF_JAEGER_URL}
+      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
+      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
+      MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
+      MF_PYSCRIPTS_ES_URL: ${MF_PYSCRIPTS_ES_URL}
+      MF_PYSCRIPTS_WORKERS: ${MF_PYSCRIPTS_WORKERS}
+      MF_PYSCRIPTS_RUN_TIMEOUT: ${MF_PYSCRIPTS_RUN_TIMEOUT}
+      MF_PYSCRIPTS_ACQUIRE_TIMEOUT: ${MF_PYSCRIPTS_ACQUIRE_TIMEOUT}
+      MF_PYSCRIPTS_START_TIMEOUT: ${MF_PYSCRIPTS_START_TIMEOUT}
+      MF_PYSCRIPTS_MAX_SCRIPT_SIZE: ${MF_PYSCRIPTS_MAX_SCRIPT_SIZE}
+      MF_PYSCRIPTS_MAX_OUTPUT_SIZE: ${MF_PYSCRIPTS_MAX_OUTPUT_SIZE}
+      MF_PYSCRIPTS_MAX_LOG_LINES: ${MF_PYSCRIPTS_MAX_LOG_LINES}
+      MF_PYSCRIPTS_MAX_CPU_SECONDS: ${MF_PYSCRIPTS_MAX_CPU_SECONDS}
+      MF_PYSCRIPTS_MAX_MEMORY: ${MF_PYSCRIPTS_MAX_MEMORY}
+      MF_PYSCRIPTS_MAX_FILE_SIZE: ${MF_PYSCRIPTS_MAX_FILE_SIZE}
+      MF_PYSCRIPTS_BLAS_THREADS: ${MF_PYSCRIPTS_BLAS_THREADS}
+    ports:
+      - ${MF_PYSCRIPTS_HTTP_PORT}:${MF_PYSCRIPTS_HTTP_PORT}
+    networks:
+      - mainfluxlabs-base-net
+    mem_limit: ${MF_PYSCRIPTS_MEM_LIMIT}
+    memswap_limit: ${MF_PYSCRIPTS_MEM_LIMIT}
+    cpus: ${MF_PYSCRIPTS_CPUS}
+    pids_limit: ${MF_PYSCRIPTS_PIDS_LIMIT}
+    read_only: true
+    tmpfs:
+      - /tmp:size=${MF_PYSCRIPTS_TMPFS_SIZE}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   webrtc:
     image: ${MF_RELEASE_PREFIX}/webrtc:${MF_RELEASE_TAG}
     container_name: mainfluxlabs-webrtc
@@ -766,6 +847,9 @@ services:
       MF_EMAIL_FROM_NAME: ${MF_EMAIL_FROM_NAME}
       MF_EMAIL_TEMPLATES_DIR: ${MF_EMAIL_TEMPLATES_DIR}
       MF_SMTP_NOTIFIER_FROM_ADDR: ${MF_SMTP_NOTIFIER_FROM_ADDR}
+      MF_HOST: ${MF_HOST}
+      MF_SMTP_NOTIFIER_THING_PATH: ${MF_SMTP_NOTIFIER_THING_PATH}
+      MF_SMTP_NOTIFIER_RULE_PATH: ${MF_SMTP_NOTIFIER_RULE_PATH}
       MF_SMTP_NOTIFIER_DB_HOST: smtp-notifier-db
       MF_SMTP_NOTIFIER_DB_PORT: ${MF_SMTP_NOTIFIER_DB_PORT}
       MF_SMTP_NOTIFIER_DB_USER: ${MF_SMTP_NOTIFIER_DB_USER}
@@ -787,6 +871,7 @@ services:
     volumes:
       - ./templates/base.tmpl:/base.tmpl
       - ./templates/smtp/notification.tmpl:/notification.tmpl
+      - ./templates/smtp/alarm.tmpl:/alarm.tmpl
 
   downlinks-db:
     image: postgres:13.3-alpine
@@ -871,6 +956,53 @@ services:
       MF_BROKER_URL: ${MF_NATS_URL}
     ports:
       - ${MF_SHADOWS_HTTP_PORT}:${MF_SHADOWS_HTTP_PORT}
+    networks:
+      - mainfluxlabs-base-net
+
+  ota-db:
+    image: postgres:13.3-alpine
+    container_name: mainfluxlabs-ota-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${MF_OTA_DB_USER}
+      POSTGRES_PASSWORD: ${MF_OTA_DB_PASS}
+      POSTGRES_DB: ${MF_OTA_DB}
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-ota-db-volume:/var/lib/postgresql/data
+
+  ota:
+    image: ${MF_RELEASE_PREFIX}/ota:${MF_RELEASE_TAG}
+    container_name: mainfluxlabs-ota
+    depends_on:
+      - things
+      - ota-db
+      - broker
+    restart: unless-stopped
+    environment:
+      MF_OTA_LOG_LEVEL: ${MF_OTA_LOG_LEVEL}
+      MF_OTA_HTTP_PORT: ${MF_OTA_HTTP_PORT}
+      MF_JAEGER_URL: ${MF_JAEGER_URL}
+      MF_OTA_DB_HOST: ota-db
+      MF_OTA_DB_PORT: ${MF_OTA_DB_PORT}
+      MF_OTA_DB_USER: ${MF_OTA_DB_USER}
+      MF_OTA_DB_PASS: ${MF_OTA_DB_PASS}
+      MF_OTA_DB: ${MF_OTA_DB}
+      MF_OTA_SERVER_CERT: ${MF_OTA_SERVER_CERT}
+      MF_OTA_SERVER_KEY: ${MF_OTA_SERVER_KEY}
+      MF_OTA_CA_CERTS: ${MF_OTA_CA_CERTS}
+      MF_OTA_CLIENT_TLS: ${MF_OTA_CLIENT_TLS}
+      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
+      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
+      MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
+      MF_OTA_ES_URL: ${MF_OTA_ES_URL}
+      MF_OTA_FIRMWARE_URL: ${MF_OTA_FIRMWARE_URL}
+      MF_OTA_TIMEOUT_CHECK_INTERVAL: ${MF_OTA_TIMEOUT_CHECK_INTERVAL}
+      MF_BROKER_URL: ${MF_NATS_URL}
+    ports:
+      - ${MF_OTA_HTTP_PORT}:${MF_OTA_HTTP_PORT}
     networks:
       - mainfluxlabs-base-net
 
@@ -1077,6 +1209,8 @@ services:
       MF_CERTS_CHECK_TIME: ${MF_CERTS_CHECK_TIME}
       MF_CERTS_CRL_PATH: ${MF_CERTS_CRL_PATH}
       MF_CERTS_ES_URL: ${MF_CERTS_ES_URL}
+      MF_CERTS_ES_STREAM_MAXLEN: ${MF_CERTS_ES_STREAM_MAXLEN}
+      MF_CERTS_ES_BUFFER_SIZE: ${MF_CERTS_ES_BUFFER_SIZE}
     volumes:
       - ./ssl/certs/ca.key:/etc/ssl/certs/ca.key
       - ./ssl/certs/ca.crt:/etc/ssl/certs/ca.crt

@@ -61,7 +61,15 @@ var X86 struct {
 	HasBMI2             bool // Bit manipulation instruction set 2
 	HasCX16             bool // Compare and exchange 16 Bytes
 	HasERMS             bool // Enhanced REP for MOVSB and STOSB
+<<<<<<< HEAD
 	HasFMA              bool // Fused-multiply-add instructions
+=======
+	HasF16C             bool // 16-bit floating-point conversion instructions
+	HasFMA              bool // Fused-multiply-add instructions
+	HasLAHF             bool // LAHF/SAHF available in 64-bit mode
+	HasLZCNT            bool // Leading zeros count instruction
+	HasMOVBE            bool // Move data after byte swap
+>>>>>>> 104591c7979397b9f02c7640c5e8a4d22986f172
 	HasOSXSAVE          bool // OS supports XSAVE/XRESTOR for saving/restoring XMM registers.
 	HasPCLMULQDQ        bool // PCLMULQDQ instruction - most often used for AES-GCM
 	HasPOPCNT           bool // Hamming weight instruction POPCNT.
@@ -75,6 +83,10 @@ var X86 struct {
 	HasAVXIFMA          bool // Advanced vector extension Integer Fused Multiply Add
 	HasAVXVNNI          bool // Advanced vector extension Vector Neural Network Instructions
 	HasAVXVNNIInt8      bool // Advanced vector extension Vector Neural Network Int8 instructions
+<<<<<<< HEAD
+=======
+	HasXSAVE            bool // XSAVE/XRSTOR/XSETBV/XGETBV instructions (hardware support; see also HasOSXSAVE)
+>>>>>>> 104591c7979397b9f02c7640c5e8a4d22986f172
 	_                   CacheLinePad
 }
 
@@ -182,12 +194,22 @@ var MIPS64X struct {
 // require kernel support to work (DARN, SCV), so there are feature bits for
 // those as well. The struct is padded to avoid false sharing.
 var PPC64 struct {
+<<<<<<< HEAD
 	_        CacheLinePad
 	HasDARN  bool // Hardware random number generator (requires kernel enablement)
 	HasSCV   bool // Syscall vectored (requires kernel enablement)
 	IsPOWER8 bool // ISA v2.07 (POWER8)
 	IsPOWER9 bool // ISA v3.00 (POWER9), implies IsPOWER8
 	_        CacheLinePad
+=======
+	_         CacheLinePad
+	HasDARN   bool // Hardware random number generator (requires kernel enablement)
+	HasSCV    bool // Syscall vectored (requires kernel enablement)
+	IsPOWER8  bool // ISA v2.07 (POWER8)
+	IsPOWER9  bool // ISA v3.00 (POWER9), implies IsPOWER8
+	IsPOWER10 bool // ISA v3.1 (POWER10 and POWER11; POWER11 did not add a new architected level), implies IsPOWER9
+	_         CacheLinePad
+>>>>>>> 104591c7979397b9f02c7640c5e8a4d22986f172
 }
 
 // S390X contains the supported CPU features of the current IBM Z
@@ -248,13 +270,30 @@ var RISCV64 struct {
 	HasZvks           bool // ShangMi Algorithm Suite
 	HasZvksc          bool // ShangMi Algorithm Suite with carryless multiplication
 	HasZvksg          bool // ShangMi Algorithm Suite with GCM
+<<<<<<< HEAD
 	_                 CacheLinePad
 }
 
+=======
+	VLENB             uint // Vector register length in bytes, 0 if undetected
+	_                 CacheLinePad
+}
+
+// doDerived, if non-nil, is called after processing GODEBUG to set "derived"
+// feature flags.
+var doDerived func()
+
+>>>>>>> 104591c7979397b9f02c7640c5e8a4d22986f172
 func init() {
 	archInit()
 	initOptions()
 	processOptions()
+<<<<<<< HEAD
+=======
+	if doDerived != nil {
+		doDerived()
+	}
+>>>>>>> 104591c7979397b9f02c7640c5e8a4d22986f172
 }
 
 // options contains the cpu debug options that can be used in GODEBUG.

@@ -69,6 +69,19 @@ func (lm *loggingMiddleware) LogoutAll(ctx context.Context, token string) (err e
 	return lm.svc.LogoutAll(ctx, token)
 }
 
+func (lm *loggingMiddleware) RevokeAPIKeys(ctx context.Context, userID string) (err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method revoke_api_keys for user id %s took %s to complete", userID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.RevokeAPIKeys(ctx, userID)
+}
+
 func (lm *loggingMiddleware) RevokeSessions(ctx context.Context, userID string) (err error) {
 	defer func(begin time.Time) {
 		message := fmt.Sprintf("Method revoke_sessions for user id %s took %s to complete", userID, time.Since(begin))
@@ -153,6 +166,19 @@ func (lm *loggingMiddleware) Identify(ctx context.Context, key string) (_ auth.I
 	}(time.Now())
 
 	return lm.svc.Identify(ctx, key)
+}
+
+func (lm *loggingMiddleware) IdentifyRecovery(ctx context.Context, token string) (_ auth.Identity, err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method identify_recovery took %s to complete", time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.IdentifyRecovery(ctx, token)
 }
 
 func (lm *loggingMiddleware) Authorize(ctx context.Context, ar auth.AuthzReq) (err error) {
@@ -250,7 +276,49 @@ func (lm *loggingMiddleware) GetOwnerIDByOrg(ctx context.Context, orgID string) 
 	return lm.svc.GetOwnerIDByOrg(ctx, orgID)
 }
 
-func (lm *loggingMiddleware) CreateOrgMemberships(ctx context.Context, token, orgID string, oms ...auth.OrgMembership) (err error) {
+func (lm *loggingMiddleware) GetAdminsByOrg(ctx context.Context, orgID string) (_ []auth.OrgMembership, err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method get_admins_by_org for org id %s took %s to complete",
+			orgID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetAdminsByOrg(ctx, orgID)
+}
+
+func (lm *loggingMiddleware) GetOrgIDsByAdmin(ctx context.Context, memberID string) (_ []string, err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method get_org_ids_by_admin for member id %s took %s to complete",
+			memberID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetOrgIDsByAdmin(ctx, memberID)
+}
+
+func (lm *loggingMiddleware) GetOrgMembership(ctx context.Context, orgID, memberID string) (_ auth.OrgMembership, err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method get_org_membership for org %s member %s took %s to complete",
+			orgID, memberID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetOrgMembership(ctx, orgID, memberID)
+}
+
+func (lm *loggingMiddleware) CreateOrgMemberships(ctx context.Context, token, orgID string, oms ...auth.OrgMembership) (_ []auth.OrgMembership, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method create_org_memberships by user %s, org id %s took %s to complete", email, orgID, time.Since(begin))
@@ -292,7 +360,7 @@ func (lm *loggingMiddleware) ListOrgMemberships(ctx context.Context, token, orgI
 	return lm.svc.ListOrgMemberships(ctx, token, orgID, pm)
 }
 
-func (lm *loggingMiddleware) UpdateOrgMemberships(ctx context.Context, token, orgID string, oms ...auth.OrgMembership) (err error) {
+func (lm *loggingMiddleware) UpdateOrgMemberships(ctx context.Context, token, orgID string, oms ...auth.OrgMembership) (_ []auth.OrgMembership, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method update_org_memberships by user %s, org id %s took %s to complete", email, orgID, time.Since(begin))
@@ -374,6 +442,34 @@ func (lm *loggingMiddleware) RetrieveRole(ctx context.Context, id string) (_ str
 	return lm.svc.RetrieveRole(ctx, id)
 }
 
+func (lm *loggingMiddleware) RetrieveRoles(ctx context.Context, ids []string) (_ map[string]string, err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method retrieve_roles for %d ids took %s to complete",
+			len(ids), time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.RetrieveRoles(ctx, ids)
+}
+
+func (lm *loggingMiddleware) UnassignRole(ctx context.Context, id string) (err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method unassign_role for id %s took %s to complete",
+			id, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.UnassignRole(ctx, id)
+}
+
 func (lm *loggingMiddleware) CreateOrgInvite(ctx context.Context, token string, oi auth.OrgInvite, invRedirectPath string) (_ auth.OrgInvite, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
@@ -406,7 +502,7 @@ func (lm *loggingMiddleware) CreateDormantOrgInvite(ctx context.Context, token s
 	return lm.svc.CreateDormantOrgInvite(ctx, token, oi, platformInviteID)
 }
 
-func (lm *loggingMiddleware) RevokeOrgInvite(ctx context.Context, token, inviteID string) (err error) {
+func (lm *loggingMiddleware) RevokeOrgInvite(ctx context.Context, token, inviteID string) (_ auth.OrgInvite, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method revoke_org_invite by user %s, invite id %s took %s to complete", email, inviteID, time.Since(begin))
@@ -421,7 +517,7 @@ func (lm *loggingMiddleware) RevokeOrgInvite(ctx context.Context, token, inviteI
 	return lm.svc.RevokeOrgInvite(ctx, token, inviteID)
 }
 
-func (lm *loggingMiddleware) RespondOrgInvite(ctx context.Context, token, inviteID string, accept bool) (err error) {
+func (lm *loggingMiddleware) RespondOrgInvite(ctx context.Context, token, inviteID string, accept bool) (_ auth.OrgInvite, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method respond_org_invite by user %s, invite id %s and accept %t took %s to complete", email, inviteID, accept, time.Since(begin))

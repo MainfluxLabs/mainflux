@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	mfxsdk "github.com/MainfluxLabs/mainflux/pkg/sdk/go"
 	"github.com/fatih/color"
 	prettyjson "github.com/hokaccha/go-prettyjson"
@@ -30,6 +31,10 @@ var (
 	Subtopic string = ""
 	// RawOutput raw output mode
 	RawOutput bool = false
+	// HTTPAdapterURL HTTP adapter base URL
+	HTTPAdapterURL string = ""
+	// TLSVerification TLS certificate verification mode
+	TLSVerification bool = false
 	// ThingID query parameter
 	ThingID string = ""
 	// Protocol query parameter
@@ -40,10 +45,8 @@ var (
 	To int64 = 0
 	// Dir sort direction query parameter (asc/desc)
 	Dir string = ""
-	// Key JSON payload key query parameter
-	Key string = ""
-	// Value JSON payload value query parameter
-	Value string = ""
+	// KeyVal JSON payload key-value pairs in the key:value, key or :value form, where the first colon separates the key from the value
+	KeyVal []string
 	// AggInterval aggregation interval (microsecond, millisecond, second, minute, hour, day, week, month, year)
 	AggInterval string = ""
 	// AggValue aggregation value
@@ -128,6 +131,12 @@ func buildJSONPageMetadata() mfxsdk.JSONPageMetadata {
 		aggFields = strings.Split(AggField, ",")
 	}
 
+	var keyValues []domain.KeyValue
+	for _, entry := range KeyVal {
+		key, value, _ := strings.Cut(entry, domain.KeyValueSeparator)
+		keyValues = append(keyValues, domain.KeyValue{Key: key, Value: value})
+	}
+
 	return mfxsdk.JSONPageMetadata{
 		Offset:      uint64(Offset),
 		Limit:       uint64(Limit),
@@ -136,8 +145,7 @@ func buildJSONPageMetadata() mfxsdk.JSONPageMetadata {
 		Protocol:    Protocol,
 		From:        From,
 		To:          To,
-		Key:         Key,
-		Value:       Value,
+		KeyValues:   keyValues,
 		Comparator:  Comparator,
 		AggInterval: AggInterval,
 		AggValue:    uint64(AggValue),

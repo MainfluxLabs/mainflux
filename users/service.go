@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
@@ -25,9 +26,9 @@ const (
 	EnabledStatusKey  = domain.EnabledStatusKey
 	DisabledStatusKey = domain.DisabledStatusKey
 	AllStatusKey      = domain.AllStatusKey
-	rootAdminRole     = "root"
 	GoogleProvider    = "google"
 	GitHubProvider    = "github"
+	OIDCProvider      = "oidc"
 )
 
 var (
@@ -45,6 +46,22 @@ var (
 
 	// ErrSelfRegisterDisabled indicates that self-registration is disabled in the service config.
 	ErrSelfRegisterDisabled = errors.New("self register disabled")
+
+	// ErrInvalidPlatformOwnerCredentials indicates that the configured platform owner e-mail
+	// or password is invalid.
+	ErrInvalidPlatformOwnerCredentials = errors.New("invalid platform owner e-mail or password")
+
+	// ErrEmailNotVerified indicates that the identity provider did not verify the user e-mail.
+	ErrEmailNotVerified = errors.New("e-mail not verified by identity provider")
+
+	// ErrPlatformRoleAssigned indicates that the user already has a platform role.
+	ErrPlatformRoleAssigned = errors.New("the user already has a platform role")
+
+	// ErrNotPlatformAdmin indicates that the user does not have the platform admin role.
+	ErrNotPlatformAdmin = errors.New("the user does not have the platform admin role")
+
+	// ErrDisabledUser indicates that the operation is not allowed for a disabled user.
+	ErrDisabledUser = errors.New("the user is disabled")
 )
 
 type (
@@ -77,10 +94,9 @@ type Service interface {
 	// for admin.
 	Register(ctx context.Context, token string, user User) (string, error)
 
-	// RegisterAdmin creates new root admin account. In case of the failed registration, a
-	// non-nil error value is returned. The user registration is only allowed
-	// for root admin.
-	RegisterAdmin(ctx context.Context, user User) error
+	// RegisterPlatformOwner creates the platform owner account, validating e-mail and password on creation.
+	// Existing user with given e-mail is assigned the platform owner role and password is ignored.
+	RegisterPlatformOwner(ctx context.Context, user User) error
 
 	// Login authenticates the user given its credentials. Successful
 	// authentication generates new access token. Failed invocations are
@@ -95,7 +111,7 @@ type Service interface {
 	OAuthLogin(provider string) (data OAuthLoginData, err error)
 
 	// OAuthCallback exchanges the OAuth code for user info and logs in/creates the user.
-	OAuthCallback(ctx context.Context, data OAuthCallbackData) (string, error)
+	OAuthCallback(ctx context.Context, data OAuthCallbackData) (OAuthCallbackResult, error)
 
 	// ViewUser retrieves user info for a given user ID and an authorized token.
 	ViewUser(ctx context.Context, token, id string) (User, error)
@@ -134,11 +150,26 @@ type Service interface {
 	// DisableUser logically disables the user identified with the provided ID
 	DisableUser(ctx context.Context, token, id string) error
 
-	// Backup returns admin, all users, and all OAuth identities. Only accessible by admin.
+	// Impersonate issues a login token for the user identified with the provided ID,
+	// on behalf of the platform admin identified by the provided token.
+	// Only the platform owner is allowed to impersonate a platform admin.
+	Impersonate(ctx context.Context, token, id string) (string, error)
+
+	// AssignAdminRole assigns the platform admin role to the user with the provided ID.
+	// Only the platform owner is allowed to assign it.
+	AssignAdminRole(ctx context.Context, token, id string) error
+
+	// UnassignAdminRole unassigns the platform admin role from the user with the provided ID.
+	// Only the platform owner is allowed to unassign it.
+	UnassignAdminRole(ctx context.Context, token, id string) error
+
+	// Backup returns the platform owner, all users, and all OAuth identities.
+	// Only accessible by the platform owner.
 	Backup(ctx context.Context, token string) (User, []User, []Identity, error)
 
-	// Restore restores users and OAuth identities from backup. Only accessible by admin.
-	Restore(ctx context.Context, token string, admin User, users []User, identities []Identity) error
+	// Restore restores users and OAuth identities from backup.
+	// Only accessible by the platform owner.
+	Restore(ctx context.Context, token string, platformOwner User, users []User, identities []Identity) error
 
 	PlatformInvites
 }
@@ -161,12 +192,16 @@ type usersService struct {
 	emailVerifyEnabled  bool
 	selfRegisterEnabled bool
 	hasher              Hasher
+	legacyHasher        Hasher
 	email               Emailer
 	auth                domain.AuthClient
 	idProvider          uuid.IDProvider
 	googleOAuth         oauth2.Config
 	githubOAuth         oauth2.Config
+	oidc                *oidcClient
 	urls                ConfigURLs
+	passMinLength       int
+	logger              logger.Logger
 }
 
 // Config holds configuration values for the users service.
@@ -176,11 +211,13 @@ type Config struct {
 	SelfRegisterEnabled bool
 	GoogleOAuth         oauth2.Config
 	GitHubOAuth         oauth2.Config
+	OIDC                OIDCConfig
 	URLs                ConfigURLs
+	PassMinLength       int
 }
 
 // New instantiates the users service implementation
-func New(users UserRepository, verifications EmailVerificationRepository, invites PlatformInvitesRepository, identity IdentityRepository, hasher Hasher, auth domain.AuthClient, e Emailer, idp uuid.IDProvider, c Config) Service {
+func New(users UserRepository, verifications EmailVerificationRepository, invites PlatformInvitesRepository, identity IdentityRepository, hasher, legacyHasher Hasher, auth domain.AuthClient, e Emailer, idp uuid.IDProvider, logger logger.Logger, c Config) Service {
 	return &usersService{
 		users:               users,
 		emailVerifications:  verifications,
@@ -190,18 +227,26 @@ func New(users UserRepository, verifications EmailVerificationRepository, invite
 		emailVerifyEnabled:  c.EmailVerifyEnabled,
 		selfRegisterEnabled: c.SelfRegisterEnabled,
 		hasher:              hasher,
+		legacyHasher:        legacyHasher,
 		auth:                auth,
 		email:               e,
 		idProvider:          idp,
 		googleOAuth:         c.GoogleOAuth,
 		githubOAuth:         c.GitHubOAuth,
+		oidc:                newOIDCClient(c.OIDC),
 		urls:                c.URLs,
+		passMinLength:       c.PassMinLength,
+		logger:              logger,
 	}
 }
 
 func (svc usersService) SelfRegister(ctx context.Context, user User, redirectPath string) (string, error) {
 	if !svc.selfRegisterEnabled {
 		return "", ErrSelfRegisterDisabled
+	}
+
+	if err := ValidatePassword(user.Password, user.Email, svc.passMinLength); err != nil {
+		return "", err
 	}
 
 	_, err := svc.users.RetrieveByEmail(ctx, user.Email)
@@ -213,7 +258,7 @@ func (svc usersService) SelfRegister(ctx context.Context, user User, redirectPat
 		return "", dbutil.ErrConflict
 	}
 
-	hash, err := svc.hasher.Hash(user.Password)
+	hash, err := svc.hashPassword(user.Password)
 	if err != nil {
 		return "", errors.Wrap(dbutil.ErrMalformedEntity, err)
 	}
@@ -279,7 +324,11 @@ func (svc usersService) RegisterByInvite(ctx context.Context, user User, inviteI
 		return "", err
 	}
 
-	hash, err := svc.hasher.Hash(user.Password)
+	if err := ValidatePassword(user.Password, user.Email, svc.passMinLength); err != nil {
+		return "", err
+	}
+
+	hash, err := svc.hashPassword(user.Password)
 	if err != nil {
 		return "", errors.Wrap(dbutil.ErrMalformedEntity, err)
 	}
@@ -343,7 +392,7 @@ func (svc usersService) VerifyEmail(ctx context.Context, confirmationToken strin
 	return userID, nil
 }
 
-func (svc usersService) RegisterAdmin(ctx context.Context, user User) error {
+func (svc usersService) RegisterPlatformOwner(ctx context.Context, user User) error {
 	if u, err := svc.users.RetrieveByEmail(context.Background(), user.Email); err == nil {
 		role, err := svc.auth.RetrieveRole(ctx, u.ID)
 		if err != nil {
@@ -351,15 +400,27 @@ func (svc usersService) RegisterAdmin(ctx context.Context, user User) error {
 		}
 
 		switch role {
-		case domain.RoleRootAdmin:
+		case domain.PlatformOwner:
 			return nil
-		default:
-			if err := svc.auth.AssignRole(ctx, u.ID, domain.RoleRootAdmin); err != nil {
+		case domain.PlatformAdmin:
+			if err := svc.auth.UnassignRole(ctx, u.ID); err != nil {
 				return err
 			}
 		}
 
+		if err := svc.auth.AssignRole(ctx, u.ID, domain.PlatformOwner); err != nil {
+			return err
+		}
+
 		return nil
+	}
+
+	if err := user.Validate(); err != nil {
+		return errors.Wrap(ErrInvalidPlatformOwnerCredentials, err)
+	}
+
+	if err := ValidatePassword(user.Password, user.Email, svc.passMinLength); err != nil {
+		return errors.Wrap(ErrInvalidPlatformOwnerCredentials, err)
 	}
 
 	uid, err := svc.idProvider.ID()
@@ -368,7 +429,7 @@ func (svc usersService) RegisterAdmin(ctx context.Context, user User) error {
 	}
 	user.ID = uid
 
-	hash, err := svc.hasher.Hash(user.Password)
+	hash, err := svc.hashPassword(user.Password)
 	if err != nil {
 		return errors.Wrap(dbutil.ErrMalformedEntity, err)
 	}
@@ -380,7 +441,7 @@ func (svc usersService) RegisterAdmin(ctx context.Context, user User) error {
 		return err
 	}
 
-	if err := svc.auth.AssignRole(ctx, user.ID, domain.RoleRootAdmin); err != nil {
+	if err := svc.auth.AssignRole(ctx, user.ID, domain.PlatformOwner); err != nil {
 		return err
 	}
 
@@ -388,7 +449,11 @@ func (svc usersService) RegisterAdmin(ctx context.Context, user User) error {
 }
 
 func (svc usersService) Register(ctx context.Context, token string, user User) (string, error) {
-	if err := svc.isAdmin(ctx, token); err != nil {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
+		return "", err
+	}
+
+	if err := ValidatePassword(user.Password, user.Email, svc.passMinLength); err != nil {
 		return "", err
 	}
 
@@ -399,7 +464,7 @@ func (svc usersService) Register(ctx context.Context, token string, user User) (
 
 	user.ID = uid
 
-	hash, err := svc.hasher.Hash(user.Password)
+	hash, err := svc.hashPassword(user.Password)
 	if err != nil {
 		return "", errors.Wrap(dbutil.ErrMalformedEntity, err)
 	}
@@ -429,7 +494,7 @@ func (svc usersService) Login(ctx context.Context, user User) (string, error) {
 	if dbUser.Password == "" {
 		return "", errors.ErrAuthentication
 	}
-	if err := svc.hasher.Compare(user.Password, dbUser.Password); err != nil {
+	if err := svc.comparePassword(ctx, dbUser, user.Password); err != nil {
 		return "", errors.Wrap(errors.ErrAuthentication, err)
 	}
 	return svc.issue(ctx, dbUser.ID, dbUser.Email, domain.LoginKey)
@@ -438,7 +503,7 @@ func (svc usersService) Login(ctx context.Context, user User) (string, error) {
 func (svc usersService) RefreshToken(ctx context.Context, token string) (string, error) {
 	t, err := svc.auth.RefreshToken(ctx, token)
 	if err != nil {
-		return "", errors.Wrap(errors.ErrAuthentication, err)
+		return "", err
 	}
 
 	return t, nil
@@ -451,6 +516,14 @@ func (svc usersService) OAuthLogin(provider string) (data OAuthLoginData, err er
 		oauthCfg = svc.googleOAuth
 	case GitHubProvider:
 		oauthCfg = svc.githubOAuth
+	case OIDCProvider:
+		if !svc.oidc.enabled() {
+			return OAuthLoginData{}, apiutil.ErrInvalidProvider
+		}
+		oauthCfg, err = svc.oidc.oauthConfig()
+		if err != nil {
+			return OAuthLoginData{}, err
+		}
 	default:
 		return OAuthLoginData{}, apiutil.ErrInvalidProvider
 	}
@@ -464,70 +537,92 @@ func (svc usersService) OAuthLogin(provider string) (data OAuthLoginData, err er
 	return data, nil
 }
 
-func (svc usersService) OAuthCallback(ctx context.Context, data OAuthCallbackData) (string, error) {
-	var email, providerUserID string
+func (svc usersService) OAuthCallback(ctx context.Context, data OAuthCallbackData) (OAuthCallbackResult, error) {
+	var providerUser oauthUser
 	var err error
 
 	switch data.Provider {
 	case GoogleProvider:
-		email, providerUserID, err = svc.fetchGoogleUser(ctx, data.Code, data.Verifier)
+		providerUser, err = svc.fetchGoogleUser(ctx, data.Code, data.Verifier)
 	case GitHubProvider:
-		email, providerUserID, err = svc.fetchGitHubUser(ctx, data.Code, data.Verifier)
+		providerUser, err = svc.fetchGitHubUser(ctx, data.Code, data.Verifier)
+	case OIDCProvider:
+		providerUser, err = svc.fetchOIDCUser(ctx, data.Code, data.Verifier)
 	default:
-		return "", apiutil.ErrInvalidProvider
+		return OAuthCallbackResult{}, apiutil.ErrInvalidProvider
 	}
 
 	if err != nil {
-		return "", err
+		return OAuthCallbackResult{}, err
 	}
 
-	user, err := svc.handleIdentity(ctx, data.Provider, email, providerUserID, data.InviteID, data.RedirectPath)
+	user, registered, err := svc.handleIdentity(ctx, providerUser, data.InviteID, data.RedirectPath)
 	if err != nil {
-		return "", err
+		return OAuthCallbackResult{}, err
 	}
 
 	token, err := svc.issue(ctx, user.ID, user.Email, domain.LoginKey)
 	if err != nil {
-		return "", err
+		return OAuthCallbackResult{}, err
 	}
 
-	redirectURL := fmt.Sprintf("%s#token=%s", svc.urls.RedirectLoginURL, token)
-	return redirectURL, nil
+	res := OAuthCallbackResult{
+		RedirectURL: fmt.Sprintf("%s#token=%s", svc.urls.RedirectLoginURL, token),
+		User:        user,
+		Registered:  registered,
+	}
+
+	return res, nil
 }
 
-func (svc usersService) fetchGoogleUser(ctx context.Context, code, verifier string) (string, string, error) {
+// oauthUser holds the user identity returned by an OAuth provider.
+type oauthUser struct {
+	provider       string
+	providerUserID string
+	email          string
+	emailVerified  bool
+}
+
+func (svc usersService) fetchGoogleUser(ctx context.Context, code, verifier string) (oauthUser, error) {
 	oauthToken, err := svc.googleOAuth.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return "", "", err
+		return oauthUser{}, err
 	}
 	client := svc.googleOAuth.Client(ctx, oauthToken)
 	resp, err := client.Get(svc.urls.GoogleUserInfoURL)
 	if err != nil {
-		return "", "", err
+		return oauthUser{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", "", errors.ErrAuthentication
+		return oauthUser{}, errors.ErrAuthentication
 	}
 
 	var gUser struct {
-		ID    string `json:"id"`
-		Email string `json:"email"`
+		ID            string `json:"id"`
+		Email         string `json:"email"`
+		VerifiedEmail bool   `json:"verified_email"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&gUser); err != nil {
-		return "", "", err
+		return oauthUser{}, err
 	}
 	if gUser.Email == "" || gUser.ID == "" {
-		return "", "", errors.ErrAuthentication
+		return oauthUser{}, errors.ErrAuthentication
 	}
 
-	return gUser.Email, gUser.ID, nil
+	googleUser := oauthUser{
+		provider:       GoogleProvider,
+		providerUserID: gUser.ID,
+		email:          gUser.Email,
+		emailVerified:  gUser.VerifiedEmail,
+	}
+	return googleUser, nil
 }
 
-func (svc usersService) fetchGitHubUser(ctx context.Context, code, verifier string) (string, string, error) {
+func (svc usersService) fetchGitHubUser(ctx context.Context, code, verifier string) (oauthUser, error) {
 	oauthToken, err := svc.githubOAuth.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return "", "", err
+		return oauthUser{}, err
 	}
 	client := svc.githubOAuth.Client(ctx, oauthToken)
 
@@ -536,28 +631,28 @@ func (svc usersService) fetchGitHubUser(ctx context.Context, code, verifier stri
 	}
 	resp, err := client.Get(svc.urls.GitHubUserInfoURL)
 	if err != nil {
-		return "", "", err
+		return oauthUser{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", "", errors.ErrAuthentication
+		return oauthUser{}, errors.ErrAuthentication
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&gUser); err != nil {
-		return "", "", err
+		return oauthUser{}, err
 	}
 	if gUser.ID == 0 {
-		return "", "", errors.ErrAuthentication
+		return oauthUser{}, errors.ErrAuthentication
 	}
 	providerUserID := strconv.FormatInt(gUser.ID, 10)
 
 	resp2, err := client.Get(svc.urls.GitHubUserEmailsURL)
 	if err != nil {
-		return "", "", err
+		return oauthUser{}, err
 	}
 	defer resp2.Body.Close()
 	if resp2.StatusCode != http.StatusOK {
-		return "", "", errors.ErrAuthentication
+		return oauthUser{}, errors.ErrAuthentication
 	}
 
 	var emails []struct {
@@ -566,7 +661,7 @@ func (svc usersService) fetchGitHubUser(ctx context.Context, code, verifier stri
 		Verified bool   `json:"verified"`
 	}
 	if err := json.NewDecoder(resp2.Body).Decode(&emails); err != nil {
-		return "", "", err
+		return oauthUser{}, err
 	}
 
 	email := ""
@@ -577,84 +672,149 @@ func (svc usersService) fetchGitHubUser(ctx context.Context, code, verifier stri
 		}
 	}
 	if email == "" {
-		return "", "", errors.ErrAuthentication
+		return oauthUser{}, errors.ErrAuthentication
 	}
 
-	return email, providerUserID, nil
+	// Only a verified primary e-mail is selected above.
+	githubUser := oauthUser{
+		provider:       GitHubProvider,
+		providerUserID: providerUserID,
+		email:          email,
+		emailVerified:  true,
+	}
+	return githubUser, nil
 }
 
-// handleIdentity resolves or creates a User for an OAuth login flow.
-// It first checks for an existing provider identity. If found, it returns the
-// linked user (syncing their e-mail if it changed). Otherwise, it looks up or
-// creates a user by e-mail, handling invite validation if needed, and saves a
-// new identity record linking the provider to that user.
-func (svc usersService) handleIdentity(ctx context.Context, provider, email, providerUserID, inviteID, redirectPath string) (User, error) {
-	identity, err := svc.identity.Retrieve(ctx, provider, providerUserID)
+func (svc usersService) fetchOIDCUser(ctx context.Context, code, verifier string) (oauthUser, error) {
+	if !svc.oidc.enabled() {
+		return oauthUser{}, apiutil.ErrInvalidProvider
+	}
+
+	oauthCfg, err := svc.oidc.oauthConfig()
+	if err != nil {
+		return oauthUser{}, err
+	}
+
+	idTokenVerifier, err := svc.oidc.verifier()
+	if err != nil {
+		return oauthUser{}, err
+	}
+
+	ctx = svc.oidc.httpContext(ctx)
+
+	oauthToken, err := oauthCfg.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	if err != nil {
+		return oauthUser{}, errors.Wrap(errors.ErrAuthentication, err)
+	}
+
+	rawIDToken, ok := oauthToken.Extra("id_token").(string)
+	if !ok || rawIDToken == "" {
+		return oauthUser{}, errors.ErrAuthentication
+	}
+
+	idToken, err := idTokenVerifier.Verify(ctx, rawIDToken)
+	if err != nil {
+		return oauthUser{}, errors.Wrap(errors.ErrAuthentication, err)
+	}
+
+	claims, err := svc.oidc.emailClaims(ctx, idToken, oauthToken)
+	if err != nil {
+		return oauthUser{}, err
+	}
+
+	if claims.Email == "" || idToken.Subject == "" {
+		return oauthUser{}, errors.ErrAuthentication
+	}
+
+	oidcUser := oauthUser{
+		provider:       OIDCProvider,
+		providerUserID: oidcIdentityID(idToken.Issuer, idToken.Subject),
+		email:          claims.Email,
+		emailVerified:  claims.verified(),
+	}
+	return oidcUser, nil
+}
+
+// handleIdentity returns the user linked to the provider identity,
+// or links or creates one by e-mail, and reports whether it created the user.
+func (svc usersService) handleIdentity(ctx context.Context, providerUser oauthUser, inviteID, redirectPath string) (User, bool, error) {
+	identity, err := svc.identity.Retrieve(ctx, providerUser.provider, providerUser.providerUserID)
 	if err != nil && !errors.Contains(err, dbutil.ErrNotFound) {
-		return User{}, err
+		return User{}, false, err
 	}
 
 	if identity.UserID != "" {
 		user, err := svc.users.RetrieveByID(ctx, identity.UserID)
 		if err != nil {
-			return User{}, err
+			return User{}, false, err
 		}
 		if user.Status != EnabledStatusKey {
-			return User{}, errors.ErrAuthentication
+			return User{}, false, errors.ErrAuthentication
 		}
-		if user.Email != email {
-			user.Email = email
+		if user.Email != providerUser.email && providerUser.emailVerified {
+			user.Email = providerUser.email
 			if err := svc.users.Update(ctx, user); err != nil {
-				return User{}, err
+				return User{}, false, err
 			}
 		}
-		return user, nil
+		return user, false, nil
 	}
 
-	user, err := svc.users.RetrieveByEmail(ctx, email)
+	var registered bool
+	user, err := svc.users.RetrieveByEmail(ctx, providerUser.email)
+	if err == nil && !providerUser.emailVerified {
+		// An unverified e-mail does not prove ownership of an existing account.
+		return User{}, false, errors.Wrap(errors.ErrAuthentication, ErrEmailNotVerified)
+	}
 	if err != nil {
 		if !errors.Contains(err, dbutil.ErrNotFound) {
-			return User{}, err
+			return User{}, false, err
 		}
 		if !svc.selfRegisterEnabled && inviteID == "" {
-			return User{}, ErrSelfRegisterDisabled
+			return User{}, false, ErrSelfRegisterDisabled
+		}
+		// Account creation requires a verified e-mail when e-mail verification is enabled.
+		// A platform invite already proves e-mail ownership.
+		if svc.emailVerifyEnabled && !providerUser.emailVerified && inviteID == "" {
+			return User{}, false, errors.Wrap(errors.ErrAuthentication, ErrEmailNotVerified)
 		}
 		if inviteID != "" {
-			if err := svc.ValidatePlatformInvite(ctx, inviteID, email); err != nil {
-				return User{}, err
+			if err := svc.ValidatePlatformInvite(ctx, inviteID, providerUser.email); err != nil {
+				return User{}, false, err
 			}
 		}
 		uid, err := svc.idProvider.ID()
 		if err != nil {
-			return User{}, err
+			return User{}, false, err
 		}
 		user = User{
 			ID:     uid,
-			Email:  email,
+			Email:  providerUser.email,
 			Status: EnabledStatusKey,
 		}
 		if _, err := svc.users.Save(ctx, user); err != nil {
-			return User{}, err
+			return User{}, false, err
 		}
+		registered = true
 		if inviteID != "" {
 			if err := svc.auth.ActivateOrgInvite(ctx, inviteID, user.ID, redirectPath); err != nil {
-				return User{}, err
+				return User{}, false, err
 			}
 		}
 	}
 
 	newIdentity := Identity{
 		UserID:         user.ID,
-		Provider:       provider,
-		ProviderUserID: providerUserID,
+		Provider:       providerUser.provider,
+		ProviderUserID: providerUser.providerUserID,
 	}
 	if err := svc.identity.Save(ctx, newIdentity); err != nil {
 		if !errors.Contains(err, dbutil.ErrConflict) {
-			return User{}, err
+			return User{}, false, err
 		}
 	}
 
-	return user, nil
+	return user, registered, nil
 }
 
 func (svc usersService) ViewUser(ctx context.Context, token, id string) (User, error) {
@@ -663,7 +823,7 @@ func (svc usersService) ViewUser(ctx context.Context, token, id string) (User, e
 		return User{}, err
 	}
 
-	if err := svc.isAdmin(ctx, token); err != nil {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
 		if user.id != id {
 			return User{}, errors.ErrAuthorization
 		}
@@ -674,12 +834,18 @@ func (svc usersService) ViewUser(ctx context.Context, token, id string) (User, e
 		return User{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
+	role, err := svc.auth.RetrieveRole(ctx, id)
+	if err != nil {
+		return User{}, err
+	}
+
 	return User{
 		ID:       id,
 		Email:    dbUser.Email,
 		Password: "",
 		Metadata: dbUser.Metadata,
 		Status:   dbUser.Status,
+		Role:     role,
 	}, nil
 }
 
@@ -694,27 +860,48 @@ func (svc usersService) ViewProfile(ctx context.Context, token string) (User, er
 		return User{}, errors.Wrap(errors.ErrAuthentication, err)
 	}
 
-	u := User{
+	role, err := svc.auth.RetrieveRole(ctx, ir.id)
+	if err != nil {
+		return User{}, err
+	}
+
+	return User{
 		ID:       dbUser.ID,
 		Email:    ir.email,
 		Metadata: dbUser.Metadata,
-	}
-
-	if err := svc.isAdmin(ctx, token); err != nil {
-		return u, nil
-	}
-
-	u.Role = rootAdminRole
-
-	return u, nil
+		Role:     role,
+	}, nil
 }
 
 func (svc usersService) ListUsers(ctx context.Context, token string, pm PageMetadata) (UsersPage, error) {
-	if err := svc.isAdmin(ctx, token); err != nil {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
 		return UsersPage{}, err
 	}
 
-	return svc.users.RetrieveByIDs(ctx, nil, pm)
+	up, err := svc.users.RetrieveByIDs(ctx, nil, pm)
+	if err != nil {
+		return UsersPage{}, err
+	}
+
+	if len(up.Users) == 0 {
+		return up, nil
+	}
+
+	ids := make([]string, 0, len(up.Users))
+	for _, u := range up.Users {
+		ids = append(ids, u.ID)
+	}
+
+	roles, err := svc.auth.RetrieveRoles(ctx, ids)
+	if err != nil {
+		return UsersPage{}, err
+	}
+
+	for i := range up.Users {
+		up.Users[i].Role = roles[up.Users[i].ID]
+	}
+
+	return up, nil
 }
 
 func (svc usersService) ListUsersByIDs(ctx context.Context, ids []string, pm PageMetadata) (UsersPage, error) {
@@ -741,7 +928,7 @@ func (svc usersService) Backup(ctx context.Context, token string) (User, []User,
 		return User{}, []User{}, []Identity{}, err
 	}
 
-	if err := svc.isAdmin(ctx, token); err != nil {
+	if err := svc.canAccessAsPlatformOwner(ctx, user.id); err != nil {
 		return User{}, []User{}, []Identity{}, err
 	}
 
@@ -750,10 +937,10 @@ func (svc usersService) Backup(ctx context.Context, token string) (User, []User,
 		return User{}, []User{}, []Identity{}, err
 	}
 
-	var admin User
+	var platformOwner User
 	for i, u := range users {
 		if u.Email == user.email {
-			admin = u
+			platformOwner = u
 			users = append(users[:i], users[i+1:]...)
 			break
 		}
@@ -764,19 +951,20 @@ func (svc usersService) Backup(ctx context.Context, token string) (User, []User,
 		return User{}, []User{}, []Identity{}, err
 	}
 
-	return admin, users, identities, nil
+	return platformOwner, users, identities, nil
 }
 
-func (svc usersService) Restore(ctx context.Context, token string, admin User, users []User, identities []Identity) error {
-	if err := svc.isAdmin(ctx, token); err != nil {
+func (svc usersService) Restore(ctx context.Context, token string, platformOwner User, users []User, identities []Identity) error {
+	ir, err := svc.identify(ctx, token)
+	if err != nil {
 		return err
 	}
 
-	if err := svc.users.UpdateUserMetadata(ctx, admin); err != nil {
+	if err := svc.canAccessAsPlatformOwner(ctx, ir.id); err != nil {
 		return err
 	}
 
-	if err := svc.auth.AssignRole(ctx, admin.ID, domain.RoleRootAdmin); err != nil {
+	if err := svc.restorePlatformOwner(ctx, ir, platformOwner); err != nil {
 		return err
 	}
 
@@ -825,11 +1013,11 @@ func (svc usersService) GenerateResetToken(ctx context.Context, email, redirectP
 }
 
 func (svc usersService) ResetPassword(ctx context.Context, resetToken, password string) error {
-	ir, err := svc.identify(ctx, resetToken)
+	identity, err := svc.auth.IdentifyRecovery(ctx, resetToken)
 	if err != nil {
 		return errors.Wrap(errors.ErrAuthentication, err)
 	}
-	u, err := svc.users.RetrieveByID(ctx, ir.id)
+	u, err := svc.users.RetrieveByID(ctx, identity.ID)
 	if err != nil {
 		return err
 	}
@@ -837,21 +1025,25 @@ func (svc usersService) ResetPassword(ctx context.Context, resetToken, password 
 		return dbutil.ErrNotFound
 	}
 
-	password, err = svc.hasher.Hash(password)
-	if err != nil {
-		return err
-	}
-	if err := svc.users.UpdatePassword(ctx, ir.email, password); err != nil {
+	if err := ValidatePassword(password, u.Email, svc.passMinLength); err != nil {
 		return err
 	}
 
-	return svc.auth.RevokeSessions(ctx, ir.id)
+	password, err = svc.hashPassword(password)
+	if err != nil {
+		return err
+	}
+	if err := svc.users.UpdatePassword(ctx, identity.Email, password); err != nil {
+		return err
+	}
+
+	return svc.auth.RevokeSessions(ctx, identity.ID)
 }
 
 func (svc usersService) ChangePassword(ctx context.Context, token, email, password, oldPassword string) error {
 	ir, err := svc.identify(ctx, token)
 	if err != nil {
-		return errors.Wrap(errors.ErrAuthentication, err)
+		return err
 	}
 
 	var userEmail, userID string
@@ -859,22 +1051,25 @@ func (svc usersService) ChangePassword(ctx context.Context, token, email, passwo
 	switch {
 	// Admin changes password for another user
 	case oldPassword == "" && email != "":
-		if err := svc.isAdmin(ctx, token); err != nil {
+		if err := svc.canAccessPlatform(ctx, token); err != nil {
 			return err
 		}
 		u, err := svc.users.RetrieveByEmail(ctx, email)
 		if err != nil {
 			return err
 		}
+		if err := svc.canModifyUser(ctx, ir.id, u.ID); err != nil {
+			return err
+		}
 		userEmail = email
 		userID = u.ID
 
 	case oldPassword != "" && email == "":
-		u := User{
-			Email:    ir.email,
-			Password: oldPassword,
+		dbUser, err := svc.users.RetrieveByEmail(ctx, ir.email)
+		if err != nil || dbUser.Password == "" {
+			return errors.ErrInvalidPassword
 		}
-		if _, err := svc.Login(ctx, u); err != nil {
+		if err := svc.comparePassword(ctx, dbUser, oldPassword); err != nil {
 			return errors.ErrInvalidPassword
 		}
 		userEmail = ir.email
@@ -884,7 +1079,11 @@ func (svc usersService) ChangePassword(ctx context.Context, token, email, passwo
 		return errors.ErrAuthentication
 	}
 
-	hashedPassword, err := svc.hasher.Hash(password)
+	if err := ValidatePassword(password, userEmail, svc.passMinLength); err != nil {
+		return err
+	}
+
+	hashedPassword, err := svc.hashPassword(password)
 	if err != nil {
 		return err
 	}
@@ -894,6 +1093,33 @@ func (svc usersService) ChangePassword(ctx context.Context, token, email, passwo
 	}
 
 	return svc.auth.RevokeSessions(ctx, userID)
+}
+
+func (svc usersService) hashPassword(password string) (string, error) {
+	return svc.hasher.Hash(NormalizePassword(password))
+}
+
+func (svc usersService) comparePassword(ctx context.Context, dbUser User, password string) error {
+	err := svc.hasher.Compare(NormalizePassword(password), dbUser.Password)
+	if !errors.Contains(err, ErrUnsupportedHash) {
+		return err
+	}
+
+	// Legacy hashes were created from the password as received, before normalization.
+	if err := svc.legacyHasher.Compare(password, dbUser.Password); err != nil {
+		return err
+	}
+
+	hash, err := svc.hashPassword(password)
+	if err == nil {
+		err = svc.users.UpdatePassword(ctx, dbUser.Email, hash)
+	}
+	if err != nil {
+		// Login still succeeds; the hash is replaced on a later login.
+		svc.logger.Warn(fmt.Sprintf("failed to replace legacy password hash of user %s: %s", dbUser.ID, err))
+	}
+
+	return nil
 }
 
 func (svc usersService) SendPasswordReset(_ context.Context, redirectPath, email, token string) error {
@@ -909,15 +1135,62 @@ func (svc usersService) EnableUser(ctx context.Context, token, id string) error 
 }
 
 func (svc usersService) DisableUser(ctx context.Context, token, id string) error {
-	if err := svc.changeStatus(ctx, token, id, DisabledStatusKey); err != nil {
-		return err
+	return svc.changeStatus(ctx, token, id, DisabledStatusKey)
+}
+
+func (svc usersService) Impersonate(ctx context.Context, token, id string) (string, error) {
+	admin, err := svc.identify(ctx, token)
+	if err != nil {
+		return "", err
 	}
 
-	return svc.auth.RevokeSessions(ctx, id)
+	if admin.impersonator != nil || admin.id == id {
+		return "", errors.ErrAuthorization
+	}
+
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
+		return "", err
+	}
+
+	target, err := svc.users.RetrieveByID(ctx, id)
+	if err != nil {
+		return "", errors.Wrap(dbutil.ErrNotFound, err)
+	}
+
+	if target.Status == DisabledStatusKey {
+		return "", ErrDisabledUser
+	}
+
+	targetRole, err := svc.auth.RetrieveRole(ctx, target.ID)
+	if err != nil {
+		return "", err
+	}
+
+	if targetRole == domain.PlatformOwner {
+		return "", errors.ErrAuthorization
+	}
+
+	if targetRole == domain.PlatformAdmin {
+		if err := svc.canAccessAsPlatformOwner(ctx, admin.id); err != nil {
+			return "", err
+		}
+	}
+
+	impersonator := domain.Identity{
+		ID:    admin.id,
+		Email: admin.email,
+	}
+
+	return svc.auth.IssueImpersonated(ctx, target.ID, target.Email, impersonator)
 }
 
 func (svc usersService) changeStatus(ctx context.Context, token, id, status string) error {
-	if _, err := svc.identify(ctx, token); err != nil {
+	ir, err := svc.identify(ctx, token)
+	if err != nil {
+		return err
+	}
+
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
 		return err
 	}
 
@@ -925,6 +1198,33 @@ func (svc usersService) changeStatus(ctx context.Context, token, id, status stri
 	if err != nil {
 		return errors.Wrap(dbutil.ErrNotFound, err)
 	}
+
+	if err := svc.canModifyUser(ctx, ir.id, id); err != nil {
+		return err
+	}
+
+	if status == DisabledStatusKey {
+		// A disabled user never holds a platform role, as the role cannot be assigned to one.
+		role, err := svc.auth.RetrieveRole(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		if role != "" {
+			return ErrPlatformRoleAssigned
+		}
+
+		// Credentials are revoked before the status check, so a retry after a failed revocation
+		// and a repeated disable of an already disabled user both revoke them.
+		if err := svc.auth.RevokeSessions(ctx, id); err != nil {
+			return err
+		}
+
+		if err := svc.auth.RevokeAPIKeys(ctx, id); err != nil {
+			return err
+		}
+	}
+
 	if dbUser.Status == status {
 		if status == DisabledStatusKey {
 			return ErrAlreadyDisabledUser
@@ -933,6 +1233,108 @@ func (svc usersService) changeStatus(ctx context.Context, token, id, status stri
 	}
 
 	return svc.users.ChangeStatus(ctx, id, status)
+}
+
+func (svc usersService) AssignAdminRole(ctx context.Context, token, id string) error {
+	ir, err := svc.identify(ctx, token)
+	if err != nil {
+		return err
+	}
+
+	if err := svc.canAccessAsPlatformOwner(ctx, ir.id); err != nil {
+		return err
+	}
+
+	dbUser, err := svc.users.RetrieveByID(ctx, id)
+	if err != nil {
+		return errors.Wrap(dbutil.ErrNotFound, err)
+	}
+
+	if dbUser.Status == DisabledStatusKey {
+		return ErrDisabledUser
+	}
+
+	role, err := svc.auth.RetrieveRole(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if role != "" {
+		return ErrPlatformRoleAssigned
+	}
+
+	return svc.auth.AssignRole(ctx, id, domain.PlatformAdmin)
+}
+
+func (svc usersService) UnassignAdminRole(ctx context.Context, token, id string) error {
+	ir, err := svc.identify(ctx, token)
+	if err != nil {
+		return err
+	}
+
+	if err := svc.canAccessAsPlatformOwner(ctx, ir.id); err != nil {
+		return err
+	}
+
+	role, err := svc.auth.RetrieveRole(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if role == domain.PlatformOwner {
+		return errors.ErrAuthorization
+	}
+
+	if role != domain.PlatformAdmin {
+		return ErrNotPlatformAdmin
+	}
+
+	// Sessions are revoked first so that a retry after a failed revocation still finds the role.
+	if err := svc.auth.RevokeSessions(ctx, id); err != nil {
+		return err
+	}
+
+	return svc.auth.UnassignRole(ctx, id)
+}
+
+// restorePlatformOwner assigns the platform owner role only to the configured platform owner.
+func (svc usersService) restorePlatformOwner(ctx context.Context, owner userIdentity, backupOwner User) error {
+	if backupOwner.Email != owner.email {
+		_, err := svc.users.Save(ctx, backupOwner)
+		return err
+	}
+
+	if err := svc.users.UpdateUserMetadata(ctx, backupOwner); err != nil {
+		return err
+	}
+
+	role, err := svc.auth.RetrieveRole(ctx, backupOwner.ID)
+	if err != nil {
+		return err
+	}
+
+	if role != domain.PlatformOwner {
+		if err := svc.auth.AssignRole(ctx, backupOwner.ID, domain.PlatformOwner); err != nil {
+			return err
+		}
+	}
+
+	if backupOwner.ID == owner.id {
+		return nil
+	}
+
+	// The platform owner user now has the ID from the backup,
+	// so its previous ID no longer holds the role.
+	prevRole, err := svc.auth.RetrieveRole(ctx, owner.id)
+	if err != nil {
+		return err
+	}
+
+	if prevRole == "" {
+		return nil
+	}
+
+	return svc.auth.UnassignRole(ctx, owner.id)
 }
 
 // Auth helpers
@@ -945,25 +1347,55 @@ func (svc usersService) issue(ctx context.Context, id, email string, keyType uin
 }
 
 type userIdentity struct {
-	id    string
-	email string
+	id           string
+	email        string
+	impersonator *domain.Identity
 }
 
 func (svc usersService) identify(ctx context.Context, token string) (userIdentity, error) {
 	identity, err := svc.auth.Identify(ctx, token)
 	if err != nil {
-		return userIdentity{}, errors.Wrap(errors.ErrAuthentication, err)
+		return userIdentity{}, err
 	}
 
-	return userIdentity{identity.ID, identity.Email}, nil
+	user := userIdentity{
+		id:           identity.ID,
+		email:        identity.Email,
+		impersonator: identity.Impersonator,
+	}
+
+	return user, nil
 }
 
-func (svc usersService) isAdmin(ctx context.Context, token string) error {
-	if err := svc.auth.Authorize(ctx, domain.AuthzReq{Token: token, Subject: domain.RootSub}); err != nil {
-		return errors.Wrap(errors.ErrAuthorization, err)
+func (svc usersService) canAccessPlatform(ctx context.Context, token string) error {
+	return svc.auth.Authorize(ctx, domain.AuthzReq{Token: token, Subject: domain.PlatformSub})
+}
+
+func (svc usersService) canAccessAsPlatformOwner(ctx context.Context, userID string) error {
+	role, err := svc.auth.RetrieveRole(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	if role != domain.PlatformOwner {
+		return errors.ErrAuthorization
 	}
 
 	return nil
+}
+
+// canModifyUser restricts the modification of users with a platform role to the platform owner.
+func (svc usersService) canModifyUser(ctx context.Context, callerID, userID string) error {
+	role, err := svc.auth.RetrieveRole(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	if role == "" {
+		return nil
+	}
+
+	return svc.canAccessAsPlatformOwner(ctx, callerID)
 }
 
 func generateRandomState() (string, error) {

@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/MainfluxLabs/mainflux/logger"
@@ -36,13 +35,13 @@ const (
 )
 
 // MakeHandler returns a HTTP handler for API endpoints.
-func MakeHandler(svc users.Service, ac domain.AuthClient, mux *bone.Mux, tracer opentracing.Tracer, logger logger.Logger, passwordRegex *regexp.Regexp) *bone.Mux {
+func MakeHandler(svc users.Service, ac domain.AuthClient, mux *bone.Mux, tracer opentracing.Tracer, logger logger.Logger) *bone.Mux {
 	opts := []kithttp.ServerOption{
 		kithttp.ServerErrorEncoder(apiutil.LoggingErrorEncoder(logger, encodeError)),
 		kithttp.ServerBefore(authn.HTTPTokenToContext),
 	}
 	callbackOpts := append([]kithttp.ServerOption{}, opts...)
-	callbackOpts = append(callbackOpts, kithttp.ServerErrorEncoder(encodeOAuthCallbackError))
+	callbackOpts = append(callbackOpts, kithttp.ServerErrorEncoder(apiutil.LoggingErrorEncoder(logger, encodeOAuthCallbackError)))
 
 	withIdentity := authn.IdentityMiddleware(ac, logger)
 
@@ -51,14 +50,14 @@ func MakeHandler(svc users.Service, ac domain.AuthClient, mux *bone.Mux, tracer 
 			kitot.TraceServer(tracer, "register"),
 			withIdentity,
 		)(registrationEndpoint(svc)),
-		decodeRegisterUser(passwordRegex),
+		decodeRegisterUser,
 		encodeResponse,
 		opts...,
 	))
 
 	mux.Post("/register", kithttp.NewServer(
 		kitot.TraceServer(tracer, "self_register")(selfRegistrationEndpoint(svc)),
-		decodeSelfRegisterUser(passwordRegex),
+		decodeSelfRegisterUser,
 		encodeResponse,
 		opts...,
 	))
@@ -129,7 +128,7 @@ func MakeHandler(svc users.Service, ac domain.AuthClient, mux *bone.Mux, tracer 
 
 	mux.Put("/password/reset", kithttp.NewServer(
 		kitot.TraceServer(tracer, "reset")(passwordResetEndpoint(svc)),
-		decodePasswordReset(passwordRegex),
+		decodePasswordReset,
 		encodeResponse,
 		opts...,
 	))
@@ -139,14 +138,14 @@ func MakeHandler(svc users.Service, ac domain.AuthClient, mux *bone.Mux, tracer 
 			kitot.TraceServer(tracer, "reset"),
 			withIdentity,
 		)(passwordChangeEndpoint(svc)),
-		decodePasswordChange(passwordRegex),
+		decodePasswordChange,
 		encodeResponse,
 		opts...,
 	))
 
 	mux.Post("/tokens", kithttp.NewServer(
 		kitot.TraceServer(tracer, "login")(loginEndpoint(svc)),
-		decodeCredentials(passwordRegex),
+		decodeCredentials,
 		encodeResponse,
 		opts...,
 	))
@@ -188,6 +187,36 @@ func MakeHandler(svc users.Service, ac domain.AuthClient, mux *bone.Mux, tracer 
 			withIdentity,
 		)(disableUserEndpoint(svc)),
 		decodeChangeUserStatus,
+		encodeResponse,
+		opts...,
+	))
+
+	mux.Post("/users/:id/admin", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "assign_admin_role"),
+			withIdentity,
+		)(assignAdminRoleEndpoint(svc)),
+		decodeAdminRole,
+		encodeResponse,
+		opts...,
+	))
+
+	mux.Delete("/users/:id/admin", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "unassign_admin_role"),
+			withIdentity,
+		)(unassignAdminRoleEndpoint(svc)),
+		decodeAdminRole,
+		encodeResponse,
+		opts...,
+	))
+
+	mux.Post("/users/:id/impersonate", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "impersonate"),
+			withIdentity,
+		)(impersonateEndpoint(svc)),
+		decodeImpersonate,
 		encodeResponse,
 		opts...,
 	))
@@ -311,66 +340,55 @@ func decodeUpdateUser(_ context.Context, r *http.Request) (any, error) {
 	return req, nil
 }
 
-func decodeCredentials(passwordRegex *regexp.Regexp) kithttp.DecodeRequestFunc {
-	return func(_ context.Context, r *http.Request) (any, error) {
-		if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
-			return nil, apiutil.ErrUnsupportedContentType
-		}
-
-		var user users.User
-		if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
-			return nil, errors.Wrap(errors.ErrMalformedEntity, err)
-		}
-		user.Email = strings.TrimSpace(user.Email)
-		req := userReq{
-			user:          user,
-			passwordRegex: passwordRegex,
-		}
-
-		return req, nil
+func decodeCredentials(_ context.Context, r *http.Request) (any, error) {
+	if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
+		return nil, apiutil.ErrUnsupportedContentType
 	}
+
+	var user users.User
+	if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
+		return nil, errors.Wrap(errors.ErrMalformedEntity, err)
+	}
+	user.Email = strings.TrimSpace(user.Email)
+
+	return userReq{user: user}, nil
 }
 
 func decodeRefresh(_ context.Context, r *http.Request) (any, error) {
 	return refreshReq{token: apiutil.ExtractBearerToken(r)}, nil
 }
 
-func decodeRegisterUser(passwordRegex *regexp.Regexp) kithttp.DecodeRequestFunc {
-	return func(_ context.Context, r *http.Request) (any, error) {
-		if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
-			return nil, apiutil.ErrUnsupportedContentType
-		}
-
-		var user users.User
-		if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
-			return nil, errors.Wrap(errors.ErrMalformedEntity, err)
-		}
-
-		user.Email = strings.TrimSpace(user.Email)
-		req := registerUserReq{
-			user:          user,
-			token:         apiutil.ExtractBearerToken(r),
-			passwordRegex: passwordRegex,
-		}
-
-		return req, nil
+func decodeRegisterUser(_ context.Context, r *http.Request) (any, error) {
+	if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
+		return nil, apiutil.ErrUnsupportedContentType
 	}
+
+	var user users.User
+	if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
+		return nil, errors.Wrap(errors.ErrMalformedEntity, err)
+	}
+
+	user.Email = strings.TrimSpace(user.Email)
+	req := registerUserReq{
+		user:  user,
+		token: apiutil.ExtractBearerToken(r),
+	}
+
+	return req, nil
 }
 
-func decodeSelfRegisterUser(passwordRegex *regexp.Regexp) kithttp.DecodeRequestFunc {
-	return func(_ context.Context, r *http.Request) (any, error) {
-		if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
-			return nil, apiutil.ErrUnsupportedContentType
-		}
-
-		req := selfRegisterUserReq{passwordRegex: passwordRegex}
-
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			return nil, errors.Wrap(errors.ErrMalformedEntity, err)
-		}
-
-		return req, nil
+func decodeSelfRegisterUser(_ context.Context, r *http.Request) (any, error) {
+	if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
+		return nil, apiutil.ErrUnsupportedContentType
 	}
+
+	var req selfRegisterUserReq
+
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return nil, errors.Wrap(errors.ErrMalformedEntity, err)
+	}
+
+	return req, nil
 }
 
 func decodeOAuthLogin(_ context.Context, r *http.Request) (any, error) {
@@ -442,41 +460,52 @@ func decodePasswordResetRequest(_ context.Context, r *http.Request) (any, error)
 	return req, nil
 }
 
-func decodePasswordReset(passwordRegex *regexp.Regexp) kithttp.DecodeRequestFunc {
-	return func(_ context.Context, r *http.Request) (any, error) {
-		if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
-			return nil, apiutil.ErrUnsupportedContentType
-		}
-
-		req := resetTokenReq{passwordRegex: passwordRegex}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			return nil, errors.Wrap(errors.ErrMalformedEntity, err)
-		}
-
-		return req, nil
+func decodePasswordReset(_ context.Context, r *http.Request) (any, error) {
+	if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
+		return nil, apiutil.ErrUnsupportedContentType
 	}
+
+	var req resetTokenReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return nil, errors.Wrap(errors.ErrMalformedEntity, err)
+	}
+
+	return req, nil
 }
 
-func decodePasswordChange(passwordRegex *regexp.Regexp) kithttp.DecodeRequestFunc {
-	return func(_ context.Context, r *http.Request) (any, error) {
-		if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
-			return nil, apiutil.ErrUnsupportedContentType
-		}
-
-		req := passwChangeReq{
-			token:         apiutil.ExtractBearerToken(r),
-			passwordRegex: passwordRegex,
-		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			return nil, errors.Wrap(errors.ErrMalformedEntity, err)
-		}
-
-		return req, nil
+func decodePasswordChange(_ context.Context, r *http.Request) (any, error) {
+	if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
+		return nil, apiutil.ErrUnsupportedContentType
 	}
+
+	req := passwChangeReq{token: apiutil.ExtractBearerToken(r)}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return nil, errors.Wrap(errors.ErrMalformedEntity, err)
+	}
+
+	return req, nil
 }
 
 func decodeChangeUserStatus(_ context.Context, r *http.Request) (any, error) {
 	req := changeUserStatusReq{
+		token: apiutil.ExtractBearerToken(r),
+		id:    bone.GetValue(r, "id"),
+	}
+
+	return req, nil
+}
+
+func decodeAdminRole(_ context.Context, r *http.Request) (any, error) {
+	req := adminRoleReq{
+		token: apiutil.ExtractBearerToken(r),
+		id:    bone.GetValue(r, "id"),
+	}
+
+	return req, nil
+}
+
+func decodeImpersonate(_ context.Context, r *http.Request) (any, error) {
+	req := impersonateReq{
 		token: apiutil.ExtractBearerToken(r),
 		id:    bone.GetValue(r, "id"),
 	}
@@ -548,16 +577,7 @@ func encodeOAuthLoginResponse(_ context.Context, w http.ResponseWriter, response
 }
 
 func encodeOAuthCallbackResponse(_ context.Context, w http.ResponseWriter, response any) error {
-	for _, name := range []string{stateKey, verifierKey, inviteIDKey, redirectPathKey} {
-		http.SetCookie(w, &http.Cookie{
-			Name:     name,
-			Path:     "/users/oauth/",
-			MaxAge:   -1,
-			HttpOnly: true,
-			Secure:   true,
-			SameSite: http.SameSiteLaxMode,
-		})
-	}
+	clearOAuthCookies(w)
 
 	res := response.(redirectURLRes)
 	w.Header().Set("Location", res.RedirectURL)
@@ -566,6 +586,11 @@ func encodeOAuthCallbackResponse(_ context.Context, w http.ResponseWriter, respo
 }
 
 func encodeOAuthCallbackError(ctx context.Context, err error, w http.ResponseWriter) {
+	clearOAuthCookies(w)
+	encodeError(ctx, err, w)
+}
+
+func clearOAuthCookies(w http.ResponseWriter) {
 	for _, name := range []string{stateKey, verifierKey, inviteIDKey, redirectPathKey} {
 		http.SetCookie(w, &http.Cookie{
 			Name:     name,
@@ -576,8 +601,6 @@ func encodeOAuthCallbackError(ctx context.Context, err error, w http.ResponseWri
 			SameSite: http.SameSiteLaxMode,
 		})
 	}
-
-	encodeError(ctx, err, w)
 }
 
 func encodeError(_ context.Context, err error, w http.ResponseWriter) {
@@ -591,6 +614,13 @@ func encodeError(_ context.Context, err error, w http.ResponseWriter) {
 		w.WriteHeader(http.StatusInternalServerError)
 	case errors.Contains(err, users.ErrSelfRegisterDisabled):
 		w.WriteHeader(http.StatusForbidden)
+	case errors.Contains(err, users.ErrNotPlatformAdmin):
+		w.WriteHeader(http.StatusNotFound)
+	case errors.Contains(err, users.ErrPlatformRoleAssigned),
+		errors.Contains(err, users.ErrDisabledUser),
+		errors.Contains(err, users.ErrAlreadyEnabledUser),
+		errors.Contains(err, users.ErrAlreadyDisabledUser):
+		w.WriteHeader(http.StatusConflict)
 	default:
 		apiutil.EncodeError(err, w)
 	}

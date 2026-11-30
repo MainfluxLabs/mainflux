@@ -15,13 +15,28 @@ type listJSONMessagesReq struct {
 }
 
 func (req listJSONMessagesReq) validate() error {
-	if req.pm.Key != "" {
-		if _, err := mfreaders.ParseKey(req.pm.Key); err != nil {
+	if len(req.pm.KeyValues) > mfreaders.MaxKeyValues {
+		return apiutil.ErrInvalidQueryParams
+	}
+
+	hasValue := false
+	for _, kv := range req.pm.KeyValues {
+		if kv.Key == "" && kv.Value == "" {
 			return apiutil.ErrInvalidQueryParams
+		}
+
+		if kv.Key != "" {
+			if _, err := mfreaders.ParseKey(kv.Key); err != nil {
+				return apiutil.ErrInvalidQueryParams
+			}
+		}
+
+		if kv.Value != "" {
+			hasValue = true
 		}
 	}
 
-	if req.pm.Value == "" {
+	if !hasValue {
 		if req.pm.Comparator != "" {
 			return apiutil.ErrInvalidQueryParams
 		}

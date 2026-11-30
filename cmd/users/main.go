@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"regexp"
 	"strconv"
 	"time"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/email"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	mfevents "github.com/MainfluxLabs/mainflux/pkg/events"
 	"github.com/MainfluxLabs/mainflux/pkg/jaeger"
 	"github.com/MainfluxLabs/mainflux/pkg/servers"
 	serversgrpc "github.com/MainfluxLabs/mainflux/pkg/servers/grpc"
@@ -29,10 +29,13 @@ import (
 	"github.com/MainfluxLabs/mainflux/users"
 	"github.com/MainfluxLabs/mainflux/users/api"
 	httpapi "github.com/MainfluxLabs/mainflux/users/api/http"
+	"github.com/MainfluxLabs/mainflux/users/argon2"
 	"github.com/MainfluxLabs/mainflux/users/bcrypt"
 	"github.com/MainfluxLabs/mainflux/users/emailer"
 	"github.com/MainfluxLabs/mainflux/users/postgres"
+	rediscache "github.com/MainfluxLabs/mainflux/users/redis"
 	"github.com/MainfluxLabs/mainflux/users/tracing"
+	"github.com/coreos/go-oidc/v3/oidc"
 	kitprometheus "github.com/go-kit/kit/metrics/prometheus"
 	"github.com/jmoiron/sqlx"
 	opentracing "github.com/opentracing/opentracing-go"
@@ -62,16 +65,16 @@ const (
 	defServerKey     = ""
 	defJaegerURL     = ""
 
-	defEmailHost         = "localhost"
-	defEmailPort         = "25"
-	defEmailUsername     = "root"
-	defEmailPassword     = ""
-	defEmailFromAddress  = ""
-	defEmailFromName     = ""
-	defEmailTemplatesDir = "."
-	defAdminEmail        = ""
-	defAdminPassword     = ""
-	defPassRegex         = `^\S{8,}$`
+	defEmailHost             = "localhost"
+	defEmailPort             = "25"
+	defEmailUsername         = "root"
+	defEmailPassword         = ""
+	defEmailFromAddress      = ""
+	defEmailFromName         = ""
+	defEmailTemplatesDir     = "."
+	defPlatformOwnerEmail    = ""
+	defPlatformOwnerPassword = ""
+	defPassMinLength         = "15"
 
 	defHost = "http://localhost"
 
@@ -83,6 +86,10 @@ const (
 	defAuthGRPCTimeout = "1s"
 	defGRPCPort        = "8184"
 
+	defESURL          = "redis://localhost:6379/0"
+	defESStreamMaxLen = "100000"
+	defESBufferSize   = "10000"
+
 	defSelfRegisterEnabled = "true" // By default, everybody can create a user. Otherwise, only admin can create a user.
 	defEmailVerifyEnabled  = "false"
 
@@ -91,6 +98,7 @@ const (
 	defRedirectURL      = ""
 	defUserInfo         = ""
 	defRedirectLoginURL = ""
+	defOIDCIssuerURL    = ""
 
 	envLogLevel      = "MF_USERS_LOG_LEVEL"
 	envDBHost        = "MF_USERS_DB_HOST"
@@ -107,9 +115,9 @@ const (
 	envServerKey     = "MF_USERS_SERVER_KEY"
 	envJaegerURL     = "MF_JAEGER_URL"
 
-	envAdminEmail    = "MF_USERS_ADMIN_EMAIL"
-	envAdminPassword = "MF_USERS_ADMIN_PASSWORD"
-	envPassRegex     = "MF_USERS_PASS_REGEX"
+	envPlatformOwnerEmail    = "MF_USERS_PLATFORM_OWNER_EMAIL"
+	envPlatformOwnerPassword = "MF_USERS_PLATFORM_OWNER_PASSWORD"
+	envPassMinLength         = "MF_USERS_PASS_MIN_LENGTH"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -127,6 +135,10 @@ const (
 	envauthGRPCTimeout = "MF_AUTH_GRPC_TIMEOUT"
 	envGRPCPort        = "MF_USERS_GRPC_PORT"
 
+	envESURL          = "MF_USERS_ES_URL"
+	envESStreamMaxLen = "MF_USERS_ES_STREAM_MAXLEN"
+	envESBufferSize   = "MF_USERS_ES_BUFFER_SIZE"
+
 	envSelfRegisterEnabled = "MF_USERS_SELF_REGISTER_ENABLED"
 	envEmailVerifyEnabled  = "MF_REQUIRE_EMAIL_VERIFICATION"
 
@@ -143,28 +155,37 @@ const (
 	envGitHubUserInfo     = "MF_GITHUB_USER_INFO"
 	envGitHubUserEmails   = "MF_GITHUB_USER_EMAILS"
 
+	envOIDCIssuerURL    = "MF_OIDC_ISSUER_URL"
+	envOIDCClientID     = "MF_OIDC_CLIENT_ID"
+	envOIDCClientSecret = "MF_OIDC_CLIENT_SECRET"
+	envOIDCRedirectURL  = "MF_OIDC_REDIRECT_URL"
+
 	envRedirectLoginURL = "MF_REDIRECT_LOGIN_URL"
 )
 
 type config struct {
-	logLevel            string
-	dbConfig            postgres.Config
-	httpConfig          servers.Config
-	grpcConfig          servers.Config
-	emailConf           email.Config
-	authConfig          clients.Config
-	jaegerURL           string
-	authGRPCTimeout     time.Duration
-	adminEmail          string
-	adminPassword       string
-	passRegex           *regexp.Regexp
-	host                string
-	selfRegisterEnabled bool
-	emailVerifyEnabled  bool
-	inviteDuration      time.Duration
-	googleOauthConfig   oauth2.Config
-	githubOauthConfig   oauth2.Config
-	urls                users.ConfigURLs
+	logLevel              string
+	dbConfig              postgres.Config
+	httpConfig            servers.Config
+	grpcConfig            servers.Config
+	emailConf             email.Config
+	authConfig            clients.Config
+	jaegerURL             string
+	authGRPCTimeout       time.Duration
+	platformOwnerEmail    string
+	platformOwnerPassword string
+	passMinLength         int
+	host                  string
+	selfRegisterEnabled   bool
+	emailVerifyEnabled    bool
+	inviteDuration        time.Duration
+	googleOauthConfig     oauth2.Config
+	githubOauthConfig     oauth2.Config
+	oidcConfig            users.OIDCConfig
+	urls                  users.ConfigURLs
+	esURL                 string
+	esStreamMaxLen        int64
+	esBufferSize          int
 }
 
 func main() {
@@ -196,10 +217,29 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("users_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(db, dbTracer, auth, cfg, logger)
+	pub, err := mfevents.NewPublisher(mfevents.PublisherConfig{
+		URL:                  cfg.esURL,
+		Stream:               mfevents.UsersStream,
+		MaxLen:               cfg.esStreamMaxLen,
+		BufferSize:           cfg.esBufferSize,
+		DrainInitialInterval: mfevents.DefDrainInitialInterval,
+		DrainMaxBackoff:      mfevents.DefDrainMaxBackoff,
+		ShutdownDrainTimeout: mfevents.DefShutdownDrainTimeout,
+	}, logger)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to initialise event publisher: %s", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := pub.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close event publisher: %s", err))
+		}
+	}()
+
+	svc := newService(db, dbTracer, auth, cfg, pub, logger)
 
 	g.Go(func() error {
-		return servershttp.Start(ctx, httpapi.MakeHandler(svc, auth, usersHttpTracer, logger, cfg.passRegex), cfg.httpConfig, logger)
+		return servershttp.Start(ctx, httpapi.MakeHandler(svc, auth, usersHttpTracer, logger), cfg.httpConfig, logger)
 	})
 
 	g.Go(func() error {
@@ -230,9 +270,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envAuthTLS)
 	}
 
-	passRegex, err := regexp.Compile(mainflux.Env(envPassRegex, defPassRegex))
-	if err != nil {
-		log.Fatalf("Invalid password validation rules %s\n", envPassRegex)
+	passMinLength, err := strconv.Atoi(mainflux.Env(envPassMinLength, defPassMinLength))
+	if err != nil || passMinLength < users.MinPasswordLength || passMinLength > users.MaxPasswordLength {
+		log.Fatalf("Invalid %s value: must be an integer between %d and %d", envPassMinLength, users.MinPasswordLength, users.MaxPasswordLength)
 	}
 
 	selfRegisterEnabled, err := strconv.ParseBool(mainflux.Env(envSelfRegisterEnabled, defSelfRegisterEnabled))
@@ -306,6 +346,16 @@ func loadConfig() config {
 		Endpoint:     github.Endpoint,
 	}
 
+	oidcConfig := users.OIDCConfig{
+		IssuerURL: mainflux.Env(envOIDCIssuerURL, defOIDCIssuerURL),
+		OAuth: oauth2.Config{
+			ClientID:     mainflux.Env(envOIDCClientID, defClientID),
+			ClientSecret: mainflux.Env(envOIDCClientSecret, defClientSecret),
+			RedirectURL:  fmt.Sprintf("%s%s", mainflux.Env(envHost, defHost), mainflux.Env(envOIDCRedirectURL, defRedirectURL)),
+			Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
+		},
+	}
+
 	urls := users.ConfigURLs{
 		GoogleUserInfoURL:   mainflux.Env(envGoogleUserInfo, defUserInfo),
 		GitHubUserInfoURL:   mainflux.Env(envGitHubUserInfo, defUserInfo),
@@ -318,25 +368,41 @@ func loadConfig() config {
 		log.Fatal(err)
 	}
 
+	esStreamMaxLen, err := strconv.ParseInt(
+		mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64,
+	)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESStreamMaxLen, err.Error())
+	}
+
+	esBufferSize, err := strconv.Atoi(mainflux.Env(envESBufferSize, defESBufferSize))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
+	}
+
 	return config{
-		logLevel:            mainflux.Env(envLogLevel, defLogLevel),
-		dbConfig:            dbConfig,
-		httpConfig:          httpConfig,
-		grpcConfig:          grpcConfig,
-		emailConf:           emailConf,
-		authConfig:          authConfig,
-		jaegerURL:           mainflux.Env(envJaegerURL, defJaegerURL),
-		authGRPCTimeout:     authGRPCTimeout,
-		adminEmail:          mainflux.Env(envAdminEmail, defAdminEmail),
-		adminPassword:       mainflux.Env(envAdminPassword, defAdminPassword),
-		host:                mainflux.Env(envHost, defHost),
-		passRegex:           passRegex,
-		selfRegisterEnabled: selfRegisterEnabled,
-		emailVerifyEnabled:  emailVerifyEnabled,
-		inviteDuration:      inviteDuration,
-		googleOauthConfig:   googleOauthConfig,
-		githubOauthConfig:   githubOauthConfig,
-		urls:                urls,
+		logLevel:              mainflux.Env(envLogLevel, defLogLevel),
+		dbConfig:              dbConfig,
+		httpConfig:            httpConfig,
+		grpcConfig:            grpcConfig,
+		emailConf:             emailConf,
+		authConfig:            authConfig,
+		jaegerURL:             mainflux.Env(envJaegerURL, defJaegerURL),
+		authGRPCTimeout:       authGRPCTimeout,
+		platformOwnerEmail:    mainflux.Env(envPlatformOwnerEmail, defPlatformOwnerEmail),
+		platformOwnerPassword: mainflux.Env(envPlatformOwnerPassword, defPlatformOwnerPassword),
+		host:                  mainflux.Env(envHost, defHost),
+		passMinLength:         passMinLength,
+		selfRegisterEnabled:   selfRegisterEnabled,
+		emailVerifyEnabled:    emailVerifyEnabled,
+		inviteDuration:        inviteDuration,
+		googleOauthConfig:     googleOauthConfig,
+		githubOauthConfig:     githubOauthConfig,
+		oidcConfig:            oidcConfig,
+		urls:                  urls,
+		esURL:                 mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:        esStreamMaxLen,
+		esBufferSize:          esBufferSize,
 	}
 }
 
@@ -349,9 +415,11 @@ func connectToDB(dbConfig postgres.Config, logger logger.Logger) *sqlx.DB {
 	return db
 }
 
-func newService(db *sqlx.DB, tracer opentracing.Tracer, ac domain.AuthClient, c config, logger logger.Logger) users.Service {
+func newService(db *sqlx.DB, tracer opentracing.Tracer, ac domain.AuthClient, c config, pub mfevents.Publisher, logger logger.Logger) users.Service {
 	database := dbutil.NewDatabase(db)
-	hasher := bcrypt.New()
+	hasher := argon2.New()
+	// Only verifies bcrypt hashes from earlier versions, replaced on login; remove once none remain.
+	legacyHasher := bcrypt.New()
 	userRepo := tracing.UserRepositoryMiddleware(postgres.NewUserRepo(database), tracer)
 	verificationRepo := tracing.VerificationRepositoryMiddleware(postgres.NewEmailVerificationRepo(database), tracer)
 	platformInvitesRepo := tracing.PlatformInvitesRepositoryMiddleware(postgres.NewPlatformInvitesRepo(database), tracer)
@@ -387,10 +455,13 @@ func newService(db *sqlx.DB, tracer opentracing.Tracer, ac domain.AuthClient, c 
 		SelfRegisterEnabled: c.selfRegisterEnabled,
 		GoogleOAuth:         c.googleOauthConfig,
 		GitHubOAuth:         c.githubOauthConfig,
+		OIDC:                c.oidcConfig,
 		URLs:                c.urls,
+		PassMinLength:       c.passMinLength,
 	}
 
-	svc := users.New(userRepo, verificationRepo, platformInvitesRepo, identityRepo, hasher, ac, svcEmailer, idProvider, usersCfg)
+	svc := users.New(userRepo, verificationRepo, platformInvitesRepo, identityRepo, hasher, legacyHasher, ac, svcEmailer, idProvider, logger, usersCfg)
+	svc = rediscache.NewEventStoreMiddleware(svc, ac, pub, usersCfg.EmailVerifyEnabled)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
 		svc,
@@ -407,21 +478,21 @@ func newService(db *sqlx.DB, tracer opentracing.Tracer, ac domain.AuthClient, c 
 			Help:      "Total duration of requests in microseconds.",
 		}, []string{"method"}),
 	)
-	if err := createAdmin(svc, c); err != nil {
-		logger.Error("failed to create root user: " + err.Error())
+	if err := createPlatformOwner(svc, c); err != nil {
+		logger.Error("failed to create platform owner: " + err.Error())
 		os.Exit(1)
 	}
 
 	return svc
 }
 
-func createAdmin(svc users.Service, c config) error {
+func createPlatformOwner(svc users.Service, c config) error {
 	user := users.User{
-		Email:    c.adminEmail,
-		Password: c.adminPassword,
+		Email:    c.platformOwnerEmail,
+		Password: c.platformOwnerPassword,
 	}
 
-	if err := svc.RegisterAdmin(context.Background(), user); err != nil {
+	if err := svc.RegisterPlatformOwner(context.Background(), user); err != nil {
 		return err
 	}
 

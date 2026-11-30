@@ -10,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/auth"
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/mocks"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"github.com/MainfluxLabs/mainflux/users"
@@ -29,24 +29,23 @@ import (
 )
 
 const (
-	contentType = "application/json"
-	validEmail  = "user@example.com"
-	adminEmail  = "admin@example.com"
-	validPass   = "password"
+	contentType        = "application/json"
+	validEmail         = "user@example.com"
+	platformOwnerEmail = "admin@example.com"
+	validPass          = "brave-ocean-lantern"
 
 	inviteDuration     = 7 * 24 * time.Hour
 	inviteRedirectPath = "/register/invite"
 )
 
 var (
-	user       = users.User{Email: validEmail, ID: "574106f7-030e-4881-8ab0-151195c29f94", Password: validPass, Status: "enabled"}
-	admin      = users.User{Email: adminEmail, ID: "371106m2-131g-5286-2mc1-540295c29f95", Password: validPass, Status: "enabled"}
-	usersList  = []users.User{admin, user}
-	idProvider = uuid.New()
-	passRegex  = regexp.MustCompile(`^\S{8,}$`)
+	user          = users.User{Email: validEmail, ID: "574106f7-030e-4881-8ab0-151195c29f94", Password: validPass, Status: "enabled"}
+	platformOwner = users.User{Email: platformOwnerEmail, ID: "371106m2-131g-5286-2mc1-540295c29f95", Password: validPass, Status: "enabled"}
+	usersList     = []users.User{platformOwner, user}
+	idProvider    = uuid.New()
 
 	verification = users.EmailVerification{
-		User:      users.User{Email: "example@verify.com", Password: "12345678"},
+		User:      users.User{Email: "example@verify.com", Password: validPass},
 		Token:     "697463fd-2708-4ca9-bf3f-c4d5d8da18f5",
 		CreatedAt: time.Now().Add(-7 * 24 * time.Hour),
 		ExpiresAt: time.Now().Add(1 * time.Hour),
@@ -70,8 +69,11 @@ var (
 )
 
 type platformInviteReq struct {
-	Email        string `json:"email,omitempty"`
-	RedirectPath string `json:"redirect_path,omitempty"`
+	Email        string               `json:"email,omitempty"`
+	OrgID        string               `json:"org_id,omitempty"`
+	Role         string               `json:"role,omitempty"`
+	GroupInvites []domain.GroupInvite `json:"group_invites,omitempty"`
+	RedirectPath string               `json:"redirect_path,omitempty"`
 }
 
 type testRequest struct {
@@ -105,7 +107,7 @@ func newService() users.Service {
 	invitesRepo := usmocks.NewPlatformInvitesRepository()
 	identityRepo := usmocks.NewIdentityRepository()
 	hasher := usmocks.NewHasher()
-	auth := mocks.NewAuthService(admin.ID, usersList, nil)
+	auth := mocks.NewAuthService(platformOwner.ID, usersList, nil)
 	email := usmocks.NewEmailer()
 	oauthGoogleCfg := oauth2.Config{}
 	oauthGithubCfg := oauth2.Config{}
@@ -118,12 +120,12 @@ func newService() users.Service {
 		GitHubOAuth:         oauthGithubCfg,
 		URLs:                cfgURLs,
 	}
-	return users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, auth, email, idProvider, c)
+	return users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, usmocks.NewLegacyHasher(), auth, email, idProvider, logger.NewMock(), c)
 }
 
 func newServer(svc users.Service) *httptest.Server {
-	ac := mocks.NewAuthService(admin.ID, usersList, nil)
-	mux := httpapi.MakeHandler(svc, ac, mocktracer.New(), logger.NewMock(), passRegex)
+	ac := mocks.NewAuthService(platformOwner.ID, usersList, nil)
+	mux := httpapi.MakeHandler(svc, ac, mocktracer.New(), logger.NewMock())
 	return httptest.NewServer(mux)
 }
 
@@ -139,7 +141,7 @@ func TestCreatePlatformInvite(t *testing.T) {
 
 	client := ts.Client()
 
-	tokenAdmin, err := svc.Login(context.Background(), admin)
+	tokenPlatformOwner, err := svc.Login(context.Background(), platformOwner)
 	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s\n", err))
 
 	tokenRegular, err := svc.Login(context.Background(), user)
@@ -157,10 +159,10 @@ func TestCreatePlatformInvite(t *testing.T) {
 			toJSON(platformInviteReq{Email: "new@user.com", RedirectPath: inviteRedirectPath}),
 			contentType,
 			http.StatusCreated,
-			tokenAdmin,
+			tokenPlatformOwner,
 		},
 		{
-			"create platform invite as non-root-admin user",
+			"create platform invite as regular user",
 			toJSON(platformInviteReq{Email: "new@user.com", RedirectPath: inviteRedirectPath}),
 			contentType,
 			http.StatusForbidden,
@@ -174,18 +176,36 @@ func TestCreatePlatformInvite(t *testing.T) {
 			"invalid",
 		},
 		{
+			"create platform invite with org admin role and group invites",
+			toJSON(platformInviteReq{
+				Email: "new@user.com",
+				OrgID: "orgID",
+				Role:  domain.OrgAdmin,
+				GroupInvites: []domain.GroupInvite{
+					{
+						GroupID:    "groupID",
+						MemberRole: domain.GroupViewer,
+					},
+				},
+				RedirectPath: inviteRedirectPath,
+			}),
+			contentType,
+			http.StatusBadRequest,
+			tokenPlatformOwner,
+		},
+		{
 			"create platform invite with empty redirect path",
 			toJSON(platformInviteReq{Email: "new@user.com", RedirectPath: ""}),
 			contentType,
 			http.StatusBadRequest,
-			tokenAdmin,
+			tokenPlatformOwner,
 		},
 		{
 			"create platform invite with empty email",
 			toJSON(platformInviteReq{Email: "", RedirectPath: inviteRedirectPath}),
 			contentType,
 			http.StatusBadRequest,
-			tokenAdmin,
+			tokenPlatformOwner,
 		},
 		{
 			"create platform invite with empty auth token",
@@ -199,14 +219,14 @@ func TestCreatePlatformInvite(t *testing.T) {
 			"",
 			contentType,
 			http.StatusBadRequest,
-			tokenAdmin,
+			tokenPlatformOwner,
 		},
 		{
 			"create platform invite with invalid request fromat",
 			"{,",
 			contentType,
 			http.StatusBadRequest,
-			tokenAdmin,
+			tokenPlatformOwner,
 		},
 	}
 
@@ -234,10 +254,10 @@ func TestViewPlatformInvite(t *testing.T) {
 
 	client := ts.Client()
 
-	tokenAdmin, err := svc.Login(context.Background(), admin)
+	tokenPlatformOwner, err := svc.Login(context.Background(), platformOwner)
 	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s\n", err))
 
-	invite, err := svc.CreatePlatformInvite(context.Background(), tokenAdmin, inviteRedirectPath, "new@user.com", auth.OrgInvite{})
+	invite, err := svc.CreatePlatformInvite(context.Background(), tokenPlatformOwner, inviteRedirectPath, "new@user.com", auth.OrgInvite{})
 	assert.Nil(t, err, fmt.Sprintf("Inviting platform member expected to succeed: %s\n", err))
 
 	cases := []struct {
@@ -278,16 +298,16 @@ func TestListPlatformInvites(t *testing.T) {
 
 	client := ts.Client()
 
-	tokenAdmin, err := svc.Login(context.Background(), admin)
+	tokenPlatformOwner, err := svc.Login(context.Background(), platformOwner)
 	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s\n", err))
 
 	tokenRegular, err := svc.Login(context.Background(), user)
 	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s\n", err))
 
-	_, err = svc.CreatePlatformInvite(context.Background(), tokenAdmin, inviteRedirectPath, "new@user.com", auth.OrgInvite{})
+	_, err = svc.CreatePlatformInvite(context.Background(), tokenPlatformOwner, inviteRedirectPath, "new@user.com", auth.OrgInvite{})
 	assert.Nil(t, err, fmt.Sprintf("Inviting platform member expected to succeed: %s\n", err))
 
-	_, err = svc.CreatePlatformInvite(context.Background(), tokenAdmin, inviteRedirectPath, "new1@user.com", auth.OrgInvite{})
+	_, err = svc.CreatePlatformInvite(context.Background(), tokenPlatformOwner, inviteRedirectPath, "new1@user.com", auth.OrgInvite{})
 	assert.Nil(t, err, fmt.Sprintf("Inviting platform member expected to succeed: %s\n", err))
 
 	cases := []struct {
@@ -298,10 +318,10 @@ func TestListPlatformInvites(t *testing.T) {
 		{
 			"view platform invites",
 			http.StatusOK,
-			tokenAdmin,
+			tokenPlatformOwner,
 		},
 		{
-			"view platform invites as non-root-admin user",
+			"view platform invites as regular user",
 			http.StatusForbidden,
 			tokenRegular,
 		},
@@ -339,13 +359,13 @@ func TestRevokePlatformInvite(t *testing.T) {
 
 	client := ts.Client()
 
-	tokenAdmin, err := svc.Login(context.Background(), admin)
+	tokenPlatformOwner, err := svc.Login(context.Background(), platformOwner)
 	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s\n", err))
 
 	tokenRegular, err := svc.Login(context.Background(), user)
 	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s\n", err))
 
-	invite, err := svc.CreatePlatformInvite(context.Background(), tokenAdmin, inviteRedirectPath, "new@user.com", auth.OrgInvite{})
+	invite, err := svc.CreatePlatformInvite(context.Background(), tokenPlatformOwner, inviteRedirectPath, "new@user.com", auth.OrgInvite{})
 	assert.Nil(t, err, fmt.Sprintf("Inviting platform member expected to succeed: %s\n", err))
 
 	cases := []struct {
@@ -358,10 +378,10 @@ func TestRevokePlatformInvite(t *testing.T) {
 			"revoke platform invite",
 			invite.ID,
 			http.StatusNoContent,
-			tokenAdmin,
+			tokenPlatformOwner,
 		},
 		{
-			"revoke platform invite as non-root-admin user",
+			"revoke platform invite as regular user",
 			invite.ID,
 			http.StatusForbidden,
 			tokenRegular,
@@ -370,7 +390,7 @@ func TestRevokePlatformInvite(t *testing.T) {
 			"revoke platform invite with invalid invite id",
 			"invalid123",
 			http.StatusNotFound,
-			tokenAdmin,
+			tokenPlatformOwner,
 		},
 		{
 			"revoke platform invite with empty invalid auth token",

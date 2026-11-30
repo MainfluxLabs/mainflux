@@ -4,10 +4,9 @@
 package users
 
 import (
-	"regexp"
-
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
+	"github.com/MainfluxLabs/mainflux/pkg/email"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/users"
 	"github.com/MainfluxLabs/mainflux/users/api"
@@ -20,18 +19,24 @@ const (
 )
 
 type userReq struct {
-	user          users.User
-	passwordRegex *regexp.Regexp
+	user users.User
 }
 
 func (req userReq) validate() error {
-	return req.user.Validate(req.passwordRegex)
+	if !email.IsEmail(req.user.Email) {
+		return errors.ErrMalformedEntity
+	}
+
+	if req.user.Password == "" {
+		return apiutil.ErrMissingPass
+	}
+
+	return nil
 }
 
 type selfRegisterUserReq struct {
-	User          users.User `json:"user"`
-	RedirectPath  string     `json:"redirect_path"`
-	passwordRegex *regexp.Regexp
+	User         users.User `json:"user"`
+	RedirectPath string     `json:"redirect_path"`
 }
 
 func (req selfRegisterUserReq) validate() error {
@@ -39,7 +44,20 @@ func (req selfRegisterUserReq) validate() error {
 		return apiutil.ErrMissingRedirectPath
 	}
 
-	return req.User.Validate(req.passwordRegex)
+	if req.User.Password == "" {
+		return apiutil.ErrMissingPass
+	}
+
+	return req.User.Validate()
+}
+
+func validProvider(provider string) bool {
+	switch provider {
+	case users.GoogleProvider, users.GitHubProvider, users.OIDCProvider:
+		return true
+	default:
+		return false
+	}
 }
 
 type oauthLoginReq struct {
@@ -49,7 +67,7 @@ type oauthLoginReq struct {
 }
 
 func (req oauthLoginReq) validate() error {
-	if req.provider != users.GoogleProvider && req.provider != users.GitHubProvider {
+	if !validProvider(req.provider) {
 		return apiutil.ErrInvalidProvider
 	}
 	return nil
@@ -66,7 +84,7 @@ type oauthCallbackReq struct {
 }
 
 func (req oauthCallbackReq) validate() error {
-	if req.provider != users.GoogleProvider && req.provider != users.GitHubProvider {
+	if !validProvider(req.provider) {
 		return apiutil.ErrInvalidProvider
 	}
 
@@ -94,16 +112,20 @@ func (req verifyEmailReq) validate() error {
 }
 
 type registerUserReq struct {
-	user          users.User
-	token         string
-	passwordRegex *regexp.Regexp
+	user  users.User
+	token string
 }
 
 func (req registerUserReq) validate() error {
 	if req.token == "" {
 		return errors.ErrAuthorization
 	}
-	return req.user.Validate(req.passwordRegex)
+
+	if req.user.Password == "" {
+		return apiutil.ErrMissingPass
+	}
+
+	return req.user.Validate()
 }
 
 type refreshReq struct {
@@ -176,19 +198,14 @@ func (req passwResetReq) validate() error {
 }
 
 type resetTokenReq struct {
-	Token         string `json:"token"`
-	Password      string `json:"password"`
-	ConfPass      string `json:"confirm_password"`
-	passwordRegex *regexp.Regexp
+	Token    string `json:"token"`
+	Password string `json:"password"`
+	ConfPass string `json:"confirm_password"`
 }
 
 func (req resetTokenReq) validate() error {
 	if req.Password == "" {
 		return apiutil.ErrMissingPass
-	}
-
-	if !req.passwordRegex.MatchString(req.Password) {
-		return errors.ErrPasswordFormat
 	}
 
 	if req.ConfPass == "" {
@@ -207,11 +224,10 @@ func (req resetTokenReq) validate() error {
 }
 
 type passwChangeReq struct {
-	token         string
-	Password      string `json:"password"`
-	OldPassword   string `json:"old_password,omitempty"`
-	Email         string `json:"email,omitempty"`
-	passwordRegex *regexp.Regexp
+	token       string
+	Password    string `json:"password"`
+	OldPassword string `json:"old_password,omitempty"`
+	Email       string `json:"email,omitempty"`
 }
 
 func (req passwChangeReq) validate() error {
@@ -222,10 +238,25 @@ func (req passwChangeReq) validate() error {
 		return apiutil.ErrMissingPass
 	}
 
-	if !req.passwordRegex.MatchString(req.Password) {
-		return errors.ErrPasswordFormat
+	if req.Password == "" {
+		return apiutil.ErrMissingPass
 	}
 
+	return nil
+}
+
+type impersonateReq struct {
+	token string
+	id    string
+}
+
+func (req impersonateReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+	if req.id == "" {
+		return apiutil.ErrMissingUserID
+	}
 	return nil
 }
 
@@ -235,6 +266,21 @@ type changeUserStatusReq struct {
 }
 
 func (req changeUserStatusReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+	if req.id == "" {
+		return apiutil.ErrMissingUserID
+	}
+	return nil
+}
+
+type adminRoleReq struct {
+	token string
+	id    string
+}
+
+func (req adminRoleReq) validate() error {
 	if req.token == "" {
 		return apiutil.ErrBearerToken
 	}

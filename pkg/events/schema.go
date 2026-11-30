@@ -6,7 +6,6 @@ package events
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
@@ -44,6 +43,11 @@ func (e Event) Encode() redisEvent {
 		re[jwtIdentityUserEmail] = e.JWTUserIdentity.Email
 	}
 
+	if e.JWTUserIdentity.Impersonator != nil {
+		re[jwtIdentityImpersonatorID] = e.JWTUserIdentity.Impersonator.ID
+		re[jwtIdentityImpersonatorEmail] = e.JWTUserIdentity.Impersonator.Email
+	}
+
 	if !e.OccurredAt.IsZero() {
 		re[occurredAt] = e.OccurredAt.UTC().Format(time.RFC3339Nano)
 	}
@@ -75,12 +79,84 @@ func decodeEvent(re redisEvent) (Event, error) {
 		action = decodeProfileUpdated(re)
 	case ProfileRemove:
 		action = decodeProfileRemoved(re)
+	case ThingUpdateMetadata:
+		action = decodeThingMetadataUpdated(re)
+	case ThingUpdateExternalKey:
+		action = decodeThingExternalKeyUpdated(re)
+	case ThingRemoveExternalKey:
+		action = decodeThingExternalKeyRemoved(re)
+	case GroupCreate:
+		action = decodeGroupCreated(re)
+	case GroupUpdate:
+		action = decodeGroupUpdated(re)
 	case GroupRemove:
 		action = decodeGroupRemoved(re)
+	case GroupMembershipCreate:
+		action = decodeGroupMembershipCreated(re)
+	case GroupMembershipUpdate:
+		action = decodeGroupMembershipUpdated(re)
+	case GroupMembershipRemove:
+		action = decodeGroupMembershipRemoved(re)
 	case OrgCreate:
 		action = decodeOrgCreated(re)
+	case OrgUpdate:
+		action = decodeOrgUpdated(re)
 	case OrgRemove:
 		action = decodeOrgRemoved(re)
+	case OrgMembershipCreate:
+		action = decodeOrgMembershipCreated(re)
+	case OrgMembershipUpdate:
+		action = decodeOrgMembershipUpdated(re)
+	case OrgMembershipRemove:
+		action = decodeOrgMembershipRemoved(re)
+	case OrgInviteCreate:
+		action = decodeOrgInviteCreated(re)
+	case OrgInviteRevoke:
+		action = decodeOrgInviteRevoked(re)
+	case OrgInviteAccept:
+		action = decodeOrgInviteAccepted(re)
+	case OrgInviteDecline:
+		action = decodeOrgInviteDeclined(re)
+	case APIKeyIssue:
+		action = decodeAPIKeyIssued(re)
+	case APIKeyRevoke:
+		action = decodeAPIKeyRevoked(re)
+	case SessionLogoutAll:
+		action = decodeSessionLoggedOutAll(re)
+	case UserRegister:
+		action = decodeUserRegistered(re)
+	case UserLogin:
+		action = decodeUserLoggedIn(re)
+	case UserLoginFail:
+		action = decodeUserLoginFailed(re)
+	case UserUpdate:
+		action = decodeUserUpdated(re)
+	case UserChangePassword:
+		action = decodeUserPasswordChanged(re)
+	case UserResetPassword:
+		action = decodeUserPasswordReset(re)
+	case UserEnable:
+		action = decodeUserEnabled(re)
+	case UserDisable:
+		action = decodeUserDisabled(re)
+	case UserAssignAdminRole:
+		action = decodeUserAdminRoleAssigned(re)
+	case UserUnassignAdminRole:
+		action = decodeUserAdminRoleUnassigned(re)
+	case UserImpersonate:
+		action = decodeUserImpersonated(re)
+	case PlatformInviteCreate:
+		action = decodePlatformInviteCreated(re)
+	case PlatformInviteRevoke:
+		action = decodePlatformInviteRevoked(re)
+	case CertIssue:
+		action = decodeCertIssued(re)
+	case CertRotate:
+		action = decodeCertRotated(re)
+	case CertRevoke:
+		action = decodeCertRevoked(re)
+	case CertRenew:
+		action = decodeCertRenewed(re)
 	default:
 		return Event{}, fmt.Errorf("unknown event operation %s", op)
 	}
@@ -94,308 +170,21 @@ func decodeEvent(re redisEvent) (Event, error) {
 	}, nil
 }
 
-// ThingCreated signals the creation of a thing.
-type ThingCreated struct {
-	ID        string
-	GroupID   string
-	ProfileID string
-	Name      string
-	Metadata  map[string]any
-}
-
-func (e ThingCreated) Encode() map[string]any {
-	m := map[string]any{
-		"id":         e.ID,
-		"group_id":   e.GroupID,
-		"profile_id": e.ProfileID,
-	}
-	if e.Name != "" {
-		m["name"] = e.Name
-	}
-	if e.Metadata != nil {
-		if b, err := json.Marshal(e.Metadata); err == nil {
-			m["metadata"] = string(b)
-		}
-	}
-	return m
-}
-
-func (e ThingCreated) Operation() string {
-	return ThingCreate
-}
-
-func decodeThingCreated(e redisEvent) ThingCreated {
-	t := ThingCreated{
-		ID:        e.field("id", ""),
-		GroupID:   e.field("group_id", ""),
-		ProfileID: e.field("profile_id", ""),
-		Name:      e.field("name", ""),
-	}
-	if raw := e.field("metadata", ""); raw != "" {
-		_ = json.Unmarshal([]byte(raw), &t.Metadata)
-	}
-	return t
-}
-
-// ThingUpdated signals a thing update.
-type ThingUpdated struct {
-	ID        string
-	ProfileID string
-	Name      string
-	Metadata  map[string]any
-}
-
-func (e ThingUpdated) Operation() string {
-	return ThingUpdate
-}
-
-func (e ThingUpdated) Encode() map[string]any {
-	m := map[string]any{
-		"id":         e.ID,
-		"profile_id": e.ProfileID,
-	}
-	if e.Name != "" {
-		m["name"] = e.Name
-	}
-	if e.Metadata != nil {
-		if b, err := json.Marshal(e.Metadata); err == nil {
-			m["metadata"] = string(b)
-		}
-	}
-	return m
-}
-
-func decodeThingUpdated(e redisEvent) ThingUpdated {
-	t := ThingUpdated{
-		ID:        e.field("id", ""),
-		ProfileID: e.field("profile_id", ""),
-		Name:      e.field("name", ""),
-	}
-	if raw := e.field("metadata", ""); raw != "" {
-		_ = json.Unmarshal([]byte(raw), &t.Metadata)
-	}
-	return t
-}
-
-// ThingGroupAndProfileUpdated signals a thing's group/profile reassignment.
-type ThingGroupAndProfileUpdated struct {
-	ID        string
-	ProfileID string
-	GroupID   string
-}
-
-func (e ThingGroupAndProfileUpdated) Operation() string {
-	return ThingUpdateGroupAndProfile
-}
-
-func (e ThingGroupAndProfileUpdated) Encode() map[string]any {
-	m := map[string]any{
-		"id":         e.ID,
-		"profile_id": e.ProfileID,
-	}
-	if e.GroupID != "" {
-		m["group_id"] = e.GroupID
-	}
-	return m
-}
-
-func decodeThingGroupAndProfileUpdated(e redisEvent) ThingGroupAndProfileUpdated {
-	return ThingGroupAndProfileUpdated{
-		ID:        e.field("id", ""),
-		ProfileID: e.field("profile_id", ""),
-		GroupID:   e.field("group_id", ""),
-	}
-}
-
-// ThingRemoved signals that a thing has been removed.
-type ThingRemoved struct {
-	ID string
-}
-
-func (e ThingRemoved) Operation() string {
-	return ThingRemove
-}
-
-func (e ThingRemoved) Encode() map[string]any {
-	return redisEvent{
-		"id": e.ID,
-	}
-}
-
-func decodeThingRemoved(e redisEvent) ThingRemoved {
-	return ThingRemoved{ID: e.field("id", "")}
-}
-
-// ProfileCreated signals the creation of a profile.
-type ProfileCreated struct {
-	ID       string
-	GroupID  string
-	Name     string
-	Metadata map[string]any
-}
-
-func (e ProfileCreated) Operation() string {
-	return ProfileCreate
-}
-
-func (e ProfileCreated) Encode() map[string]any {
+// encodeDescribed encodes an entity that has a name, description and metadata.
+func encodeDescribed(id, name, description string, metadata map[string]any) map[string]any {
 	m := redisEvent{
-		"id":       e.ID,
-		"group_id": e.GroupID,
+		"id": id,
 	}
-	if e.Name != "" {
-		m["name"] = e.Name
+	if name != "" {
+		m["name"] = name
 	}
-	if e.Metadata != nil {
-		if b, err := json.Marshal(e.Metadata); err == nil {
+	if description != "" {
+		m["description"] = description
+	}
+	if metadata != nil {
+		if b, err := json.Marshal(metadata); err == nil {
 			m["metadata"] = string(b)
 		}
 	}
 	return m
-}
-
-func decodeProfileCreated(e redisEvent) ProfileCreated {
-	p := ProfileCreated{
-		ID:      e.field("id", ""),
-		GroupID: e.field("group_id", ""),
-		Name:    e.field("name", ""),
-	}
-	if raw := e.field("metadata", ""); raw != "" {
-		_ = json.Unmarshal([]byte(raw), &p.Metadata)
-	}
-	return p
-}
-
-// ProfileUpdated signals a profile update.
-type ProfileUpdated struct {
-	ID       string
-	Name     string
-	Config   *domain.ProfileConfig
-	Metadata map[string]any
-}
-
-func (e ProfileUpdated) Operation() string {
-	return ProfileUpdate
-}
-
-func (e ProfileUpdated) Encode() map[string]any {
-	m := redisEvent{
-		"id": e.ID,
-	}
-	if e.Name != "" {
-		m["name"] = e.Name
-	}
-	if e.Config != nil {
-		if b, err := json.Marshal(e.Config); err == nil {
-			m["config"] = string(b)
-		}
-	}
-	if e.Metadata != nil {
-		if b, err := json.Marshal(e.Metadata); err == nil {
-			m["metadata"] = string(b)
-		}
-	}
-	return m
-}
-
-func decodeProfileUpdated(e redisEvent) ProfileUpdated {
-	p := ProfileUpdated{
-		ID:   e.field("id", ""),
-		Name: e.field("name", ""),
-	}
-	if raw := e.field("config", ""); raw != "" {
-		var cfg domain.ProfileConfig
-		if err := json.Unmarshal([]byte(raw), &cfg); err == nil {
-			p.Config = &cfg
-		}
-	}
-	if raw := e.field("metadata", ""); raw != "" {
-		_ = json.Unmarshal([]byte(raw), &p.Metadata)
-	}
-	return p
-}
-
-// ProfileRemoved signals that a profile has been removed.
-type ProfileRemoved struct {
-	ID string
-}
-
-func (e ProfileRemoved) Operation() string {
-	return ProfileRemove
-}
-
-func (e ProfileRemoved) Encode() map[string]any {
-	return redisEvent{
-		"id": e.ID,
-	}
-}
-
-func decodeProfileRemoved(e redisEvent) ProfileRemoved {
-	return ProfileRemoved{ID: e.field("id", "")}
-}
-
-// GroupRemoved signals that a group has been removed.
-type GroupRemoved struct {
-	ID       string
-	ThingIDs []string
-}
-
-func (e GroupRemoved) Operation() string {
-	return GroupRemove
-}
-
-func (e GroupRemoved) Encode() map[string]any {
-	m := redisEvent{
-		"id": e.ID,
-	}
-	if len(e.ThingIDs) > 0 {
-		m["thing_ids"] = strings.Join(e.ThingIDs, ",")
-	}
-	return m
-}
-
-func decodeGroupRemoved(e redisEvent) GroupRemoved {
-	g := GroupRemoved{ID: e.field("id", "")}
-	if raw := e.field("thing_ids", ""); raw != "" {
-		g.ThingIDs = strings.Split(raw, ",")
-	}
-	return g
-}
-
-// OrgCreated signals the creation of an organization.
-type OrgCreated struct {
-	ID string
-}
-
-func (e OrgCreated) Operation() string {
-	return OrgCreate
-}
-
-func (e OrgCreated) Encode() map[string]any {
-	return redisEvent{
-		"id": e.ID,
-	}
-}
-
-func decodeOrgCreated(e redisEvent) OrgCreated {
-	return OrgCreated{ID: e.field("id", "")}
-}
-
-// OrgRemoved signals that an organization has been removed.
-type OrgRemoved struct {
-	ID string
-}
-
-func (e OrgRemoved) Operation() string {
-	return OrgRemove
-}
-
-func (e OrgRemoved) Encode() map[string]any {
-	return redisEvent{
-		"id": e.ID,
-	}
-}
-
-func decodeOrgRemoved(e redisEvent) OrgRemoved {
-	return OrgRemoved{ID: e.field("id", "")}
 }

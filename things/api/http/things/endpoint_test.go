@@ -30,34 +30,34 @@ import (
 )
 
 const (
-	contentTypeJSON  = "application/json"
-	email            = "user@example.com"
-	adminEmail       = "admin@example.com"
-	otherUserEmail   = "other_user@example.com"
-	token            = email
-	otherToken       = otherUserEmail
-	adminToken       = adminEmail
-	wrongValue       = "wrong_value"
-	emptyValue       = ""
-	emptyJson        = "{}"
-	wrongID          = 0
-	password         = "password"
-	maxNameSize      = 1024
-	nameKey          = "name"
-	ascKey           = "asc"
-	descKey          = "desc"
-	orgID            = "374106f7-030e-4881-8ab0-151195c29f92"
-	orgID2           = "374106f7-030e-4881-8ab0-151195c29f93"
-	prefix           = "fe6b4e92-cc98-425e-b0aa-"
-	n                = 101
-	validData        = `{"limit":5,"offset":0}`
-	descData         = `{"limit":5,"offset":0,"dir":"desc","order":"name"}`
-	ascData          = `{"limit":5,"offset":0,"dir":"asc","order":"name"}`
-	invalidOrderData = `{"limit":5,"offset":0,"dir":"asc","order":"wrong"}`
-	zeroLimitData    = `{"limit":0,"offset":0}`
-	invalidDirData   = `{"limit":5,"offset":0,"dir":"wrong"}`
-	invalidLimitData = `{"limit":210,"offset":0}`
-	invalidData      = `{"limit": "invalid"}`
+	contentTypeJSON    = "application/json"
+	email              = "user@example.com"
+	platformOwnerEmail = "admin@example.com"
+	otherUserEmail     = "other_user@example.com"
+	token              = email
+	otherToken         = otherUserEmail
+	platformOwnerToken = platformOwnerEmail
+	wrongValue         = "wrong_value"
+	emptyValue         = ""
+	emptyJson          = "{}"
+	wrongID            = 0
+	password           = "password"
+	maxNameSize        = 1024
+	nameKey            = "name"
+	ascKey             = "asc"
+	descKey            = "desc"
+	orgID              = "374106f7-030e-4881-8ab0-151195c29f92"
+	orgID2             = "374106f7-030e-4881-8ab0-151195c29f93"
+	prefix             = "fe6b4e92-cc98-425e-b0aa-"
+	n                  = 101
+	validData          = `{"limit":5,"offset":0}`
+	descData           = `{"limit":5,"offset":0,"dir":"desc","order":"name"}`
+	ascData            = `{"limit":5,"offset":0,"dir":"asc","order":"name"}`
+	invalidOrderData   = `{"limit":5,"offset":0,"dir":"asc","order":"wrong"}`
+	zeroLimitData      = `{"limit":0,"offset":0}`
+	invalidDirData     = `{"limit":5,"offset":0,"dir":"wrong"}`
+	invalidLimitData   = `{"limit":210,"offset":0}`
+	invalidData        = `{"limit": "invalid"}`
 )
 
 var (
@@ -70,12 +70,13 @@ var (
 		Metadata: metadata,
 	}
 
-	user            = users.User{ID: "574106f7-030e-4881-8ab0-151195c29f94", Email: email, Password: password, Role: auth.Owner}
-	otherUser       = users.User{ID: "ecf9e48b-ba3b-41c4-82a9-72e063b17868", Email: otherUserEmail, Password: password, Role: auth.Editor}
-	admin           = users.User{ID: "2e248e36-2d26-46ea-97b0-1e38d674cbe4", Email: adminEmail, Password: password, Role: auth.RootSub}
-	usersList       = []users.User{admin, user, otherUser}
+	user            = users.User{ID: "574106f7-030e-4881-8ab0-151195c29f94", Email: email, Password: password}
+	otherUser       = users.User{ID: "ecf9e48b-ba3b-41c4-82a9-72e063b17868", Email: otherUserEmail, Password: password}
+	platformOwner   = users.User{ID: "2e248e36-2d26-46ea-97b0-1e38d674cbe4", Email: platformOwnerEmail, Password: password, Role: auth.PlatformOwner}
+	usersList       = []users.User{platformOwner, user, otherUser}
 	group           = things.Group{Name: "test-group", Description: "test-group-desc", OrgID: orgID}
 	orgsList        = []auth.Org{{ID: orgID, OwnerID: user.ID}, {ID: orgID2, OwnerID: user.ID}}
+	orgMemberships  = []auth.OrgMembership{{OrgID: orgID, MemberID: otherUser.ID, Role: auth.Editor}}
 	metadata        = map[string]any{"test": "data"}
 	invalidName     = strings.Repeat("m", maxNameSize+1)
 	invalidNameData = fmt.Sprintf(`{"limit":5,"offset":0,"name":"%s"}`, invalidName)
@@ -109,7 +110,7 @@ func (tr testRequest) make() (*http.Response, error) {
 }
 
 func newService() things.Service {
-	auth := mocks.NewAuthService(admin.ID, usersList, orgsList)
+	auth := mocks.NewAuthService(platformOwner.ID, usersList, orgsList, orgMemberships...)
 	thingsRepo := thmocks.NewThingRepository()
 	profilesRepo := thmocks.NewProfileRepository(thingsRepo)
 	groupMembershipsRepo := thmocks.NewGroupMembershipsRepository()
@@ -136,7 +137,7 @@ func toJSON(data any) string {
 
 func TestCreateThings(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -261,7 +262,7 @@ func TestCreateThings(t *testing.T) {
 
 func TestUpdateThing(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group, group)
@@ -410,7 +411,7 @@ func TestUpdateThing(t *testing.T) {
 
 func TestUpdateThingGroupAndProfile(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group, group)
@@ -544,7 +545,7 @@ func TestUpdateThingGroupAndProfile(t *testing.T) {
 
 func TestViewThing(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -630,7 +631,7 @@ func TestViewThing(t *testing.T) {
 
 func TestViewMetadataByKey(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 	idProvider := uuid.New()
 
@@ -704,7 +705,7 @@ func TestViewMetadataByKey(t *testing.T) {
 
 func TestListThings(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -896,7 +897,7 @@ func TestListThings(t *testing.T) {
 
 func TestSearchThings(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -1074,7 +1075,7 @@ func TestSearchThings(t *testing.T) {
 
 func TestSearchThingsByProfile(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -1224,7 +1225,7 @@ func TestSearchThingsByProfile(t *testing.T) {
 
 func TestSearchThingsByGroup(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -1375,7 +1376,7 @@ func TestSearchThingsByGroup(t *testing.T) {
 
 func TestSearchThingsByOrg(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -1525,7 +1526,7 @@ func TestSearchThingsByOrg(t *testing.T) {
 
 func TestListThingsByProfile(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -1712,16 +1713,16 @@ func TestListThingsByProfile(t *testing.T) {
 
 func TestListThingsByOrg(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
-	grs, err := svc.CreateGroups(context.Background(), adminToken, orgID, group)
+	grs, err := svc.CreateGroups(context.Background(), platformOwnerToken, orgID, group)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	grs2, err := svc.CreateGroups(context.Background(), otherToken, orgID, group)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	gr, gr2 := grs[0], grs2[0]
 
-	prs, err := svc.CreateProfiles(context.Background(), adminToken, gr.ID, profile)
+	prs, err := svc.CreateProfiles(context.Background(), platformOwnerToken, gr.ID, profile)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	prs2, err := svc.CreateProfiles(context.Background(), otherToken, gr2.ID, profile)
@@ -1735,7 +1736,7 @@ func TestListThingsByOrg(t *testing.T) {
 		thing1.Name = fmt.Sprintf("%s%012d", prefix, suffix)
 		thing1.ID = fmt.Sprintf("%s%012d", prefix, suffix)
 
-		ths, err := svc.CreateThings(context.Background(), adminToken, pr.ID, thing1)
+		ths, err := svc.CreateThings(context.Background(), platformOwnerToken, pr.ID, thing1)
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 		th := ths[0]
 
@@ -1809,105 +1810,105 @@ func TestListThingsByOrg(t *testing.T) {
 		},
 		{
 			desc:   "get a list of things by org with negative offset",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d", thingURL, orgID, -2, 5),
 			res:    nil,
 		},
 		{
 			desc:   "get a list of things by org with negative limit",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d", thingURL, orgID, 1, -5),
 			res:    nil,
 		},
 		{
 			desc:   "get a list of things by org with no limit",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d", thingURL, orgID, 1, 0),
 			res:    nil,
 		},
 		{
 			desc:   "get a list of things by org without offset",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusOK,
 			url:    fmt.Sprintf("%s/%s/things?limit=%d", thingURL, orgID, 5),
 			res:    data[0:5],
 		},
 		{
 			desc:   "get a list of things by org without limit",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusOK,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d", thingURL, orgID, 1),
 			res:    data[1:11],
 		},
 		{
 			desc:   "get a list of things by org with redundant query params",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusOK,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d&value=something", thingURL, orgID, 0, 5),
 			res:    data[0:5],
 		},
 		{
 			desc:   "get a list of things by org with limit greater than max",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d", thingURL, orgID, 0, 210),
 			res:    nil,
 		},
 		{
 			desc:   "get a list of things by org with default URL",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusOK,
 			url:    fmt.Sprintf("%s/%s/things", thingURL, orgID),
 			res:    data[0:10],
 		},
 		{
 			desc:   "get a list of things by org with invalid number of params",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things%s", thingURL, orgID, "?offset=4&limit=4&limit=5&offset=5"),
 			res:    nil,
 		},
 		{
 			desc:   "get a list of things by org with invalid offset",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things%s", thingURL, orgID, "?offset=e&limit=5"),
 			res:    nil,
 		},
 		{
 			desc:   "get a list of things by org with invalid limit",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things%s", thingURL, orgID, "?offset=5&limit=e"),
 			res:    nil,
 		},
 		{
 			desc:   "get a list of things by org sorted by name ascendant",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusOK,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d&order=%s&dir=%s", thingURL, orgID, 0, 5, nameKey, ascKey),
 			res:    data[0:5],
 		},
 		{
 			desc:   "get a list of things by org sorted by name descendent",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusOK,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d&order=%s&dir=%s", thingURL, orgID, 0, 5, nameKey, descKey),
 			res:    data[0:5],
 		},
 		{
 			desc:   "get a list of things by org sorted with invalid order",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d&order=%s&dir=%s", thingURL, orgID, 0, 5, "wrong", ascKey),
 			res:    nil,
 		},
 		{
 			desc:   "get a list of things by org sorted by name with invalid direction",
-			auth:   adminToken,
+			auth:   platformOwnerToken,
 			status: http.StatusBadRequest,
 			url:    fmt.Sprintf("%s/%s/things?offset=%d&limit=%d&order=%s&dir=%s", thingURL, orgID, 0, 5, nameKey, "wrong"),
 			res:    nil,
@@ -1932,7 +1933,7 @@ func TestListThingsByOrg(t *testing.T) {
 
 func TestUpdateExternalKey(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	createdGroups, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -1957,7 +1958,7 @@ func TestUpdateExternalKey(t *testing.T) {
 	}{
 		{
 			"update external key",
-			`{"key": "abc123"}`,
+			`{"key": "abc12345"}`,
 			createdThing.ID,
 			contentTypeJSON,
 			token,
@@ -1965,7 +1966,7 @@ func TestUpdateExternalKey(t *testing.T) {
 		},
 		{
 			"update external key with invalid auth token",
-			`{"key": "abc123"}`,
+			`{"key": "abc12345"}`,
 			createdThing.ID,
 			contentTypeJSON,
 			wrongValue,
@@ -1973,7 +1974,7 @@ func TestUpdateExternalKey(t *testing.T) {
 		},
 		{
 			"update external key with empty auth token",
-			`{"key": "abc123"}`,
+			`{"key": "abc12345"}`,
 			createdThing.ID,
 			contentTypeJSON,
 			emptyValue,
@@ -1981,7 +1982,7 @@ func TestUpdateExternalKey(t *testing.T) {
 		},
 		{
 			"update external key as unauthorized user",
-			`{"key": "abcd123"}`,
+			`{"key": "abcd1234"}`,
 			createdThing.ID,
 			contentTypeJSON,
 			otherToken,
@@ -1989,7 +1990,7 @@ func TestUpdateExternalKey(t *testing.T) {
 		},
 		{
 			"update external key to nonexistent thing",
-			`{"key": "abc123"}`,
+			`{"key": "abc12345"}`,
 			"nonexistent",
 			contentTypeJSON,
 			token,
@@ -2013,7 +2014,7 @@ func TestUpdateExternalKey(t *testing.T) {
 		},
 		{
 			"update external key without content type",
-			`{"key": "abc123"}`,
+			`{"key": "abc12345"}`,
 			createdThing.ID,
 			emptyValue,
 			token,
@@ -2039,7 +2040,7 @@ func TestUpdateExternalKey(t *testing.T) {
 
 func TestRemoveExternalKey(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	createdGroups, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -2054,7 +2055,7 @@ func TestRemoveExternalKey(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	createdThing := createdThings[0]
 
-	externalKey := "abc123"
+	externalKey := "abc12345"
 	err = svc.UpdateExternalKey(context.Background(), token, externalKey, createdThing.ID)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
@@ -2096,7 +2097,7 @@ func TestRemoveExternalKey(t *testing.T) {
 
 func TestRemoveThing(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -2158,7 +2159,7 @@ func TestRemoveThing(t *testing.T) {
 
 func TestRemoveThings(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -2259,7 +2260,7 @@ func TestRemoveThings(t *testing.T) {
 }
 func TestIdentify(t *testing.T) {
 	svc := newService()
-	ts := newServer(svc, mocks.NewAuthService(admin.ID, usersList, orgsList))
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
@@ -2274,7 +2275,7 @@ func TestIdentify(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("failed to create thing: %s", err))
 	th := ths[0]
 
-	externalKey := "abc123"
+	externalKey := "abc12345"
 	err = svc.UpdateExternalKey(context.Background(), token, externalKey, th.ID)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 

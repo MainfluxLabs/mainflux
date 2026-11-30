@@ -180,15 +180,25 @@ paths:
     get:
       summary: Initiate OAuth login
       description: |
-        Redirects the user to the OAuth provider's authorization page to begin
-        the OAuth login flow. Supported providers: google, github.
+        Returns the URL of the OAuth provider's authorization page to begin
+        the OAuth login flow. Sets the state and PKCE verifier as cookies.
+        Supported providers: google, github, oidc.
       tags:
         - users
       parameters:
         - $ref: "#/components/parameters/OAuthProvider"
       responses:
-        '302':
-          description: Redirect to OAuth provider authorization page.
+        '200':
+          description: OAuth provider authorization URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                    description: URL of the OAuth provider's authorization page.
         '400':
           description: Unsupported or missing OAuth provider.
         '500':
@@ -218,7 +228,7 @@ paths:
           description: State parameter for CSRF protection.
       responses:
         '302':
-          description: Redirect to frontend login URL with access token.
+          description: Redirect to frontend login URL with the access token in the URL fragment (#token=<token>).
         '400':
           description: Missing or invalid authorization code.
         '401':
@@ -324,7 +334,7 @@ paths:
       tags:
         - users
       requestBody:
-        $ref: "#/components/requestBodies/UserCreateReq"
+        $ref: "#/components/requestBodies/LoginReq"
       responses:
         '201':
           description: User authenticated.
@@ -448,7 +458,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/UserId"
       responses:
-        '200':
+        '204':
           description: User enabled.
         '400':
           description: Failed due to malformed JSON.
@@ -456,19 +466,25 @@ paths:
           description: Failed due to non existing user.
         '401':
           description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '409':
+          description: The user is already enabled.
         '500':
          $ref: "#/components/responses/ServiceError"
   /users/{userId}/disable:
     post:
       summary: Disables a user account
       description: |
-        Disables a user account for a given user ID.
+        Disables a user account for a given user ID and revokes all sessions and API keys of
+        the user. The API keys are deleted and are not restored when the user is enabled again.
+        A user with a platform role cannot be disabled.
       tags:
         - users
       parameters:
         - $ref: "#/components/parameters/UserId"
       responses:
-        '200':
+        '204':
           description: User disabled.
         '400':
           description: Failed due to malformed JSON.
@@ -476,13 +492,90 @@ paths:
           description: Failed due to non existing user.
         '401':
           description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '409':
+          description: The user is already disabled or has a platform role.
+        '500':
+         $ref: "#/components/responses/ServiceError"
+  /users/{userId}/admin:
+    post:
+      summary: Assigns the platform admin role
+      description: |
+        Assigns the platform admin role to an enabled user without a platform role. Only accessible by the platform owner.
+      tags:
+        - users
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        '204':
+          description: Platform admin role assigned.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: This endpoint is available only for the platform owner.
+        '404':
+          description: Failed due to non existing user.
+        '409':
+          description: The user already has a platform role or is disabled.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+    delete:
+      summary: Unassigns the platform admin role
+      description: |
+        Unassigns the platform admin role from a user and revokes all sessions of the user,
+        including the sessions impersonated by the user. Only accessible by the platform owner.
+      tags:
+        - users
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        '204':
+          description: Platform admin role unassigned.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: The caller is not the platform owner, or the user is the platform owner.
+        '404':
+          description: The user does not have the platform admin role.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+  /users/{userId}/impersonate:
+    post:
+      summary: Impersonates a user
+      description: |
+        Issues a login token for the given user on behalf of the platform admin.
+        The token carries the platform admin as impersonator, and audit events
+        raised with it record both users. The platform owner, disabled users and
+        the caller cannot be impersonated, only the platform owner can impersonate
+        a platform admin, and an impersonated session cannot start another
+        impersonation or issue API keys.
+      tags:
+        - users
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        '201':
+          description: Impersonated session started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Caller is not a platform admin, or the user cannot be impersonated.
+        '404':
+          description: Failed due to non existing user.
+        '409':
+          description: The user is disabled.
         '500':
          $ref: "#/components/responses/ServiceError"
   /backup:
     get:
       summary: Retrieves all users
       description: |
-        Retrieves all users. Only accessible by admin.
+        Retrieves all users. Only accessible by the platform owner.
       tags:
         - users
       responses:
@@ -491,14 +584,18 @@ paths:
         '401':
           description: Missing or invalid access token provided.
         '403':
-          description: This endpoint is available only for administrators.
+          description: This endpoint is available only for the platform owner.
         '500':
           $ref: "#/components/responses/ServiceError"
   /restore:
     post:
       summary: Restore users
       description: |
-        Restores all users. Only accessible by admin.
+        Restores all users. The backed up platform owner keeps its role only when its e-mail
+        matches the configured platform owner; otherwise it is restored as a regular user.
+        When the backed up platform owner has another ID, the platform owner takes that ID and the
+        caller's current tokens lose the platform owner role, so restore users last or log in again
+        afterwards. Only accessible by the platform owner.
       tags:
         - users
       requestBody:
@@ -511,7 +608,9 @@ paths:
         '401':
           description: Missing or invalid access token provided.
         '403':
-          description: This endpoint is available only for administrators.
+          description: This endpoint is available only for the platform owner.
+        '409':
+          description: A restored user already exists.
         '415':
           description: Missing or invalid content type.
         '500':
@@ -529,6 +628,21 @@ paths:
 
 components:
   schemas:
+    NewPassword:
+      type: string
+      format: password
+      minLength: 8
+      maxLength: 128
+      description: |
+        Account password. Rules:
+        - Unicode NFKC normalized before validation and hashing.
+        - At least `MF_USERS_PASS_MIN_LENGTH` characters (15 by default) and at most 128,
+          counted in Unicode code points after normalization.
+        - All characters are allowed, including spaces, symbols and Unicode.
+          No uppercase, digit or special character requirements.
+        - Must not be on the NCSC list of the 100,000 most used passwords (case-insensitive).
+        - Must not contain the local part of the user's e-mail address (case-insensitive),
+          when the local part has at least 3 characters.
     Token:
       type: object
       properties:
@@ -547,10 +661,7 @@ components:
           example: "test@example.com"
           description: User's email address will be used as its unique identifier
         password:
-          type: string
-          format: password
-          minimum: 8
-          description: Free-form account password used for acquiring auth token(s).
+          $ref: '#/components/schemas/NewPassword'
       required:
         - email
         - password
@@ -570,10 +681,7 @@ components:
               example: "test@example.com"
               description: User's email address will be used as its unique identifier
             password:
-              type: string
-              format: password
-              minimum: 8
-              description: Free-form account password used for acquiring auth token(s).
+              $ref: '#/components/schemas/NewPassword'
     PlatformInviteRegisterReqObj:
       type: object
       properties:
@@ -586,10 +694,7 @@ components:
               example: "test@example.com"
               description: User's email address will be used as its unique identifier
             password:
-              type: string
-              format: password
-              minimum: 8
-              description: Free-form account password used for acquiring auth token(s).
+              $ref: '#/components/schemas/NewPassword'
         redirect_path:
           type: string
           description: The path portion of the Organization Invite view URL that the end user receives in the email notification.
@@ -611,8 +716,9 @@ components:
           description: Arbitrary, object-encoded user's data.
         role:
           type: string
-          description: Platform-level role. Set to `root` for the root administrator; omitted for regular users.
-          example: "root"
+          description: Platform-level role. Set to `platform_owner` for the platform owner and `platform_admin` for a platform admin; omitted for regular users.
+          enum: [platform_owner, platform_admin]
+          example: "platform_owner"
         status:
           type: string
           enum: [enabled, disabled]
@@ -638,7 +744,7 @@ components:
           enum: [admin, editor, viewer]
         group_invites:
           type: array
-          description: Optional list of Groups and roles within those groups. If present, upon accepting the invite, the recipient is also assigned as a member of the groups.
+          description: Optional list of Groups and roles within those groups. If present, upon accepting the invite, the recipient is also assigned as a member of the groups. Not allowed for the admin role, which grants access to every group of the organization.
           items:
             $ref: "#/components/schemas/GroupInvite"
       required:
@@ -879,13 +985,32 @@ components:
       required: true
     OAuthProvider:
       name: provider
-      description: OAuth provider name (e.g. google, github).
+      description: OAuth provider name.
       in: path
       schema:
         type: string
-        enum: [google, github]
+        enum: [google, github, oidc]
       required: true
   requestBodies:
+    LoginReq:
+      description: JSON-formatted document containing user credentials
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              email:
+                type: string
+                format: email
+                example: "test@example.com"
+              password:
+                type: string
+                format: password
+                description: Account password. The password policy is not applied at login.
+            required:
+              - email
+              - password
     UserCreateReq:
       description: JSON-formatted document describing the new user to be registered
       required: true
@@ -948,15 +1073,11 @@ components:
             type: object
             properties:
               password:
-                type: string
-                format: password
-                description: New password.
-                minimum: 8
+                $ref: '#/components/schemas/NewPassword'
               confirm_password:
                 type: string
                 format: password
-                description: New confirmation password.
-                minimum: 8
+                description: Must be equal to password.
               token:
                 type: string
                 format: jwt
@@ -970,9 +1091,7 @@ components:
             type: object
             properties:
               password:
-                type: string
-                format: password
-                description: New password.
+                $ref: '#/components/schemas/NewPassword'
               old_password:
                 type: string
                 format: password
