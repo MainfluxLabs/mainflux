@@ -180,6 +180,18 @@ func (sdk mfSDK) UpdateWebhook(wh Webhook, token string) error
 	
 func (sdk mfSDK) DeleteWebhooks(ids []string, groupID, token string) error
     DeleteWebhooks - removes existing webhooks
+
+func (sdk mfSDK) CreateRules(rules []Rule, groupID, token string) ([]Rule, error)
+    CreateRules - creates new rules in the specified group
+
+func (sdk mfSDK) CreateScripts(scripts []Script, groupID, token string) ([]Script, error)
+    CreateScripts - creates new Lua scripts in the specified group
+
+func (sdk mfSDK) CreateDownlinks(dls []Downlink, thingID, token string) ([]Downlink, error)
+    CreateDownlinks - creates new downlinks for the specified thing
+
+func (sdk mfSDK) CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
+    CreateModbusClients - creates new Modbus clients for the specified thing
     
 func (sdk mfSDK) SendMessage(profileID, msg, token string) error
     SendMessage - send message on Mainflux Profile
