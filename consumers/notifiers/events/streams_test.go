@@ -286,6 +286,7 @@ func TestRemoveNotifiers(t *testing.T) {
 	env := newEnv(t)
 	first := env.createNotifier(t, user.Email, groupID, notifierName)
 	second := env.createNotifier(t, user.Email, groupID, updatedName)
+	third := env.createNotifier(t, user.Email, groupID, "third-notifier")
 
 	cases := []struct {
 		desc    string
@@ -309,6 +310,13 @@ func TestRemoveNotifiers(t *testing.T) {
 			removed: nil,
 		},
 		{
+			desc:    "remove notifiers with a duplicate ID",
+			token:   user.Email,
+			ids:     []string{third.ID, third.ID},
+			err:     nil,
+			removed: []string{third.ID},
+		},
+		{
 			desc:    "remove notifiers",
 			token:   user.Email,
 			ids:     []string{first.ID, second.ID},
@@ -317,7 +325,7 @@ func TestRemoveNotifiers(t *testing.T) {
 		},
 	}
 
-	lastID := skipEvents(t, 2)
+	lastID := skipEvents(t, 3)
 	for _, tc := range cases {
 		_, err := env.svc.RemoveNotifiers(env.identityCtx(tc.token), tc.token, tc.ids...)
 		msg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)

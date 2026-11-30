@@ -189,7 +189,6 @@ func (ns *notifierService) UpdateNotifier(ctx context.Context, token string, not
 }
 
 func (ns *notifierService) RemoveNotifiers(ctx context.Context, token string, ids ...string) ([]Notifier, error) {
-	nfs := make([]Notifier, 0, len(ids))
 	for _, id := range ids {
 		notifier, err := ns.notifierRepo.RetrieveByID(ctx, id)
 		if err != nil {
@@ -198,14 +197,9 @@ func (ns *notifierService) RemoveNotifiers(ctx context.Context, token string, id
 		if err := ns.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: notifier.GroupID, Action: domain.GroupEditor}); err != nil {
 			return nil, errors.Wrap(errors.ErrAuthorization, err)
 		}
-		nfs = append(nfs, notifier)
 	}
 
-	if err := ns.notifierRepo.Remove(ctx, ids...); err != nil {
-		return nil, err
-	}
-
-	return nfs, nil
+	return ns.notifierRepo.Remove(ctx, ids...)
 }
 
 func (ns *notifierService) RemoveNotifiersByGroup(ctx context.Context, groupID string) error {

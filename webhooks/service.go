@@ -174,7 +174,6 @@ func (ws *webhooksService) UpdateWebhook(ctx context.Context, token string, webh
 }
 
 func (ws *webhooksService) RemoveWebhooks(ctx context.Context, token string, ids ...string) ([]Webhook, error) {
-	whs := make([]Webhook, 0, len(ids))
 	for _, id := range ids {
 		webhook, err := ws.webhooks.RetrieveByID(ctx, id)
 		if err != nil {
@@ -183,14 +182,9 @@ func (ws *webhooksService) RemoveWebhooks(ctx context.Context, token string, ids
 		if err := ws.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: webhook.GroupID, Action: domain.GroupEditor}); err != nil {
 			return nil, errors.Wrap(errors.ErrAuthorization, err)
 		}
-		whs = append(whs, webhook)
 	}
 
-	if err := ws.webhooks.Remove(ctx, ids...); err != nil {
-		return nil, err
-	}
-
-	return whs, nil
+	return ws.webhooks.Remove(ctx, ids...)
 }
 
 func (ws *webhooksService) RemoveWebhooksByThing(ctx context.Context, thingID string) error {

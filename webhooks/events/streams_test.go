@@ -296,6 +296,7 @@ func TestRemoveWebhooks(t *testing.T) {
 	env := newEnv(t)
 	first := env.createWebhook(t, user.Email, thingID, webhookName)
 	second := env.createWebhook(t, user.Email, thingID, updatedName)
+	third := env.createWebhook(t, user.Email, thingID, "third-webhook")
 
 	cases := []struct {
 		desc    string
@@ -319,6 +320,13 @@ func TestRemoveWebhooks(t *testing.T) {
 			removed: nil,
 		},
 		{
+			desc:    "remove webhooks with a duplicate ID",
+			token:   user.Email,
+			ids:     []string{third.ID, third.ID},
+			err:     nil,
+			removed: []string{third.ID},
+		},
+		{
 			desc:    "remove webhooks",
 			token:   user.Email,
 			ids:     []string{first.ID, second.ID},
@@ -327,7 +335,7 @@ func TestRemoveWebhooks(t *testing.T) {
 		},
 	}
 
-	lastID := skipEvents(t, 2)
+	lastID := skipEvents(t, 3)
 	for _, tc := range cases {
 		_, err := env.svc.RemoveWebhooks(env.identityCtx(tc.token), tc.token, tc.ids...)
 		msg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)

@@ -110,18 +110,21 @@ func (wrm *webhookRepositoryMock) Update(_ context.Context, w webhooks.Webhook) 
 	return nil
 }
 
-func (wrm *webhookRepositoryMock) Remove(_ context.Context, ids ...string) error {
+func (wrm *webhookRepositoryMock) Remove(_ context.Context, ids ...string) ([]webhooks.Webhook, error) {
 	wrm.mu.Lock()
 	defer wrm.mu.Unlock()
 
+	var removed []webhooks.Webhook
 	for _, id := range ids {
-		if _, ok := wrm.webhooks[id]; !ok {
-			return dbutil.ErrNotFound
+		wh, ok := wrm.webhooks[id]
+		if !ok {
+			continue
 		}
 		delete(wrm.webhooks, id)
+		removed = append(removed, wh)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (wrm *webhookRepositoryMock) RemoveByThing(_ context.Context, thingID string) error {

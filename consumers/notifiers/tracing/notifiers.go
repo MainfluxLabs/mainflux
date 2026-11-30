@@ -70,7 +70,7 @@ func (n notifierRepositoryMiddleware) Update(ctx context.Context, ntf notifiers.
 	return n.repo.Update(ctx, ntf)
 }
 
-func (n notifierRepositoryMiddleware) Remove(ctx context.Context, ids ...string) error {
+func (n notifierRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]notifiers.Notifier, error) {
 	span := dbutil.CreateSpan(ctx, n.tracer, removeNotifiers)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
