@@ -76,6 +76,9 @@ const (
 	defPlatformOwnerPassword = ""
 	defPassMinLength         = "15"
 
+	defLoginRateLimitEmailMax = "5"
+	defLoginRateLimitWindow   = "15m"
+
 	defHost = "http://localhost"
 
 	defInviteDuration = "168h"
@@ -118,6 +121,9 @@ const (
 	envPlatformOwnerEmail    = "MF_USERS_PLATFORM_OWNER_EMAIL"
 	envPlatformOwnerPassword = "MF_USERS_PLATFORM_OWNER_PASSWORD"
 	envPassMinLength         = "MF_USERS_PASS_MIN_LENGTH"
+
+	envLoginRateLimitEmailMax = "MF_USERS_LOGIN_RATE_LIMIT_EMAIL_MAX"
+	envLoginRateLimitWindow   = "MF_USERS_LOGIN_RATE_LIMIT_WINDOW"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -175,6 +181,7 @@ type config struct {
 	platformOwnerEmail    string
 	platformOwnerPassword string
 	passMinLength         int
+	loginRateLimit        users.LoginRateLimitConfig
 	host                  string
 	selfRegisterEnabled   bool
 	emailVerifyEnabled    bool
@@ -273,6 +280,16 @@ func loadConfig() config {
 	passMinLength, err := strconv.Atoi(mainflux.Env(envPassMinLength, defPassMinLength))
 	if err != nil || passMinLength < users.MinPasswordLength || passMinLength > users.MaxPasswordLength {
 		log.Fatalf("Invalid %s value: must be an integer between %d and %d", envPassMinLength, users.MinPasswordLength, users.MaxPasswordLength)
+	}
+
+	loginRateLimitEmailMax, err := strconv.Atoi(mainflux.Env(envLoginRateLimitEmailMax, defLoginRateLimitEmailMax))
+	if err != nil || loginRateLimitEmailMax < 1 {
+		log.Fatalf("Invalid %s value: must be a positive integer", envLoginRateLimitEmailMax)
+	}
+
+	loginRateLimitWindow, err := time.ParseDuration(mainflux.Env(envLoginRateLimitWindow, defLoginRateLimitWindow))
+	if err != nil || loginRateLimitWindow <= 0 {
+		log.Fatalf("Invalid %s value: must be a positive duration", envLoginRateLimitWindow)
 	}
 
 	selfRegisterEnabled, err := strconv.ParseBool(mainflux.Env(envSelfRegisterEnabled, defSelfRegisterEnabled))
@@ -393,16 +410,20 @@ func loadConfig() config {
 		platformOwnerPassword: mainflux.Env(envPlatformOwnerPassword, defPlatformOwnerPassword),
 		host:                  mainflux.Env(envHost, defHost),
 		passMinLength:         passMinLength,
-		selfRegisterEnabled:   selfRegisterEnabled,
-		emailVerifyEnabled:    emailVerifyEnabled,
-		inviteDuration:        inviteDuration,
-		googleOauthConfig:     googleOauthConfig,
-		githubOauthConfig:     githubOauthConfig,
-		oidcConfig:            oidcConfig,
-		urls:                  urls,
-		esURL:                 mainflux.Env(envESURL, defESURL),
-		esStreamMaxLen:        esStreamMaxLen,
-		esBufferSize:          esBufferSize,
+		loginRateLimit: users.LoginRateLimitConfig{
+			EmailMaxAttempts: loginRateLimitEmailMax,
+			Window:           loginRateLimitWindow,
+		},
+		selfRegisterEnabled: selfRegisterEnabled,
+		emailVerifyEnabled:  emailVerifyEnabled,
+		inviteDuration:      inviteDuration,
+		googleOauthConfig:   googleOauthConfig,
+		githubOauthConfig:   githubOauthConfig,
+		oidcConfig:          oidcConfig,
+		urls:                urls,
+		esURL:               mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:      esStreamMaxLen,
+		esBufferSize:        esBufferSize,
 	}
 }
 
@@ -458,6 +479,7 @@ func newService(db *sqlx.DB, tracer opentracing.Tracer, ac domain.AuthClient, c 
 		OIDC:                c.oidcConfig,
 		URLs:                c.urls,
 		PassMinLength:       c.passMinLength,
+		LoginRateLimit:      c.loginRateLimit,
 	}
 
 	svc := users.New(userRepo, verificationRepo, platformInvitesRepo, identityRepo, hasher, legacyHasher, ac, svcEmailer, idProvider, logger, usersCfg)

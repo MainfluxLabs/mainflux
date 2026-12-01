@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
@@ -249,7 +250,7 @@ func (ur userRepository) BackupAll(ctx context.Context) ([]users.User, error) {
 }
 
 func (ur userRepository) UpdatePassword(ctx context.Context, email, password string) error {
-	q := `UPDATE users SET password = :password WHERE status = 'enabled' AND email = :email`
+	q := `UPDATE users SET password = :password, failed_login_count = 0, failed_login_window_started_at = NULL WHERE status = 'enabled' AND email = :email`
 
 	db := dbUser{
 		Email: email,
@@ -260,6 +261,106 @@ func (ur userRepository) UpdatePassword(ctx context.Context, email, password str
 	}
 
 	if _, err := ur.db.NamedExecContext(ctx, q, db); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return nil
+}
+
+func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, error) {
+	if maxAttempts < 1 {
+		maxAttempts = users.DefLoginRateLimitEmailMax
+	}
+	if window <= 0 {
+		window = users.DefLoginRateLimitWindow
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
+	now = now.Truncate(time.Microsecond)
+	windowMicros := window.Microseconds()
+	if windowMicros < 1 {
+		windowMicros = 1
+	}
+
+	q := `UPDATE users
+		SET
+			failed_login_count = CASE
+				WHEN failed_login_window_started_at IS NULL
+					OR failed_login_window_started_at + ($2::bigint * INTERVAL '1 microsecond') <= $3::timestamptz
+				THEN 1
+				WHEN failed_login_count <= $4::integer
+				THEN failed_login_count + 1
+				ELSE failed_login_count
+			END,
+			failed_login_window_started_at = CASE
+				WHEN failed_login_window_started_at IS NULL
+					OR failed_login_window_started_at + ($2::bigint * INTERVAL '1 microsecond') <= $3::timestamptz
+				THEN $3::timestamptz
+				ELSE failed_login_window_started_at
+			END
+		WHERE email = $1 AND status = 'enabled'
+		RETURNING id, email, password, metadata, status, failed_login_count, failed_login_window_started_at`
+
+	var (
+		id              string
+		retEmail        string
+		password        sql.NullString
+		metadataRaw     []byte
+		status          string
+		failedCount     int
+		windowStartedAt sql.NullTime
+	)
+
+	err := ur.db.QueryRowxContext(ctx, q, email, windowMicros, now, maxAttempts).Scan(
+		&id,
+		&retEmail,
+		&password,
+		&metadataRaw,
+		&status,
+		&failedCount,
+		&windowStartedAt,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return users.User{}, errors.Wrap(dbutil.ErrNotFound, err)
+		}
+		return users.User{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	if failedCount > maxAttempts {
+		retryAfter := window
+		if windowStartedAt.Valid {
+			retryAfter = windowStartedAt.Time.UTC().Add(window).Sub(now)
+		}
+		if retryAfter <= 0 {
+			retryAfter = time.Millisecond
+		}
+		return users.User{}, &users.RateLimitError{RetryAfter: retryAfter}
+	}
+
+	metadata := users.Metadata{}
+	if len(metadataRaw) > 0 {
+		if err := json.Unmarshal(metadataRaw, &metadata); err != nil {
+			return users.User{}, errors.Wrap(dbutil.ErrScanMetadata, err)
+		}
+	}
+
+	return users.User{
+		ID:       id,
+		Email:    retEmail,
+		Password: password.String,
+		Metadata: metadata,
+		Status:   status,
+	}, nil
+}
+
+func (ur userRepository) ClearFailedLogins(ctx context.Context, email string) error {
+	q := `UPDATE users SET failed_login_count = 0, failed_login_window_started_at = NULL WHERE status = 'enabled' AND email = :email`
+
+	if _, err := ur.db.NamedExecContext(ctx, q, dbUser{Email: email}); err != nil {
 		return errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
 

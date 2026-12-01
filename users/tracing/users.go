@@ -7,6 +7,7 @@ package tracing
 
 import (
 	"context"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/users"
@@ -14,15 +15,17 @@ import (
 )
 
 const (
-	saveUser            = "save_user"
-	updateUser          = "update_user"
-	updateUserMetadata  = "update_user_metadata"
-	retrieveUserByEmail = "retrieve_user_by_email"
-	retrieveUserByID    = "retrieve_user_by_id"
-	retrieveUsersByIDs  = "retrieve_users_by_ids"
-	backupAllUsers      = "backup_all_users"
-	updateUserPassword  = "update_user_password"
-	changeUserStatus    = "change_user_status"
+	saveUser             = "save_user"
+	updateUser           = "update_user"
+	updateUserMetadata   = "update_user_metadata"
+	retrieveUserByEmail  = "retrieve_user_by_email"
+	retrieveUserByID     = "retrieve_user_by_id"
+	retrieveUsersByIDs   = "retrieve_users_by_ids"
+	backupAllUsers       = "backup_all_users"
+	updateUserPassword   = "update_user_password"
+	registerLoginAttempt = "register_login_attempt"
+	clearFailedLogins    = "clear_failed_logins"
+	changeUserStatus     = "change_user_status"
 )
 
 var _ users.UserRepository = (*userRepositoryMiddleware)(nil)
@@ -87,6 +90,22 @@ func (urm userRepositoryMiddleware) UpdatePassword(ctx context.Context, email, p
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return urm.repo.UpdatePassword(ctx, email, password)
+}
+
+func (urm userRepositoryMiddleware) RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, error) {
+	span := dbutil.CreateSpan(ctx, urm.tracer, registerLoginAttempt)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return urm.repo.RegisterLoginAttempt(ctx, email, maxAttempts, window, now)
+}
+
+func (urm userRepositoryMiddleware) ClearFailedLogins(ctx context.Context, email string) error {
+	span := dbutil.CreateSpan(ctx, urm.tracer, clearFailedLogins)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return urm.repo.ClearFailedLogins(ctx, email)
 }
 
 func (urm userRepositoryMiddleware) RetrieveByIDs(ctx context.Context, ids []string, pm users.PageMetadata) (users.UsersPage, error) {
