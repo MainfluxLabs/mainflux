@@ -184,18 +184,39 @@ func (wr webhookRepository) Update(ctx context.Context, w webhooks.Webhook) erro
 	return nil
 }
 
-func (wr webhookRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM webhooks WHERE id = ANY(:ids);`
+func (wr webhookRepository) Remove(ctx context.Context, ids ...string) ([]webhooks.Webhook, error) {
+	q := `DELETE FROM webhooks WHERE id = ANY(:ids) RETURNING id, thing_id, group_id, name, url, headers, metadata;`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := wr.db.NamedExecContext(ctx, q, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := wr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var whs []webhooks.Webhook
+	for rows.Next() {
+		dbWh := dbWebhook{}
+		if err := rows.StructScan(&dbWh); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		wh, err := toWebhook(dbWh)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		whs = append(whs, wh)
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return whs, nil
 }
 
 func (wr webhookRepository) RemoveByThing(ctx context.Context, thingID string) error {
