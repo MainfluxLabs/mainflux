@@ -366,6 +366,9 @@ type SDK interface {
 	// CreateGroup creates new group and returns its id.
 	CreateGroup(group Group, orgID, token string) (string, error)
 
+	// CreateGroups creates new groups and returns them.
+	CreateGroups(groups []Group, orgID, token string) ([]Group, error)
+
 	// DeleteGroup deletes users group.
 	DeleteGroup(id, token string) error
 

@@ -73,6 +73,9 @@ func (sdk mfSDK) IdentifyThing(key domain.ThingKey) (string, error)
 func (sdk mfSDK) CreateGroup(g Group, orgID, token string) (string, error)
     CreateGroup - creates new group
 	
+func (sdk mfSDK) CreateGroups(groups []Group, orgID, token string) ([]Group, error)
+    CreateGroups - creates new groups
+	
 func (sdk mfSDK) DeleteGroup(id, token string) error
     DeleteGroup - deletes users group
 
