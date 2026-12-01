@@ -12,89 +12,14 @@ import (
 )
 
 const (
-	// Event prefixes
-	thingPrefix           = "thing."
-	profilePrefix         = "profile."
-	groupPrefix           = "group."
-	groupMembershipPrefix = "group_membership."
-	orgPrefix             = "org."
-	orgMembershipPrefix   = "org_membership."
-	orgInvitePrefix       = "org_invite."
-	apiKeyPrefix          = "api_key."
-	sessionPrefix         = "session."
-	userPrefix            = "user."
-	platformInvitePrefix  = "platform_invite."
-	certPrefix            = "cert."
-	webhookPrefix         = "webhook."
-	notifierPrefix        = "notifier."
-	mainfluxPrefix        = "mainflux."
+	mainfluxPrefix = "mainflux."
 
-	// Event operation strings
-	ThingCreate                = thingPrefix + "create"
-	ThingUpdate                = thingPrefix + "update"
-	ThingUpdateGroupAndProfile = thingPrefix + "update_group_and_profile"
-	ThingUpdateMetadata        = thingPrefix + "update_metadata"
-	ThingUpdateExternalKey     = thingPrefix + "update_external_key"
-	ThingRemoveExternalKey     = thingPrefix + "remove_external_key"
-	ThingRemove                = thingPrefix + "remove"
-
-	ProfileCreate = profilePrefix + "create"
-	ProfileUpdate = profilePrefix + "update"
-	ProfileRemove = profilePrefix + "remove"
-
-	GroupCreate = groupPrefix + "create"
-	GroupUpdate = groupPrefix + "update"
-	GroupRemove = groupPrefix + "remove"
-
-	GroupMembershipCreate = groupMembershipPrefix + "create"
-	GroupMembershipUpdate = groupMembershipPrefix + "update"
-	GroupMembershipRemove = groupMembershipPrefix + "remove"
-
-	OrgCreate = orgPrefix + "create"
-	OrgUpdate = orgPrefix + "update"
-	OrgRemove = orgPrefix + "remove"
-
-	OrgMembershipCreate = orgMembershipPrefix + "create"
-	OrgMembershipUpdate = orgMembershipPrefix + "update"
-	OrgMembershipRemove = orgMembershipPrefix + "remove"
-
-	OrgInviteCreate  = orgInvitePrefix + "create"
-	OrgInviteRevoke  = orgInvitePrefix + "revoke"
-	OrgInviteAccept  = orgInvitePrefix + "accept"
-	OrgInviteDecline = orgInvitePrefix + "decline"
-
-	APIKeyIssue  = apiKeyPrefix + "issue"
-	APIKeyRevoke = apiKeyPrefix + "revoke"
-
-	SessionLogoutAll = sessionPrefix + "logout_all"
-
-	UserRegister          = userPrefix + "register"
-	UserLogin             = userPrefix + "login"
-	UserLoginFail         = userPrefix + "login_fail"
-	UserUpdate            = userPrefix + "update"
-	UserChangePassword    = userPrefix + "change_password"
-	UserResetPassword     = userPrefix + "reset_password"
-	UserEnable            = userPrefix + "enable"
-	UserDisable           = userPrefix + "disable"
-	UserAssignAdminRole   = userPrefix + "assign_admin_role"
-	UserUnassignAdminRole = userPrefix + "unassign_admin_role"
-	UserImpersonate       = userPrefix + "impersonate"
-
-	PlatformInviteCreate = platformInvitePrefix + "create"
-	PlatformInviteRevoke = platformInvitePrefix + "revoke"
-
-	CertIssue  = certPrefix + "issue"
-	CertRotate = certPrefix + "rotate"
-	CertRevoke = certPrefix + "revoke"
-	CertRenew  = certPrefix + "renew"
-
-	WebhookCreate = webhookPrefix + "create"
-	WebhookUpdate = webhookPrefix + "update"
-	WebhookRemove = webhookPrefix + "remove"
-
-	NotifierCreate = notifierPrefix + "create"
-	NotifierUpdate = notifierPrefix + "update"
-	NotifierRemove = notifierPrefix + "remove"
+	// Operation verbs shared across entities
+	opCreate = "create"
+	opUpdate = "update"
+	opRemove = "remove"
+	opRevoke = "revoke"
+	opIssue  = "issue"
 
 	// General redis event map fields
 	jwtIdentityUserID    = "jwt_identity_user_id"
@@ -107,15 +32,6 @@ const (
 
 	evtOrgID   = "evt_org_id"
 	evtGroupID = "evt_group_id"
-
-	// Redis event streams
-	ThingsStream       = mainfluxPrefix + "things"
-	AuthStream         = mainfluxPrefix + "auth"
-	UsersStream        = mainfluxPrefix + "users"
-	CertsStream        = mainfluxPrefix + "certs"
-	WebhooksStream     = mainfluxPrefix + "webhooks"
-	SMTPNotifierStream = mainfluxPrefix + "smtp-notifier"
-	SMPPNotifierStream = mainfluxPrefix + "smpp-notifier"
 )
 
 // redisEvent is the raw payload delivered on a Redis stream.

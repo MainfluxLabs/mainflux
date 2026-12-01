@@ -5,6 +5,16 @@ package events
 
 import "encoding/json"
 
+const (
+	WebhooksStream = mainfluxPrefix + "webhooks"
+
+	webhookPrefix = "webhook."
+
+	WebhookCreate = webhookPrefix + opCreate
+	WebhookUpdate = webhookPrefix + opUpdate
+	WebhookRemove = webhookPrefix + opRemove
+)
+
 // WebhookCreated signals the creation of a webhook, without its URL and headers, which may hold credentials.
 type WebhookCreated struct {
 	ID       string

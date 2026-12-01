@@ -8,6 +8,17 @@ import (
 	"strings"
 )
 
+const (
+	SMTPNotifierStream = mainfluxPrefix + "smtp-notifier"
+	SMPPNotifierStream = mainfluxPrefix + "smpp-notifier"
+
+	notifierPrefix = "notifier."
+
+	NotifierCreate = notifierPrefix + opCreate
+	NotifierUpdate = notifierPrefix + opUpdate
+	NotifierRemove = notifierPrefix + opRemove
+)
+
 // NotifierCreated signals the creation of a notifier.
 type NotifierCreated struct {
 	ID       string

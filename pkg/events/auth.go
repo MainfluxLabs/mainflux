@@ -10,6 +10,36 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 )
 
+const (
+	AuthStream = mainfluxPrefix + "auth"
+
+	orgPrefix           = "org."
+	orgMembershipPrefix = "org_membership."
+	orgInvitePrefix     = "org_invite."
+	apiKeyPrefix        = "api_key."
+	sessionPrefix       = "session."
+
+	OrgCreate = orgPrefix + opCreate
+	OrgUpdate = orgPrefix + opUpdate
+	OrgRemove = orgPrefix + opRemove
+
+	OrgMembershipCreate = orgMembershipPrefix + opCreate
+	OrgMembershipUpdate = orgMembershipPrefix + opUpdate
+	OrgMembershipRemove = orgMembershipPrefix + opRemove
+
+	OrgInviteCreate  = orgInvitePrefix + opCreate
+	OrgInviteRevoke  = orgInvitePrefix + opRevoke
+	OrgInviteAccept  = orgInvitePrefix + "accept"
+	OrgInviteDecline = orgInvitePrefix + "decline"
+
+	APIKeyIssue  = apiKeyPrefix + opIssue
+	APIKeyRevoke = apiKeyPrefix + opRevoke
+
+	SessionLogoutAll = sessionPrefix + "logout_all"
+
+	UserImpersonate = userPrefix + "impersonate"
+)
+
 // OrgCreated signals the creation of an organization.
 type OrgCreated struct {
 	ID string
