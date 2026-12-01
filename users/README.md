@@ -25,6 +25,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_USERS_PLATFORM_OWNER_EMAIL`    | Default platform owner user email, created on startup                      |                          |
 | `MF_USERS_PLATFORM_OWNER_PASSWORD` | Default platform owner user password, created on startup                   |                          |
 | `MF_USERS_PASS_MIN_LENGTH`         | Minimum password length in characters, between 8 and 128                   | 15                       |
+| `MF_USERS_LOGIN_RATE_LIMIT_EMAIL_MAX` | Maximum failed login attempts allowed per e-mail within the window      | 5                        |
+| `MF_USERS_LOGIN_RATE_LIMIT_WINDOW` | Fixed window duration for counting failed login attempts                   | 15m                      |
 | `MF_USERS_SELF_REGISTER_ENABLED`   | Allow users to self-register. If false, only admins can create accounts    | true                     |
 | `MF_AUTH_GRPC_URL`                 | Auth service gRPC URL                                                      | localhost:8181           |
 | `MF_AUTH_GRPC_TIMEOUT`             | Auth service gRPC request timeout                                          | 1s                       |
@@ -74,6 +76,10 @@ Passwords are checked on registration, self-registration, platform invite regist
 `MF_USERS_PLATFORM_OWNER_PASSWORD` must meet the policy, otherwise the service fails to start.
 
 Passwords are hashed with Argon2id (19 MiB of memory, 2 iterations, parallelism 1) and stored in PHC string format. Passwords hashed with bcrypt by earlier versions keep working: on the next successful login, the bcrypt hash is replaced with an Argon2id hash.
+
+## Failed-login rate limiting
+
+Failed logins for existing enabled accounts are tracked in PostgreSQL over `MF_USERS_LOGIN_RATE_LIMIT_WINDOW` (`MF_USERS_LOGIN_RATE_LIMIT_EMAIL_MAX` attempts per window). Exceeding the limit returns HTTP `429 Too Many Requests` with a `Retry-After` header. The counter resets on successful login, password update, or window expiration.
 
 ## Deployment
 

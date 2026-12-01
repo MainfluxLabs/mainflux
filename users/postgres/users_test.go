@@ -6,7 +6,10 @@ package postgres_test
 import (
 	"context"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
@@ -412,4 +415,115 @@ func TestArgon2idHashStorage(t *testing.T) {
 	updated, err := repo.RetrieveByEmail(context.Background(), user.Email)
 	require.Nil(t, err, fmt.Sprintf("retrieve user: unexpected error: %s", err))
 	assert.Equal(t, updatedHash, updated.Password, "retrieved hash expected to equal the updated hash")
+}
+
+func TestLoginRateLimit(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	repo := postgres.NewUserRepo(dbMiddleware)
+
+	hash, err := argon2.New().Hash(password)
+	require.Nil(t, err)
+	updatedHash, err := argon2.New().Hash("another long passphrase")
+	require.Nil(t, err)
+
+	saveTestUser := func(emailAddr, status string) users.User {
+		uid, err := idProvider.ID()
+		require.Nil(t, err)
+		u := users.User{ID: uid, Email: emailAddr, Password: hash, Status: status}
+		_, err = repo.Save(context.Background(), u)
+		require.Nil(t, err)
+		return u
+	}
+
+	window := 10 * time.Minute
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	t.Run("existing enabled user blocks over limit and resets on clear, update password, and expiry", func(t *testing.T) {
+		u := saveTestUser("ratelimit-enabled@example.com", users.EnabledStatusKey)
+
+		for i := 0; i < 3; i++ {
+			got, err := repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now)
+			require.Nil(t, err)
+			assert.Equal(t, u.ID, got.ID)
+		}
+
+		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(2*time.Minute))
+		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+		assert.Equal(t, 8*time.Minute, users.RetryAfter(err))
+
+		// Repeated attempts inside the same window do not extend Retry-After beyond original window.
+		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(4*time.Minute))
+		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+		assert.Equal(t, 6*time.Minute, users.RetryAfter(err))
+
+		// ClearFailedLogins resets counter immediately.
+		require.Nil(t, repo.ClearFailedLogins(context.Background(), u.Email))
+		for i := 0; i < 3; i++ {
+			_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(5*time.Minute))
+			require.Nil(t, err)
+		}
+		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(5*time.Minute))
+		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+
+		// UpdatePassword clears failed login counters.
+		require.Nil(t, repo.UpdatePassword(context.Background(), u.Email, updatedHash))
+		for i := 0; i < 3; i++ {
+			_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(6*time.Minute))
+			require.Nil(t, err)
+		}
+		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(6*time.Minute))
+		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+
+		// Expiry resets counter and starts a new window.
+		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(6*time.Minute).Add(window))
+		require.Nil(t, err)
+	})
+
+	t.Run("unknown and disabled users return ErrNotFound without tracking", func(t *testing.T) {
+		disabled := saveTestUser("ratelimit-disabled@example.com", users.DisabledStatusKey)
+
+		for i := 0; i < 5; i++ {
+			_, err := repo.RegisterLoginAttempt(context.Background(), "nonexistent@example.com", 2, window, now)
+			assert.True(t, errors.Contains(err, dbutil.ErrNotFound))
+
+			_, err = repo.RegisterLoginAttempt(context.Background(), disabled.Email, 2, window, now)
+			assert.True(t, errors.Contains(err, dbutil.ErrNotFound))
+		}
+	})
+
+	t.Run("concurrent attempts enforce exact limit atomically", func(t *testing.T) {
+		u := saveTestUser("ratelimit-concurrent@example.com", users.EnabledStatusKey)
+		const (
+			maxAttempts = 3
+			totalCalls  = 12
+		)
+
+		var allowed atomic.Int64
+		var limited atomic.Int64
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+
+		for i := 0; i < totalCalls; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_, err := repo.RegisterLoginAttempt(context.Background(), u.Email, maxAttempts, window, now)
+				switch {
+				case err == nil:
+					allowed.Add(1)
+				case errors.Contains(err, users.ErrRateLimited):
+					limited.Add(1)
+				default:
+					t.Errorf("unexpected error: %v", err)
+				}
+			}()
+		}
+
+		close(start)
+		wg.Wait()
+
+		assert.Equal(t, int64(maxAttempts), allowed.Load())
+		assert.Equal(t, int64(totalCalls-maxAttempts), limited.Load())
+	})
 }

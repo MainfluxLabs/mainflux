@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
@@ -621,6 +623,13 @@ func encodeError(_ context.Context, err error, w http.ResponseWriter) {
 		errors.Contains(err, users.ErrAlreadyEnabledUser),
 		errors.Contains(err, users.ErrAlreadyDisabledUser):
 		w.WriteHeader(http.StatusConflict)
+	case errors.Contains(err, users.ErrRateLimited):
+		w.Header().Set("Content-Type", apiutil.ContentTypeJSON)
+		if retryAfter := users.RetryAfter(err); retryAfter > 0 {
+			secs := int64((retryAfter + time.Second - 1) / time.Second)
+			w.Header().Set("Retry-After", strconv.FormatInt(secs, 10))
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
 	default:
 		apiutil.EncodeError(err, w)
 	}
