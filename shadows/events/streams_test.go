@@ -13,6 +13,7 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/authn"
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/events"
@@ -58,6 +59,7 @@ var (
 
 type testEnv struct {
 	svc  shadows.Service
+	base shadows.Service
 	auth domain.AuthClient
 }
 
@@ -93,6 +95,7 @@ func newEnv(t *testing.T) testEnv {
 
 	return testEnv{
 		svc:  shevents.NewEventStoreMiddleware(svc, tc, pub),
+		base: svc,
 		auth: ac,
 	}
 }
@@ -226,6 +229,10 @@ func TestRemoveShadow(t *testing.T) {
 	_ = redisClient.FlushAll(context.Background()).Err()
 	env := newEnv(t)
 
+	// The shadow is created without the middleware so that no event precedes the cases.
+	_, err := env.base.UpdateDesiredState(context.Background(), user.Email, thingID, desired)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
 	cases := []struct {
 		desc      string
 		token     string
@@ -243,6 +250,12 @@ func TestRemoveShadow(t *testing.T) {
 			token:     user.Email,
 			err:       nil,
 			published: true,
+		},
+		{
+			desc:      "remove already removed shadow",
+			token:     user.Email,
+			err:       dbutil.ErrNotFound,
+			published: false,
 		},
 	}
 
