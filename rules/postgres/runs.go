@@ -134,8 +134,7 @@ func (rr ruleRepository) RemoveRuns(ctx context.Context, ids ...string) error {
 }
 
 func (rr ruleRepository) retrieveRuns(ctx context.Context, col, val string, pm rules.PageMetadata) (rules.RuleRunsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleRunOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.RuleRunOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	cq := fmt.Sprintf("%s = :%s", col, col)
@@ -157,12 +156,12 @@ func (rr ruleRepository) retrieveRuns(ctx context.Context, col, val string, pm r
 
 	query := `
 		SELECT id, rule_id, thing_id, started_at, finished_at, status, details
-		FROM rule_runs %s ORDER BY %s %s %s;
+		FROM rule_runs %s ORDER BY %s %s;
 	`
 
 	queryCount := `SELECT COUNT(*) FROM rule_runs %s;`
 
-	query = fmt.Sprintf(query, whereClause, oq, dq, olq)
+	query = fmt.Sprintf(query, whereClause, oq, olq)
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{

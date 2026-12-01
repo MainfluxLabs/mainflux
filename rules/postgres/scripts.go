@@ -81,8 +81,7 @@ func (rr ruleRepository) RetrieveScriptByID(ctx context.Context, id string) (rul
 }
 
 func (rr ruleRepository) RetrieveScriptsByGroup(ctx context.Context, groupID string, pm rules.PageMetadata) (rules.LuaScriptsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.RuleOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	gq := "group_id = :group_id"
@@ -92,12 +91,12 @@ func (rr ruleRepository) RetrieveScriptsByGroup(ctx context.Context, groupID str
 
 	query := `
 		SELECT id, group_id, script, name, description
-		FROM lua_scripts %s ORDER BY %s %s %s;
+		FROM lua_scripts %s ORDER BY %s %s;
 	`
 
 	queryCount := `SELECT COUNT(*) FROM lua_scripts %s;`
 
-	query = fmt.Sprintf(query, whereClause, oq, dq, olq)
+	query = fmt.Sprintf(query, whereClause, oq, olq)
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{
@@ -304,8 +303,7 @@ func (rr ruleRepository) RetrieveScriptRunsByRule(ctx context.Context, ruleID st
 }
 
 func (rr ruleRepository) retrieveScriptRuns(ctx context.Context, col, val string, pm rules.PageMetadata) (rules.ScriptRunsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, rules.ScriptRunOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.ScriptRunOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	cq := fmt.Sprintf("%s = :%s", col, col)
@@ -327,12 +325,12 @@ func (rr ruleRepository) retrieveScriptRuns(ctx context.Context, col, val string
 
 	query := `
 		SELECT id, script_id, rule_id, thing_id, logs, started_at, finished_at, status, error
-		FROM lua_script_runs %s ORDER BY %s %s %s;
+		FROM lua_script_runs %s ORDER BY %s %s;
 	`
 
 	queryCount := `SELECT COUNT(*) FROM lua_script_runs %s;`
 
-	query = fmt.Sprintf(query, whereClause, oq, dq, olq)
+	query = fmt.Sprintf(query, whereClause, oq, olq)
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{

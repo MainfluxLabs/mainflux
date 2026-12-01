@@ -78,8 +78,7 @@ func (dr downlinkRepository) RetrieveByThing(ctx context.Context, thingID string
 		return downlinks.DownlinksPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, downlinks.DownlinkOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, downlinks.DownlinkOrderFields, "id")
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	urlq, url := dbutil.GetLikeQuery("url", pm.URL)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
@@ -102,7 +101,7 @@ func (dr downlinkRepository) RetrieveByThing(ctx context.Context, thingID string
 	query := fmt.Sprintf(`SELECT id, thing_id, group_id, name, url, method, payload, headers,
     	  scheduler, time_filter, metadata
           FROM downlinks %s
-          ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+          ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM downlinks %s`, whereClause)
 
 	params := map[string]any{
@@ -123,8 +122,7 @@ func (dr downlinkRepository) RetrieveByGroup(ctx context.Context, groupID string
 		return downlinks.DownlinksPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, downlinks.DownlinkOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, downlinks.DownlinkOrderFields, "id")
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	urlq, url := dbutil.GetLikeQuery("url", pm.URL)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
@@ -147,7 +145,7 @@ func (dr downlinkRepository) RetrieveByGroup(ctx context.Context, groupID string
 	query := fmt.Sprintf(`SELECT id, thing_id, group_id, name, url, method, payload, headers,
     	  scheduler, time_filter, metadata
           FROM downlinks %s
-          ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+          ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM downlinks %s`, whereClause)
 
 	params := map[string]any{

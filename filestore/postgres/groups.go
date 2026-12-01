@@ -137,8 +137,7 @@ func (gr groupsRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 	if err != nil {
 		return filestore.FileGroupsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
 	}
-	oq := getFileOrderQuery(pm.Order)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := getFileOrderQuery(pm.Order, pm.Dir)
 	olq := "LIMIT :limit OFFSET :offset"
 	if pm.Limit == 0 {
 		olq = ""
@@ -164,7 +163,7 @@ func (gr groupsRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 	if len(query) > 0 {
 		whereClause = fmt.Sprintf(" WHERE %s", strings.Join(query, " AND "))
 	}
-	q := fmt.Sprintf(`SELECT file_name, file_class, file_format, time, metadata, checksum, size FROM groups_files %s ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+	q := fmt.Sprintf(`SELECT file_name, file_class, file_format, time, metadata, checksum, size FROM groups_files %s ORDER BY %s %s`, whereClause, oq, olq)
 
 	params := map[string]any{
 		"group_id":    groupID,

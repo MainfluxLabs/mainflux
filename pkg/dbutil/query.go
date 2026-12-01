@@ -59,14 +59,22 @@ func GetPayloadQuery(m map[string]any) (mb []byte, mq string, err error) {
 }
 
 // GetOrderQuery resolves order against fields, which maps API-facing order
-// keys to real SQL column expressions (with LOWER() baked in where needed).
-// Falls back to "id" for anything not in fields, so this is safe even if a
-// caller forgets to validate order upstream.
-func GetOrderQuery(order string, fields map[string]string) string {
-	if col, ok := fields[order]; ok {
-		return col
+// keys to real SQL column expressions (with LOWER() baked in where needed),
+// and returns the sort list in direction dir. The list ends with uniqueCol,
+// which must be unique within the result, so rows with equal values keep a
+// fixed order. Unknown order keys fall back to uniqueCol.
+func GetOrderQuery(order, dir string, fields map[string]string, uniqueCol string) string {
+	col, ok := fields[order]
+	if !ok {
+		col = uniqueCol
 	}
-	return "id"
+
+	dq := GetDirQuery(dir)
+	if col == uniqueCol {
+		return fmt.Sprintf("%s %s", col, dq)
+	}
+
+	return fmt.Sprintf("%s %s, %s %s", col, dq, uniqueCol, dq)
 }
 
 func GetDirQuery(dir string) string {
@@ -85,7 +93,6 @@ func GetOffsetLimitQuery(limit uint64) string {
 
 	return ""
 }
-
 
 // GetLikeQuery returns a case-insensitive LIKE condition using a named parameter.
 // Returns ("", "") if value is empty.

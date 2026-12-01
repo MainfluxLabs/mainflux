@@ -164,8 +164,7 @@ func (or orgRepository) RetrieveByID(ctx context.Context, id string) (auth.Org, 
 }
 
 func (or orgRepository) RetrieveAll(ctx context.Context, pm auth.PageMetadata) (auth.OrgsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, auth.OrgOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, auth.OrgOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	m, mq, err := dbutil.GetMetadataQuery(pm.Metadata)
@@ -174,7 +173,7 @@ func (or orgRepository) RetrieveAll(ctx context.Context, pm auth.PageMetadata) (
 	}
 
 	whereClause := dbutil.BuildWhereClause(nq, mq)
-	query := fmt.Sprintf(`SELECT id, owner_id, name, description, metadata, created_at, updated_at FROM orgs %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, owner_id, name, description, metadata, created_at, updated_at FROM orgs %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM orgs %s`, whereClause)
 
 	params := map[string]any{
@@ -210,8 +209,7 @@ func (or orgRepository) BackupAll(ctx context.Context) ([]auth.Org, error) {
 }
 
 func (or orgRepository) RetrieveByMember(ctx context.Context, memberID string, pm auth.PageMetadata) (auth.OrgsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, auth.OrgOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, auth.OrgOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	meta, mq, err := dbutil.GetMetadataQuery(pm.Metadata)
@@ -227,7 +225,7 @@ func (or orgRepository) RetrieveByMember(ctx context.Context, memberID string, p
 	whereClause := dbutil.BuildWhereClause(moq, miq, nq, mq)
 
 	query := fmt.Sprintf(`SELECT o.id, o.owner_id, o.name, o.description, o.metadata, o.created_at, o.updated_at
-				FROM org_memberships om, orgs o %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+				FROM org_memberships om, orgs o %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM org_memberships om, orgs o %s`, whereClause)
 
 	params := map[string]any{
