@@ -243,6 +243,7 @@ func TestRemoveAlarms(t *testing.T) {
 	env := newEnv(t)
 	first := env.createAlarm(t, user.Email, thingID)
 	second := env.createAlarm(t, user.Email, thingID)
+	third := env.createAlarm(t, user.Email, thingID)
 
 	cases := []struct {
 		desc    string
@@ -264,6 +265,13 @@ func TestRemoveAlarms(t *testing.T) {
 			ids:     []string{first.ID, unknownAlarm},
 			err:     dbutil.ErrNotFound,
 			removed: nil,
+		},
+		{
+			desc:    "remove alarms with a duplicate ID",
+			token:   user.Email,
+			ids:     []string{third.ID, third.ID},
+			err:     nil,
+			removed: []string{third.ID},
 		},
 		{
 			desc:    "remove alarms",

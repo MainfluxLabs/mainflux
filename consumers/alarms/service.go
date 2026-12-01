@@ -149,7 +149,6 @@ func (as *alarmService) UpdateAlarmStatus(ctx context.Context, token, id, status
 }
 
 func (as *alarmService) RemoveAlarms(ctx context.Context, token string, ids ...string) ([]Alarm, error) {
-	als := make([]Alarm, 0, len(ids))
 	thingIDs := make([]string, 0, len(ids))
 	for _, id := range ids {
 		alarm, err := as.alarms.RetrieveByID(ctx, id)
@@ -157,7 +156,6 @@ func (as *alarmService) RemoveAlarms(ctx context.Context, token string, ids ...s
 			return nil, err
 		}
 
-		als = append(als, alarm)
 		thingIDs = append(thingIDs, alarm.ThingID)
 	}
 
@@ -165,11 +163,7 @@ func (as *alarmService) RemoveAlarms(ctx context.Context, token string, ids ...s
 		return nil, errors.Wrap(errors.ErrAuthorization, err)
 	}
 
-	if err := as.alarms.Remove(ctx, ids...); err != nil {
-		return nil, err
-	}
-
-	return als, nil
+	return as.alarms.Remove(ctx, ids...)
 }
 
 func (as *alarmService) RemoveAlarmsByThing(ctx context.Context, thingID string) error {
