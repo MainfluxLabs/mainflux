@@ -256,6 +256,12 @@ func TestUpdateThingGroupAndProfile(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	grID, grID1, grID2 := grs[0].ID, grs[1].ID, grs[2].ID
 
+	for i := range memberships {
+		memberships[i].GroupID = grID
+	}
+	err = svc.CreateGroupMemberships(context.Background(), token, redirectPathGroup, memberships...)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+
 	prs, err := svc.CreateProfiles(context.Background(), token, grID, profile)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	prID := prs[0].ID
@@ -323,6 +329,18 @@ func TestUpdateThingGroupAndProfile(t *testing.T) {
 		err := svc.UpdateThingGroupAndProfile(context.Background(), tc.token, tc.thing)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 	}
+
+	movedThing := things.Thing{
+		ID:        th.ID,
+		GroupID:   grID1,
+		ProfileID: prID1,
+	}
+	err = svc.UpdateThingGroupAndProfile(context.Background(), token, movedThing)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+
+	desc := "view moved thing as old group member"
+	_, err = svc.ViewThing(context.Background(), viewerToken, th.ID)
+	assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("%s: expected %s got %s\n", desc, dbutil.ErrNotFound, err))
 }
 
 func TestViewThing(t *testing.T) {
