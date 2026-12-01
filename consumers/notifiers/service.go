@@ -177,7 +177,7 @@ func (ns *notifierService) UpdateNotifier(ctx context.Context, token string, not
 		return err
 	}
 
-	if err := ns.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: nf.GroupID, Action: domain.GroupViewer}); err != nil {
+	if err := ns.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: nf.GroupID, Action: domain.GroupEditor}); err != nil {
 		return err
 	}
 
