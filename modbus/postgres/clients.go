@@ -304,18 +304,40 @@ func (cr clientRepository) Update(ctx context.Context, c modbus.Client) error {
 	return nil
 }
 
-func (cr clientRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM clients WHERE id = ANY(:ids);`
+func (cr clientRepository) Remove(ctx context.Context, ids ...string) ([]modbus.Client, error) {
+	q := `DELETE FROM clients WHERE id = ANY(:ids)
+		RETURNING id, group_id, thing_id, name, ip_address, port, slave_id, function_code, scheduler, data_fields, metadata;`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := cr.db.NamedExecContext(ctx, q, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := cr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var cls []modbus.Client
+	for rows.Next() {
+		dbCl := dbClient{}
+		if err := rows.StructScan(&dbCl); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		cl, err := toClient(dbCl)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		cls = append(cls, cl)
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return cls, nil
 }
 
 func (cr clientRepository) RemoveByThing(ctx context.Context, thingID string) error {

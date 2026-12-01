@@ -320,6 +320,7 @@ func TestRemoveDownlinks(t *testing.T) {
 	env := newEnv(t)
 	first := env.createDownlink(t, user.Email, thingID, downlinkName)
 	second := env.createDownlink(t, user.Email, thingID, updatedName)
+	third := env.createDownlink(t, user.Email, thingID, "third-downlink")
 
 	cases := []struct {
 		desc    string
@@ -343,6 +344,13 @@ func TestRemoveDownlinks(t *testing.T) {
 			removed: nil,
 		},
 		{
+			desc:    "remove downlinks with a duplicate ID",
+			token:   user.Email,
+			ids:     []string{third.ID, third.ID},
+			err:     nil,
+			removed: []string{third.ID},
+		},
+		{
 			desc:    "remove downlinks",
 			token:   user.Email,
 			ids:     []string{first.ID, second.ID},
@@ -351,7 +359,7 @@ func TestRemoveDownlinks(t *testing.T) {
 		},
 	}
 
-	lastID := skipEvents(t, 2)
+	lastID := skipEvents(t, 3)
 	for _, tc := range cases {
 		_, err := env.svc.RemoveDownlinks(env.identityCtx(tc.token), tc.token, tc.ids...)
 		msg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)

@@ -222,7 +222,6 @@ func (ds *downlinksService) UpdateDownlink(ctx context.Context, token string, do
 }
 
 func (ds *downlinksService) RemoveDownlinks(ctx context.Context, token string, ids ...string) ([]Downlink, error) {
-	dls := make([]Downlink, 0, len(ids))
 	thingIDs := make([]string, 0, len(ids))
 	for _, id := range ids {
 		downlink, err := ds.downlinks.RetrieveByID(ctx, id)
@@ -230,7 +229,6 @@ func (ds *downlinksService) RemoveDownlinks(ctx context.Context, token string, i
 			return nil, err
 		}
 
-		dls = append(dls, downlink)
 		thingIDs = append(thingIDs, downlink.ThingID)
 	}
 
@@ -238,7 +236,8 @@ func (ds *downlinksService) RemoveDownlinks(ctx context.Context, token string, i
 		return nil, err
 	}
 
-	if err := ds.downlinks.Remove(ctx, ids...); err != nil {
+	dls, err := ds.downlinks.Remove(ctx, ids...)
+	if err != nil {
 		return nil, err
 	}
 

@@ -470,7 +470,6 @@ func (cs *clientsService) UpdateClient(ctx context.Context, token string, client
 }
 
 func (cs *clientsService) RemoveClients(ctx context.Context, token string, ids ...string) ([]Client, error) {
-	cls := make([]Client, 0, len(ids))
 	thingIDs := make([]string, 0, len(ids))
 	for _, id := range ids {
 		client, err := cs.clients.RetrieveByID(ctx, id)
@@ -478,7 +477,6 @@ func (cs *clientsService) RemoveClients(ctx context.Context, token string, ids .
 			return nil, err
 		}
 
-		cls = append(cls, client)
 		thingIDs = append(thingIDs, client.ThingID)
 	}
 
@@ -486,7 +484,8 @@ func (cs *clientsService) RemoveClients(ctx context.Context, token string, ids .
 		return nil, err
 	}
 
-	if err := cs.clients.Remove(ctx, ids...); err != nil {
+	cls, err := cs.clients.Remove(ctx, ids...)
+	if err != nil {
 		return nil, err
 	}
 

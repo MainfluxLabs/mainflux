@@ -385,6 +385,7 @@ func TestRemoveClients(t *testing.T) {
 	env := newEnv(t)
 	first := env.createClient(t, user.Email, thingID, clientName)
 	second := env.createClient(t, user.Email, thingID, updatedName)
+	third := env.createClient(t, user.Email, thingID, "third-client")
 
 	cases := []struct {
 		desc    string
@@ -408,6 +409,13 @@ func TestRemoveClients(t *testing.T) {
 			removed: nil,
 		},
 		{
+			desc:    "remove clients with a duplicate ID",
+			token:   user.Email,
+			ids:     []string{third.ID, third.ID},
+			err:     nil,
+			removed: []string{third.ID},
+		},
+		{
 			desc:    "remove clients",
 			token:   user.Email,
 			ids:     []string{first.ID, second.ID},
@@ -416,7 +424,7 @@ func TestRemoveClients(t *testing.T) {
 		},
 	}
 
-	lastID := skipEvents(t, 2)
+	lastID := skipEvents(t, 3)
 	for _, tc := range cases {
 		_, err := env.svc.RemoveClients(env.identityCtx(tc.token), tc.token, tc.ids...)
 		msg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
