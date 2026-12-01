@@ -19,6 +19,83 @@ var (
 	}
 )
 
+func TestCreateGroups(t *testing.T) {
+	svc := newThingsService()
+	ts := newThingsServer(svc)
+	defer ts.Close()
+
+	sdkConf := sdk.Config{
+		ThingsURL:       ts.URL,
+		MsgContentType:  contentType,
+		TLSVerification: false,
+	}
+
+	mainfluxSDK := sdk.NewSDK(sdkConf)
+
+	groups := []sdk.Group{group1, group2}
+	emptyGroups := []sdk.Group{}
+
+	cases := []struct {
+		desc   string
+		groups []sdk.Group
+		token  string
+		err    error
+		res    []sdk.Group
+	}{
+		{
+			desc:   "create new groups",
+			groups: groups,
+			token:  token,
+			err:    nil,
+			res:    groups,
+		},
+		{
+			desc:   "create groups with empty list",
+			groups: emptyGroups,
+			token:  token,
+			err:    createError(sdk.ErrFailedCreation, http.StatusBadRequest),
+			res:    emptyGroups,
+		},
+		{
+			desc:   "create groups with invalid request",
+			groups: []sdk.Group{{Name: emptyValue}},
+			token:  token,
+			err:    createError(sdk.ErrFailedCreation, http.StatusBadRequest),
+			res:    emptyGroups,
+		},
+		{
+			desc:   "create groups with empty token",
+			groups: groups,
+			token:  emptyValue,
+			err:    createError(sdk.ErrFailedCreation, http.StatusUnauthorized),
+			res:    emptyGroups,
+		},
+		{
+			desc:   "create groups with invalid token",
+			groups: groups,
+			token:  wrongValue,
+			err:    createError(sdk.ErrFailedCreation, http.StatusUnauthorized),
+			res:    emptyGroups,
+		},
+	}
+
+	for _, tc := range cases {
+		res, err := mainfluxSDK.CreateGroups(tc.groups, orgID, tc.token)
+		assert.Equal(t, tc.err, err,
+			fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		require.Len(t, res, len(tc.res))
+
+		for idx := range tc.res {
+			assert.NotEmpty(t, res[idx].ID, fmt.Sprintf("%s: expected non-empty ID\n", tc.desc))
+			assert.Equal(t, orgID, res[idx].OrgID,
+				fmt.Sprintf("%s: expected org ID %s got %s\n", tc.desc, orgID, res[idx].OrgID))
+			assert.Equal(t, tc.res[idx].Name, res[idx].Name,
+				fmt.Sprintf("%s: expected name %s got %s\n",
+					tc.desc, tc.res[idx].Name, res[idx].Name))
+		}
+	}
+}
+
 func TestDeleteGroups(t *testing.T) {
 	svc := newThingsService()
 	ts := newThingsServer(svc)

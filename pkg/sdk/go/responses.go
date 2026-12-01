@@ -128,6 +128,22 @@ type createWebhooksRes struct {
 	Webhooks []Webhook `json:"webhooks"`
 }
 
+type createRulesRes struct {
+	Rules []Rule `json:"rules"`
+}
+
+type createScriptsRes struct {
+	Scripts []Script `json:"scripts"`
+}
+
+type createDownlinksRes struct {
+	Downlinks []Downlink `json:"downlinks"`
+}
+
+type createModbusClientsRes struct {
+	Clients []ModbusClient `json:"clients"`
+}
+
 // WebhooksPage contains list of webhooks in a page with proper metadata.
 type WebhooksPage struct {
 	Webhooks []Webhook `json:"webhooks"`
