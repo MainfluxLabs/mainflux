@@ -33,7 +33,8 @@ func newRulesServer() *httptest.Server {
 		map[string]things.Group{token: {ID: groupID}},
 	)
 	ac := mocks.NewAuthService("", usersList, nil)
-	svc := rules.New(rulesmocks.NewRuleRepository(), ths, rulesmocks.NewPublisher(), uuid.NewMock(), logger.NewMock())
+	svc := rules.New(rulesmocks.NewRuleRepository(), ths, rulesmocks.NewPublisher(),
+		uuid.NewMock(), logger.NewMock())
 	return httptest.NewServer(httpapi.MakeHandler(mocktracer.New(), svc, ac, logger.NewMock()))
 }
 
@@ -50,10 +51,11 @@ func TestCreateRules(t *testing.T) {
 	mainfluxSDK := sdk.NewSDK(sdkConf)
 
 	threshold := 30.0
-	scripts, err := mainfluxSDK.CreateScripts([]sdk.Script{{Name: "script", Script: "return true"}}, groupID, token)
+	script := sdk.Script{Name: "script", Script: "return true"}
+	scripts, err := mainfluxSDK.CreateScripts([]sdk.Script{script}, groupID, token)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	scriptID := scripts[0].ID
-	rules := []sdk.Rule{{
+	rs := []sdk.Rule{{
 		Name:        "rule",
 		Description: "description",
 		Input: sdk.RuleInput{
@@ -79,7 +81,7 @@ func TestCreateRules(t *testing.T) {
 			{Type: rules.ActionTypeSMTP, ID: fmt.Sprintf("%s%012d", uuid.Prefix, 9)},
 		},
 	}}
-	createdRules := append([]sdk.Rule{}, rules...)
+	createdRules := append([]sdk.Rule{}, rs...)
 	for i := range createdRules {
 		createdRules[i].ID = fmt.Sprintf("%s%012d", uuid.Prefix, i+2)
 		createdRules[i].GroupID = groupID
@@ -94,7 +96,7 @@ func TestCreateRules(t *testing.T) {
 	}{
 		{
 			desc:  "create new rules",
-			rules: rules,
+			rules: rs,
 			token: token,
 			err:   nil,
 			res:   createdRules,
@@ -115,14 +117,14 @@ func TestCreateRules(t *testing.T) {
 		},
 		{
 			desc:  "create rules with empty token",
-			rules: rules,
+			rules: rs,
 			token: emptyValue,
 			err:   createError(sdk.ErrFailedCreation, http.StatusUnauthorized),
 			res:   []sdk.Rule{},
 		},
 		{
 			desc:  "create rules with invalid token",
-			rules: rules,
+			rules: rs,
 			token: wrongValue,
 			err:   createError(sdk.ErrFailedCreation, http.StatusUnauthorized),
 			res:   []sdk.Rule{},
@@ -131,7 +133,8 @@ func TestCreateRules(t *testing.T) {
 
 	for _, tc := range cases {
 		res, err := mainfluxSDK.CreateRules(tc.rules, groupID, tc.token)
-		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.err, err,
+			fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
 		assert.Equal(t, tc.res, res, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, res))
 	}
 }
@@ -205,7 +208,8 @@ func TestCreateScripts(t *testing.T) {
 
 	for _, tc := range cases {
 		res, err := mainfluxSDK.CreateScripts(tc.scripts, groupID, tc.token)
-		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.err, err,
+			fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
 		assert.Equal(t, tc.res, res, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, res))
 	}
 }

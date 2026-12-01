@@ -32,7 +32,8 @@ func newDownlinksServer() *httptest.Server {
 		map[string]things.Group{token: {ID: groupID}},
 	)
 	ac := mocks.NewAuthService("", usersList, nil)
-	svc := downlinks.New(ths, ac, mocks.NewPublisher(), dlmocks.NewDownlinkRepository(), uuid.NewMock(), logger.NewMock())
+	svc := downlinks.New(ths, ac, mocks.NewPublisher(), dlmocks.NewDownlinkRepository(),
+		uuid.NewMock(), logger.NewMock())
 	return httptest.NewServer(httpapi.MakeHandler(mocktracer.New(), svc, ac, logger.NewMock()))
 }
 
@@ -48,7 +49,7 @@ func TestCreateDownlinks(t *testing.T) {
 
 	mainfluxSDK := sdk.NewSDK(sdkConf)
 
-	downlinks := []sdk.Downlink{{
+	dls := []sdk.Downlink{{
 		Name:    "downlink",
 		Url:     "https://example.com/data",
 		Method:  http.MethodPost,
@@ -69,7 +70,7 @@ func TestCreateDownlinks(t *testing.T) {
 		},
 		Metadata: metadata,
 	}}
-	createdDownlinks := append([]sdk.Downlink{}, downlinks...)
+	createdDownlinks := append([]sdk.Downlink{}, dls...)
 	for i := range createdDownlinks {
 		createdDownlinks[i].ID = fmt.Sprintf("%s%012d", uuid.Prefix, i+1)
 		createdDownlinks[i].GroupID = groupID
@@ -85,7 +86,7 @@ func TestCreateDownlinks(t *testing.T) {
 	}{
 		{
 			desc:      "create new downlinks",
-			downlinks: downlinks,
+			downlinks: dls,
 			token:     token,
 			err:       nil,
 			res:       createdDownlinks,
@@ -106,14 +107,14 @@ func TestCreateDownlinks(t *testing.T) {
 		},
 		{
 			desc:      "create downlinks with empty token",
-			downlinks: downlinks,
+			downlinks: dls,
 			token:     emptyValue,
 			err:       createError(sdk.ErrFailedCreation, http.StatusUnauthorized),
 			res:       []sdk.Downlink{},
 		},
 		{
 			desc:      "create downlinks with invalid token",
-			downlinks: downlinks,
+			downlinks: dls,
 			token:     wrongValue,
 			err:       createError(sdk.ErrFailedCreation, http.StatusUnauthorized),
 			res:       []sdk.Downlink{},
@@ -122,7 +123,8 @@ func TestCreateDownlinks(t *testing.T) {
 
 	for _, tc := range cases {
 		res, err := mainfluxSDK.CreateDownlinks(tc.downlinks, thingID, tc.token)
-		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.err, err,
+			fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
 		assert.Equal(t, tc.res, res, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, res))
 	}
 }

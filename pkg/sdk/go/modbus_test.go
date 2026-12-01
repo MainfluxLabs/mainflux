@@ -32,7 +32,8 @@ func newModbusServer() *httptest.Server {
 		map[string]things.Group{token: {ID: groupID}},
 	)
 	ac := mocks.NewAuthService("", usersList, nil)
-	svc := modbus.New(ths, mocks.NewPublisher(), mbmocks.NewClientRepository(), uuid.NewMock(), logger.NewMock())
+	svc := modbus.New(ths, mocks.NewPublisher(), mbmocks.NewClientRepository(),
+		uuid.NewMock(), logger.NewMock())
 	return httptest.NewServer(httpapi.MakeHandler(mocktracer.New(), svc, ac, logger.NewMock()))
 }
 
@@ -157,7 +158,8 @@ func TestCreateModbusClients(t *testing.T) {
 
 	for _, tc := range cases {
 		res, err := mainfluxSDK.CreateModbusClients(tc.clients, thingID, tc.token)
-		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.err, err,
+			fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
 		assert.Equal(t, tc.res, res, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, res))
 	}
 }
