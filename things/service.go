@@ -324,6 +324,10 @@ func (ts *thingsService) UpdateThingGroupAndProfile(ctx context.Context, token s
 		return err
 	}
 
+	if err := ts.thingCache.RemoveGroup(ctx, thing.ID); err != nil {
+		return err
+	}
+
 	return ts.thingCache.RemoveProfile(ctx, thing.ID)
 }
 
