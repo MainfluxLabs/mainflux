@@ -28,8 +28,10 @@ func NewEventStoreMiddleware(svc alarms.Service, things domain.ThingsClient, pub
 }
 
 func (es eventStore) UpdateAlarmStatus(ctx context.Context, token, id, status string) error {
-	// The lookup error is ignored so that the update returns its own error.
-	alarm, _ := es.Service.ViewAlarm(ctx, token, id)
+	alarm, err := es.Service.ViewAlarm(ctx, token, id)
+	if err != nil {
+		return err
+	}
 
 	if err := es.Service.UpdateAlarmStatus(ctx, token, id, status); err != nil {
 		return err

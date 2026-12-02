@@ -48,8 +48,10 @@ func (es eventStore) CreateUpdate(ctx context.Context, token, groupID string, u 
 }
 
 func (es eventStore) RetryFailed(ctx context.Context, token, updateID string) error {
-	// The lookup error is ignored so that the retry returns its own error.
-	update, _ := es.Service.ViewUpdate(ctx, token, updateID)
+	update, err := es.Service.ViewUpdate(ctx, token, updateID)
+	if err != nil {
+		return err
+	}
 
 	if err := es.Service.RetryFailed(ctx, token, updateID); err != nil {
 		return err
@@ -65,8 +67,10 @@ func (es eventStore) RetryFailed(ctx context.Context, token, updateID string) er
 }
 
 func (es eventStore) RemoveUpdate(ctx context.Context, token, id string) error {
-	// The lookup error is ignored so that the removal returns its own error.
-	update, _ := es.Service.ViewUpdate(ctx, token, id)
+	update, err := es.Service.ViewUpdate(ctx, token, id)
+	if err != nil {
+		return err
+	}
 
 	if err := es.Service.RemoveUpdate(ctx, token, id); err != nil {
 		return err
