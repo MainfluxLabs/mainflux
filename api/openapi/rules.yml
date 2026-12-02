@@ -380,6 +380,10 @@ paths:
           description: Failed due to malformed JSON.
         '401':
           description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '404':
+          description: One or more rule runs belong to a thing that does not exist.
         '500':
           $ref: "#/components/responses/ServiceError"
 

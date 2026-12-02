@@ -375,7 +375,7 @@ components:
         order:
           type: string
           description: Order field the page was sorted by; echoed back as applied.
-        direction:
+        dir:
           type: string
           enum: [asc, desc]
           description: Sort direction the page was sorted by; echoed back as applied.
@@ -481,7 +481,7 @@ components:
         order:
           type: string
           description: Order field the page was sorted by; echoed back as applied.
-        direction:
+        dir:
           type: string
           enum: [asc, desc]
           description: Sort direction the page was sorted by; echoed back as applied.
