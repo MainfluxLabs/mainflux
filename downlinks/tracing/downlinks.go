@@ -85,7 +85,7 @@ func (drm downlinkRepositoryMiddleware) Update(ctx context.Context, d downlinks.
 	return drm.repo.Update(ctx, d)
 }
 
-func (drm downlinkRepositoryMiddleware) Remove(ctx context.Context, ids ...string) error {
+func (drm downlinkRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]downlinks.Downlink, error) {
 	span := dbutil.CreateSpan(ctx, drm.tracer, removeDownlinks)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)

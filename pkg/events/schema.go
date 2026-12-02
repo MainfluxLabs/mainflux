@@ -169,6 +169,18 @@ func decodeEvent(re redisEvent) (Event, error) {
 		action = decodeNotifierUpdated(re)
 	case NotifierRemove:
 		action = decodeNotifierRemoved(re)
+	case DownlinkCreate:
+		action = decodeDownlinkCreated(re)
+	case DownlinkUpdate:
+		action = decodeDownlinkUpdated(re)
+	case DownlinkRemove:
+		action = decodeDownlinkRemoved(re)
+	case ModbusClientCreate:
+		action = decodeModbusClientCreated(re)
+	case ModbusClientUpdate:
+		action = decodeModbusClientUpdated(re)
+	case ModbusClientRemove:
+		action = decodeModbusClientRemoved(re)
 	default:
 		return Event{}, fmt.Errorf("unknown event operation %s", op)
 	}
