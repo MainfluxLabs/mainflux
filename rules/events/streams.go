@@ -51,8 +51,10 @@ func (es eventStore) CreateRules(ctx context.Context, token, groupID string, rls
 }
 
 func (es eventStore) UpdateRule(ctx context.Context, token string, rule rules.Rule) error {
-	// The lookup error is ignored so that the update returns its own error.
-	existing, _ := es.Service.ViewRule(ctx, token, rule.ID)
+	existing, err := es.Service.ViewRule(ctx, token, rule.ID)
+	if err != nil {
+		return err
+	}
 
 	if err := es.Service.UpdateRule(ctx, token, rule); err != nil {
 		return err
@@ -72,8 +74,10 @@ func (es eventStore) UpdateRule(ctx context.Context, token string, rule rules.Ru
 }
 
 func (es eventStore) AssignThings(ctx context.Context, token, ruleID string, thingIDs ...string) error {
-	// The lookup error is ignored so that the assignment returns its own error.
-	rule, _ := es.Service.ViewRule(ctx, token, ruleID)
+	rule, err := es.Service.ViewRule(ctx, token, ruleID)
+	if err != nil {
+		return err
+	}
 
 	if err := es.Service.AssignThings(ctx, token, ruleID, thingIDs...); err != nil {
 		return err
@@ -92,8 +96,10 @@ func (es eventStore) AssignThings(ctx context.Context, token, ruleID string, thi
 }
 
 func (es eventStore) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) ([]string, error) {
-	// The lookup error is ignored so that the unassignment returns its own error.
-	rule, _ := es.Service.ViewRule(ctx, token, ruleID)
+	rule, err := es.Service.ViewRule(ctx, token, ruleID)
+	if err != nil {
+		return nil, err
+	}
 
 	unassigned, err := es.Service.UnassignThings(ctx, token, ruleID, thingIDs...)
 	if err != nil {
@@ -162,8 +168,10 @@ func (es eventStore) CreateScripts(ctx context.Context, token, groupID string, s
 }
 
 func (es eventStore) UpdateScript(ctx context.Context, token string, script rules.LuaScript) error {
-	// The lookup error is ignored so that the update returns its own error.
-	existing, _ := es.Service.ViewScript(ctx, token, script.ID)
+	existing, err := es.Service.ViewScript(ctx, token, script.ID)
+	if err != nil {
+		return err
+	}
 
 	if err := es.Service.UpdateScript(ctx, token, script); err != nil {
 		return err
