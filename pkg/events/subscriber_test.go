@@ -410,6 +410,20 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 		events.ModbusClientCreated{ID: "client-id", ThingID: "thing-id", Name: "name", Metadata: metadata},
 		events.ModbusClientUpdated{ID: "client-id", Name: "name", Metadata: metadata},
 		events.ModbusClientRemoved{ID: "client-id"},
+		events.RuleCreated{
+			ID:          "rule-id",
+			Name:        "name",
+			Description: "description",
+			ThingIDs:    []string{"thing-id", "other-thing-id"},
+		},
+		events.RuleUpdated{ID: "rule-id", Name: "name", Description: "description"},
+		events.RuleThingsAssigned{ID: "rule-id", ThingIDs: []string{"thing-id", "other-thing-id"}},
+		events.RuleThingsUnassigned{ID: "rule-id", ThingIDs: []string{"thing-id"}},
+		events.RuleRemoved{ID: "rule-id"},
+		events.ScriptCreated{ID: "script-id", Name: "name", Description: "description"},
+		events.ScriptUpdated{ID: "script-id", Name: "name", Description: "description"},
+		events.ScriptRemoved{ID: "script-id"},
+		events.RuleRunRemoved{ID: "run-id"},
 	}
 
 	for _, action := range actions {

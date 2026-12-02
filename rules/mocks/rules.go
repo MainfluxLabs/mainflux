@@ -181,11 +181,16 @@ func (rrm *ruleRepositoryMock) AssignThings(_ context.Context, ruleID string, th
 	return nil
 }
 
-func (rrm *ruleRepositoryMock) UnassignThings(_ context.Context, ruleID string, thingIDs ...string) error {
+func (rrm *ruleRepositoryMock) UnassignThings(_ context.Context, ruleID string, thingIDs ...string) ([]string, error) {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
 
+	var unassigned []string
 	for _, thingID := range thingIDs {
+		if !slices.Contains(rrm.ruleAssignments[thingID], ruleID) {
+			continue
+		}
+
 		var filtered []string
 		for _, id := range rrm.ruleAssignments[thingID] {
 			if id != ruleID {
@@ -193,24 +198,28 @@ func (rrm *ruleRepositoryMock) UnassignThings(_ context.Context, ruleID string, 
 			}
 		}
 		rrm.ruleAssignments[thingID] = filtered
+		unassigned = append(unassigned, thingID)
 	}
 
-	return nil
+	return unassigned, nil
 }
 
-func (rrm *ruleRepositoryMock) Remove(_ context.Context, ids ...string) error {
+func (rrm *ruleRepositoryMock) Remove(_ context.Context, ids ...string) ([]rules.Rule, error) {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
 
+	var removed []rules.Rule
 	for _, id := range ids {
-		if _, ok := rrm.rules[id]; !ok {
-			return dbutil.ErrNotFound
+		r, ok := rrm.rules[id]
+		if !ok {
+			continue
 		}
 		delete(rrm.rules, id)
 		rrm.unassignThingsFromRule(id)
+		removed = append(removed, r)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (rrm *ruleRepositoryMock) RemoveByGroup(_ context.Context, groupID string) error {

@@ -54,7 +54,7 @@ func (rpm ruleRepositoryMiddleware) UpdateScript(ctx context.Context, script rul
 	return rpm.repo.UpdateScript(ctx, script)
 }
 
-func (rpm ruleRepositoryMiddleware) RemoveScripts(ctx context.Context, ids ...string) error {
+func (rpm ruleRepositoryMiddleware) RemoveScripts(ctx context.Context, ids ...string) ([]rules.LuaScript, error) {
 	span := dbutil.CreateSpan(ctx, rpm.tracer, removeScripts)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
