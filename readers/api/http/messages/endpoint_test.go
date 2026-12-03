@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -918,6 +919,96 @@ func TestDeleteJSONMessages(t *testing.T) {
 		res, err := req.make()
 		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected %d got %d", tc.desc, tc.status, res.StatusCode))
+	}
+}
+
+type accessCountingThings struct {
+	domain.ThingsClient
+	accessChecks atomic.Int64
+}
+
+func (act *accessCountingThings) CanUserAccessThing(ctx context.Context, req domain.UserAccessReq) error {
+	act.accessChecks.Add(1)
+	return act.ThingsClient.CanUserAccessThing(ctx, req)
+}
+
+type searchJSONItemRes struct {
+	Total    *uint64          `json:"total"`
+	Messages []mfjson.Message `json:"messages"`
+	Error    string           `json:"error"`
+}
+
+func TestSearchJSONMessages(t *testing.T) {
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	now := time.Now().Unix()
+
+	var messages []mfjson.Message
+	for i := 0; i < numOfMessages; i++ {
+		msg := mfjson.Message{
+			ThingID:  thingID,
+			Protocol: mqttProt,
+			Created:  int64(now - int64(i)),
+			Payload:  []byte(`{"value":5}`),
+		}
+		if i%2 == 0 {
+			msg.Protocol = httpProt
+		}
+		messages = append(messages, msg)
+	}
+
+	authSvc := newAuthService()
+
+	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
+	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
+
+	thSvc := &accessCountingThings{
+		ThingsClient: mocks.NewThingsServiceClient(nil, map[string]things.Thing{
+			platformOwnerToken: {ID: thingID},
+		}, nil),
+	}
+
+	ts := newServer(messages, nil, thSvc, authSvc)
+	defer ts.Close()
+
+	queries := []readers.JSONPageMetadata{
+		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: thingID, Limit: 5}},
+		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: thingID, Limit: 1, NoTotal: true}},
+		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: thingID, Limit: 1, Protocol: httpProt}},
+		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: invalid, Limit: 1}},
+		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: invalid, Limit: 1}},
+	}
+	body, err := json.Marshal(queries)
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/json/search", ts.URL), strings.NewReader(string(body)))
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	req.Header.Set("Authorization", apiutil.BearerPrefix+platformOwnerToken)
+	req.Header.Set("Content-Type", apiutil.ContentTypeJSON)
+
+	res, err := ts.Client().Do(req)
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	defer res.Body.Close()
+
+	var items []searchJSONItemRes
+	err = json.NewDecoder(res.Body).Decode(&items)
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	assert.Equal(t, http.StatusMultiStatus, res.StatusCode, fmt.Sprintf("expected status %d got %d", http.StatusMultiStatus, res.StatusCode))
+	assert.Equal(t, int64(2), thSvc.accessChecks.Load(), "expected one access check per distinct thing")
+	require.Len(t, items, len(queries))
+
+	require.NotNil(t, items[0].Total)
+	assert.Equal(t, uint64(len(messages)), *items[0].Total)
+	assert.Len(t, items[0].Messages, 5)
+	assert.Nil(t, items[1].Total)
+	assert.Len(t, items[1].Messages, 1)
+	require.NotNil(t, items[2].Total)
+	assert.Equal(t, uint64((len(messages)+1)/2), *items[2].Total)
+	for _, item := range items[3:] {
+		assert.NotEmpty(t, item.Error, "expected an access error for the inaccessible thing")
+		assert.Empty(t, item.Messages)
 	}
 }
 

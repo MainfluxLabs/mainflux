@@ -59,6 +59,38 @@ func (lm *loggingMiddleware) ListSenMLMessages(ctx context.Context, token string
 	return lm.svc.ListSenMLMessages(ctx, token, key, rpm)
 }
 
+func (lm *loggingMiddleware) SearchJSONMessages(ctx context.Context, token string, rpms []readers.JSONPageMetadata) (results []readers.JSONSearchResult) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf("Method search_json_messages by user %s took %s to complete", email, time.Since(begin))
+		for _, result := range results {
+			if result.Err != nil {
+				lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, result.Err))
+				return
+			}
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.SearchJSONMessages(ctx, token, rpms)
+}
+
+func (lm *loggingMiddleware) SearchSenMLMessages(ctx context.Context, token string, rpms []readers.SenMLPageMetadata) (results []readers.SenMLSearchResult) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf("Method search_senml_messages by user %s took %s to complete", email, time.Since(begin))
+		for _, result := range results {
+			if result.Err != nil {
+				lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, result.Err))
+				return
+			}
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.SearchSenMLMessages(ctx, token, rpms)
+}
+
 func (lm *loggingMiddleware) Backup(ctx context.Context, token string) (_ readers.Backup, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
