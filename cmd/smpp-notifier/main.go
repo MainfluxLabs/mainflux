@@ -45,75 +45,75 @@ const (
 	svcName      = "smpp-notifier"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel          = "error"
-	defFrom              = ""
-	defJaegerURL         = ""
-	defBrokerURL         = "nats://localhost:4222"
-	defDBHost            = "localhost"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = "smpp-notifiers"
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defThingsTLS         = "false"
-	defThingsCACerts     = ""
-	defHTTPPort          = "9024"
-	defServerCert        = ""
-	defServerKey         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defESURL             = "redis://localhost:6379/0"
-	defESStreamMaxLen    = "100000"
-	defESBufferSize      = "10000"
+	defLogLevel              = "error"
+	defSourceAddr            = ""
+	defJaegerURL             = ""
+	defBrokerURL             = "nats://localhost:4222"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = "smpp-notifiers"
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defThingsTLS             = "false"
+	defThingsCACerts         = ""
+	defHTTPPort              = "9024"
+	defServerCert            = ""
+	defServerKey             = ""
+	defThingsAuthGRPCURL     = "localhost:8183"
+	defThingsAuthGRPCTimeout = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
+	defESStreamMaxLen        = "100000"
+	defESBufferSize          = "10000"
 
-	defAddress    = ""
-	defUsername   = ""
-	defPassword   = ""
-	defSystemType = ""
-	defSrcAddrTON = "0"
-	defDstAddrTON = "0"
-	defSrcAddrNPI = "0"
-	defDstAddrNPI = "0"
+	defSMPPAddress    = ""
+	defSMPPUsername   = ""
+	defSMPPPassword   = ""
+	defSMPPSystemType = ""
+	defSMPPSrcAddrTON = "0"
+	defSMPPDstAddrTON = "0"
+	defSMPPSrcAddrNPI = "0"
+	defSMPPDstAddrNPI = "0"
 
-	envLogLevel          = "MF_SMPP_NOTIFIER_LOG_LEVEL"
-	envFrom              = "MF_SMPP_NOTIFIER_SOURCE_ADDR"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envBrokerURL         = "MF_BROKER_URL"
-	envDBHost            = "MF_SMPP_NOTIFIER_DB_HOST"
-	envDBPort            = "MF_SMPP_NOTIFIER_DB_PORT"
-	envDBUser            = "MF_SMPP_NOTIFIER_DB_USER"
-	envDBPass            = "MF_SMPP_NOTIFIER_DB_PASS"
-	envDB                = "MF_SMPP_NOTIFIER_DB"
-	envDBSSLMode         = "MF_SMPP_NOTIFIER_DB_SSL_MODE"
-	envDBSSLCert         = "MF_SMPP_NOTIFIER_DB_SSL_CERT"
-	envDBSSLKey          = "MF_SMPP_NOTIFIER_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_SMPP_NOTIFIER_DB_SSL_ROOT_CERT"
-	envThingsTLS         = "MF_SMPP_NOTIFIER_THINGS_TLS"
-	envThingsCACerts     = "MF_SMPP_NOTIFIER_THINGS_CA_CERTS"
-	envHTTPPort          = "MF_SMPP_NOTIFIER_PORT"
-	envServerCert        = "MF_SMPP_NOTIFIER_SERVER_CERT"
-	envServerKey         = "MF_SMPP_NOTIFIER_SERVER_KEY"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL             = "MF_SMPP_NOTIFIER_ES_URL"
-	envESStreamMaxLen    = "MF_SMPP_NOTIFIER_ES_STREAM_MAXLEN"
-	envESBufferSize      = "MF_SMPP_NOTIFIER_ES_BUFFER_SIZE"
+	envLogLevel              = "MF_SMPP_NOTIFIER_LOG_LEVEL"
+	envSourceAddr            = "MF_SMPP_NOTIFIER_SOURCE_ADDR"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envBrokerURL             = "MF_BROKER_URL"
+	envDBHost                = "MF_SMPP_NOTIFIER_DB_HOST"
+	envDBPort                = "MF_SMPP_NOTIFIER_DB_PORT"
+	envDBUser                = "MF_SMPP_NOTIFIER_DB_USER"
+	envDBPass                = "MF_SMPP_NOTIFIER_DB_PASS"
+	envDB                    = "MF_SMPP_NOTIFIER_DB"
+	envDBSSLMode             = "MF_SMPP_NOTIFIER_DB_SSL_MODE"
+	envDBSSLCert             = "MF_SMPP_NOTIFIER_DB_SSL_CERT"
+	envDBSSLKey              = "MF_SMPP_NOTIFIER_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_SMPP_NOTIFIER_DB_SSL_ROOT_CERT"
+	envThingsTLS             = "MF_SMPP_NOTIFIER_THINGS_TLS"
+	envThingsCACerts         = "MF_SMPP_NOTIFIER_THINGS_CA_CERTS"
+	envHTTPPort              = "MF_SMPP_NOTIFIER_PORT"
+	envServerCert            = "MF_SMPP_NOTIFIER_SERVER_CERT"
+	envServerKey             = "MF_SMPP_NOTIFIER_SERVER_KEY"
+	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_SMPP_NOTIFIER_ES_URL"
+	envESStreamMaxLen        = "MF_SMPP_NOTIFIER_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_SMPP_NOTIFIER_ES_BUFFER_SIZE"
 
-	envAddress    = "MF_SMPP_ADDRESS"
-	envUsername   = "MF_SMPP_USERNAME"
-	envPassword   = "MF_SMPP_PASSWORD"
-	envSystemType = "MF_SMPP_SYSTEM_TYPE"
-	envSrcAddrTON = "MF_SMPP_SRC_ADDR_TON"
-	envDstAddrTON = "MF_SMPP_DST_ADDR_TON"
-	envSrcAddrNPI = "MF_SMPP_SRC_ADDR_NPI"
-	envDstAddrNPI = "MF_SMPP_DST_ADDR_NPI"
+	envSMPPAddress    = "MF_SMPP_ADDRESS"
+	envSMPPUsername   = "MF_SMPP_USERNAME"
+	envSMPPPassword   = "MF_SMPP_PASSWORD"
+	envSMPPSystemType = "MF_SMPP_SYSTEM_TYPE"
+	envSMPPSrcAddrTON = "MF_SMPP_SRC_ADDR_TON"
+	envSMPPDstAddrTON = "MF_SMPP_DST_ADDR_TON"
+	envSMPPSrcAddrNPI = "MF_SMPP_SRC_ADDR_NPI"
+	envSMPPDstAddrNPI = "MF_SMPP_DST_ADDR_NPI"
 )
 
 type config struct {
@@ -223,9 +223,9 @@ func main() {
 }
 
 func loadConfig() config {
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
 	}
 
 	thingsTLS, err := strconv.ParseBool(mainflux.Env(envThingsTLS, defThingsTLS))
@@ -233,28 +233,28 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envThingsTLS)
 	}
 
-	saton, err := strconv.ParseUint(mainflux.Env(envSrcAddrTON, defSrcAddrTON), 10, 8)
+	saton, err := strconv.ParseUint(mainflux.Env(envSMPPSrcAddrTON, defSMPPSrcAddrTON), 10, 8)
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s", envSrcAddrTON)
+		log.Fatalf("Invalid value passed for %s", envSMPPSrcAddrTON)
 	}
-	daton, err := strconv.ParseUint(mainflux.Env(envDstAddrTON, defDstAddrTON), 10, 8)
+	daton, err := strconv.ParseUint(mainflux.Env(envSMPPDstAddrTON, defSMPPDstAddrTON), 10, 8)
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s", envDstAddrTON)
+		log.Fatalf("Invalid value passed for %s", envSMPPDstAddrTON)
 	}
-	sanpi, err := strconv.ParseUint(mainflux.Env(envSrcAddrNPI, defSrcAddrNPI), 10, 8)
+	sanpi, err := strconv.ParseUint(mainflux.Env(envSMPPSrcAddrNPI, defSMPPSrcAddrNPI), 10, 8)
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s", envSrcAddrNPI)
+		log.Fatalf("Invalid value passed for %s", envSMPPSrcAddrNPI)
 	}
-	danpi, err := strconv.ParseUint(mainflux.Env(envDstAddrNPI, defDstAddrNPI), 10, 8)
+	danpi, err := strconv.ParseUint(mainflux.Env(envSMPPDstAddrNPI, defSMPPDstAddrNPI), 10, 8)
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s", envDstAddrNPI)
+		log.Fatalf("Invalid value passed for %s", envSMPPDstAddrNPI)
 	}
 
 	smppConf := mfsmpp.Config{
-		Address:       mainflux.Env(envAddress, defAddress),
-		Username:      mainflux.Env(envUsername, defUsername),
-		Password:      mainflux.Env(envPassword, defPassword),
-		SystemType:    mainflux.Env(envSystemType, defSystemType),
+		Address:       mainflux.Env(envSMPPAddress, defSMPPAddress),
+		Username:      mainflux.Env(envSMPPUsername, defSMPPUsername),
+		Password:      mainflux.Env(envSMPPPassword, defSMPPPassword),
+		SystemType:    mainflux.Env(envSMPPSystemType, defSMPPSystemType),
 		SourceAddrTON: uint8(saton),
 		DestAddrTON:   uint8(daton),
 		SourceAddrNPI: uint8(sanpi),
@@ -289,7 +289,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  thingsTLS,
 		CaCerts:    mainflux.Env(envThingsCACerts, defThingsCACerts),
-		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
+		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
 		ClientName: clients.Things,
 	}
 
@@ -320,7 +320,7 @@ func loadConfig() config {
 		httpConfig:        httpConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
-		from:              mainflux.Env(envFrom, defFrom),
+		from:              mainflux.Env(envSourceAddr, defSourceAddr),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,

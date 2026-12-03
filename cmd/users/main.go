@@ -80,7 +80,7 @@ const (
 
 	defInviteDuration = "168h"
 
-	defAuthTLS         = "false"
+	defAuthClientTLS   = "false"
 	defAuthCACerts     = ""
 	defAuthGRPCURL     = "localhost:8181"
 	defAuthGRPCTimeout = "1s"
@@ -90,8 +90,8 @@ const (
 	defESStreamMaxLen = "100000"
 	defESBufferSize   = "10000"
 
-	defSelfRegisterEnabled = "true" // By default, everybody can create a user. Otherwise, only admin can create a user.
-	defEmailVerifyEnabled  = "false"
+	defSelfRegisterEnabled      = "true" // By default, everybody can create a user. Otherwise, only admin can create a user.
+	defRequireEmailVerification = "false"
 
 	defClientID         = ""
 	defClientSecret     = ""
@@ -129,18 +129,18 @@ const (
 
 	envHost = "MF_HOST"
 
-	envAuthTLS         = "MF_AUTH_CLIENT_TLS"
+	envAuthClientTLS   = "MF_AUTH_CLIENT_TLS"
 	envAuthCACerts     = "MF_AUTH_CA_CERTS"
 	envAuthGRPCURL     = "MF_AUTH_GRPC_URL"
-	envauthGRPCTimeout = "MF_AUTH_GRPC_TIMEOUT"
+	envAuthGRPCTimeout = "MF_AUTH_GRPC_TIMEOUT"
 	envGRPCPort        = "MF_USERS_GRPC_PORT"
 
 	envESURL          = "MF_USERS_ES_URL"
 	envESStreamMaxLen = "MF_USERS_ES_STREAM_MAXLEN"
 	envESBufferSize   = "MF_USERS_ES_BUFFER_SIZE"
 
-	envSelfRegisterEnabled = "MF_USERS_SELF_REGISTER_ENABLED"
-	envEmailVerifyEnabled  = "MF_REQUIRE_EMAIL_VERIFICATION"
+	envSelfRegisterEnabled      = "MF_USERS_SELF_REGISTER_ENABLED"
+	envRequireEmailVerification = "MF_REQUIRE_EMAIL_VERIFICATION"
 
 	envInviteDuration = "MF_INVITE_DURATION"
 
@@ -260,14 +260,14 @@ func main() {
 }
 
 func loadConfig() config {
-	authGRPCTimeout, err := time.ParseDuration(mainflux.Env(envauthGRPCTimeout, defAuthGRPCTimeout))
+	authGRPCTimeout, err := time.ParseDuration(mainflux.Env(envAuthGRPCTimeout, defAuthGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envauthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envAuthGRPCTimeout, err.Error())
 	}
 
-	tls, err := strconv.ParseBool(mainflux.Env(envAuthTLS, defAuthTLS))
+	tls, err := strconv.ParseBool(mainflux.Env(envAuthClientTLS, defAuthClientTLS))
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s\n", envAuthTLS)
+		log.Fatalf("Invalid value passed for %s\n", envAuthClientTLS)
 	}
 
 	passMinLength, err := strconv.Atoi(mainflux.Env(envPassMinLength, defPassMinLength))
@@ -280,9 +280,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envSelfRegisterEnabled, err.Error())
 	}
 
-	emailVerifyEnabled, err := strconv.ParseBool(mainflux.Env(envEmailVerifyEnabled, defEmailVerifyEnabled))
+	emailVerifyEnabled, err := strconv.ParseBool(mainflux.Env(envRequireEmailVerification, defRequireEmailVerification))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envEmailVerifyEnabled, err.Error())
+		log.Fatalf("Invalid %s value: %s", envRequireEmailVerification, err.Error())
 	}
 
 	dbConfig := postgres.Config{

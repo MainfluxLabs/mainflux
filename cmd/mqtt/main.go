@@ -48,73 +48,73 @@ const (
 	svcName      = "mqtt-adapter"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel          = "error"
-	defMQTTPort          = "1883"
-	defTargetHost        = "0.0.0.0"
-	defTargetPort        = "1883"
-	defForwarder         = "false"
-	defTimeout           = "30s"
-	defTargetHealthCheck = ""
-	defHTTPPort          = "8080"
-	defHTTPTargetHost    = "localhost"
-	defHTTPTargetPort    = "8080"
-	defHTTPTargetPath    = "/mqtt"
-	defWSPort            = "8285"
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defBrokerURL         = "nats://localhost:4222"
-	defJaegerURL         = ""
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defAuthCacheURL      = "redis://localhost:6379/0"
-	defESURL             = "redis://localhost:6379/0"
-	defDBHost            = "localhost"
-	defAuthGRPCURL       = "localhost:8181"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = "subscriptions"
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defServerKey         = ""
-	defServerCert        = ""
-	defAuthGRPCTimeout   = "1s"
+	defLogLevel              = "error"
+	defMQTTPort              = "1883"
+	defMQTTTargetHost        = "0.0.0.0"
+	defMQTTTargetPort        = "1883"
+	defForwarder             = "false"
+	defForwarderTimeout      = "30s"
+	defMQTTTargetHealthCheck = ""
+	defHTTPPort              = "8080"
+	defWSTargetHost          = "localhost"
+	defWSTargetPort          = "8080"
+	defWSTargetPath          = "/mqtt"
+	defWSPort                = "8285"
+	defThingsAuthGRPCURL     = "localhost:8183"
+	defThingsAuthGRPCTimeout = "1s"
+	defBrokerURL             = "nats://localhost:4222"
+	defJaegerURL             = ""
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defAuthCacheURL          = "redis://localhost:6379/0"
+	defESURL                 = "redis://localhost:6379/0"
+	defDBHost                = "localhost"
+	defAuthGRPCURL           = "localhost:8181"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = "subscriptions"
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defServerKey             = ""
+	defServerCert            = ""
+	defAuthGRPCTimeout       = "1s"
 
-	envLogLevel          = "MF_MQTT_ADAPTER_LOG_LEVEL"
-	envMQTTPort          = "MF_MQTT_ADAPTER_MQTT_PORT"
-	envTargetHost        = "MF_MQTT_ADAPTER_MQTT_TARGET_HOST"
-	envTargetPort        = "MF_MQTT_ADAPTER_MQTT_TARGET_PORT"
-	envTargetHealthCheck = "MF_MQTT_ADAPTER_MQTT_TARGET_HEALTH_CHECK"
-	envForwarder         = "MF_MQTT_ADAPTER_FORWARDER"
-	envTimeout           = "MF_MQTT_ADAPTER_FORWARDER_TIMEOUT"
-	envHTTPPort          = "MF_MQTT_ADAPTER_HTTP_PORT"
-	envHTTPTargetHost    = "MF_MQTT_ADAPTER_WS_TARGET_HOST"
-	envHTTPTargetPort    = "MF_MQTT_ADAPTER_WS_TARGET_PORT"
-	envHTTPTargetPath    = "MF_MQTT_ADAPTER_WS_TARGET_PATH"
-	envWSPort            = "MF_MQTT_ADAPTER_WS_PORT"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envBrokerURL         = "MF_BROKER_URL"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envClientTLS         = "MF_MQTT_ADAPTER_CLIENT_TLS"
-	envCACerts           = "MF_MQTT_ADAPTER_CA_CERTS"
-	envAuthCacheURL      = "MF_AUTH_CACHE_URL"
-	envESURL             = "MF_MQTT_ADAPTER_ES_URL"
-	envServerCert        = "MF_MQTT_ADAPTER_SERVER_CERT"
-	envServerKey         = "MF_MQTT_ADAPTER_SERVER_KEY"
-	envDBHost            = "MF_MQTT_ADAPTER_DB_HOST"
-	envDBPort            = "MF_MQTT_ADAPTER_DB_PORT"
-	envDBUser            = "MF_MQTT_ADAPTER_DB_USER"
-	envDBPass            = "MF_MQTT_ADAPTER_DB_PASS"
-	envDB                = "MF_MQTT_ADAPTER_DB"
-	envDBSSLMode         = "MF_MQTT_ADAPTER_DB_SSL_MODE"
-	envDBSSLCert         = "MF_MQTT_ADAPTER_DB_SSL_CERT"
-	envDBSSLKey          = "MF_MQTT_ADAPTER_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_MQTT_ADAPTER_DB_SSL_ROOT_CERT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
+	envLogLevel              = "MF_MQTT_ADAPTER_LOG_LEVEL"
+	envMQTTPort              = "MF_MQTT_ADAPTER_MQTT_PORT"
+	envMQTTTargetHost        = "MF_MQTT_ADAPTER_MQTT_TARGET_HOST"
+	envMQTTTargetPort        = "MF_MQTT_ADAPTER_MQTT_TARGET_PORT"
+	envMQTTTargetHealthCheck = "MF_MQTT_ADAPTER_MQTT_TARGET_HEALTH_CHECK"
+	envForwarder             = "MF_MQTT_ADAPTER_FORWARDER"
+	envForwarderTimeout      = "MF_MQTT_ADAPTER_FORWARDER_TIMEOUT"
+	envHTTPPort              = "MF_MQTT_ADAPTER_HTTP_PORT"
+	envWSTargetHost          = "MF_MQTT_ADAPTER_WS_TARGET_HOST"
+	envWSTargetPort          = "MF_MQTT_ADAPTER_WS_TARGET_PORT"
+	envWSTargetPath          = "MF_MQTT_ADAPTER_WS_TARGET_PATH"
+	envWSPort                = "MF_MQTT_ADAPTER_WS_PORT"
+	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envBrokerURL             = "MF_BROKER_URL"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envClientTLS             = "MF_MQTT_ADAPTER_CLIENT_TLS"
+	envCACerts               = "MF_MQTT_ADAPTER_CA_CERTS"
+	envAuthCacheURL          = "MF_AUTH_CACHE_URL"
+	envESURL                 = "MF_MQTT_ADAPTER_ES_URL"
+	envServerCert            = "MF_MQTT_ADAPTER_SERVER_CERT"
+	envServerKey             = "MF_MQTT_ADAPTER_SERVER_KEY"
+	envDBHost                = "MF_MQTT_ADAPTER_DB_HOST"
+	envDBPort                = "MF_MQTT_ADAPTER_DB_PORT"
+	envDBUser                = "MF_MQTT_ADAPTER_DB_USER"
+	envDBPass                = "MF_MQTT_ADAPTER_DB_PASS"
+	envDB                    = "MF_MQTT_ADAPTER_DB"
+	envDBSSLMode             = "MF_MQTT_ADAPTER_DB_SSL_MODE"
+	envDBSSLCert             = "MF_MQTT_ADAPTER_DB_SSL_CERT"
+	envDBSSLKey              = "MF_MQTT_ADAPTER_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_MQTT_ADAPTER_DB_SSL_ROOT_CERT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
 )
 
 type config struct {
@@ -264,14 +264,14 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
 	}
 
-	mqttTimeout, err := time.ParseDuration(mainflux.Env(envTimeout, defTimeout))
+	mqttTimeout, err := time.ParseDuration(mainflux.Env(envForwarderTimeout, defForwarderTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envForwarderTimeout, err.Error())
 	}
 
 	authGRPCTimeout, err := time.ParseDuration(mainflux.Env(envAuthGRPCTimeout, defAuthGRPCTimeout))
@@ -302,7 +302,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
+		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
 		ClientName: clients.Things,
 	}
 
@@ -318,15 +318,15 @@ func loadConfig() config {
 		httpConfig:        httpConfig,
 		authConfig:        authConfig,
 		thingsConfig:      thingsConfig,
-		targetHost:        mainflux.Env(envTargetHost, defTargetHost),
-		targetPort:        mainflux.Env(envTargetPort, defTargetPort),
+		targetHost:        mainflux.Env(envMQTTTargetHost, defMQTTTargetHost),
+		targetPort:        mainflux.Env(envMQTTTargetPort, defMQTTTargetPort),
 		forwarder:         mainflux.Env(envForwarder, defForwarder),
 		timeout:           mqttTimeout,
-		targetHealthCheck: mainflux.Env(envTargetHealthCheck, defTargetHealthCheck),
+		targetHealthCheck: mainflux.Env(envMQTTTargetHealthCheck, defMQTTTargetHealthCheck),
 		wsPort:            mainflux.Env(envWSPort, defWSPort),
-		httpTargetHost:    mainflux.Env(envHTTPTargetHost, defHTTPTargetHost),
-		httpTargetPort:    mainflux.Env(envHTTPTargetPort, defHTTPTargetPort),
-		httpTargetPath:    mainflux.Env(envHTTPTargetPath, defHTTPTargetPath),
+		httpTargetHost:    mainflux.Env(envWSTargetHost, defWSTargetHost),
+		httpTargetPort:    mainflux.Env(envWSTargetPort, defWSTargetPort),
+		httpTargetPath:    mainflux.Env(envWSTargetPath, defWSTargetPath),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),

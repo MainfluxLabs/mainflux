@@ -54,10 +54,10 @@ const (
 	defDBSSLRootCert     = ""
 	defClientTLS         = "false"
 	defCACerts           = ""
-	defPort              = "8204"
+	defHTTPPort          = "8204"
 	defServerCert        = ""
 	defServerKey         = ""
-	defCertsURL          = "http://localhost"
+	defSDKCertsURL       = "http://localhost"
 	defJaegerURL         = ""
 	defAuthGRPCURL       = "localhost:8181"
 	defAuthGRPCTimeout   = "1s"
@@ -65,7 +65,7 @@ const (
 	defThingsGRPCTimeout = "1s"
 
 	defBrokerURL      = "nats://localhost:4222"
-	defCertCheckTime  = "02:00"
+	defCheckTime      = "02:00"
 	defESURL          = "redis://localhost:6379/0"
 	defESStreamMaxLen = "100000"
 	defESBufferSize   = "10000"
@@ -76,7 +76,7 @@ const (
 	defSignRSABits    = ""
 	defCRLPath        = "/etc/ssl/certs/crl/crl.pem"
 
-	envPort              = "MF_CERTS_HTTP_PORT"
+	envHTTPPort          = "MF_CERTS_HTTP_PORT"
 	envLogLevel          = "MF_CERTS_LOG_LEVEL"
 	envDBHost            = "MF_CERTS_DB_HOST"
 	envDBPort            = "MF_CERTS_DB_PORT"
@@ -91,20 +91,20 @@ const (
 	envCACerts           = "MF_CERTS_CA_CERTS"
 	envServerCert        = "MF_CERTS_SERVER_CERT"
 	envServerKey         = "MF_CERTS_SERVER_KEY"
-	envCertsURL          = "MF_SDK_CERTS_URL"
+	envSDKCertsURL       = "MF_SDK_CERTS_URL"
 	envJaegerURL         = "MF_JAEGER_URL"
 	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
 	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
 	envBrokerURL         = "MF_BROKER_URL"
-	envCertCheckTime     = "MF_CERTS_CHECK_TIME"
+	envCheckTime         = "MF_CERTS_CHECK_TIME"
 	envESURL             = "MF_CERTS_ES_URL"
 	envESStreamMaxLen    = "MF_CERTS_ES_STREAM_MAXLEN"
 	envESBufferSize      = "MF_CERTS_ES_BUFFER_SIZE"
 
 	envSignCAPath     = "MF_CERTS_SIGN_CA_PATH"
-	envSignCAKey      = "MF_CERTS_SIGN_CA_KEY_PATH"
+	envSignCAKeyPath  = "MF_CERTS_SIGN_CA_KEY_PATH"
 	envSignHoursValid = "MF_CERTS_SIGN_HOURS_VALID"
 	envSignRSABits    = "MF_CERTS_SIGN_RSA_BITS"
 	envCRLPath        = "MF_CERTS_CRL_PATH"
@@ -266,7 +266,7 @@ func loadConfig() config {
 		ServerName:   svcName,
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
 		ServerKey:    mainflux.Env(envServerKey, defServerKey),
-		Port:         mainflux.Env(envPort, defPort),
+		Port:         mainflux.Env(envHTTPPort, defHTTPPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -317,18 +317,18 @@ func loadConfig() config {
 		httpConfig:        httpConfig,
 		authConfig:        authConfig,
 		thingsConfig:      thingsConfig,
-		certsURL:          mainflux.Env(envCertsURL, defCertsURL),
+		certsURL:          mainflux.Env(envSDKCertsURL, defSDKCertsURL),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		authGRPCTimeout:   authGRPCTimeout,
 		thingsGRPCTimeout: thingsGRPCTimeout,
 
 		brokerURL:      mainflux.Env(envBrokerURL, defBrokerURL),
-		certCheckTime:  mainflux.Env(envCertCheckTime, defCertCheckTime),
+		certCheckTime:  mainflux.Env(envCheckTime, defCheckTime),
 		esURL:          mainflux.Env(envESURL, defESURL),
 		esStreamMaxLen: esStreamMaxLen,
 		esBufferSize:   esBufferSize,
 
-		signCAKeyPath:  mainflux.Env(envSignCAKey, defSignCAKeyPath),
+		signCAKeyPath:  mainflux.Env(envSignCAKeyPath, defSignCAKeyPath),
 		signCAPath:     mainflux.Env(envSignCAPath, defSignCAPath),
 		signHoursValid: mainflux.Env(envSignHoursValid, defSignHoursValid),
 		signRSABits:    signRSABits,
