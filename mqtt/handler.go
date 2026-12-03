@@ -54,6 +54,7 @@ type Publisher interface {
 	messaging.Publisher
 	messaging.CommandPublisher
 	messaging.MessageDispatcher
+	Publish(subject string, msg protomfx.Message) error
 }
 
 // handler implements session.Handler interface
@@ -262,6 +263,8 @@ func (h *handler) publishToBus(c *session.Client, topic string, payload []byte) 
 		return h.publisher.Publish(subject, msg)
 	case nats.IsCommandsSubject(subject):
 		return h.publishCommand(subject, msg)
+	case nats.IsWebRTCSubtopic(subtopic):
+		return h.publisher.Publish(nats.GetWebRTCSubject(pc.ThingID, subtopic), msg)
 	default:
 		// Profile transformations apply only to messages.
 		if err := messaging.FormatMessage(pc, &msg); err != nil {
