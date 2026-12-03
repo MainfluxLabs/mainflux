@@ -25,6 +25,9 @@ func main() {
 		UsersURL:        fmt.Sprintf("%s/svcusers", defURL),
 		WebhooksURL:     fmt.Sprintf("%s/svcwebhooks", defURL),
 		ReaderURL:       fmt.Sprintf("%s/reader", defURL),
+		RulesURL:        fmt.Sprintf("%s/svcrules", defURL),
+		DownlinksURL:    fmt.Sprintf("%s/svcdownlinks", defURL),
+		ModbusURL:       fmt.Sprintf("%s/svcmodbus", defURL),
 		HTTPAdapterURL:  fmt.Sprintf("%s/http", defURL),
 		CertsURL:        defURL,
 		MsgContentType:  sdk.ContentType(msgContentType),
@@ -49,6 +52,15 @@ func main() {
 				}
 				if !flags.Changed("webhooks-url") {
 					sdkConf.WebhooksURL = rootURL + "/svcwebhooks"
+				}
+				if !flags.Changed("rules-url") {
+					sdkConf.RulesURL = rootURL + "/svcrules"
+				}
+				if !flags.Changed("downlinks-url") {
+					sdkConf.DownlinksURL = rootURL + "/svcdownlinks"
+				}
+				if !flags.Changed("modbus-url") {
+					sdkConf.ModbusURL = rootURL + "/svcmodbus"
 				}
 				if !flags.Changed("http-url") {
 					sdkConf.HTTPAdapterURL = rootURL + "/http"
@@ -145,6 +157,27 @@ func main() {
 		"w",
 		sdkConf.WebhooksURL,
 		"Webhooks service URL",
+	)
+
+	rootCmd.PersistentFlags().StringVar(
+		&sdkConf.RulesURL,
+		"rules-url",
+		sdkConf.RulesURL,
+		"Rules service URL",
+	)
+
+	rootCmd.PersistentFlags().StringVar(
+		&sdkConf.DownlinksURL,
+		"downlinks-url",
+		sdkConf.DownlinksURL,
+		"Downlinks service URL",
+	)
+
+	rootCmd.PersistentFlags().StringVar(
+		&sdkConf.ModbusURL,
+		"modbus-url",
+		sdkConf.ModbusURL,
+		"Modbus service URL",
 	)
 
 	rootCmd.PersistentFlags().StringVarP(

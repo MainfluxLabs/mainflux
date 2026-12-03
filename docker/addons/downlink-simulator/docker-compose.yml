@@ -1,0 +1,24 @@
+# Copyright (c) Mainflux
+# SPDX-License-Identifier: Apache-2.0
+
+# This docker-compose file contains an optional HTTP endpoint for testing the Downlinks service.
+# Every GET or POST request returns a JSON object with random temperature and humidity values.
+# Since this service is optional, this file is dependent on the docker-compose.yml file from <project_root>/docker/.
+# In order to run this service, core services, as well as the network from the core composition, should be already running.
+
+version: "3.7"
+
+networks:
+  docker_mainfluxlabs-base-net:
+    external: true
+
+services:
+  downlink-simulator:
+    image: python:3.12-slim
+    container_name: mainfluxlabs-downlink-simulator
+    restart: on-failure
+    command: python /simulator/simulator.py
+    volumes:
+      - ./simulator.py:/simulator/simulator.py:ro
+    networks:
+      - docker_mainfluxlabs-base-net

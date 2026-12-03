@@ -1,0 +1,24 @@
+# Copyright (c) Mainflux
+# SPDX-License-Identifier: Apache-2.0
+
+# This docker-compose file contains an optional Modbus TCP simulator for testing the Modbus service.
+# It serves coils, discrete inputs, holding registers and input registers that change every five seconds, on ports 5020 to 5049.
+# Since this service is optional, this file is dependent on the docker-compose.yml file from <project_root>/docker/.
+# In order to run this service, core services, as well as the network from the core composition, should be already running.
+
+version: "3.7"
+
+networks:
+  docker_mainfluxlabs-base-net:
+    external: true
+
+services:
+  modbus-simulator:
+    image: python:3.12-slim
+    container_name: mainfluxlabs-modbus-simulator
+    restart: on-failure
+    command: sh -c "pip install -q pymodbus==3.6.9 && python /simulator/simulator.py"
+    volumes:
+      - ./simulator.py:/simulator/simulator.py:ro
+    networks:
+      - docker_mainfluxlabs-base-net

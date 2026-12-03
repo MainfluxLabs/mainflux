@@ -316,7 +316,7 @@ mainfluxlabs-cli keys retrieve <key_id> <user_token>
 ```
 
 ### Benchmark
-Provision orgs, groups, transformer profiles, and things, then publish backfilled JSON messages over the HTTP adapter to load-test ingestion and storage.
+Provision orgs, groups, transformer profiles, things, rules, integrations, and files, then publish backfilled JSON messages over the HTTP adapter to load-test ingestion, storage, and rule processing.
 
 #### Run a benchmark
 ```bash
@@ -328,20 +328,79 @@ mainfluxlabs-cli benchmark <username> <password>
 mainfluxlabs-cli benchmark <username> <password> --url https://example.com
 ```
 
+#### Run a full scenario with every integration
+Start the simulator addons, then provision 30 things across 3 orgs and 6 groups, assign 3 rules to every thing, attach a downlink, Modbus clients and a webhook to every thing, upload 5 files per thing, and publish 300000 messages at up to 5000 messages per second. The simulator hostnames resolve only inside the Docker network of the deployment.
+```bash
+docker compose -f docker/addons/downlink-simulator/docker-compose.yml up -d
+docker compose -f docker/addons/modbus-simulator/docker-compose.yml up -d
+
+mainfluxlabs-cli benchmark <username> <password> \
+  --orgs 3 --groups 2 --things 30 \
+  --messages 300000 --rate 5000 \
+  --rules 100 --rules-per-thing 3 --scripts 20 \
+  --downlink-target http://downlink-simulator:8080 \
+  --modbus-target modbus-simulator:5020-5049 \
+  --webhook-target http://downlink-simulator:8080
+```
+
+#### Run a local demo
+One org, 3 groups and 15 things with every feature. Start the simulator addons first.
+```bash
+mainfluxlabs-cli benchmark <username> <password> \
+  --orgs 1 --groups 3 --things 15 --messages 30000 --rate 1000 \
+  --rules 100 --rules-per-thing 3 --scripts 20 --files 5 \
+  --downlink-target http://downlink-simulator:8080 \
+  --modbus-target modbus-simulator:5020-5049 \
+  --webhook-target http://downlink-simulator:8080
+```
+
+#### Run a remote demo
+Remote deployments cannot reach the simulators, and `--mtls` requires an HTTPS URL.
+```bash
+mainfluxlabs-cli benchmark <username> <password> --url https://example.com \
+  --orgs 1 --groups 3 --things 15 --messages 30000 --rate 1000 \
+  --rules 100 --rules-per-thing 3 --scripts 20 --files 5 --mtls
+```
+
 #### Flags
-| Flag              | Default   | Description                                                     |
-| ----------------- | --------- | --------------------------------------------------------------- |
-| `--orgs`          | `3`       | Number of orgs to create                                        |
-| `--groups`        | `5`       | Number of groups per org                                        |
-| `--things`        | `100`     | Number of things to create                                      |
-| `--messages`      | `10000`   | Number of messages to send                                      |
-| `--rate`          | `0`       | Approximate maximum messages per second, `0` disables the limit |
-| `--batch`         | `100`     | Maximum number of messages per HTTP request                     |
-| `--backfill-days` | `30`      | Spread message timestamps over the last N days                  |
-| `--mtls`          | `false`   | Authenticate a random half of the things over mutual TLS        |
+| Flag                | Default | Description                                                                   |
+| ------------------- | ------- | ----------------------------------------------------------------------------- |
+| `--orgs`            | `3`     | Number of orgs to create                                                      |
+| `--groups`          | `5`     | Number of groups per org                                                      |
+| `--things`          | `100`   | Number of things to create                                                    |
+| `--messages`        | `10000` | Number of messages to send                                                    |
+| `--rate`            | `0`     | Approximate maximum messages per second, `0` disables the limit               |
+| `--batch`           | `100`   | Maximum number of messages per HTTP request                                   |
+| `--backfill-days`   | `30`    | Spread message timestamps over the last N days                                |
+| `--mtls`            | `false` | Authenticate a random half of the things over mutual TLS                      |
+| `--rules`           | `70`    | Percentage of things that are assigned rules with an alarm action             |
+| `--rules-per-thing` | `1`     | Number of rules with distinct conditions that each selected thing is assigned |
+| `--scripts`         | `10`    | Percentage of rules whose condition is a Lua script                           |
+| `--downlink-target` | `""`    | URL that the downlinks service polls for each thing                           |
+| `--modbus-target`   | `""`    | Modbus TCP `host:port` or `host:first-last` port range that the service polls |
+| `--webhook-target`  | `""`    | URL that receives the messages of each thing                                  |
+| `--files`           | `5`     | Number of small files of random formats that each thing uploads               |
+
+Every group holds three profiles, one per purpose, and the things are assigned to the profiles in turn. Consecutive things take in turn the `sensor`, `gateway`, `device`, `controller` and `actuator` types.
+
+| Profile purpose          | Message fields                                                                               |
+| ------------------------ | -------------------------------------------------------------------------------------------- |
+| `Environment Monitoring` | `temperature`, `humidity`, `pressure`, `co2`, `noise_db`, `pm2_5`                            |
+| `Energy Metering`        | `temperature`, `voltage`, `current`, `power`, `energy_wh`, `vibration`, `uptime`, `relay_on` |
+| `Smart City`             | `temperature`, `fill_level`, `vehicle_count`, `occupied`                                     |
+
+Each message also carries the `battery`, `rssi` and `status` fields.
+
+Consecutive profiles parse the timestamp in turn as Unix seconds, milliseconds and microseconds, RFC 3339 and ISO 8601, and take each message from the payload root, from a `data` object and from an `uplink.decoded` object through the transformer `data_field`. The wrapped messages carry a `port` field that the transformer discards. Each profile is named after its purpose.
 
 Each request carries a random number of messages between 1 and `--batch`, sent as a JSON object for a single message and as a JSON array otherwise. The sustained ingestion rate is bounded by the database insert rate, so `--rate` should be set to that rate to prevent the message broker buffer from overflowing.
 
-With `--mtls`, the selected things obtain client certificates from the certs service and publish over HTTPS without the `Authorization` header, so the deployment must verify client certificates and still accept the header from the remaining things.
+With `--mtls`, the selected things obtain client certificates from the certs service with an ECDSA P-256 key valid for one year, and their names end in `mtls`. They publish over HTTPS with their certificates instead of the `Authorization` header, so the deployment must verify client certificates and still accept the header from the remaining things.
 
-The results report the requests and messages per authentication type and the failed requests per cause.
+With `--rules`, the selected things are assigned `--rules-per-thing` rules with an alarm action, at most 3, out of `temperature > 30`, `battery < 10 AND rssi < -90` and `temperature > 33 OR battery < 5`. With `--scripts`, part of the rules of `Environment Monitoring` things use a Lua script condition on the `co2` field instead, at most one rule per thing. The profiles of every thing route messages to the rules service when `--rules` is greater than 0.
+
+With `--downlink-target`, `--modbus-target` and `--webhook-target`, every thing is assigned a downlink that sends a GET request to the target every minute, Modbus clients that each minute read and write holding registers, covering every field type and byte order, and a webhook that forwards its messages to the target. The services resolve these targets, so they must be reachable from the deployment network. Each downlink polls its own path under the target, because the downlinks service limits the request rate per URL. Since the modbus service limits the request rate per port, the things are spread over the ports of a port range, and only six things per port receive Modbus clients, two per thing. The `downlink-simulator` and `modbus-simulator` addons in `docker/addons` serve these targets at `http://downlink-simulator:8080` and `modbus-simulator:5020-5049`, and the downlink simulator also accepts the webhook requests.
+
+With `--files`, each thing uploads small files to the `/files` endpoint of the file store as a multipart form authenticated with its thing key. Each thing picks distinct random formats out of CSV, TXT, PDF, PNG, SVG, BIN, Intel HEX, ZIP, IFC and E57, each a minimal valid file of its format, and names after the tenth file carry a round number, such as `readings-2.csv`.
+
+The results report the rules per condition type, the requests and messages per authentication type, and the failed requests per cause.
