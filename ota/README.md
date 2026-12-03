@@ -83,7 +83,7 @@ An update whose things were all removed (deleted or moved to another group) is `
    {
      "created": 1793096198368527190,
      "subtopic": "update",
-     "recipientID": "<thing id>",
+     "recipient_id": "<thing id>",
      "protocol": "ota",
      "payload": { "update_id": "…", "version": "1.4.0", … }
    }

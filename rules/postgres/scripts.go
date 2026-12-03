@@ -171,21 +171,38 @@ func (rr ruleRepository) UpdateScript(ctx context.Context, script rules.LuaScrip
 	return nil
 }
 
-func (rr ruleRepository) RemoveScripts(ctx context.Context, ids ...string) error {
+func (rr ruleRepository) RemoveScripts(ctx context.Context, ids ...string) ([]rules.LuaScript, error) {
 	query := `
 		DELETE FROM lua_scripts
 		WHERE id = ANY(:ids)
+		RETURNING id, group_id, script, name, description
 	`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := rr.db.NamedExecContext(ctx, query, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := rr.db.NamedQueryContext(ctx, query, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var scripts []rules.LuaScript
+	for rows.Next() {
+		var dbs dbLuaScript
+		if err := rows.StructScan(&dbs); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		scripts = append(scripts, toLuaScript(dbs))
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return scripts, nil
 }
 
 func (rr ruleRepository) RemoveScriptsByGroup(ctx context.Context, groupID string) error {

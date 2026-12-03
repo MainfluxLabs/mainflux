@@ -698,14 +698,16 @@ func TestUpdateRule(t *testing.T) {
 
 func TestRemoveRules(t *testing.T) {
 	svc := newService()
-	saved := saveRules(t, svc, 1)
+	saved := saveRules(t, svc, 2)
 	ruleID := saved[0].ID
+	otherRuleID := saved[1].ID
 
 	cases := []struct {
-		desc  string
-		token string
-		ids   []string
-		err   error
+		desc    string
+		token   string
+		ids     []string
+		removed []rules.Rule
+		err     error
 	}{
 		{
 			desc:  "remove rules with invalid token",
@@ -714,10 +716,18 @@ func TestRemoveRules(t *testing.T) {
 			err:   errors.ErrAuthentication,
 		},
 		{
-			desc:  "remove existing rule",
-			token: token,
-			ids:   []string{ruleID},
-			err:   nil,
+			desc:    "remove existing rule",
+			token:   token,
+			ids:     []string{ruleID},
+			removed: []rules.Rule{saved[0]},
+			err:     nil,
+		},
+		{
+			desc:    "remove rules with a duplicate ID",
+			token:   token,
+			ids:     []string{otherRuleID, otherRuleID},
+			removed: []rules.Rule{saved[1]},
+			err:     nil,
 		},
 		{
 			desc:  "remove non-existing rule",
@@ -728,8 +738,9 @@ func TestRemoveRules(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		err := svc.RemoveRules(context.Background(), tc.token, tc.ids...)
+		removed, err := svc.RemoveRules(context.Background(), tc.token, tc.ids...)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.removed, removed, fmt.Sprintf("%s: expected removed rules %v got %v", tc.desc, tc.removed, removed))
 	}
 }
 
@@ -974,12 +985,15 @@ func TestRemoveRuns(t *testing.T) {
 	saved := saveRules(t, svc, 1)
 	runs := saveRuns(t, repo, saved[0].ID, 1)
 	runID := runs[0].ID
+	removedRun := runs[0]
+	removedRun.GroupID = groupID
 
 	cases := []struct {
-		desc  string
-		token string
-		ids   []string
-		err   error
+		desc    string
+		token   string
+		ids     []string
+		removed []rules.RuleRun
+		err     error
 	}{
 		{
 			desc:  "remove rule runs with invalid token",
@@ -994,10 +1008,11 @@ func TestRemoveRuns(t *testing.T) {
 			err:   dbutil.ErrNotFound,
 		},
 		{
-			desc:  "remove existing rule run",
-			token: token,
-			ids:   []string{runID},
-			err:   nil,
+			desc:    "remove existing rule run with a duplicate ID",
+			token:   token,
+			ids:     []string{runID, runID},
+			removed: []rules.RuleRun{removedRun},
+			err:     nil,
 		},
 		{
 			desc:  "remove removed rule run",
@@ -1014,8 +1029,9 @@ func TestRemoveRuns(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		err := svc.RemoveRuns(context.Background(), tc.token, tc.ids...)
+		removed, err := svc.RemoveRuns(context.Background(), tc.token, tc.ids...)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.removed, removed, fmt.Sprintf("%s: expected removed runs %v got %v", tc.desc, tc.removed, removed))
 	}
 }
 

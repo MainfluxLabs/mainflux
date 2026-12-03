@@ -158,7 +158,7 @@ func unassignThingsEndpoint(svc rules.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.UnassignThings(ctx, req.token, req.ruleID, req.ThingIDs...); err != nil {
+		if _, err := svc.UnassignThings(ctx, req.token, req.ruleID, req.ThingIDs...); err != nil {
 			return nil, err
 		}
 
@@ -173,7 +173,7 @@ func removeRulesEndpoint(svc rules.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.RemoveRules(ctx, req.token, req.RuleIDs...); err != nil {
+		if _, err := svc.RemoveRules(ctx, req.token, req.RuleIDs...); err != nil {
 			return nil, err
 		}
 
@@ -220,7 +220,7 @@ func removeRunsEndpoint(svc rules.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.RemoveRuns(ctx, req.token, req.RunIDs...); err != nil {
+		if _, err := svc.RemoveRuns(ctx, req.token, req.RunIDs...); err != nil {
 			return nil, err
 		}
 

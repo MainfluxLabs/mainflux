@@ -63,6 +63,8 @@ const (
 	defAuthGRPCURL           = "localhost:8181"
 	defAuthGRPCTimeout       = "1s"
 	defESURL                 = "redis://localhost:6379/0"
+	defESStreamMaxLen        = "100000"
+	defESBufferSize          = "10000"
 
 	envBrokerURL             = "MF_BROKER_URL"
 	envLogLevel              = "MF_RULES_LOG_LEVEL"
@@ -86,6 +88,8 @@ const (
 	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL                 = "MF_RULES_ES_URL"
+	envESStreamMaxLen        = "MF_RULES_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_RULES_ES_BUFFER_SIZE"
 )
 
 type config struct {
@@ -99,6 +103,8 @@ type config struct {
 	thingsGRPCTimeout time.Duration
 	authGRPCTimeout   time.Duration
 	esURL             string
+	esStreamMaxLen    int64
+	esBufferSize      int
 }
 
 func main() {
@@ -142,7 +148,26 @@ func main() {
 
 	auth := authapi.NewClient(authConn, authTracer, cfg.authGRPCTimeout)
 
-	svc := newService(dbTracer, db, tc, ps, logger)
+	eventPub, err := mfevents.NewPublisher(mfevents.PublisherConfig{
+		URL:                  cfg.esURL,
+		Stream:               mfevents.RulesStream,
+		MaxLen:               cfg.esStreamMaxLen,
+		BufferSize:           cfg.esBufferSize,
+		DrainInitialInterval: mfevents.DefDrainInitialInterval,
+		DrainMaxBackoff:      mfevents.DefDrainMaxBackoff,
+		ShutdownDrainTimeout: mfevents.DefShutdownDrainTimeout,
+	}, logger)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to initialise event publisher: %s", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := eventPub.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close event publisher: %s", err))
+		}
+	}()
+
+	svc := newService(dbTracer, db, tc, ps, eventPub, logger)
 
 	if err = consumers.Messages(svcName, ps, svc, nats.SubjectRules); err != nil {
 		logger.Error(fmt.Sprintf("Failed to create rule engine: %s", err))
@@ -221,6 +246,18 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
+	esStreamMaxLen, err := strconv.ParseInt(
+		mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64,
+	)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESStreamMaxLen, err.Error())
+	}
+
+	esBufferSize, err := strconv.Atoi(mainflux.Env(envESBufferSize, defESBufferSize))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
+	}
+
 	return config{
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
@@ -232,6 +269,8 @@ func loadConfig() config {
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
 		esURL:             mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:    esStreamMaxLen,
+		esBufferSize:      esBufferSize,
 	}
 }
 
@@ -265,7 +304,7 @@ func subscribeToThingsES(ctx context.Context, svc rules.Service, cfg config, log
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(dbTracer opentracing.Tracer, db *sqlx.DB, tc domain.ThingsClient, nps rules.Publisher, logger logger.Logger) rules.Service {
+func newService(dbTracer opentracing.Tracer, db *sqlx.DB, tc domain.ThingsClient, nps rules.Publisher, eventPub mfevents.Publisher, logger logger.Logger) rules.Service {
 	database := dbutil.NewDatabase(db)
 
 	rulesRepo := postgres.NewRuleRepository(database)
@@ -273,6 +312,7 @@ func newService(dbTracer opentracing.Tracer, db *sqlx.DB, tc domain.ThingsClient
 
 	idProvider := uuid.New()
 	svc := rules.New(rulesRepo, tc, nps, idProvider, logger)
+	svc = events.NewEventStoreMiddleware(svc, tc, eventPub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
 		svc,
