@@ -1459,8 +1459,8 @@ func TestRevokePlatformInvite(t *testing.T) {
 
 	acceptedInvite, err := svc.CreatePlatformInvite(context.Background(), tokenPlatformOwner, inviteRedirectPath, "test2@example.com", auth.OrgInvite{})
 	assert.Nil(t, err, fmt.Sprintf("Creating platform invite expected to succeed: %s", err))
-	err = svc.ValidatePlatformInvite(context.Background(), acceptedInvite.ID, acceptedInvite.InviteeEmail)
-	assert.Nil(t, err, fmt.Sprintf("Validating platform invite expected to succeed: %s", err))
+	_, err = svc.RegisterByInvite(context.Background(), users.User{Email: acceptedInvite.InviteeEmail, Password: password}, acceptedInvite.ID, inviteRedirectPath)
+	assert.Nil(t, err, fmt.Sprintf("Registering by platform invite expected to succeed: %s", err))
 
 	cases := map[string]struct {
 		token    string
@@ -1552,8 +1552,8 @@ func TestValidatePlatformInvite(t *testing.T) {
 
 	acceptedInvite, err := svc.CreatePlatformInvite(context.Background(), tokenPlatformOwner, inviteRedirectPath, "test3@example.com", auth.OrgInvite{})
 	assert.Nil(t, err, fmt.Sprintf("Creating platform invite expected to succeed: %s", err))
-	err = svc.ValidatePlatformInvite(context.Background(), acceptedInvite.ID, acceptedInvite.InviteeEmail)
-	assert.Nil(t, err, fmt.Sprintf("Validating platform invite expected to succeed: %s", err))
+	_, err = svc.RegisterByInvite(context.Background(), users.User{Email: acceptedInvite.InviteeEmail, Password: password}, acceptedInvite.ID, inviteRedirectPath)
+	assert.Nil(t, err, fmt.Sprintf("Registering by platform invite expected to succeed: %s", err))
 
 	cases := map[string]struct {
 		inviteID string
@@ -1569,6 +1569,50 @@ func TestValidatePlatformInvite(t *testing.T) {
 	for desc, tc := range cases {
 		err := svc.ValidatePlatformInvite(context.Background(), tc.inviteID, tc.email)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", desc, tc.err, err))
+	}
+}
+
+func TestRegisterByInvite(t *testing.T) {
+	svc := newService()
+	tokenPlatformOwner, err := svc.Login(context.Background(), platformOwner)
+	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
+
+	invite, err := svc.CreatePlatformInvite(context.Background(), tokenPlatformOwner, inviteRedirectPath, "invitee@example.com", auth.OrgInvite{})
+	assert.Nil(t, err, fmt.Sprintf("Creating platform invite expected to succeed: %s", err))
+
+	cases := []struct {
+		desc     string
+		password string
+		state    string
+		err      error
+	}{
+		{
+			desc:     "register by invite with too short password",
+			password: "short",
+			state:    users.InviteStatePending,
+			err:      errors.ErrPasswordFormat,
+		},
+		{
+			desc:     "register by invite after failed registration",
+			password: password,
+			state:    users.InviteStateAccepted,
+			err:      nil,
+		},
+		{
+			desc:     "register by already accepted invite",
+			password: password,
+			state:    users.InviteStateAccepted,
+			err:      dbutil.ErrConflict,
+		},
+	}
+
+	for _, tc := range cases {
+		_, err := svc.RegisterByInvite(context.Background(), users.User{Email: invite.InviteeEmail, Password: tc.password}, invite.ID, inviteRedirectPath)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+
+		inv, err := svc.ViewPlatformInvite(context.Background(), invite.ID)
+		assert.Nil(t, err, fmt.Sprintf("%s: viewing platform invite expected to succeed: %s", tc.desc, err))
+		assert.Equal(t, tc.state, inv.State, fmt.Sprintf("%s: expected invite state %s got %s\n", tc.desc, tc.state, inv.State))
 	}
 }
 
