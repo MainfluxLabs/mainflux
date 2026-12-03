@@ -294,27 +294,35 @@ func (rs *readersService) canAccessPlatform(ctx context.Context, token string) e
 	return nil
 }
 
-// canAccessThings checks access to each distinct thing once, and an empty thing ID requires platform access.
+// canAccessThings checks access to all distinct things at once, and an empty thing ID requires platform access.
+// A denied batch is checked per thing, so that each thing receives its own error.
 func (rs *readersService) canAccessThings(ctx context.Context, token string, thingIDs []string) map[string]error {
-	seen := make(map[string]bool, len(thingIDs))
+	errsByID := make(map[string]error, len(thingIDs))
 	var distinctIDs []string
 	for _, id := range thingIDs {
-		if !seen[id] {
-			seen[id] = true
-			distinctIDs = append(distinctIDs, id)
+		if _, ok := errsByID[id]; ok {
+			continue
 		}
+		errsByID[id] = nil
+		if id == "" {
+			errsByID[id] = rs.canAccessPlatform(ctx, token)
+			continue
+		}
+		distinctIDs = append(distinctIDs, id)
+	}
+
+	if len(distinctIDs) == 0 {
+		return errsByID
+	}
+
+	if err := rs.thingc.CanUserAccessThings(ctx, domain.UserAccessThingsReq{Token: token, IDs: distinctIDs, Action: domain.GroupViewer}); err == nil {
+		return errsByID
 	}
 
 	errs := make([]error, len(distinctIDs))
 	runConcurrently(len(distinctIDs), func(i int) {
-		if distinctIDs[i] == "" {
-			errs[i] = rs.canAccessPlatform(ctx, token)
-			return
-		}
 		errs[i] = rs.thingc.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: distinctIDs[i], Action: domain.GroupViewer})
 	})
-
-	errsByID := make(map[string]error, len(distinctIDs))
 	for i, id := range distinctIDs {
 		errsByID[id] = errs[i]
 	}

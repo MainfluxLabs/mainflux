@@ -932,6 +932,11 @@ func (act *accessCountingThings) CanUserAccessThing(ctx context.Context, req dom
 	return act.ThingsClient.CanUserAccessThing(ctx, req)
 }
 
+func (act *accessCountingThings) CanUserAccessThings(ctx context.Context, req domain.UserAccessThingsReq) error {
+	act.accessChecks.Add(1)
+	return act.ThingsClient.CanUserAccessThings(ctx, req)
+}
+
 type searchItemRes struct {
 	Error string `json:"error"`
 }
@@ -939,59 +944,78 @@ type searchItemRes struct {
 func TestSearchJSONMessages(t *testing.T) {
 	thingID, err := idProvider.ID()
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	otherThingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	groupID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	authSvc := newAuthService()
 
 	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
 	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
 
-	thSvc := &accessCountingThings{
-		ThingsClient: mocks.NewThingsServiceClient(nil, map[string]things.Thing{
-			platformOwnerToken: {ID: thingID},
-		}, nil),
-	}
-
-	ts := newServer(nil, nil, thSvc, authSvc)
-	defer ts.Close()
-
 	cases := []struct {
-		desc    string
-		thingID string
-		err     bool
+		desc         string
+		thingIDs     []string
+		errs         []bool
+		accessChecks int64
 	}{
-		{desc: "search messages of accessible thing", thingID: thingID, err: false},
-		{desc: "search messages of same accessible thing", thingID: thingID, err: false},
-		{desc: "search messages of inaccessible thing", thingID: invalid, err: true},
-		{desc: "search messages of same inaccessible thing", thingID: invalid, err: true},
+		{
+			desc:         "search messages of accessible things",
+			thingIDs:     []string{thingID, otherThingID, thingID},
+			errs:         []bool{false, false, false},
+			accessChecks: 1,
+		},
+		{
+			desc:         "search messages of accessible and inaccessible things",
+			thingIDs:     []string{thingID, thingID, invalid, invalid},
+			errs:         []bool{false, false, true, true},
+			accessChecks: 3,
+		},
 	}
 
-	var queries []readers.JSONPageMetadata
 	for _, tc := range cases {
-		queries = append(queries, readers.JSONPageMetadata{
-			MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: tc.thingID, Limit: 1},
-		})
-	}
-	body, err := json.Marshal(queries)
-	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+		// The single access check matches things by token, and the batch access check matches things by ID.
+		thSvc := &accessCountingThings{
+			ThingsClient: mocks.NewThingsServiceClient(nil, map[string]domain.Thing{
+				platformOwnerToken: {ID: thingID},
+				thingID:            {ID: thingID, GroupID: groupID},
+				otherThingID:       {ID: otherThingID, GroupID: groupID},
+			}, map[string]domain.Group{
+				platformOwnerToken: {ID: groupID},
+			}),
+		}
 
-	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/json/search", ts.URL), strings.NewReader(string(body)))
-	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
-	req.Header.Set("Authorization", apiutil.BearerPrefix+platformOwnerToken)
-	req.Header.Set("Content-Type", apiutil.ContentTypeJSON)
+		ts := newServer(nil, nil, thSvc, authSvc)
 
-	res, err := ts.Client().Do(req)
-	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
-	defer res.Body.Close()
+		var queries []readers.JSONPageMetadata
+		for _, id := range tc.thingIDs {
+			queries = append(queries, readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: id, Limit: 1},
+			})
+		}
+		body, err := json.Marshal(queries)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
 
-	var items []searchItemRes
-	err = json.NewDecoder(res.Body).Decode(&items)
-	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
-	require.Len(t, items, len(cases))
+		req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/json/search", ts.URL), strings.NewReader(string(body)))
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		req.Header.Set("Authorization", apiutil.BearerPrefix+platformOwnerToken)
+		req.Header.Set("Content-Type", apiutil.ContentTypeJSON)
 
-	assert.Equal(t, http.StatusMultiStatus, res.StatusCode, fmt.Sprintf("expected status %d got %d\n", http.StatusMultiStatus, res.StatusCode))
-	assert.Equal(t, int64(2), thSvc.accessChecks.Load(), fmt.Sprintf("expected %d access checks got %d\n", 2, thSvc.accessChecks.Load()))
-	for i, tc := range cases {
-		assert.Equal(t, tc.err, items[i].Error != "", fmt.Sprintf("%s: expected error %t got %q\n", tc.desc, tc.err, items[i].Error))
+		res, err := ts.Client().Do(req)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		var items []searchItemRes
+		err = json.NewDecoder(res.Body).Decode(&items)
+		res.Body.Close()
+		ts.Close()
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		require.Len(t, items, len(tc.thingIDs))
+
+		assert.Equal(t, tc.accessChecks, thSvc.accessChecks.Load(), fmt.Sprintf("%s: expected %d access checks got %d\n", tc.desc, tc.accessChecks, thSvc.accessChecks.Load()))
+		for i, expErr := range tc.errs {
+			assert.Equal(t, expErr, items[i].Error != "", fmt.Sprintf("%s: item %d: expected error %t got %q\n", tc.desc, i, expErr, items[i].Error))
+		}
 	}
 }
 
