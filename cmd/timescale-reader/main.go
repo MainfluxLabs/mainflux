@@ -40,45 +40,45 @@ const (
 	svcName      = "timescaledb-reader"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel          = "error"
-	defPort              = "8911"
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defDBHost            = "localhost"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = "mainflux"
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defJaegerURL         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defESURL             = "redis://localhost:6379/0"
+	defLogLevel              = "error"
+	defPort                  = "8911"
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = "mainflux"
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defJaegerURL             = ""
+	defThingsAuthGRPCURL     = "localhost:8183"
+	defThingsAuthGRPCTimeout = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
 
-	envLogLevel          = "MF_TIMESCALE_READER_LOG_LEVEL"
-	envPort              = "MF_TIMESCALE_READER_PORT"
-	envClientTLS         = "MF_TIMESCALE_READER_CLIENT_TLS"
-	envCACerts           = "MF_TIMESCALE_READER_CA_CERTS"
-	envDBHost            = "MF_TIMESCALE_READER_DB_HOST"
-	envDBPort            = "MF_TIMESCALE_READER_DB_PORT"
-	envDBUser            = "MF_TIMESCALE_READER_DB_USER"
-	envDBPass            = "MF_TIMESCALE_READER_DB_PASS"
-	envDB                = "MF_TIMESCALE_READER_DB"
-	envDBSSLMode         = "MF_TIMESCALE_READER_DB_SSL_MODE"
-	envDBSSLCert         = "MF_TIMESCALE_READER_DB_SSL_CERT"
-	envDBSSLKey          = "MF_TIMESCALE_READER_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_TIMESCALE_READER_DB_SSL_ROOT_CERT"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL             = "MF_TIMESCALE_READER_ES_URL"
+	envLogLevel              = "MF_TIMESCALE_READER_LOG_LEVEL"
+	envPort                  = "MF_TIMESCALE_READER_PORT"
+	envClientTLS             = "MF_TIMESCALE_READER_CLIENT_TLS"
+	envCACerts               = "MF_TIMESCALE_READER_CA_CERTS"
+	envDBHost                = "MF_TIMESCALE_READER_DB_HOST"
+	envDBPort                = "MF_TIMESCALE_READER_DB_PORT"
+	envDBUser                = "MF_TIMESCALE_READER_DB_USER"
+	envDBPass                = "MF_TIMESCALE_READER_DB_PASS"
+	envDB                    = "MF_TIMESCALE_READER_DB"
+	envDBSSLMode             = "MF_TIMESCALE_READER_DB_SSL_MODE"
+	envDBSSLCert             = "MF_TIMESCALE_READER_DB_SSL_CERT"
+	envDBSSLKey              = "MF_TIMESCALE_READER_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_TIMESCALE_READER_DB_SSL_ROOT_CERT"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_TIMESCALE_READER_ES_URL"
 )
 
 type config struct {
@@ -174,20 +174,20 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
 	}
 
 	authGRPCTimeout, err := time.ParseDuration(mainflux.Env(envAuthGRPCTimeout, defAuthGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
 	}
 
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
+		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
 		ClientName: clients.Things,
 	}
 

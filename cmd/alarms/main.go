@@ -49,51 +49,51 @@ const (
 	svcName      = "alarms"
 	stopWaitTime = 5 * time.Second
 
-	defBrokerURL         = "nats://localhost:4222"
-	defLogLevel          = "error"
-	defDBHost            = "localhost"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = "alarms"
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defHTTPPort          = "9026"
-	defJaegerURL         = ""
-	defServerCert        = ""
-	defServerKey         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defESURL             = "redis://localhost:6379/0"
+	defBrokerURL             = "nats://localhost:4222"
+	defLogLevel              = "error"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = "alarms"
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defHTTPPort              = "9026"
+	defJaegerURL             = ""
+	defServerCert            = ""
+	defServerKey             = ""
+	defThingsAuthGRPCURL     = "localhost:8183"
+	defThingsAuthGRPCTimeout = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
 
-	envBrokerURL         = "MF_BROKER_URL"
-	envLogLevel          = "MF_ALARMS_LOG_LEVEL"
-	envDBHost            = "MF_ALARMS_DB_HOST"
-	envDBPort            = "MF_ALARMS_DB_PORT"
-	envDBUser            = "MF_ALARMS_DB_USER"
-	envDBPass            = "MF_ALARMS_DB_PASS"
-	envDB                = "MF_ALARMS_DB"
-	envDBSSLMode         = "MF_ALARMS_DB_SSL_MODE"
-	envDBSSLCert         = "MF_ALARMS_DB_SSL_CERT"
-	envDBSSLKey          = "MF_ALARMS_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_ALARMS_DB_SSL_ROOT_CERT"
-	envClientTLS         = "MF_ALARMS_CLIENT_TLS"
-	envCACerts           = "MF_ALARMS_CA_CERTS"
-	envHTTPPort          = "MF_ALARMS_HTTP_PORT"
-	envServerCert        = "MF_ALARMS_SERVER_CERT"
-	envServerKey         = "MF_ALARMS_SERVER_KEY"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL             = "MF_ALARMS_ES_URL"
+	envBrokerURL             = "MF_BROKER_URL"
+	envLogLevel              = "MF_ALARMS_LOG_LEVEL"
+	envDBHost                = "MF_ALARMS_DB_HOST"
+	envDBPort                = "MF_ALARMS_DB_PORT"
+	envDBUser                = "MF_ALARMS_DB_USER"
+	envDBPass                = "MF_ALARMS_DB_PASS"
+	envDB                    = "MF_ALARMS_DB"
+	envDBSSLMode             = "MF_ALARMS_DB_SSL_MODE"
+	envDBSSLCert             = "MF_ALARMS_DB_SSL_CERT"
+	envDBSSLKey              = "MF_ALARMS_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_ALARMS_DB_SSL_ROOT_CERT"
+	envClientTLS             = "MF_ALARMS_CLIENT_TLS"
+	envCACerts               = "MF_ALARMS_CA_CERTS"
+	envHTTPPort              = "MF_ALARMS_HTTP_PORT"
+	envServerCert            = "MF_ALARMS_SERVER_CERT"
+	envServerKey             = "MF_ALARMS_SERVER_KEY"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_ALARMS_ES_URL"
 )
 
 type config struct {
@@ -184,9 +184,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsAuthGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsAuthGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
 	}
 
 	dbConfig := postgres.Config{
@@ -217,7 +217,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
+		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
 		ClientName: clients.Things,
 	}
 
