@@ -86,13 +86,20 @@ func (rrm *ruleRepositoryMock) RetrieveRunsByRule(_ context.Context, ruleID stri
 	}, nil
 }
 
-func (rrm *ruleRepositoryMock) RemoveRuns(_ context.Context, ids ...string) error {
+func (rrm *ruleRepositoryMock) RemoveRuns(_ context.Context, ids ...string) ([]rules.RuleRun, error) {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
 
+	var removed []rules.RuleRun
 	for _, id := range ids {
+		run, ok := rrm.runs[id]
+		if !ok {
+			continue
+		}
 		delete(rrm.runs, id)
+		run.GroupID = rrm.rules[run.RuleID].GroupID
+		removed = append(removed, run)
 	}
 
-	return nil
+	return removed, nil
 }

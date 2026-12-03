@@ -95,7 +95,7 @@ func (rpm ruleRepositoryMiddleware) AssignThings(ctx context.Context, ruleID str
 	return rpm.repo.AssignThings(ctx, ruleID, thingIDs...)
 }
 
-func (rpm ruleRepositoryMiddleware) UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) error {
+func (rpm ruleRepositoryMiddleware) UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) ([]string, error) {
 	span := dbutil.CreateSpan(ctx, rpm.tracer, unassignThings)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
@@ -103,7 +103,7 @@ func (rpm ruleRepositoryMiddleware) UnassignThings(ctx context.Context, ruleID s
 	return rpm.repo.UnassignThings(ctx, ruleID, thingIDs...)
 }
 
-func (rpm ruleRepositoryMiddleware) Remove(ctx context.Context, ids ...string) error {
+func (rpm ruleRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]rules.Rule, error) {
 	span := dbutil.CreateSpan(ctx, rpm.tracer, removeRules)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)

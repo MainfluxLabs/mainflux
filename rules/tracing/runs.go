@@ -48,7 +48,7 @@ func (rpm ruleRepositoryMiddleware) RetrieveRunsByRule(ctx context.Context, rule
 	return rpm.repo.RetrieveRunsByRule(ctx, ruleID, pm)
 }
 
-func (rpm ruleRepositoryMiddleware) RemoveRuns(ctx context.Context, ids ...string) error {
+func (rpm ruleRepositoryMiddleware) RemoveRuns(ctx context.Context, ids ...string) ([]rules.RuleRun, error) {
 	span := dbutil.CreateSpan(ctx, rpm.tracer, removeRuns)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)

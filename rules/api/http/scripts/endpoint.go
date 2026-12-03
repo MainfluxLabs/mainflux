@@ -101,7 +101,7 @@ func removeScriptsEndpoint(svc rules.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.RemoveScripts(ctx, req.token, req.ScriptIDs...); err != nil {
+		if _, err := svc.RemoveScripts(ctx, req.token, req.ScriptIDs...); err != nil {
 			return nil, err
 		}
 

@@ -122,7 +122,7 @@ func (lm loggingMiddleware) AssignThings(ctx context.Context, token, ruleID stri
 	return lm.svc.AssignThings(ctx, token, ruleID, thingIDs...)
 }
 
-func (lm loggingMiddleware) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) (err error) {
+func (lm loggingMiddleware) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) (response []string, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method unassign_things for rule id %s by user %s took %s to complete", ruleID, email, time.Since(begin))
@@ -136,7 +136,7 @@ func (lm loggingMiddleware) UnassignThings(ctx context.Context, token, ruleID st
 	return lm.svc.UnassignThings(ctx, token, ruleID, thingIDs...)
 }
 
-func (lm loggingMiddleware) RemoveRules(ctx context.Context, token string, ids ...string) (err error) {
+func (lm loggingMiddleware) RemoveRules(ctx context.Context, token string, ids ...string) (response []rules.Rule, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method remove_rules by user %s, rule ids %v took %s to complete", email, ids, time.Since(begin))
@@ -258,7 +258,7 @@ func (lm loggingMiddleware) UpdateScript(ctx context.Context, token string, scri
 	return lm.svc.UpdateScript(ctx, token, script)
 }
 
-func (lm loggingMiddleware) RemoveScripts(ctx context.Context, token string, ids ...string) (err error) {
+func (lm loggingMiddleware) RemoveScripts(ctx context.Context, token string, ids ...string) (response []rules.LuaScript, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method remove_scripts by user %s, script ids %v took %s to complete", email, ids, time.Since(begin))
@@ -315,7 +315,7 @@ func (lm loggingMiddleware) ListRunsByRule(ctx context.Context, token, ruleID st
 	return lm.svc.ListRunsByRule(ctx, token, ruleID, pm)
 }
 
-func (lm loggingMiddleware) RemoveRuns(ctx context.Context, token string, ids ...string) (err error) {
+func (lm loggingMiddleware) RemoveRuns(ctx context.Context, token string, ids ...string) (response []rules.RuleRun, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method remove_runs by user %s, run ids %v took %s to complete", email, ids, time.Since(begin))

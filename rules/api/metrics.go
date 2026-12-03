@@ -90,7 +90,7 @@ func (ms metricsMiddleware) AssignThings(ctx context.Context, token, ruleID stri
 	return ms.svc.AssignThings(ctx, token, ruleID, thingIDs...)
 }
 
-func (ms metricsMiddleware) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) error {
+func (ms metricsMiddleware) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) ([]string, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "unassign_things").Add(1)
 		ms.latency.With("method", "unassign_things").Observe(time.Since(begin).Seconds())
@@ -99,7 +99,7 @@ func (ms metricsMiddleware) UnassignThings(ctx context.Context, token, ruleID st
 	return ms.svc.UnassignThings(ctx, token, ruleID, thingIDs...)
 }
 
-func (ms metricsMiddleware) RemoveRules(ctx context.Context, token string, ids ...string) error {
+func (ms metricsMiddleware) RemoveRules(ctx context.Context, token string, ids ...string) ([]rules.Rule, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_rules").Add(1)
 		ms.latency.With("method", "remove_rules").Observe(time.Since(begin).Seconds())
@@ -180,7 +180,7 @@ func (ms metricsMiddleware) UpdateScript(ctx context.Context, token string, scri
 	return ms.svc.UpdateScript(ctx, token, script)
 }
 
-func (ms metricsMiddleware) RemoveScripts(ctx context.Context, token string, ids ...string) error {
+func (ms metricsMiddleware) RemoveScripts(ctx context.Context, token string, ids ...string) ([]rules.LuaScript, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_scripts").Add(1)
 		ms.latency.With("method", "remove_scripts").Observe(time.Since(begin).Seconds())
@@ -216,7 +216,7 @@ func (ms metricsMiddleware) ListRunsByRule(ctx context.Context, token, ruleID st
 	return ms.svc.ListRunsByRule(ctx, token, ruleID, pm)
 }
 
-func (ms metricsMiddleware) RemoveRuns(ctx context.Context, token string, ids ...string) error {
+func (ms metricsMiddleware) RemoveRuns(ctx context.Context, token string, ids ...string) ([]rules.RuleRun, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_runs").Add(1)
 		ms.latency.With("method", "remove_runs").Observe(time.Since(begin).Seconds())
