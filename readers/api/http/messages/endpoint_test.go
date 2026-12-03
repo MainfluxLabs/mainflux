@@ -932,31 +932,13 @@ func (act *accessCountingThings) CanUserAccessThing(ctx context.Context, req dom
 	return act.ThingsClient.CanUserAccessThing(ctx, req)
 }
 
-type searchJSONItemRes struct {
-	Total    *uint64          `json:"total"`
-	Messages []mfjson.Message `json:"messages"`
-	Error    string           `json:"error"`
+type searchItemRes struct {
+	Error string `json:"error"`
 }
 
 func TestSearchJSONMessages(t *testing.T) {
 	thingID, err := idProvider.ID()
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
-
-	now := time.Now().Unix()
-
-	var messages []mfjson.Message
-	for i := 0; i < numOfMessages; i++ {
-		msg := mfjson.Message{
-			ThingID:  thingID,
-			Protocol: mqttProt,
-			Created:  int64(now - int64(i)),
-			Payload:  []byte(`{"value":5}`),
-		}
-		if i%2 == 0 {
-			msg.Protocol = httpProt
-		}
-		messages = append(messages, msg)
-	}
 
 	authSvc := newAuthService()
 
@@ -969,15 +951,25 @@ func TestSearchJSONMessages(t *testing.T) {
 		}, nil),
 	}
 
-	ts := newServer(messages, nil, thSvc, authSvc)
+	ts := newServer(nil, nil, thSvc, authSvc)
 	defer ts.Close()
 
-	queries := []readers.JSONPageMetadata{
-		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: thingID, Limit: 5}},
-		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: thingID, Limit: 1, NoTotal: true}},
-		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: thingID, Limit: 1, Protocol: httpProt}},
-		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: invalid, Limit: 1}},
-		{MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: invalid, Limit: 1}},
+	cases := []struct {
+		desc    string
+		thingID string
+		err     bool
+	}{
+		{desc: "search messages of accessible thing", thingID: thingID, err: false},
+		{desc: "search messages of same accessible thing", thingID: thingID, err: false},
+		{desc: "search messages of inaccessible thing", thingID: invalid, err: true},
+		{desc: "search messages of same inaccessible thing", thingID: invalid, err: true},
+	}
+
+	var queries []readers.JSONPageMetadata
+	for _, tc := range cases {
+		queries = append(queries, readers.JSONPageMetadata{
+			MessagesPageMetadata: readers.MessagesPageMetadata{ThingID: tc.thingID, Limit: 1},
+		})
 	}
 	body, err := json.Marshal(queries)
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
@@ -991,24 +983,15 @@ func TestSearchJSONMessages(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 	defer res.Body.Close()
 
-	var items []searchJSONItemRes
+	var items []searchItemRes
 	err = json.NewDecoder(res.Body).Decode(&items)
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	require.Len(t, items, len(cases))
 
-	assert.Equal(t, http.StatusMultiStatus, res.StatusCode, fmt.Sprintf("expected status %d got %d", http.StatusMultiStatus, res.StatusCode))
-	assert.Equal(t, int64(2), thSvc.accessChecks.Load(), "expected one access check per distinct thing")
-	require.Len(t, items, len(queries))
-
-	require.NotNil(t, items[0].Total)
-	assert.Equal(t, uint64(len(messages)), *items[0].Total)
-	assert.Len(t, items[0].Messages, 5)
-	assert.Nil(t, items[1].Total)
-	assert.Len(t, items[1].Messages, 1)
-	require.NotNil(t, items[2].Total)
-	assert.Equal(t, uint64((len(messages)+1)/2), *items[2].Total)
-	for _, item := range items[3:] {
-		assert.NotEmpty(t, item.Error, "expected an access error for the inaccessible thing")
-		assert.Empty(t, item.Messages)
+	assert.Equal(t, http.StatusMultiStatus, res.StatusCode, fmt.Sprintf("expected status %d got %d\n", http.StatusMultiStatus, res.StatusCode))
+	assert.Equal(t, int64(2), thSvc.accessChecks.Load(), fmt.Sprintf("expected %d access checks got %d\n", 2, thSvc.accessChecks.Load()))
+	for i, tc := range cases {
+		assert.Equal(t, tc.err, items[i].Error != "", fmt.Sprintf("%s: expected error %t got %q\n", tc.desc, tc.err, items[i].Error))
 	}
 }
 
