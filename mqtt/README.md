@@ -12,7 +12,7 @@ messages/<subtopic>
 
 `<subtopic>` is optional and can be any path-like string (e.g. `messages/sensors/temperature`).
 
-The subtopic `webrtc` and every subtopic starting with `webrtc.` (for example `messages/webrtc/offer`) are reserved for WebRTC signaling. Such messages are delivered unmodified only to the WebRTC service. They are not stored, and they are not passed to rules or webhooks. Commands with a `webrtc` subtopic are not affected. See the WebRTC service README.
+The subtopic `webrtc` and every subtopic starting with `webrtc.` (for example `things/<thing_id>/messages/webrtc/offer`, or the bare topic `webrtc/offer`) are reserved for WebRTC signaling. Such messages are delivered unmodified only to the WebRTC service. They are not stored, and they are not passed to rules or webhooks. Commands with a `webrtc` subtopic are not affected. See the WebRTC service README.
 
 Things receive firmware updates from the OTA service on `things/<thing_id>/ota/update` and report
 their progress on `things/<thing_id>/ota/status`. A thing can subscribe and publish only to its own
