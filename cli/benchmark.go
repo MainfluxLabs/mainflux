@@ -23,10 +23,18 @@ import (
 	"sync/atomic"
 	"time"
 
+	coapapi "github.com/MainfluxLabs/mainflux/coap/api"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	mfxsdk "github.com/MainfluxLabs/mainflux/pkg/sdk/go"
+	mqtt "github.com/eclipse/paho.mqtt.golang"
+	piondtls "github.com/pion/dtls/v3"
+	coapdtls "github.com/plgd-dev/go-coap/v3/dtls"
+	"github.com/plgd-dev/go-coap/v3/message"
+	"github.com/plgd-dev/go-coap/v3/message/codes"
+	coapudp "github.com/plgd-dev/go-coap/v3/udp"
+	coapclient "github.com/plgd-dev/go-coap/v3/udp/client"
 	"github.com/spf13/cobra"
 	"golang.org/x/time/rate"
 )
@@ -41,6 +49,10 @@ var (
 	errInvalidRulesPerThing = fmt.Errorf("rules per thing must be between 1 and %d",
 		len(benchRuleTemplates))
 	errInvalidScripts    = errors.New("scripts must be between 0 and 100")
+	errInvalidMQTT       = errors.New("mqtt must be between 0 and 100")
+	errInvalidWS         = errors.New("ws must be between 0 and 100")
+	errInvalidCoAP       = errors.New("coap must be between 0 and 100")
+	errInvalidProtocols  = errors.New("mqtt, ws and coap must not exceed 100 in total")
 	errMTLSRequiresHTTPS = errors.New("mtls requires an https HTTP adapter URL")
 
 	errInvalidDownlinkTarget = errors.New("downlink target must be an absolute HTTP URL")
@@ -61,6 +73,12 @@ var (
 	benchRules         int
 	benchRulesPerThing int
 	benchScripts       int
+	benchMQTT          int
+	benchMQTTURL       string
+	benchWS            int
+	benchWSURL         string
+	benchCoAP          int
+	benchCoAPURL       string
 	benchDownlinkURL   string
 	benchModbusAddr    string
 	benchWebhookURL    string
@@ -113,6 +131,17 @@ type benchIntegrationCounts struct {
 	modbus    int
 	webhooks  int
 }
+
+const (
+	benchTimeout    = 30 * time.Second
+	benchMQTTQoS    = 1
+	benchMQTTPort   = "1883"
+	benchMQTTSPort  = "8883"
+	benchWSPath     = "/mqtt"
+	benchCoAPPort   = "5683"
+	benchCoAPSPort  = "5684"
+	benchCoAPScheme = "coaps"
+)
 
 // ECDSA P-256 keys are issued because the certs service generates them faster than RSA keys.
 const (
@@ -169,6 +198,43 @@ const (
 	benchRuleScript     = "return mfx.message.payload.co2 > 1400"
 	benchRuleScriptName = "High CO2"
 	benchMaxAlarmLevel  = 5
+)
+
+// benchPlace holds the position of a landmark at which a device stands.
+type benchPlace struct {
+	lat float64
+	lon float64
+}
+
+// benchLandmarks hold landmarks of the centre of Belgrade, ordered along the driving loop.
+var benchLandmarks = []benchPlace{
+	{lat: 44.8232, lon: 20.4505}, // Kalemegdan Fortress
+	{lat: 44.8194, lon: 20.4580}, // Students Square
+	{lat: 44.8163, lon: 20.4602}, // Republic Square
+	{lat: 44.8178, lon: 20.4650}, // Skadarlija
+	{lat: 44.8117, lon: 20.4655}, // National Assembly
+	{lat: 44.8091, lon: 20.4710}, // Church of Saint Mark
+	{lat: 44.8086, lon: 20.4736}, // Tašmajdan Park
+	{lat: 44.8037, lon: 20.4715}, // Nikola Tesla Museum
+	{lat: 44.7981, lon: 20.4689}, // Church of Saint Sava
+	{lat: 44.8023, lon: 20.4664}, // Slavija Square
+	{lat: 44.8085, lon: 20.4567}, // Old Railway Station
+	{lat: 44.8077, lon: 20.4486}, // Belgrade Waterfront
+	{lat: 44.8140, lon: 20.4560}, // Zeleni Venac
+}
+
+const (
+	benchMetersPerDegree = 111320.0
+	// benchGPSNoise is the maximum position error in meters of one GPS reading.
+	benchGPSNoise = 4.0
+	// benchSpacing is the distance in meters between devices that share a landmark.
+	benchSpacing = 120.0
+	// benchGoldenAngle is the golden angle in radians.
+	benchGoldenAngle = 2.399963
+	// benchMobileEvery is the interval of the device indexes at which a device is mobile.
+	benchMobileEvery = 5
+	// benchPathStep is the distance in meters between the reported positions of a mobile device.
+	benchPathStep = 70.0
 )
 
 // benchRuleTemplate holds the conditions of a threshold rule and the operator that joins them.
@@ -278,21 +344,31 @@ type benchRuleCounts struct {
 	script    int
 }
 
-// benchPublisher holds the credentials and message format for one device.
+// benchSubtopic is the subtopic that a third of the things publish to and that another third
+// extends with the thing number, while the remaining things publish without a subtopic.
+const benchSubtopic = "telemetry"
+
+// benchPublisher holds the credentials, protocol and message format for one device.
 type benchPublisher struct {
 	thingID string
 	groupID string
 	// external reports whether keyValue is an external key instead of the internal key.
 	external bool
 	keyValue string
-	// thingKey is the internal key, which the file store requires.
+	// thingKey is the internal key, which the file store requires and from which the DTLS
+	// pre-shared key is derived.
 	thingKey string
 	purpose  int
 	variant  int
 	// dataField is the dot-separated path of the object that holds each message.
 	dataField string
+	subtopic  string
 	// cert authenticates the device over mutual TLS instead of the Authorization header.
-	cert         *tls.Certificate
+	cert *tls.Certificate
+	// brokerCert passes the client certificate verification of a proxy in front of the MQTT
+	// adapter, while the MQTT credentials still authenticate the device.
+	brokerCert   *tls.Certificate
+	protocol     benchProto
 	integrations benchIntegrations
 }
 
@@ -300,10 +376,10 @@ type benchPublisher struct {
 func NewBenchmarkCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "benchmark <username> <password>",
-		Short: "Provision entities and run an HTTP JSON message load benchmark",
+		Short: "Provision entities and run an HTTP, MQTT, WebSocket and CoAP JSON message load benchmark",
 		Long: `Provisions orgs, groups, profiles with transformers, things, rules, integrations and
-files, then publishes backfilled JSON messages over the HTTP adapter until the configured
-number of messages is sent.`,
+files, then publishes backfilled JSON messages over HTTP, MQTT, MQTT over WebSocket and CoAP
+until the configured number of messages is sent.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			if len(args) != 2 {
 				logUsage(cmd.Use)
@@ -362,7 +438,7 @@ number of messages is sent.`,
 	flags.Int64Var(&benchMessages, "messages", 10000, "Number of messages to send")
 	flags.IntVar(&benchBackfillDays, "backfill-days", 30,
 		"Spread message timestamps over the last N days")
-	flags.IntVar(&benchBatch, "batch", 100, "Maximum number of messages per HTTP request")
+	flags.IntVar(&benchBatch, "batch", 100, "Maximum number of messages per request")
 	flags.IntVar(&benchRate, "rate", 0,
 		"Approximate maximum messages per second (0 disables the limit)")
 	flags.BoolVar(&benchMTLS, "mtls", false,
@@ -373,6 +449,18 @@ number of messages is sent.`,
 		"Number of rules with distinct conditions that each selected thing is assigned")
 	flags.IntVar(&benchScripts, "scripts", 10,
 		"Percentage of rules whose condition is a Lua script")
+	flags.IntVar(&benchMQTT, "mqtt", 25,
+		"Percentage of things that publish over MQTT instead of HTTP")
+	flags.StringVar(&benchMQTTURL, "mqtt-url", "",
+		"MQTT broker URL (derived from the HTTP adapter URL when empty)")
+	flags.IntVar(&benchWS, "ws", 25,
+		"Percentage of things that publish over MQTT over WebSocket instead of HTTP")
+	flags.StringVar(&benchWSURL, "ws-url", "",
+		"MQTT over WebSocket URL (derived from the HTTP adapter URL when empty)")
+	flags.IntVar(&benchCoAP, "coap", 25,
+		"Percentage of things that publish over CoAP instead of HTTP")
+	flags.StringVar(&benchCoAPURL, "coap-url", "",
+		"CoAP adapter URL (derived from the HTTP adapter URL when empty)")
 	flags.StringVar(&benchDownlinkURL, "downlink-target", "",
 		"URL that the downlinks service polls for each thing (disabled when empty)")
 	flags.StringVar(&benchModbusAddr, "modbus-target", "",
@@ -408,6 +496,14 @@ func validateBenchFlags() error {
 		return errInvalidRulesPerThing
 	case benchScripts < 0 || benchScripts > 100:
 		return errInvalidScripts
+	case benchMQTT < 0 || benchMQTT > 100:
+		return errInvalidMQTT
+	case benchWS < 0 || benchWS > 100:
+		return errInvalidWS
+	case benchCoAP < 0 || benchCoAP > 100:
+		return errInvalidCoAP
+	case benchMQTT+benchWS+benchCoAP > 100:
+		return errInvalidProtocols
 	case benchDownlinkURL != "" && !benchIsHTTPURL(benchDownlinkURL):
 		return errInvalidDownlinkTarget
 	case benchModbusAddr != "" && len(benchModbusPorts()) == 0:
@@ -489,11 +585,27 @@ func benchProvision(token string) ([]benchPublisher, error) {
 			external:     i%2 == 1,
 			integrations: benchIntegrationsOf(i),
 		}
+		switch i % 3 {
+		case 1:
+			publishers[i].subtopic = benchSubtopic
+		case 2:
+			publishers[i].subtopic = benchSubtopic + "/" + strconv.Itoa(i+1)
+		}
 	}
 	mtls := make([]bool, benchThings)
 	if benchMTLS {
 		for _, i := range mathrand.Perm(benchThings)[:benchThings/2] {
 			mtls[i] = true
+		}
+	}
+	benchAssignProtocols(publishers, mtls)
+	if benchMTLS {
+		for i := range publishers {
+			// A proxy that verifies client certificates requires the MQTT password to equal the
+			// certificate common name, which holds the internal key.
+			if publishers[i].protocol == benchProtoMQTT {
+				publishers[i].external = false
+			}
 		}
 	}
 
@@ -531,19 +643,58 @@ func benchProvision(token string) ([]benchPublisher, error) {
 		}
 	}
 
+	// Only the things that present a certificate obtain one.
 	for i := range publishers {
-		if !mtls[i] {
+		p := &publishers[i]
+		hasBrokerCert := benchHasBrokerCert(*p, mtls[i])
+		if !mtls[i] && !hasBrokerCert {
 			continue
 		}
 
-		cert, err := benchIssueCert(publishers[i].thingID, token)
+		cert, err := benchIssueCert(p.thingID, token)
 		if err != nil {
 			return nil, err
 		}
-		publishers[i].cert = &cert
+		if mtls[i] {
+			p.cert = &cert
+			continue
+		}
+		p.brokerCert = &cert
 	}
 
 	return publishers, nil
+}
+
+// benchHasBrokerCert reports whether the thing presents a certificate to the proxy in front of the
+// MQTT adapter while authenticating with its key.
+func benchHasBrokerCert(p benchPublisher, mtls bool) bool {
+	isMQTT := p.protocol == benchProtoMQTT || p.protocol == benchProtoWS
+	return benchMTLS && !mtls && isMQTT
+}
+
+// benchAssignProtocols assigns the protocol shares of the things that do not use mutual TLS to
+// random ones of these things.
+func benchAssignProtocols(publishers []benchPublisher, mtls []bool) {
+	var candidates []int
+	for _, i := range mathrand.Perm(len(publishers)) {
+		if !mtls[i] {
+			candidates = append(candidates, i)
+		}
+	}
+
+	shares := [benchProtoCount]int{
+		benchProtoMQTT: benchMQTT,
+		benchProtoWS:   benchWS,
+		benchProtoCoAP: benchCoAP,
+	}
+	eligible := len(candidates)
+	for proto := benchProtoMQTT; proto < benchProtoCount; proto++ {
+		n := eligible * shares[proto] / 100
+		for _, i := range candidates[:n] {
+			publishers[i].protocol = proto
+		}
+		candidates = candidates[n:]
+	}
 }
 
 // benchIntegrations holds the integrations that are attached to one thing.
@@ -595,19 +746,28 @@ func benchModbusTargets() (string, []string) {
 	return host, ports
 }
 
-// benchThingName describes the number and the key type of the thing at index i, with the number
-// padded so that names sort in creation order.
+// benchThingName describes the kind, the number, the protocol, the key type and the certificate
+// use of the thing at index i, with the number padded so that names sort in creation order. A
+// tracker drives the loop and a sensor stands at a landmark.
 func benchThingName(i int, p benchPublisher, mtls bool) string {
+	kind := "sensor"
+	if benchMobile(i) {
+		kind = "tracker"
+	}
+
 	auth := "internal"
 	if p.external {
 		auth = "external"
 	}
-	if mtls {
+	switch {
+	case mtls:
 		auth = "mtls"
+	case benchHasBrokerCert(p, mtls):
+		auth += "-cert"
 	}
 
 	number := fmt.Sprintf("%0*d", len(strconv.Itoa(benchThings)), i+1)
-	return strings.Join([]string{"thing", number, auth}, "-")
+	return strings.Join([]string{kind, number, benchProtoSlugs[p.protocol], auth}, "-")
 }
 
 // benchCreateIntegrations creates the downlinks, Modbus clients and webhooks of the publishers.
@@ -786,16 +946,15 @@ func benchProfileConfig(variant int, dataField string) map[string]any {
 	}
 }
 
-// benchRun floods the HTTP adapter with backfilled JSON messages until the
+// benchRun floods the protocol adapters with backfilled JSON messages until the
 // configured number of messages is sent.
 func benchRun(publishers []benchPublisher, rules benchRuleCounts) {
-	backfill := time.Duration(benchBackfillDays) * 24 * time.Hour
+	backfill := benchBackfill()
 
-	var claimed int64
-	var stats [benchAuthCount]benchStats
+	var protoStats [benchProtoCount]benchStats
 	var total benchStats
 	for _, p := range publishers {
-		stats[p.auth()].devices++
+		protoStats[p.protocol].devices++
 	}
 	total.devices = len(publishers)
 	failures := benchFailures{counts: map[string]int64{}}
@@ -833,21 +992,29 @@ func benchRun(publishers []benchPublisher, rules benchRuleCounts) {
 		go func(seed int64) {
 			defer wg.Done()
 			rng := mathrand.New(mathrand.NewSource(seed))
-			client := benchClient(p)
-			st := &stats[p.auth()]
-			stamp := func() time.Time {
-				return time.Now().Add(-time.Duration(rng.Int63n(int64(backfill))))
+			send, closeSender := benchSender(p)
+			defer closeSender()
+			pst := &protoStats[p.protocol]
+			// Every device sends an equal share of the messages at a fixed interval over the
+			// whole backfill, so that all device histories cover the same time span.
+			quota := benchMessages / int64(len(publishers))
+			if int64(i) < benchMessages%int64(len(publishers)) {
+				quota++
 			}
-			for {
+			if quota == 0 {
+				return
+			}
+			interval := backfill / time.Duration(quota)
+			var sent int64
+			stamp := func() time.Time {
+				sent++
+				return start.Add(-backfill + time.Duration(sent)*interval)
+			}
+			for sent < quota {
 				// Requests carry a random number of messages so that both single object
 				// and JSON array payloads are exercised.
 				size := int64(1 + rng.Intn(benchBatch))
-				// Each batch is claimed before it is sent so that exactly benchMessages are sent.
-				first := atomic.AddInt64(&claimed, size) - size
-				if first >= benchMessages {
-					return
-				}
-				n := min(size, benchMessages-first)
+				n := min(size, quota-sent)
 
 				if limiter != nil {
 					// WaitN fails only when n exceeds the burst, which equals benchBatch.
@@ -855,11 +1022,11 @@ func benchRun(publishers []benchPublisher, rules benchRuleCounts) {
 						return
 					}
 				}
-				body := benchBatchBody(p, int(n), stamp, rng)
+				body := benchBatchBody(p, i, int(n), stamp, rng)
 
 				bytes := int64(len(body))
-				cause := benchPublish(client, p, body)
-				st.record(n, bytes, cause)
+				cause := send(body)
+				pst.record(n, bytes, cause)
 				total.record(n, bytes, cause)
 				if cause != "" {
 					failures.add(cause)
@@ -871,20 +1038,20 @@ func benchRun(publishers []benchPublisher, rules benchRuleCounts) {
 	wg.Wait()
 	close(done)
 
-	benchReport(&stats, &total, &failures, rules, time.Since(start))
+	benchReport(&protoStats, &total, &failures, rules, time.Since(start))
 }
 
-// benchReport prints the provisioning summary, the counters per authentication type and the
-// failed requests per cause.
-func benchReport(stats *[benchAuthCount]benchStats, total *benchStats, failures *benchFailures,
-	rules benchRuleCounts, elapsed time.Duration) {
+// benchReport prints the provisioning summary, the counters per protocol, and the failed requests
+// per cause.
+func benchReport(protoStats *[benchProtoCount]benchStats, total *benchStats,
+	failures *benchFailures, rules benchRuleCounts, elapsed time.Duration) {
 	line := strings.Repeat("─", 62)
 	rule := "  " + strings.Repeat("─", 60)
 	header := "  %-14s %8s %10s %12s %12s\n"
 	row := "  %-14s %8d %10d %12d %12d\n"
 
 	fmt.Printf("\n%s\n", line)
-	fmt.Println("  Mainflux HTTP Benchmark — Results")
+	fmt.Println("  Mainflux Benchmark — Results")
 	fmt.Println(line)
 	groups := benchOrgs * benchGroups
 	fmt.Printf("  orgs / groups / profiles    %d / %d / %d\n",
@@ -896,13 +1063,13 @@ func benchReport(stats *[benchAuthCount]benchStats, total *benchStats, failures 
 	fmt.Printf("  max batch                   %d messages per request\n", benchBatch)
 	fmt.Println(rule)
 
-	fmt.Printf(header, "auth", "devices", "requests", "msgs sent", "msgs failed")
-	for a := range stats {
-		s := &stats[a]
+	fmt.Printf(header, "protocol", "devices", "requests", "msgs sent", "msgs failed")
+	for pr := range protoStats {
+		s := &protoStats[pr]
 		if s.devices == 0 {
 			continue
 		}
-		fmt.Printf(row, benchAuthNames[a], s.devices, s.requests.Load(), s.sent.Load(),
+		fmt.Printf(row, benchProtoNames[pr], s.devices, s.requests.Load(), s.sent.Load(),
 			s.failed.Load())
 	}
 	fmt.Printf(row, "total", total.devices, total.requests.Load(), total.sent.Load(),
@@ -927,29 +1094,21 @@ func benchReport(stats *[benchAuthCount]benchStats, total *benchStats, failures 
 	fmt.Println(line)
 }
 
-// benchAuth identifies how a device authenticates its requests.
-type benchAuth int
+// benchProto identifies the protocol over which a device publishes its messages.
+type benchProto int
 
 const (
-	benchAuthThing benchAuth = iota
-	benchAuthExternal
-	benchAuthMTLS
-	benchAuthCount
+	benchProtoHTTP benchProto = iota
+	benchProtoMQTT
+	benchProtoWS
+	benchProtoCoAP
+	benchProtoCount
 )
 
-var benchAuthNames = [benchAuthCount]string{"thing key", "external key", "mTLS"}
+var benchProtoNames = [benchProtoCount]string{"HTTP", "MQTT", "MQTT over WS", "CoAP"}
 
-// auth returns how the publisher authenticates its requests.
-func (p benchPublisher) auth() benchAuth {
-	switch {
-	case p.cert != nil:
-		return benchAuthMTLS
-	case p.external:
-		return benchAuthExternal
-	default:
-		return benchAuthThing
-	}
-}
+// benchProtoSlugs hold the protocol names used in thing names.
+var benchProtoSlugs = [benchProtoCount]string{"http", "mqtt", "ws", "coap"}
 
 // benchStats holds the live counters of a set of devices.
 type benchStats struct {
@@ -994,7 +1153,7 @@ func benchClient(p benchPublisher) *http.Client {
 	}
 
 	return &http.Client{
-		Timeout: 30 * time.Second,
+		Timeout: benchTimeout,
 		Transport: &http.Transport{
 			MaxIdleConnsPerHost: 1,
 			IdleConnTimeout:     60 * time.Second,
@@ -1003,8 +1162,147 @@ func benchClient(p benchPublisher) *http.Client {
 	}
 }
 
+// benchSender returns a function that publishes one request body over the publisher's protocol
+// and returns its failure cause, and a function that releases the connection.
+func benchSender(p benchPublisher) (func(body string) string, func()) {
+	switch p.protocol {
+	case benchProtoMQTT:
+		brokerURL := benchPortURL(benchMQTTURL, "tcp", benchMQTTPort, "ssl", benchMQTTSPort)
+		return benchMQTTSender(p, brokerURL)
+	case benchProtoWS:
+		return benchMQTTSender(p, benchWebSocketURL())
+	case benchProtoCoAP:
+		return benchCoAPSender(p)
+	default:
+		client := benchClient(p)
+		send := func(body string) string { return benchPublish(client, p, body) }
+		return send, client.CloseIdleConnections
+	}
+}
+
+// benchMQTTSender publishes each request body as one message to the thing's messages topic
+// through the MQTT broker at brokerURL.
+func benchMQTTSender(p benchPublisher, brokerURL string) (func(body string) string, func()) {
+	tlsConf := &tls.Config{InsecureSkipVerify: !TLSVerification}
+	if p.brokerCert != nil {
+		tlsConf.Certificates = []tls.Certificate{*p.brokerCert}
+	}
+	opts := mqtt.NewClientOptions().
+		AddBroker(brokerURL).
+		SetClientID("bench-" + p.thingID).
+		SetUsername(p.keyTypeName()).
+		SetPassword(p.keyValue).
+		SetCleanSession(true).
+		SetAutoReconnect(false).
+		SetConnectTimeout(benchTimeout).
+		SetTLSConfig(tlsConf)
+	// A proxy that verifies client certificates admits a WebSocket upgrade without one only when
+	// it carries the thing key.
+	if p.protocol == benchProtoWS && p.brokerCert == nil {
+		opts.SetHTTPHeaders(http.Header{"Authorization": {benchAuthorization(p)}})
+	}
+	client := mqtt.NewClient(opts)
+
+	send := func(body string) string {
+		if !client.IsConnectionOpen() {
+			t := client.Connect()
+			if !t.WaitTimeout(benchTimeout) || t.Error() != nil {
+				return "MQTT connection error"
+			}
+		}
+		t := client.Publish(benchMessagesPath(p), benchMQTTQoS, false, body)
+		if !t.WaitTimeout(benchTimeout) {
+			return "MQTT publish timeout"
+		}
+		if t.Error() != nil {
+			return "MQTT publish error"
+		}
+		return ""
+	}
+
+	return send, func() { client.Disconnect(250) }
+}
+
+// benchCoAPSender posts each request body to the thing's messages path of the CoAP adapter, over
+// DTLS with the derived pre-shared key or over plain CoAP with the key in the auth query.
+func benchCoAPSender(p benchPublisher) (func(body string) string, func()) {
+	dtls := benchCoAPDTLS()
+	target := benchCoAPHost()
+
+	var opts []message.Option
+	if !dtls {
+		opts = []message.Option{
+			{ID: message.URIQuery, Value: []byte("auth=" + p.keyValue)},
+			{ID: message.URIQuery, Value: []byte("type=" + p.keyTypeName())},
+		}
+	}
+
+	var conn *coapclient.Conn
+	dial := func() (*coapclient.Conn, error) {
+		if !dtls {
+			return coapudp.Dial(target)
+		}
+		psk := coapapi.DerivePSK(p.thingKey)
+		return coapdtls.Dial(target, &piondtls.Config{
+			PSK:             func([]byte) ([]byte, error) { return psk, nil },
+			PSKIdentityHint: []byte(p.thingID),
+			CipherSuites:    []piondtls.CipherSuiteID{piondtls.TLS_PSK_WITH_AES_128_GCM_SHA256},
+		})
+	}
+	closeConn := func() {
+		if conn != nil {
+			conn.Close()
+			conn = nil
+		}
+	}
+
+	send := func(body string) string {
+		if conn == nil {
+			c, err := dial()
+			if err != nil {
+				return "CoAP connection error"
+			}
+			conn = c
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), benchTimeout)
+		defer cancel()
+		path := benchMessagesPath(p)
+		resp, err := conn.Post(ctx, path, message.AppJSON, strings.NewReader(body), opts...)
+		if err != nil {
+			// A new connection is dialed for the next request because the session may be lost.
+			closeConn()
+			return "CoAP request error"
+		}
+		defer conn.ReleaseMessage(resp)
+		if resp.Code() != codes.Changed {
+			return "CoAP " + resp.Code().String()
+		}
+		return ""
+	}
+
+	return send, closeConn
+}
+
+// benchMessagesPath returns the MQTT topic and CoAP path that publish messages to the publisher's
+// subtopic.
+func benchMessagesPath(p benchPublisher) string {
+	path := "things/" + p.thingID + "/messages"
+	if p.subtopic != "" {
+		path += "/" + p.subtopic
+	}
+	return path
+}
+
+// keyTypeName returns the thing key type that the MQTT username and the CoAP type query carry.
+func (p benchPublisher) keyTypeName() string {
+	if p.external {
+		return domain.KeyTypeExternal
+	}
+	return domain.KeyTypeInternal
+}
+
 // benchAdapterURL returns the hostname, the host and the TLS use of the HTTP adapter URL, from
-// which the file store URL is derived.
+// which the other protocol URLs are derived.
 func benchAdapterURL() (hostname, host string, secure bool) {
 	u, err := url.Parse(HTTPAdapterURL)
 	if err != nil || u.Hostname() == "" {
@@ -1013,9 +1311,59 @@ func benchAdapterURL() (hostname, host string, secure bool) {
 	return u.Hostname(), u.Host, u.Scheme == "https"
 }
 
-// benchPublish posts one request and returns its failure cause, or an empty string on success.
+// benchPortURL returns the flag URL, or the URL of the port on the HTTP adapter host, with the
+// secure scheme and port when the HTTP adapter uses HTTPS.
+func benchPortURL(flagURL, scheme, port, secureScheme, securePort string) string {
+	if flagURL != "" {
+		return flagURL
+	}
+	hostname, _, secure := benchAdapterURL()
+	if secure {
+		return secureScheme + "://" + hostname + ":" + securePort
+	}
+	return scheme + "://" + hostname + ":" + port
+}
+
+// benchWebSocketURL returns the MQTT over WebSocket URL, which defaults to the MQTT path of the
+// HTTP adapter host over TLS when the HTTP adapter uses HTTPS.
+func benchWebSocketURL() string {
+	if benchWSURL != "" {
+		return benchWSURL
+	}
+	_, host, secure := benchAdapterURL()
+	if secure {
+		return "wss://" + host + benchWSPath
+	}
+	return "ws://" + host + benchWSPath
+}
+
+// benchCoAPAdapterURL returns the CoAP adapter URL, which uses DTLS when the HTTP adapter uses
+// HTTPS.
+func benchCoAPAdapterURL() string {
+	return benchPortURL(benchCoAPURL, "coap", benchCoAPPort, benchCoAPScheme, benchCoAPSPort)
+}
+
+// benchCoAPDTLS reports whether the CoAP adapter URL uses DTLS.
+func benchCoAPDTLS() bool {
+	return strings.HasPrefix(benchCoAPAdapterURL(), benchCoAPScheme+"://")
+}
+
+// benchCoAPHost returns the host and port of the CoAP adapter URL.
+func benchCoAPHost() string {
+	u, err := url.Parse(benchCoAPAdapterURL())
+	if err != nil {
+		return "localhost:" + benchCoAPPort
+	}
+	return u.Host
+}
+
+// benchPublish posts one request to the subtopic and returns its failure cause, or an empty
+// string on success.
 func benchPublish(client *http.Client, p benchPublisher, body string) string {
 	url := HTTPAdapterURL + "/messages"
+	if p.subtopic != "" {
+		url += "/" + p.subtopic
+	}
 	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
 	if err != nil {
 		return "invalid request"
@@ -1048,10 +1396,11 @@ func benchAuthorization(p benchPublisher) string {
 
 // benchBatchBody builds the request body for one publisher, a JSON object for a
 // single message and a JSON array otherwise, with a timestamp from stamp per message.
-func benchBatchBody(p benchPublisher, n int, stamp func() time.Time, rng *mathrand.Rand) string {
+func benchBatchBody(p benchPublisher, device, n int, stamp func() time.Time,
+	rng *mathrand.Rand) string {
 	items := make([]any, n)
 	for i := range items {
-		item := benchItem(p.purpose, p.variant, stamp(), rng)
+		item := benchItem(p.purpose, p.variant, device, stamp(), rng)
 		items[i] = benchEnvelope(p.dataField, item)
 	}
 
@@ -1079,14 +1428,15 @@ func benchEnvelope(dataField string, item map[string]any) map[string]any {
 }
 
 // benchItem builds a multi-field message carrying the variant's timestamp field in the matching
-// format, the measurements of the purpose and the device health fields.
-func benchItem(purpose, variant int, ts time.Time, rng *mathrand.Rand) map[string]any {
+// format, the measurements of the purpose, the device health fields and the device's coordinates.
+func benchItem(purpose, variant, device int, ts time.Time, rng *mathrand.Rand) map[string]any {
 	v := benchVariants[variant]
 	item := benchPurposes[purpose].fields(rng)
 	item[v.timeField] = v.encode(ts)
 	item["battery"] = rng.Intn(100)
 	item["rssi"] = -40 - rng.Intn(60)
 	item["status"] = "ok"
+	benchCoordinates(item, device, ts, rng)
 	return item
 }
 
@@ -1094,4 +1444,84 @@ func benchItem(purpose, variant int, ts time.Time, rng *mathrand.Rand) map[strin
 func benchRound(value float64, decimals int) float64 {
 	scale := math.Pow(10, float64(decimals))
 	return math.Round(value*scale) / scale
+}
+
+// benchBackfill returns the time span over which the message timestamps are spread.
+func benchBackfill() time.Duration {
+	return time.Duration(benchBackfillDays) * 24 * time.Hour
+}
+
+// benchMobile reports whether the device drives the loop instead of standing still.
+func benchMobile(device int) bool {
+	return device%benchMobileEvery == benchMobileEvery-1
+}
+
+// benchPosition returns the position of the device at ts, which is a landmark for a static device
+// and a point on the driving loop for a mobile device.
+func benchPosition(device int, ts time.Time) (float64, float64) {
+	if benchMobile(device) {
+		return benchLoopPosition(benchLoopDistance(device, ts))
+	}
+
+	place := benchLandmarks[device%len(benchLandmarks)]
+	if device < len(benchLandmarks) {
+		return place.lat, place.lon
+	}
+	// The golden angle spreads the devices that share a landmark over all directions.
+	bearing := benchGoldenAngle * float64(device)
+	distance := benchSpacing * float64(device/len(benchLandmarks))
+	return benchOffset(place.lat, place.lon, distance, bearing)
+}
+
+// benchLoopDistance returns the distance in meters along the loop that the mobile device has driven
+// at ts, as it drives one lap over the backfill. The mobile devices start at equal distances along
+// the loop.
+func benchLoopDistance(device int, ts time.Time) float64 {
+	progress := math.Max(0, 1-float64(time.Since(ts))/float64(benchBackfill()))
+	mobiles := max(1, benchThings/benchMobileEvery)
+	start := float64(device/benchMobileEvery) / float64(mobiles) * benchLoopLength
+	return start + progress*benchLoopLength
+}
+
+// benchReportsPosition reports whether the mobile device has passed a multiple of benchPathStep
+// since its previous message, so that its reported positions lie benchPathStep apart however
+// often it publishes.
+func benchReportsPosition(device int, ts time.Time) bool {
+	distance := benchLoopDistance(device, ts)
+	messages := float64(benchMessages) / float64(benchThings)
+	previous := distance - benchLoopLength/messages
+	return math.Floor(distance/benchPathStep) > math.Floor(previous/benchPathStep)
+}
+
+// benchOffset returns the position at the distance in meters from the origin along the bearing.
+func benchOffset(lat, lon, distance, bearing float64) (float64, float64) {
+	dLat := distance * math.Cos(bearing) / benchMetersPerDegree
+	dLon := distance * math.Sin(bearing) / (benchMetersPerDegree * math.Cos(lat*math.Pi/180))
+	return lat + dLat, lon + dLon
+}
+
+// benchCoordinates adds the coordinate fields of a device's message at the message time, with
+// devices alternating between the coordinate payload layouts.
+func benchCoordinates(item map[string]any, device int, ts time.Time, rng *mathrand.Rand) {
+	if benchMobile(device) && !benchReportsPosition(device, ts) {
+		return
+	}
+
+	lat, lon := benchPosition(device, ts)
+	// A mobile device advances less than the GPS error between messages, so noise would reverse its track.
+	if !benchMobile(device) {
+		lat, lon = benchOffset(lat, lon, benchGPSNoise*rng.Float64(), 2*math.Pi*rng.Float64())
+	}
+	lat, lon = benchRound(lat, 6), benchRound(lon, 6)
+
+	switch device % 4 {
+	case 0:
+		item["lat"], item["lon"] = lat, lon
+	case 1:
+		item["location"] = map[string]any{"latitude": lat, "longitude": lon}
+	case 2:
+		item["gps"] = map[string]any{"lat": lat, "lng": lon}
+	default:
+		item["position"] = fmt.Sprintf("%.6f,%.6f", lat, lon)
+	}
 }
