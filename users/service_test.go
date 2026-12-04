@@ -1979,8 +1979,19 @@ type failingUserRepo struct {
 	err error
 }
 
-func (r failingUserRepo) RegisterLoginAttempt(_ context.Context, _ string, _ int, _ time.Duration, _ time.Time) (users.User, error) {
-	return users.User{}, r.err
+func (r failingUserRepo) RegisterLoginAttempt(_ context.Context, _ string, _ int, _ time.Duration, _ time.Time) (users.User, int, time.Time, error) {
+	return users.User{}, 0, time.Time{}, r.err
+}
+
+type stubLoginAttemptRepo struct {
+	users.UserRepository
+	user            users.User
+	count           int
+	windowStartedAt time.Time
+}
+
+func (r stubLoginAttemptRepo) RegisterLoginAttempt(_ context.Context, _ string, _ int, _ time.Duration, _ time.Time) (users.User, int, time.Time, error) {
+	return r.user, r.count, r.windowStartedAt, nil
 }
 
 type failingIssueAuthClient struct {
@@ -2068,14 +2079,47 @@ func TestLoginRateLimit(t *testing.T) {
 		assert.False(t, errors.Contains(err, errors.ErrAuthentication))
 		assert.Equal(t, 10*time.Minute, users.RetryAfter(err))
 
+		// Repeated attempts within the same window decrease Retry-After without extending the window.
+		advance(2 * time.Minute)
+		_, err = svc.Login(context.Background(), user)
+		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+		assert.Equal(t, 8*time.Minute, users.RetryAfter(err))
+
 		// Another account is unaffected.
 		_, err = svc.Login(context.Background(), platformOwner)
 		assert.NoError(t, err)
 
 		// After the window expires, login succeeds again.
-		advance(10 * time.Minute)
+		advance(8 * time.Minute)
 		_, err = svc.Login(context.Background(), user)
 		assert.NoError(t, err)
+	})
+
+	t.Run("service enforces limit and computes Retry-After from repository count", func(t *testing.T) {
+		baseNow := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+		setNow(baseNow)
+
+		stub := &stubLoginAttemptRepo{
+			UserRepository:  usmocks.NewUserRepository(usersList),
+			user:            user,
+			count:           4,
+			windowStartedAt: baseNow.Add(-4 * time.Minute),
+		}
+		svc := newLimitedSvc(stub, nil, nil, 3, 10*time.Minute)
+
+		_, err := svc.Login(context.Background(), user)
+		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+		assert.Equal(t, 6*time.Minute, users.RetryAfter(err))
+
+		stub.windowStartedAt = time.Time{}
+		_, err = svc.Login(context.Background(), user)
+		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+		assert.Equal(t, 10*time.Minute, users.RetryAfter(err))
+
+		stub.windowStartedAt = baseNow.Add(-10 * time.Minute)
+		_, err = svc.Login(context.Background(), user)
+		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+		assert.Equal(t, time.Millisecond, users.RetryAfter(err))
 	})
 
 	t.Run("valid login clears counter before limit", func(t *testing.T) {

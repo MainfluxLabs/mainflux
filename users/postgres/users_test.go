@@ -438,55 +438,74 @@ func TestLoginRateLimit(t *testing.T) {
 	window := 10 * time.Minute
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
-	t.Run("existing enabled user blocks over limit and resets on clear, update password, and expiry", func(t *testing.T) {
+	t.Run("existing enabled user increments up to limit+1 and resets on clear, update password, and expiry", func(t *testing.T) {
 		u := saveTestUser("ratelimit-enabled@example.com", users.EnabledStatusKey)
 
 		for i := 0; i < 3; i++ {
-			got, err := repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now)
+			got, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now)
 			require.Nil(t, err)
 			assert.Equal(t, u.ID, got.ID)
+			assert.Equal(t, u.Email, got.Email)
+			assert.Equal(t, i+1, count)
+			assert.True(t, windowStart.Equal(now))
 		}
 
-		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(2*time.Minute))
-		assert.True(t, errors.Contains(err, users.ErrRateLimited))
-		assert.Equal(t, 8*time.Minute, users.RetryAfter(err))
+		got, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(2*time.Minute))
+		require.Nil(t, err)
+		assert.Equal(t, u.ID, got.ID)
+		assert.Equal(t, 4, count)
+		assert.True(t, windowStart.Equal(now))
 
-		// Repeated attempts inside the same window do not extend Retry-After beyond original window.
-		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(4*time.Minute))
-		assert.True(t, errors.Contains(err, users.ErrRateLimited))
-		assert.Equal(t, 6*time.Minute, users.RetryAfter(err))
+		// Repeated attempts inside the same window do not extend window start or increment past maxAttempts+1.
+		_, count, windowStart, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(4*time.Minute))
+		require.Nil(t, err)
+		assert.Equal(t, 4, count)
+		assert.True(t, windowStart.Equal(now))
 
 		// ClearFailedLogins resets counter immediately.
 		require.Nil(t, repo.ClearFailedLogins(context.Background(), u.Email))
+		resetAt := now.Add(5 * time.Minute)
 		for i := 0; i < 3; i++ {
-			_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(5*time.Minute))
+			_, count, windowStart, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, resetAt)
 			require.Nil(t, err)
+			assert.Equal(t, i+1, count)
+			assert.True(t, windowStart.Equal(resetAt))
 		}
-		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(5*time.Minute))
-		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+		_, count, windowStart, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, resetAt)
+		require.Nil(t, err)
+		assert.Equal(t, 4, count)
+		assert.True(t, windowStart.Equal(resetAt))
 
 		// UpdatePassword clears failed login counters.
 		require.Nil(t, repo.UpdatePassword(context.Background(), u.Email, updatedHash))
+		updatedAt := now.Add(6 * time.Minute)
 		for i := 0; i < 3; i++ {
-			_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(6*time.Minute))
+			_, count, windowStart, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, updatedAt)
 			require.Nil(t, err)
+			assert.Equal(t, i+1, count)
+			assert.True(t, windowStart.Equal(updatedAt))
 		}
-		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(6*time.Minute))
-		assert.True(t, errors.Contains(err, users.ErrRateLimited))
+		_, count, windowStart, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, updatedAt)
+		require.Nil(t, err)
+		assert.Equal(t, 4, count)
+		assert.True(t, windowStart.Equal(updatedAt))
 
 		// Expiry resets counter and starts a new window.
-		_, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, now.Add(6*time.Minute).Add(window))
+		expiredAt := updatedAt.Add(window)
+		_, count, windowStart, err = repo.RegisterLoginAttempt(context.Background(), u.Email, 3, window, expiredAt)
 		require.Nil(t, err)
+		assert.Equal(t, 1, count)
+		assert.True(t, windowStart.Equal(expiredAt))
 	})
 
 	t.Run("unknown and disabled users return ErrNotFound without tracking", func(t *testing.T) {
 		disabled := saveTestUser("ratelimit-disabled@example.com", users.DisabledStatusKey)
 
 		for i := 0; i < 5; i++ {
-			_, err := repo.RegisterLoginAttempt(context.Background(), "nonexistent@example.com", 2, window, now)
+			_, _, _, err := repo.RegisterLoginAttempt(context.Background(), "nonexistent@example.com", 2, window, now)
 			assert.True(t, errors.Contains(err, dbutil.ErrNotFound))
 
-			_, err = repo.RegisterLoginAttempt(context.Background(), disabled.Email, 2, window, now)
+			_, _, _, err = repo.RegisterLoginAttempt(context.Background(), disabled.Email, 2, window, now)
 			assert.True(t, errors.Contains(err, dbutil.ErrNotFound))
 		}
 	})
@@ -508,14 +527,14 @@ func TestLoginRateLimit(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				_, err := repo.RegisterLoginAttempt(context.Background(), u.Email, maxAttempts, window, now)
+				_, count, _, err := repo.RegisterLoginAttempt(context.Background(), u.Email, maxAttempts, window, now)
 				switch {
-				case err == nil:
-					allowed.Add(1)
-				case errors.Contains(err, users.ErrRateLimited):
-					limited.Add(1)
-				default:
+				case err != nil:
 					t.Errorf("unexpected error: %v", err)
+				case count <= maxAttempts:
+					allowed.Add(1)
+				default:
+					limited.Add(1)
 				}
 			}()
 		}

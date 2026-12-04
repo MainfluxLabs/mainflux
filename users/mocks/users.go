@@ -194,28 +194,16 @@ func (urm *userRepositoryMock) UpdatePassword(_ context.Context, email, password
 	return nil
 }
 
-func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, error) {
+func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
 	urm.mu.Lock()
 	defer urm.mu.Unlock()
 
 	u, ok := urm.usersByEmail[email]
 	if !ok || u.Status == users.DisabledStatusKey {
-		return users.User{}, dbutil.ErrNotFound
+		return users.User{}, 0, time.Time{}, dbutil.ErrNotFound
 	}
 
-	if maxAttempts < 1 {
-		maxAttempts = users.DefLoginRateLimitEmailMax
-	}
-	if window <= 0 {
-		window = users.DefLoginRateLimitWindow
-	}
-	if now.IsZero() {
-		now = time.Now().UTC()
-	} else {
-		now = now.UTC()
-	}
-	now = now.Truncate(time.Microsecond)
-
+	now = now.UTC()
 	state := urm.failedLogins[email]
 	if state.windowStartedAt.IsZero() || !now.Before(state.windowStartedAt.Add(window)) {
 		state = failedLoginState{
@@ -227,15 +215,7 @@ func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email str
 	}
 	urm.failedLogins[email] = state
 
-	if state.count > maxAttempts {
-		retryAfter := state.windowStartedAt.Add(window).Sub(now)
-		if retryAfter <= 0 {
-			retryAfter = time.Millisecond
-		}
-		return users.User{}, &users.RateLimitError{RetryAfter: retryAfter}
-	}
-
-	return u, nil
+	return u, state.count, state.windowStartedAt, nil
 }
 
 func (urm *userRepositoryMock) ClearFailedLogins(_ context.Context, email string) error {

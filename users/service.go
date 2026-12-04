@@ -569,12 +569,20 @@ func (svc usersService) Register(ctx context.Context, token string, user User) (
 }
 
 func (svc usersService) Login(ctx context.Context, user User) (string, error) {
-	dbUser, err := svc.users.RegisterLoginAttempt(ctx, user.Email, svc.loginRateLimit.EmailMaxAttempts, svc.loginRateLimit.Window, svc.loginRateLimit.Now())
+	now := svc.loginRateLimit.Now().UTC().Truncate(time.Microsecond)
+	dbUser, failedCount, windowStartedAt, err := svc.users.RegisterLoginAttempt(ctx, user.Email, svc.loginRateLimit.EmailMaxAttempts, svc.loginRateLimit.Window, now)
 	if err != nil {
-		if errors.Contains(err, ErrRateLimited) {
-			return "", err
-		}
 		return "", errors.Wrap(errors.ErrAuthentication, err)
+	}
+	if failedCount > svc.loginRateLimit.EmailMaxAttempts {
+		retryAfter := svc.loginRateLimit.Window
+		if !windowStartedAt.IsZero() {
+			retryAfter = windowStartedAt.UTC().Add(svc.loginRateLimit.Window).Sub(now)
+		}
+		if retryAfter <= 0 {
+			retryAfter = time.Millisecond
+		}
+		return "", &RateLimitError{RetryAfter: retryAfter}
 	}
 	if dbUser.Password == "" {
 		return "", errors.ErrAuthentication

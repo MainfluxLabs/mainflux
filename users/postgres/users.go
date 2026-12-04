@@ -267,24 +267,7 @@ func (ur userRepository) UpdatePassword(ctx context.Context, email, password str
 	return nil
 }
 
-func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, error) {
-	if maxAttempts < 1 {
-		maxAttempts = users.DefLoginRateLimitEmailMax
-	}
-	if window <= 0 {
-		window = users.DefLoginRateLimitWindow
-	}
-	if now.IsZero() {
-		now = time.Now().UTC()
-	} else {
-		now = now.UTC()
-	}
-	now = now.Truncate(time.Microsecond)
-	windowMicros := window.Microseconds()
-	if windowMicros < 1 {
-		windowMicros = 1
-	}
-
+func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
 	q := `UPDATE users
 		SET
 			failed_login_count = CASE
@@ -304,57 +287,25 @@ func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string,
 		WHERE email = $1 AND status = 'enabled'
 		RETURNING id, email, password, metadata, status, failed_login_count, failed_login_window_started_at`
 
-	var (
-		id              string
-		retEmail        string
-		password        sql.NullString
-		metadataRaw     []byte
-		status          string
-		failedCount     int
-		windowStartedAt sql.NullTime
-	)
-
-	err := ur.db.QueryRowxContext(ctx, q, email, windowMicros, now, maxAttempts).Scan(
-		&id,
-		&retEmail,
-		&password,
-		&metadataRaw,
-		&status,
-		&failedCount,
-		&windowStartedAt,
-	)
-	if err != nil {
+	var dbu dbUser
+	if err := ur.db.QueryRowxContext(ctx, q, email, window.Microseconds(), now.UTC().Truncate(time.Microsecond), maxAttempts).StructScan(&dbu); err != nil {
 		if err == sql.ErrNoRows {
-			return users.User{}, errors.Wrap(dbutil.ErrNotFound, err)
+			return users.User{}, 0, time.Time{}, errors.Wrap(dbutil.ErrNotFound, err)
 		}
-		return users.User{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+		return users.User{}, 0, time.Time{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
 	}
 
-	if failedCount > maxAttempts {
-		retryAfter := window
-		if windowStartedAt.Valid {
-			retryAfter = windowStartedAt.Time.UTC().Add(window).Sub(now)
-		}
-		if retryAfter <= 0 {
-			retryAfter = time.Millisecond
-		}
-		return users.User{}, &users.RateLimitError{RetryAfter: retryAfter}
+	u, err := toUser(dbu)
+	if err != nil {
+		return users.User{}, 0, time.Time{}, err
 	}
 
-	metadata := users.Metadata{}
-	if len(metadataRaw) > 0 {
-		if err := json.Unmarshal(metadataRaw, &metadata); err != nil {
-			return users.User{}, errors.Wrap(dbutil.ErrScanMetadata, err)
-		}
+	var windowStartedAt time.Time
+	if dbu.FailedLoginWindowStartedAt.Valid {
+		windowStartedAt = dbu.FailedLoginWindowStartedAt.Time.UTC()
 	}
 
-	return users.User{
-		ID:       id,
-		Email:    retEmail,
-		Password: password.String,
-		Metadata: metadata,
-		Status:   status,
-	}, nil
+	return u, dbu.FailedLoginCount, windowStartedAt, nil
 }
 
 func (ur userRepository) ClearFailedLogins(ctx context.Context, email string) error {
@@ -382,11 +333,13 @@ func (ur userRepository) ChangeStatus(ctx context.Context, id, status string) er
 }
 
 type dbUser struct {
-	ID       string         `db:"id"`
-	Email    string         `db:"email"`
-	Password sql.NullString `db:"password"`
-	Metadata []byte         `db:"metadata"`
-	Status   string         `db:"status"`
+	ID                         string         `db:"id"`
+	Email                      string         `db:"email"`
+	Password                   sql.NullString `db:"password"`
+	Metadata                   []byte         `db:"metadata"`
+	Status                     string         `db:"status"`
+	FailedLoginCount           int            `db:"failed_login_count"`
+	FailedLoginWindowStartedAt sql.NullTime   `db:"failed_login_window_started_at"`
 }
 
 func toDBUser(u users.User) (dbUser, error) {

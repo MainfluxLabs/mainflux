@@ -87,9 +87,9 @@ type UserRepository interface {
 	// UpdatePassword updates password for user with given email
 	UpdatePassword(ctx context.Context, email, password string) error
 
-	// RegisterLoginAttempt atomically checks and updates the failed login counter
-	// for an existing enabled user before password verification.
-	RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (User, error)
+	// RegisterLoginAttempt atomically updates and returns the user together with the
+	// failed login count and window start for an existing enabled user.
+	RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (User, int, time.Time, error)
 
 	// ClearFailedLogins resets the failed login counter and window start for an enabled user.
 	ClearFailedLogins(ctx context.Context, email string) error
