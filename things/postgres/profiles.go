@@ -356,6 +356,9 @@ func toDBProfile(pr things.Profile) dbProfile {
 				"time_field":    pr.Config.Transformer.TimeField,
 				"time_format":   pr.Config.Transformer.TimeFormat,
 				"time_location": pr.Config.Transformer.TimeLocation,
+				"lat_field":     pr.Config.Transformer.LatField,
+				"lon_field":     pr.Config.Transformer.LonField,
+				"lat_lon_field": pr.Config.Transformer.LatLonField,
 			},
 			"write_enabled":   pr.Config.WriteEnabled,
 			"webhook_enabled": pr.Config.WebhookEnabled,
@@ -405,6 +408,18 @@ func toProfile(dbpr dbProfile) (things.Profile, error) {
 
 		if tl, ok := t["time_location"].(string); ok {
 			cfg.Transformer.TimeLocation = tl
+		}
+
+		if lf, ok := t["lat_field"].(string); ok {
+			cfg.Transformer.LatField = lf
+		}
+
+		if lf, ok := t["lon_field"].(string); ok {
+			cfg.Transformer.LonField = lf
+		}
+
+		if lf, ok := t["lat_lon_field"].(string); ok {
+			cfg.Transformer.LatLonField = lf
 		}
 
 		// All three flags default to true for legacy records that predate this field.

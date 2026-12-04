@@ -219,6 +219,9 @@ var (
 	// ErrInvalidContentType indicates an invalid profile configuration content type.
 	ErrInvalidContentType = errors.New("invalid profile content type")
 
+	// ErrInvalidCoordinateFields indicates an invalid profile coordinate fields combination.
+	ErrInvalidCoordinateFields = errors.New("invalid profile coordinate fields")
+
 	// ErrMissingAuth indicates that neither a thing key nor a user token was provided.
 	ErrMissingAuth = errors.New("missing thing key or bearer token")
 

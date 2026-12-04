@@ -151,6 +151,14 @@ func TestCreateProfiles(t *testing.T) {
 	invalidData := fmt.Sprintf(`[{"name": "%s"}]`, invalidName)
 	validConfigData := `[{"name": "cfg", "config": {"content_type": "application/senml+json", "write_enabled": true}}]`
 	invalidContentTypeData := `[{"name": "cfg", "config": {"content_type": "application/xml"}}]`
+	latLonPairData := `[{"name": "cfg", "config": {"content_type": "application/json", ` +
+		`"transformer": {"lat_field": "gps.latitude", "lon_field": "gps.longitude"}}}]`
+	latLonStringData := `[{"name": "cfg", "config": {"content_type": "application/json", ` +
+		`"transformer": {"lat_lon_field": "position"}}}]`
+	missingLonFieldData := `[{"name": "cfg", "config": {"content_type": "application/json", ` +
+		`"transformer": {"lat_field": "gps.latitude"}}}]`
+	mixedCoordinateFieldsData := `[{"name": "cfg", "config": {"content_type": "application/json", ` +
+		`"transformer": {"lat_lon_field": "position", "lat_field": "gps.latitude", "lon_field": "gps.longitude"}}}]`
 
 	cases := []struct {
 		desc        string
@@ -239,6 +247,38 @@ func TestCreateProfiles(t *testing.T) {
 			status:      http.StatusBadRequest,
 			response:    emptyValue,
 		},
+		{
+			desc:        "create profile with latitude and longitude fields",
+			data:        latLonPairData,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusCreated,
+			response:    emptyValue,
+		},
+		{
+			desc:        "create profile with latitude-longitude field",
+			data:        latLonStringData,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusCreated,
+			response:    emptyValue,
+		},
+		{
+			desc:        "create profile with latitude field without longitude field",
+			data:        missingLonFieldData,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+			response:    emptyValue,
+		},
+		{
+			desc:        "create profile with latitude-longitude and separate coordinate fields",
+			data:        mixedCoordinateFieldsData,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+			response:    emptyValue,
+		},
 	}
 
 	for _, tc := range cases {
@@ -278,6 +318,9 @@ func TestUpdateProfile(t *testing.T) {
 
 	c.Name = invalidName
 	invalidData := toJSON(c)
+
+	missingLonFieldData := `{"name": "updated_profile", "config": {"content_type": "application/json", ` +
+		`"transformer": {"lat_field": "gps.latitude"}}}`
 
 	cases := []struct {
 		desc        string
@@ -338,6 +381,14 @@ func TestUpdateProfile(t *testing.T) {
 		{
 			desc:        "update profile with empty JSON object",
 			req:         "{}",
+			id:          pr.ID,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "update profile with latitude field without longitude field",
+			req:         missingLonFieldData,
 			id:          pr.ID,
 			contentType: contentTypeJSON,
 			auth:        token,

@@ -136,6 +136,9 @@ message Transformer {
     string time_field            = 3;
     string time_format           = 4;
     string time_location         = 5;
+    string lat_field             = 6;
+    string lon_field             = 7;
+    string lat_lon_field         = 8;
 }
 
 message ThingID {

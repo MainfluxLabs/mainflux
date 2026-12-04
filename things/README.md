@@ -59,17 +59,20 @@ A profile defines the message format and processing rules for all things assigne
 
 The `config` object controls how messages published by things on this profile are processed:
 
-| Field                       | Description                                                     |
-|-----------------------------|-----------------------------------------------------------------|
-| `content_type`              | MIME content type of the messages (e.g. `application/json`)     |
-| `transformer.data_filters`  | List of message field names to retain; all others are discarded |
-| `transformer.data_field`    | Field name containing the payload data                          |
-| `transformer.time_field`    | Field name containing the message timestamp                     |
-| `transformer.time_format`   | Format string for parsing the timestamp field                   |
-| `transformer.time_location` | Timezone for timestamp normalization                            |
-| `write_enabled`             | Publish messages to the storage (writers) topic                 |
-| `webhook_enabled`           | Forward messages to configured webhooks                         |
-| `rule_enabled`              | Forward messages to the rules engine                            |
+| Field                       | Description                                                                                   |
+|-----------------------------|-----------------------------------------------------------------------------------------------|
+| `content_type`              | MIME content type of the messages (e.g. `application/json`)                                   |
+| `transformer.data_filters`  | List of message field names to retain; all others are discarded                               |
+| `transformer.data_field`    | Field name containing the payload data                                                        |
+| `transformer.time_field`    | Field name containing the message timestamp                                                   |
+| `transformer.time_format`   | Format string for parsing the timestamp field                                                 |
+| `transformer.time_location` | Timezone for timestamp normalization                                                          |
+| `transformer.lat_field`     | Field name containing the latitude; set together with `lon_field`                             |
+| `transformer.lon_field`     | Field name containing the longitude; set together with `lat_field`                            |
+| `transformer.lat_lon_field` | Field name containing a "latitude,longitude" string; not set with `lat_field` and `lon_field` |
+| `write_enabled`             | Publish messages to the storage (writers) topic                                               |
+| `webhook_enabled`           | Forward messages to configured webhooks                                                       |
+| `rule_enabled`              | Forward messages to the rules engine                                                          |
 
 `write_enabled`, `webhook_enabled`, and `rule_enabled` are dispatcher flags that control where messages are delivered. They are independent of each other and default to `false` if not set.
 
