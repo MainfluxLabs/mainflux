@@ -3,6 +3,8 @@ package postgres
 import (
 	"fmt"
 	"strings"
+
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 )
 
 func getFileNameQuery(name string) (string, string) {
@@ -13,17 +15,30 @@ func getFileNameQuery(name string) (string, string) {
 	return `LOWER(file_name) LIKE :file_name`, name
 }
 
-func getFileOrderQuery(order string) string {
+func getFileOrderQuery(order, dir string) string {
+	uniqueCols := []string{"file_name", "file_class", "file_format"}
+
+	var col string
 	switch order {
 	case "name":
-		return "LOWER(file_name)"
+		col = "LOWER(file_name)"
 	case "class":
-		return "file_class"
+		col = "file_class"
 	case "format":
-		return "file_format"
+		col = "file_format"
 	default:
-		return "time"
+		col = "time"
 	}
+
+	dq := dbutil.GetDirQuery(dir)
+	keys := []string{fmt.Sprintf("%s %s", col, dq)}
+	for _, uc := range uniqueCols {
+		if uc != col {
+			keys = append(keys, fmt.Sprintf("%s %s", uc, dq))
+		}
+	}
+
+	return strings.Join(keys, ", ")
 }
 
 func getClassQuery(class string) string {

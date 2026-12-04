@@ -145,8 +145,7 @@ func (pr profileRepository) BackupAll(ctx context.Context) ([]things.Profile, er
 }
 
 func (pr profileRepository) RetrieveAll(ctx context.Context, pm things.PageMetadata) (things.ProfilesPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, things.ProfileOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, things.ProfileOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	m, mq, err := dbutil.GetMetadataQuery(pm.Metadata)
@@ -160,7 +159,7 @@ func (pr profileRepository) RetrieveAll(ctx context.Context, pm things.PageMetad
 	}
 
 	whereClause := dbutil.BuildWhereClause(nq, ctq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, name, metadata, config FROM profiles %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, name, metadata, config FROM profiles %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM profiles %s;`, whereClause)
 
 	params := map[string]any{
@@ -234,8 +233,7 @@ func (pr profileRepository) RetrieveByGroups(ctx context.Context, groupIDs []str
 		return things.ProfilesPage{}, nil
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, things.ProfileOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, things.ProfileOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	giq := dbutil.GetGroupIDsQuery(groupIDs)
 	nq, name := dbutil.GetNameQuery(pm.Name)
@@ -250,7 +248,7 @@ func (pr profileRepository) RetrieveByGroups(ctx context.Context, groupIDs []str
 	}
 
 	whereClause := dbutil.BuildWhereClause(giq, nq, ctq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, name, metadata, config FROM profiles %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, name, metadata, config FROM profiles %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM profiles %s;`, whereClause)
 
 	params := map[string]any{

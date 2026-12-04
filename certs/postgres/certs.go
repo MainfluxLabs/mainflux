@@ -31,7 +31,7 @@ func NewRepository(db dbutil.Database) certs.Repository {
 
 func (cr certsRepository) RetrieveAll(ctx context.Context, offset, limit uint64) (certs.Page, error) {
 	q := `SELECT thing_id, serial, expires_at, client_cert, client_key, issuing_ca,
-	      ca_chain, private_key_type, key_bits, downloaded FROM certs ORDER BY expires_at LIMIT :limit OFFSET :offset;`
+	      ca_chain, private_key_type, key_bits, downloaded FROM certs ORDER BY expires_at, serial LIMIT :limit OFFSET :offset;`
 
 	params := map[string]any{
 		"limit":  limit,
@@ -213,7 +213,7 @@ func (cr certsRepository) RetrieveByThing(ctx context.Context, thingID string, p
 
 	q := fmt.Sprintf(`SELECT thing_id, serial, expires_at, client_cert, client_key, issuing_ca,
 	      ca_chain, private_key_type, key_bits, downloaded FROM certs
-	      %s ORDER BY expires_at LIMIT :limit OFFSET :offset;`, whereClause)
+	      %s ORDER BY expires_at, serial LIMIT :limit OFFSET :offset;`, whereClause)
 
 	params := map[string]any{
 		"thing_id": thingID,

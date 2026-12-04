@@ -123,8 +123,7 @@ func (ur updateRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 		return ota.UpdatesPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, ota.UpdateOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, ota.UpdateOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	sq := statusQuery(pm.Status)
@@ -135,7 +134,7 @@ func (ur updateRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 		succeeded_count, failed_count
 		FROM updates
 		%s
-		ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+		ORDER BY %s %s;`, whereClause, oq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM updates %s;`, whereClause)
 
 	params := map[string]any{
@@ -196,8 +195,7 @@ func (ur updateRepository) RetrieveThingUpdates(ctx context.Context, updateID st
 		return ota.ThingUpdatesPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, ota.ThingUpdateOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, ota.ThingUpdateOrderFields, "thing_id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	sq := statusQuery(pm.Status)
@@ -206,7 +204,7 @@ func (ur updateRepository) RetrieveThingUpdates(ctx context.Context, updateID st
 	q := fmt.Sprintf(`SELECT update_id, thing_id, status, error, reported_version, updated_at
 		FROM thing_updates
 		%s
-		ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+		ORDER BY %s %s;`, whereClause, oq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM thing_updates %s;`, whereClause)
 
 	params := map[string]any{

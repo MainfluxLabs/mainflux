@@ -160,8 +160,7 @@ func (tr thingRepository) RetrieveByGroups(ctx context.Context, groupIDs []strin
 		return things.ThingsPage{}, nil
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, things.ThingOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, things.ThingOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	giq := dbutil.GetGroupIDsQuery(groupIDs)
 	nq, name := dbutil.GetNameQuery(pm.Name)
@@ -172,7 +171,7 @@ func (tr thingRepository) RetrieveByGroups(ctx context.Context, groupIDs []strin
 	}
 
 	whereClause := dbutil.BuildWhereClause(giq, nq, tq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{
@@ -209,8 +208,7 @@ func (tr thingRepository) BackupAll(ctx context.Context) ([]things.Thing, error)
 }
 
 func (tr thingRepository) RetrieveAll(ctx context.Context, pm things.PageMetadata) (things.ThingsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, things.ThingOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, things.ThingOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	tq := typeQuery(pm.Type)
@@ -220,7 +218,7 @@ func (tr thingRepository) RetrieveAll(ctx context.Context, pm things.PageMetadat
 	}
 
 	whereClause := dbutil.BuildWhereClause(nq, tq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{
@@ -235,8 +233,7 @@ func (tr thingRepository) RetrieveAll(ctx context.Context, pm things.PageMetadat
 }
 
 func (tr thingRepository) RetrieveByProfile(ctx context.Context, prID string, pm things.PageMetadata) (things.ThingsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, things.ThingOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, things.ThingOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	// Verify if UUID format is valid to avoid internal Postgres error
@@ -251,7 +248,7 @@ func (tr thingRepository) RetrieveByProfile(ctx context.Context, prID string, pm
 	}
 
 	whereClause := dbutil.BuildWhereClause(baseCondition, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{

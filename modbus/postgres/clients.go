@@ -113,8 +113,7 @@ func (cr clientRepository) RetrieveByThing(ctx context.Context, thingID string, 
 		return modbus.ClientsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, modbus.ClientOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, modbus.ClientOrderFields, "id")
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -139,7 +138,7 @@ func (cr clientRepository) RetrieveByThing(ctx context.Context, thingID string, 
 	query := fmt.Sprintf(`SELECT id, group_id, thing_id, name, ip_address, port, slave_id, function_code,
           scheduler, data_fields, metadata
           FROM clients %s
-          ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+          ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM clients %s`, whereClause)
 
 	params := map[string]any{
@@ -163,8 +162,7 @@ func (cr clientRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 		return modbus.ClientsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, modbus.ClientOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, modbus.ClientOrderFields, "id")
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -189,7 +187,7 @@ func (cr clientRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 	query := fmt.Sprintf(`SELECT id, group_id, thing_id, name, ip_address, port, slave_id, function_code,
           scheduler, data_fields, metadata
           FROM clients %s
-          ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+          ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM clients %s`, whereClause)
 
 	params := map[string]any{
