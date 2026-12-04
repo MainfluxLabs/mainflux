@@ -425,11 +425,32 @@ func TestRespondInvite(t *testing.T) {
 			status:   http.StatusCreated,
 		},
 		{
+			desc:     "accept already accepted invite",
+			inviteID: invites[0].ID,
+			response: responseAccept,
+			token:    viewerToken,
+			status:   http.StatusConflict,
+		},
+		{
+			desc:     "accept already accepted invite as non-invitee",
+			inviteID: invites[0].ID,
+			response: responseAccept,
+			token:    adminToken,
+			status:   http.StatusForbidden,
+		},
+		{
 			desc:     "decline invite",
 			inviteID: invites[1].ID,
 			response: responseDecline,
 			token:    editorToken,
 			status:   http.StatusNoContent,
+		},
+		{
+			desc:     "decline already declined invite",
+			inviteID: invites[1].ID,
+			response: responseDecline,
+			token:    editorToken,
+			status:   http.StatusConflict,
 		},
 		{
 			desc:     "respond to invite with invalid response action",

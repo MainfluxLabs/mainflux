@@ -368,17 +368,17 @@ func (svc service) RespondOrgInvite(ctx context.Context, token, inviteID string,
 		return OrgInvite{}, err
 	}
 
+	// An Invite can only be responded to by the invitee
+	if user.ID != invite.InviteeID {
+		return OrgInvite{}, errors.ErrAuthorization
+	}
+
 	if invite.State != InviteStatePending {
 		if invite.State == InviteStateExpired {
 			return OrgInvite{}, apiutil.ErrInviteExpired
 		}
 
 		return OrgInvite{}, apiutil.ErrInvalidInviteState
-	}
-
-	// An Invite can only be responded to by the invitee
-	if user.ID != invite.InviteeID {
-		return OrgInvite{}, errors.ErrAuthorization
 	}
 
 	newState := InviteStateDeclined
