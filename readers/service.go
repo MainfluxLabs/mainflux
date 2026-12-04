@@ -5,10 +5,23 @@ package readers
 
 import (
 	"context"
+	"sync"
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 )
+
+// JSONSearchResult holds the outcome of one query of a JSON messages search.
+type JSONSearchResult struct {
+	Page JSONMessagesPage
+	Err  error
+}
+
+// SenMLSearchResult holds the outcome of one query of a SenML messages search.
+type SenMLSearchResult struct {
+	Page SenMLMessagesPage
+	Err  error
+}
 
 type Backup struct {
 	JSONMessages  JSONMessagesPage
@@ -23,6 +36,12 @@ type Service interface {
 
 	// ListSenMLMessages retrieves the senml messages with given filters.
 	ListSenMLMessages(ctx context.Context, token string, key domain.ThingKey, rpm SenMLPageMetadata) (SenMLMessagesPage, error)
+
+	// SearchJSONMessages retrieves the json messages of every query and checks access to each thing once.
+	SearchJSONMessages(ctx context.Context, token string, rpms []JSONPageMetadata) []JSONSearchResult
+
+	// SearchSenMLMessages retrieves the senml messages of every query and checks access to each thing once.
+	SearchSenMLMessages(ctx context.Context, token string, rpms []SenMLPageMetadata) []SenMLSearchResult
 
 	// ExportJSONMessages retrieves the json messages with given filters, intended for exporting.
 	ExportJSONMessages(ctx context.Context, token string, rpm JSONPageMetadata) (JSONMessagesPage, error)
@@ -110,6 +129,44 @@ func (rs *readersService) ListSenMLMessages(ctx context.Context, token string, k
 	}
 
 	return rs.senml.Retrieve(ctx, rpm)
+}
+
+func (rs *readersService) SearchJSONMessages(ctx context.Context, token string, rpms []JSONPageMetadata) []JSONSearchResult {
+	thingIDs := make([]string, len(rpms))
+	for i, rpm := range rpms {
+		thingIDs[i] = rpm.ThingID
+	}
+	accessErrs := rs.canAccessThings(ctx, token, thingIDs)
+
+	results := make([]JSONSearchResult, len(rpms))
+	runConcurrently(len(rpms), func(i int) {
+		if err := accessErrs[rpms[i].ThingID]; err != nil {
+			results[i].Err = err
+			return
+		}
+		results[i].Page, results[i].Err = rs.json.Retrieve(ctx, rpms[i])
+	})
+
+	return results
+}
+
+func (rs *readersService) SearchSenMLMessages(ctx context.Context, token string, rpms []SenMLPageMetadata) []SenMLSearchResult {
+	thingIDs := make([]string, len(rpms))
+	for i, rpm := range rpms {
+		thingIDs[i] = rpm.ThingID
+	}
+	accessErrs := rs.canAccessThings(ctx, token, thingIDs)
+
+	results := make([]SenMLSearchResult, len(rpms))
+	runConcurrently(len(rpms), func(i int) {
+		if err := accessErrs[rpms[i].ThingID]; err != nil {
+			results[i].Err = err
+			return
+		}
+		results[i].Page, results[i].Err = rs.senml.Retrieve(ctx, rpms[i])
+	})
+
+	return results
 }
 
 func (rs *readersService) ExportJSONMessages(ctx context.Context, token string, rpm JSONPageMetadata) (JSONMessagesPage, error) {
@@ -235,6 +292,57 @@ func (rs *readersService) canAccessPlatform(ctx context.Context, token string) e
 	}
 
 	return nil
+}
+
+// canAccessThings checks access to all distinct things at once, and an empty thing ID requires platform access.
+// A denied batch is checked per thing, so that each thing receives its own error.
+func (rs *readersService) canAccessThings(ctx context.Context, token string, thingIDs []string) map[string]error {
+	errsByID := make(map[string]error, len(thingIDs))
+	var distinctIDs []string
+	for _, id := range thingIDs {
+		if _, ok := errsByID[id]; ok {
+			continue
+		}
+		errsByID[id] = nil
+		if id == "" {
+			errsByID[id] = rs.canAccessPlatform(ctx, token)
+			continue
+		}
+		distinctIDs = append(distinctIDs, id)
+	}
+
+	if len(distinctIDs) == 0 {
+		return errsByID
+	}
+
+	if err := rs.thingc.CanUserAccessThings(ctx, domain.UserAccessThingsReq{Token: token, IDs: distinctIDs, Action: domain.GroupViewer}); err == nil {
+		return errsByID
+	}
+
+	errs := make([]error, len(distinctIDs))
+	runConcurrently(len(distinctIDs), func(i int) {
+		errs[i] = rs.thingc.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: distinctIDs[i], Action: domain.GroupViewer})
+	})
+	for i, id := range distinctIDs {
+		errsByID[id] = errs[i]
+	}
+
+	return errsByID
+}
+
+func runConcurrently(n int, fn func(i int)) {
+	sem := make(chan struct{}, apiutil.ConcurrencyLimit)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			fn(i)
+		}()
+	}
+	wg.Wait()
 }
 
 func (rs *readersService) getPubConfigByKey(ctx context.Context, key domain.ThingKey) (domain.PubConfigInfo, error) {

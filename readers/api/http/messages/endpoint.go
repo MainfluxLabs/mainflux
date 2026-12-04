@@ -6,10 +6,8 @@ package messages
 import (
 	"context"
 	"net/http"
-	"sync"
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
-	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/readers"
 	"github.com/go-kit/kit/endpoint"
@@ -72,33 +70,22 @@ func searchJSONMessagesEndpoint(svc readers.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		results := make([]searchJSONResultItem, len(req.jsonPageMetadatas))
-		sem := make(chan struct{}, apiutil.ConcurrencyLimit)
-		var wg sync.WaitGroup
+		results := svc.SearchJSONMessages(ctx, req.token, req.jsonPageMetadatas)
+		items := make([]searchJSONResultItem, len(results))
+		for i, result := range results {
+			if result.Err != nil {
+				items[i] = searchJSONResultItem{Error: result.Err.Error()}
+				continue
+			}
 
-		for i, search := range req.jsonPageMetadatas {
-			wg.Add(1)
-			sem <- struct{}{}
-			go func(idx int, pm readers.JSONPageMetadata) {
-				defer wg.Done()
-				defer func() { <-sem }()
-
-				page, err := svc.ListJSONMessages(ctx, req.token, domain.ThingKey{}, pm)
-				if err != nil {
-					results[idx] = searchJSONResultItem{Error: err.Error()}
-					return
-				}
-
-				var total *uint64
-				if !pm.NoTotal {
-					total = &page.Total
-				}
-				results[idx] = searchJSONResultItem{Total: total, Messages: page.Messages}
-			}(i, search)
+			var total *uint64
+			if !req.jsonPageMetadatas[i].NoTotal {
+				total = &result.Page.Total
+			}
+			items[i] = searchJSONResultItem{Total: total, Messages: result.Page.Messages}
 		}
 
-		wg.Wait()
-		return searchJSONMessagesRes(results), nil
+		return searchJSONMessagesRes(items), nil
 	}
 }
 
@@ -109,33 +96,22 @@ func searchSenMLMessagesEndpoint(svc readers.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		results := make([]searchSenMLResultItem, len(req.senmlPageMetadatas))
-		sem := make(chan struct{}, apiutil.ConcurrencyLimit)
-		var wg sync.WaitGroup
+		results := svc.SearchSenMLMessages(ctx, req.token, req.senmlPageMetadatas)
+		items := make([]searchSenMLResultItem, len(results))
+		for i, result := range results {
+			if result.Err != nil {
+				items[i] = searchSenMLResultItem{Error: result.Err.Error()}
+				continue
+			}
 
-		for i, search := range req.senmlPageMetadatas {
-			wg.Add(1)
-			sem <- struct{}{}
-			go func(idx int, pm readers.SenMLPageMetadata) {
-				defer wg.Done()
-				defer func() { <-sem }()
-
-				page, err := svc.ListSenMLMessages(ctx, req.token, domain.ThingKey{}, pm)
-				if err != nil {
-					results[idx] = searchSenMLResultItem{Error: err.Error()}
-					return
-				}
-
-				var total *uint64
-				if !pm.NoTotal {
-					total = &page.Total
-				}
-				results[idx] = searchSenMLResultItem{Total: total, Messages: page.Messages}
-			}(i, search)
+			var total *uint64
+			if !req.senmlPageMetadatas[i].NoTotal {
+				total = &result.Page.Total
+			}
+			items[i] = searchSenMLResultItem{Total: total, Messages: result.Page.Messages}
 		}
 
-		wg.Wait()
-		return searchSenMLMessagesRes(results), nil
+		return searchSenMLMessagesRes(items), nil
 	}
 }
 
