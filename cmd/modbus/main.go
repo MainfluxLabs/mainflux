@@ -47,55 +47,55 @@ const (
 	svcName      = "modbus"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel          = "error"
-	defDBHost            = "localhost"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = svcName
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defHTTPPort          = "9028"
-	defJaegerURL         = ""
-	defBrokerURL         = "nats://localhost:4222"
-	defServerCert        = ""
-	defServerKey         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defESURL             = "redis://localhost:6379/0"
-	defESStreamMaxLen    = "100000"
-	defESBufferSize      = "10000"
+	defLogLevel              = "error"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = svcName
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defHTTPPort              = "9028"
+	defJaegerURL             = ""
+	defBrokerURL             = "nats://localhost:4222"
+	defServerCert            = ""
+	defServerKey             = ""
+	defThingsAuthGRPCURL     = "localhost:8183"
+	defThingsAuthGRPCTimeout = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
+	defESStreamMaxLen        = "100000"
+	defESBufferSize          = "10000"
 
-	envLogLevel          = "MF_MODBUS_LOG_LEVEL"
-	envDBHost            = "MF_MODBUS_DB_HOST"
-	envDBPort            = "MF_MODBUS_DB_PORT"
-	envDBUser            = "MF_MODBUS_DB_USER"
-	envDBPass            = "MF_MODBUS_DB_PASS"
-	envDB                = "MF_MODBUS_DB"
-	envDBSSLMode         = "MF_MODBUS_DB_SSL_MODE"
-	envDBSSLCert         = "MF_MODBUS_DB_SSL_CERT"
-	envDBSSLKey          = "MF_MODBUS_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_MODBUS_DB_SSL_ROOT_CERT"
-	envClientTLS         = "MF_MODBUS_CLIENT_TLS"
-	envCACerts           = "MF_MODBUS_CA_CERTS"
-	envHTTPPort          = "MF_MODBUS_HTTP_PORT"
-	envServerCert        = "MF_MODBUS_SERVER_CERT"
-	envServerKey         = "MF_MODBUS_SERVER_KEY"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envBrokerURL         = "MF_BROKER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL             = "MF_MODBUS_ES_URL"
-	envESStreamMaxLen    = "MF_MODBUS_ES_STREAM_MAXLEN"
-	envESBufferSize      = "MF_MODBUS_ES_BUFFER_SIZE"
+	envLogLevel              = "MF_MODBUS_LOG_LEVEL"
+	envDBHost                = "MF_MODBUS_DB_HOST"
+	envDBPort                = "MF_MODBUS_DB_PORT"
+	envDBUser                = "MF_MODBUS_DB_USER"
+	envDBPass                = "MF_MODBUS_DB_PASS"
+	envDB                    = "MF_MODBUS_DB"
+	envDBSSLMode             = "MF_MODBUS_DB_SSL_MODE"
+	envDBSSLCert             = "MF_MODBUS_DB_SSL_CERT"
+	envDBSSLKey              = "MF_MODBUS_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_MODBUS_DB_SSL_ROOT_CERT"
+	envClientTLS             = "MF_MODBUS_CLIENT_TLS"
+	envCACerts               = "MF_MODBUS_CA_CERTS"
+	envHTTPPort              = "MF_MODBUS_HTTP_PORT"
+	envServerCert            = "MF_MODBUS_SERVER_CERT"
+	envServerKey             = "MF_MODBUS_SERVER_KEY"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envBrokerURL             = "MF_BROKER_URL"
+	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_MODBUS_ES_URL"
+	envESStreamMaxLen        = "MF_MODBUS_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_MODBUS_ES_BUFFER_SIZE"
 )
 
 type config struct {
@@ -207,9 +207,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsAuthGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsAuthGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
 	}
 
 	dbConfig := postgres.Config{
@@ -240,7 +240,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
+		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
 		ClientName: clients.Things,
 	}
 

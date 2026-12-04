@@ -47,36 +47,36 @@ const (
 	minSecretLength        = 32
 	minSecretDistinctChars = 5
 
-	defLogLevel           = "error"
-	defDBHost             = "localhost"
-	defDBPort             = "5432"
-	defDBUser             = "mainflux"
-	defDBPass             = "mainflux"
-	defDB                 = "auth"
-	defDBSSLMode          = "disable"
-	defDBSSLCert          = ""
-	defDBSSLKey           = ""
-	defDBSSLRootCert      = ""
-	defHTTPPort           = "8180"
-	defGRPCPort           = "8181"
-	defSecret             = ""
-	defServerCert         = ""
-	defServerKey          = ""
-	defJaegerURL          = ""
-	defLoginDuration      = "10h"
-	defMaxSessionDuration = "168h"
-	defInviteDuration     = "168h"
-	defPlatformOwnerEmail = ""
-	defTimeout            = "1s"
-	defThingsGRPCURL      = "localhost:8183"
-	defThingsCACerts      = ""
-	defThingsClientTLS    = "false"
-	defUsersCACerts       = ""
-	defUsersClientTLS     = "false"
-	defUsersGRPCURL       = "localhost:8184"
-	defESURL              = "redis://localhost:6379/0"
-	defESStreamMaxLen     = "100000"
-	defESBufferSize       = "10000"
+	defLogLevel                = "error"
+	defDBHost                  = "localhost"
+	defDBPort                  = "5432"
+	defDBUser                  = "mainflux"
+	defDBPass                  = "mainflux"
+	defDB                      = "auth"
+	defDBSSLMode               = "disable"
+	defDBSSLCert               = ""
+	defDBSSLKey                = ""
+	defDBSSLRootCert           = ""
+	defHTTPPort                = "8180"
+	defGRPCPort                = "8181"
+	defSecret                  = ""
+	defServerCert              = ""
+	defServerKey               = ""
+	defJaegerURL               = ""
+	defLoginTokenDuration      = "10h"
+	defMaxSessionDuration      = "168h"
+	defInviteDuration          = "168h"
+	defUsersPlatformOwnerEmail = ""
+	defGRPCTimeout             = "1s"
+	defThingsAuthGRPCURL       = "localhost:8183"
+	defThingsCACerts           = ""
+	defThingsClientTLS         = "false"
+	defUsersCACerts            = ""
+	defUsersClientTLS          = "false"
+	defUsersGRPCURL            = "localhost:8184"
+	defESURL                   = "redis://localhost:6379/0"
+	defESStreamMaxLen          = "100000"
+	defESBufferSize            = "10000"
 
 	defEmailHost         = "localhost"
 	defEmailPort         = "25"
@@ -88,36 +88,36 @@ const (
 
 	defHost = "http://localhost"
 
-	envLogLevel           = "MF_AUTH_LOG_LEVEL"
-	envDBHost             = "MF_AUTH_DB_HOST"
-	envDBPort             = "MF_AUTH_DB_PORT"
-	envDBUser             = "MF_AUTH_DB_USER"
-	envDBPass             = "MF_AUTH_DB_PASS"
-	envDB                 = "MF_AUTH_DB"
-	envDBSSLMode          = "MF_AUTH_DB_SSL_MODE"
-	envDBSSLCert          = "MF_AUTH_DB_SSL_CERT"
-	envDBSSLKey           = "MF_AUTH_DB_SSL_KEY"
-	envDBSSLRootCert      = "MF_AUTH_DB_SSL_ROOT_CERT"
-	envHTTPPort           = "MF_AUTH_HTTP_PORT"
-	envGRPCPort           = "MF_AUTH_GRPC_PORT"
-	envTimeout            = "MF_AUTH_GRPC_TIMEOUT"
-	envSecret             = "MF_AUTH_SECRET"
-	envServerCert         = "MF_AUTH_SERVER_CERT"
-	envServerKey          = "MF_AUTH_SERVER_KEY"
-	envJaegerURL          = "MF_JAEGER_URL"
-	envLoginDuration      = "MF_AUTH_LOGIN_TOKEN_DURATION"
-	envMaxSessionDuration = "MF_AUTH_MAX_SESSION_DURATION"
-	envInviteDuration     = "MF_INVITE_DURATION"
-	envPlatformOwnerEmail = "MF_USERS_PLATFORM_OWNER_EMAIL"
-	envThingsGRPCURL      = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsCACerts      = "MF_THINGS_CA_CERTS"
-	envThingsClientTLS    = "MF_THINGS_CLIENT_TLS"
-	envUsersGRPCURL       = "MF_USERS_GRPC_URL"
-	envUsersCACerts       = "MF_USERS_CA_CERTS"
-	envUsersClientTLS     = "MF_USERS_CLIENT_TLS"
-	envESURL              = "MF_AUTH_ES_URL"
-	envESStreamMaxLen     = "MF_AUTH_ES_STREAM_MAXLEN"
-	envESBufferSize       = "MF_AUTH_ES_BUFFER_SIZE"
+	envLogLevel                = "MF_AUTH_LOG_LEVEL"
+	envDBHost                  = "MF_AUTH_DB_HOST"
+	envDBPort                  = "MF_AUTH_DB_PORT"
+	envDBUser                  = "MF_AUTH_DB_USER"
+	envDBPass                  = "MF_AUTH_DB_PASS"
+	envDB                      = "MF_AUTH_DB"
+	envDBSSLMode               = "MF_AUTH_DB_SSL_MODE"
+	envDBSSLCert               = "MF_AUTH_DB_SSL_CERT"
+	envDBSSLKey                = "MF_AUTH_DB_SSL_KEY"
+	envDBSSLRootCert           = "MF_AUTH_DB_SSL_ROOT_CERT"
+	envHTTPPort                = "MF_AUTH_HTTP_PORT"
+	envGRPCPort                = "MF_AUTH_GRPC_PORT"
+	envGRPCTimeout             = "MF_AUTH_GRPC_TIMEOUT"
+	envSecret                  = "MF_AUTH_SECRET"
+	envServerCert              = "MF_AUTH_SERVER_CERT"
+	envServerKey               = "MF_AUTH_SERVER_KEY"
+	envJaegerURL               = "MF_JAEGER_URL"
+	envLoginTokenDuration      = "MF_AUTH_LOGIN_TOKEN_DURATION"
+	envMaxSessionDuration      = "MF_AUTH_MAX_SESSION_DURATION"
+	envInviteDuration          = "MF_INVITE_DURATION"
+	envUsersPlatformOwnerEmail = "MF_USERS_PLATFORM_OWNER_EMAIL"
+	envThingsAuthGRPCURL       = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsCACerts           = "MF_THINGS_CA_CERTS"
+	envThingsClientTLS         = "MF_THINGS_CLIENT_TLS"
+	envUsersGRPCURL            = "MF_USERS_GRPC_URL"
+	envUsersCACerts            = "MF_USERS_CA_CERTS"
+	envUsersClientTLS          = "MF_USERS_CLIENT_TLS"
+	envESURL                   = "MF_AUTH_ES_URL"
+	envESStreamMaxLen          = "MF_AUTH_ES_STREAM_MAXLEN"
+	envESBufferSize            = "MF_AUTH_ES_BUFFER_SIZE"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -270,7 +270,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  thingsClientTLS,
 		CaCerts:    mainflux.Env(envThingsCACerts, defThingsCACerts),
-		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
+		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
 		ClientName: clients.Things,
 	}
 
@@ -296,14 +296,14 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envSecret, err.Error())
 	}
 
-	loginDuration, err := time.ParseDuration(mainflux.Env(envLoginDuration, defLoginDuration))
+	loginDuration, err := time.ParseDuration(mainflux.Env(envLoginTokenDuration, defLoginTokenDuration))
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	timeout, err := time.ParseDuration(mainflux.Env(envTimeout, defTimeout))
+	timeout, err := time.ParseDuration(mainflux.Env(envGRPCTimeout, defGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envGRPCTimeout, err.Error())
 	}
 
 	maxSessionDuration, err := time.ParseDuration(mainflux.Env(envMaxSessionDuration, defMaxSessionDuration))
@@ -340,7 +340,7 @@ func loadConfig() config {
 		maxSessionDuration: maxSessionDuration,
 		inviteDuration:     inviteDuration,
 		timeout:            timeout,
-		platformOwnerEmail: mainflux.Env(envPlatformOwnerEmail, defPlatformOwnerEmail),
+		platformOwnerEmail: mainflux.Env(envUsersPlatformOwnerEmail, defUsersPlatformOwnerEmail),
 		host:               mainflux.Env(envHost, defHost),
 		esURL:              mainflux.Env(envESURL, defESURL),
 		esStreamMaxLen:     esStreamMaxLen,
