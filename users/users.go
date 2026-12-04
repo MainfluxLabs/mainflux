@@ -87,6 +87,13 @@ type UserRepository interface {
 	// UpdatePassword updates password for user with given email
 	UpdatePassword(ctx context.Context, email, password string) error
 
+	// RegisterLoginAttempt atomically updates and returns the user together with the
+	// failed login count and window start for an existing enabled user.
+	RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (User, int, time.Time, error)
+
+	// ClearFailedLogins resets the failed login counter and window start for an enabled user.
+	ClearFailedLogins(ctx context.Context, email string) error
+
 	// ChangeStatus changes users status to enabled or disabled
 	ChangeStatus(ctx context.Context, id, status string) error
 

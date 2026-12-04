@@ -7,6 +7,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/mocks"
@@ -15,10 +16,16 @@ import (
 
 var _ users.UserRepository = (*userRepositoryMock)(nil)
 
+type failedLoginState struct {
+	count           int
+	windowStartedAt time.Time
+}
+
 type userRepositoryMock struct {
 	mu           sync.Mutex
 	usersByID    map[string]users.User
 	usersByEmail map[string]users.User
+	failedLogins map[string]failedLoginState
 }
 
 // NewUserRepository creates in-memory user repository
@@ -34,6 +41,7 @@ func NewUserRepository(us []users.User) users.UserRepository {
 	return &userRepositoryMock{
 		usersByEmail: usersByEmail,
 		usersByID:    usersByID,
+		failedLogins: make(map[string]failedLoginState),
 	}
 }
 
@@ -181,7 +189,43 @@ func (urm *userRepositoryMock) UpdatePassword(_ context.Context, email, password
 	user.Password = password
 	urm.usersByEmail[email] = user
 	urm.usersByID[user.ID] = user
+	delete(urm.failedLogins, email)
 
+	return nil
+}
+
+func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
+	urm.mu.Lock()
+	defer urm.mu.Unlock()
+
+	u, ok := urm.usersByEmail[email]
+	if !ok || u.Status == users.DisabledStatusKey {
+		return users.User{}, 0, time.Time{}, dbutil.ErrNotFound
+	}
+
+	now = now.UTC()
+	state := urm.failedLogins[email]
+	if state.windowStartedAt.IsZero() || !now.Before(state.windowStartedAt.Add(window)) {
+		state = failedLoginState{
+			count:           1,
+			windowStartedAt: now,
+		}
+	} else if state.count <= maxAttempts {
+		state.count++
+	}
+	urm.failedLogins[email] = state
+
+	return u, state.count, state.windowStartedAt, nil
+}
+
+func (urm *userRepositoryMock) ClearFailedLogins(_ context.Context, email string) error {
+	urm.mu.Lock()
+	defer urm.mu.Unlock()
+
+	if u, ok := urm.usersByEmail[email]; !ok || u.Status == users.DisabledStatusKey {
+		return nil
+	}
+	delete(urm.failedLogins, email)
 	return nil
 }
 
