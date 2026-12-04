@@ -47,23 +47,31 @@ func (es eventStore) CreateUpdate(ctx context.Context, token, groupID string, u 
 	return update, nil
 }
 
-func (es eventStore) RetryFailed(ctx context.Context, token, updateID string) error {
+func (es eventStore) RetryFailed(ctx context.Context, token, updateID string) ([]string, error) {
 	update, err := es.Service.ViewUpdate(ctx, token, updateID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	if err := es.Service.RetryFailed(ctx, token, updateID); err != nil {
-		return err
+	retried, err := es.Service.RetryFailed(ctx, token, updateID)
+	if err != nil {
+		return retried, err
+	}
+
+	if len(retried) == 0 {
+		return retried, nil
 	}
 
 	es.pub.Publish(ctx, events.Event{
-		Action:  events.OTAUpdateFailedRetried{ID: updateID},
+		Action: events.OTAUpdateFailedRetried{
+			ID:       updateID,
+			ThingIDs: retried,
+		},
 		GroupID: update.GroupID,
 		OrgID:   es.orgIDByGroup(ctx, update.GroupID),
 	})
 
-	return nil
+	return retried, nil
 }
 
 func (es eventStore) RemoveUpdate(ctx context.Context, token, id string) error {

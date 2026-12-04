@@ -84,8 +84,8 @@ type Service interface {
 	// ListThingUpdates retrieves a page of thing updates of the given update.
 	ListThingUpdates(ctx context.Context, token, updateID string, pm PageMetadata) (ThingUpdatesPage, error)
 
-	// RetryFailed moves the update's failed things back to pending and notifies them again.
-	RetryFailed(ctx context.Context, token, updateID string) error
+	// RetryFailed moves the update's failed things back to pending, notifies them again and returns their IDs.
+	RetryFailed(ctx context.Context, token, updateID string) ([]string, error)
 
 	// RemoveUpdate removes the update identified by the given ID.
 	RemoveUpdate(ctx context.Context, token, id string) error
@@ -221,10 +221,10 @@ func (ots *otaService) ListThingUpdates(ctx context.Context, token, updateID str
 	return ots.updates.RetrieveThingUpdates(ctx, updateID, pm)
 }
 
-func (ots *otaService) RetryFailed(ctx context.Context, token, updateID string) error {
+func (ots *otaService) RetryFailed(ctx context.Context, token, updateID string) ([]string, error) {
 	u, err := ots.updates.RetrieveByID(ctx, updateID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	ar := domain.UserAccessReq{
@@ -233,16 +233,16 @@ func (ots *otaService) RetryFailed(ctx context.Context, token, updateID string) 
 		Action: domain.GroupEditor,
 	}
 	if err := ots.things.CanUserAccessGroup(ctx, ar); err != nil {
-		return err
+		return nil, err
 	}
 
 	failedThingIDs, err := ots.updates.RetrieveFailedThingIDs(ctx, updateID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if len(failedThingIDs) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	// A moved thing keeps its updates until the group change event is handled.
@@ -253,17 +253,17 @@ func (ots *otaService) RetryFailed(ctx context.Context, token, updateID string) 
 		Action:  domain.GroupEditor,
 	}
 	if err := ots.things.CanUserAccessThings(ctx, thingsReq); err != nil {
-		return err
+		return nil, err
 	}
 
 	thingIDs, err := ots.updates.RetryFailed(ctx, updateID, failedThingIDs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	ots.notify(u, thingIDs...)
 
-	return nil
+	return thingIDs, nil
 }
 
 func (ots *otaService) RemoveUpdate(ctx context.Context, token, id string) error {

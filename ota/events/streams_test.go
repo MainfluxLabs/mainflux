@@ -239,6 +239,10 @@ func TestRetryFailed(t *testing.T) {
 	err := env.base.ReportStatus(context.Background(), key, ota.StatusReport{UpdateID: u.ID, Status: ota.StatusFailed})
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+	orphanKey := domain.ThingKey{Type: domain.KeyTypeInternal, Value: orphanThingID}
+	err = env.base.ReportStatus(context.Background(), orphanKey, ota.StatusReport{UpdateID: orphanUpdate.ID, Status: ota.StatusFailed})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
 	cases := []struct {
 		desc      string
 		actor     users.User
@@ -246,6 +250,7 @@ func TestRetryFailed(t *testing.T) {
 		id        string
 		groupID   string
 		orgID     string
+		thingID   string
 		err       error
 		published bool
 	}{
@@ -270,8 +275,17 @@ func TestRetryFailed(t *testing.T) {
 			id:        u.ID,
 			groupID:   groupID,
 			orgID:     orgID,
+			thingID:   thingID,
 			err:       nil,
 			published: true,
+		},
+		{
+			desc:      "retry an update without failed things",
+			actor:     user,
+			token:     user.Email,
+			id:        u.ID,
+			err:       nil,
+			published: false,
 		},
 		{
 			desc:      "retry failed things of an update in a group whose org can't be looked up",
@@ -280,6 +294,7 @@ func TestRetryFailed(t *testing.T) {
 			id:        orphanUpdate.ID,
 			groupID:   orphanGroupID,
 			orgID:     "",
+			thingID:   orphanThingID,
 			err:       nil,
 			published: true,
 		},
@@ -287,14 +302,15 @@ func TestRetryFailed(t *testing.T) {
 
 	lastID := "0"
 	for _, tc := range cases {
-		err := env.svc.RetryFailed(env.identityCtx(tc.token), tc.token, tc.id)
+		_, err := env.svc.RetryFailed(env.identityCtx(tc.token), tc.token, tc.id)
 		msg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
 		assert.True(t, errors.Contains(err, tc.err), msg)
 
 		var expected map[string]any
 		if tc.published {
 			expected = updateEvent(events.OTAUpdateRetryFailed, tc.actor, tc.groupID, tc.orgID, map[string]any{
-				"id": tc.id,
+				"id":        tc.id,
+				"thing_ids": tc.thingID,
 			})
 		}
 

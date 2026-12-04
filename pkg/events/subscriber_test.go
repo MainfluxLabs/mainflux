@@ -440,7 +440,7 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 			Version:  "1.4.0",
 			ThingIDs: []string{"thing-id", "other-thing-id"},
 		},
-		events.OTAUpdateFailedRetried{ID: "update-id"},
+		events.OTAUpdateFailedRetried{ID: "update-id", ThingIDs: []string{"thing-id", "other-thing-id"}},
 		events.OTAUpdateRemoved{ID: "update-id"},
 	}
 

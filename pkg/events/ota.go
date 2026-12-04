@@ -52,7 +52,8 @@ func decodeOTAUpdateCreated(e redisEvent) OTAUpdateCreated {
 
 // OTAUpdateFailedRetried signals that an OTA update's failed things were sent the update again.
 type OTAUpdateFailedRetried struct {
-	ID string
+	ID       string
+	ThingIDs []string
 }
 
 func (e OTAUpdateFailedRetried) Operation() string {
@@ -61,12 +62,21 @@ func (e OTAUpdateFailedRetried) Operation() string {
 
 func (e OTAUpdateFailedRetried) Encode() map[string]any {
 	return redisEvent{
-		"id": e.ID,
+		"id":        e.ID,
+		"thing_ids": strings.Join(e.ThingIDs, ","),
 	}
 }
 
 func decodeOTAUpdateFailedRetried(e redisEvent) OTAUpdateFailedRetried {
-	return OTAUpdateFailedRetried{ID: e.field("id", "")}
+	var thingIDs []string
+	if ids := e.field("thing_ids", ""); ids != "" {
+		thingIDs = strings.Split(ids, ",")
+	}
+
+	return OTAUpdateFailedRetried{
+		ID:       e.field("id", ""),
+		ThingIDs: thingIDs,
+	}
 }
 
 // OTAUpdateRemoved signals that an OTA update has been removed.
