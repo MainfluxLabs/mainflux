@@ -1295,6 +1295,8 @@ components:
               time_field: "timestamp"
               time_format: "unix"
               time_location: "UTC"
+              lat_field: "gps.latitude"
+              lon_field: "gps.longitude"
         metadata:
           type: object
           example: { "key": "value" }

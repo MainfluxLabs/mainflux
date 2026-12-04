@@ -144,6 +144,9 @@ type Transformer struct {
 	TimeField    string   `json:"time_field"`
 	TimeFormat   string   `json:"time_format"`
 	TimeLocation string   `json:"time_location"`
+	LatField     string   `json:"lat_field"`
+	LonField     string   `json:"lon_field"`
+	LatLonField  string   `json:"lat_lon_field"`
 }
 
 // GroupMembership represents a group membership.
