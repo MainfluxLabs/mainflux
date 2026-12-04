@@ -110,7 +110,7 @@ func retryFailedEndpoint(svc ota.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.RetryFailed(ctx, req.token, req.id); err != nil {
+		if _, err := svc.RetryFailed(ctx, req.token, req.id); err != nil {
 			return nil, err
 		}
 

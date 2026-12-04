@@ -424,6 +424,24 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 		events.ScriptUpdated{ID: "script-id", Name: "name", Description: "description"},
 		events.ScriptRemoved{ID: "script-id"},
 		events.RuleRunRemoved{ID: "run-id"},
+		events.AlarmStatusUpdated{ID: "alarm-id", Status: "cleared"},
+		events.AlarmRemoved{ID: "alarm-id"},
+		events.ShadowDesiredStateUpdated{ThingID: "thing-id", Desired: metadata},
+		events.ShadowRemoved{ThingID: "thing-id"},
+		events.ThingFileCreated{ThingID: "thing-id", Name: "name", Class: "class", Format: "bin", Metadata: metadata},
+		events.ThingFileUpdated{ThingID: "thing-id", Name: "name", Class: "class", Format: "bin", Metadata: metadata},
+		events.ThingFileRemoved{ThingID: "thing-id", Name: "name", Class: "class", Format: "bin"},
+		events.GroupFileCreated{Name: "name", Class: "class", Format: "bin", Metadata: metadata},
+		events.GroupFileUpdated{Name: "name", Class: "class", Format: "bin", Metadata: metadata},
+		events.GroupFileRemoved{Name: "name", Class: "class", Format: "bin"},
+		events.OTAUpdateCreated{
+			ID:       "update-id",
+			FileName: "fw.bin",
+			Version:  "1.4.0",
+			ThingIDs: []string{"thing-id", "other-thing-id"},
+		},
+		events.OTAUpdateFailedRetried{ID: "update-id", ThingIDs: []string{"thing-id", "other-thing-id"}},
+		events.OTAUpdateRemoved{ID: "update-id"},
 	}
 
 	for _, action := range actions {

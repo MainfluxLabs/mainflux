@@ -113,6 +113,10 @@ func (urm *updateRepositoryMock) Remove(_ context.Context, id string) error {
 	urm.mu.Lock()
 	defer urm.mu.Unlock()
 
+	if _, ok := urm.updates[id]; !ok {
+		return dbutil.ErrNotFound
+	}
+
 	delete(urm.updates, id)
 	for k, tu := range urm.thingUpdates {
 		if tu.UpdateID == id {

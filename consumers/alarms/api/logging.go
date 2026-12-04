@@ -93,7 +93,7 @@ func (lm loggingMiddleware) UpdateAlarmStatus(ctx context.Context, token, id, st
 	return lm.svc.UpdateAlarmStatus(ctx, token, id, status)
 }
 
-func (lm loggingMiddleware) RemoveAlarms(ctx context.Context, token string, id ...string) (err error) {
+func (lm loggingMiddleware) RemoveAlarms(ctx context.Context, token string, id ...string) (response []alarms.Alarm, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method remove_alarms by user %s, alarm id %s took %s to complete", email, id, time.Since(begin))

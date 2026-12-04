@@ -99,7 +99,7 @@ func removeAlarmsEndpoint(svc alarms.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.RemoveAlarms(ctx, req.token, req.AlarmIDs...); err != nil {
+		if _, err := svc.RemoveAlarms(ctx, req.token, req.AlarmIDs...); err != nil {
 			return nil, err
 		}
 

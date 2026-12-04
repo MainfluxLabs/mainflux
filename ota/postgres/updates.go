@@ -174,8 +174,18 @@ func (ur updateRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 func (ur updateRepository) Remove(ctx context.Context, id string) error {
 	q := `DELETE FROM updates WHERE id = :id;`
 
-	if _, err := ur.db.NamedExecContext(ctx, q, map[string]any{"id": id}); err != nil {
+	res, err := ur.db.NamedExecContext(ctx, q, map[string]any{"id": id})
+	if err != nil {
 		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	cnt, err := res.RowsAffected()
+	if err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	if cnt == 0 {
+		return dbutil.ErrNotFound
 	}
 
 	return nil

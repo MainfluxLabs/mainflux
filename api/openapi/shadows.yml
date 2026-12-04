@@ -65,6 +65,8 @@ paths:
           description: Missing or invalid access token provided.
         "403":
           description: Failed to perform authorization over the entity.
+        "404":
+          description: Shadow does not exist.
         "500":
           $ref: "#/components/responses/ServiceError"
 

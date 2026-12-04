@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/MainfluxLabs/mainflux/logger"
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	pkgmocks "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
@@ -174,6 +175,12 @@ func TestRemoveShadow(t *testing.T) {
 			token:   token,
 			thingID: thingID,
 			err:     nil,
+		},
+		{
+			desc:    "remove already removed shadow",
+			token:   token,
+			thingID: thingID,
+			err:     dbutil.ErrNotFound,
 		},
 	}
 
