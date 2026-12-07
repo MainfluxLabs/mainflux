@@ -72,6 +72,8 @@ func TestListSenMLMessages(t *testing.T) {
 	dataMsgs := []senml.Message{}
 	queryMsgs := []senml.Message{}
 
+	lat := 45.07
+	lon := 7.68
 	now := int64(time.Now().Unix())
 	for i := 0; i < msgsNum; i++ {
 		// Mix possible values as well as value sum.
@@ -82,6 +84,8 @@ func TestListSenMLMessages(t *testing.T) {
 		switch count {
 		case 0:
 			msg.Value = &v
+			msg.Lat = &lat
+			msg.Lon = &lon
 			valueMsgs = append(valueMsgs, msg)
 		case 1:
 			msg.BoolValue = &vb
@@ -124,7 +128,12 @@ func TestListSenMLMessages(t *testing.T) {
 			Subtopic:    m.Subtopic,
 			Protocol:    m.Protocol,
 			ContentType: senml.JSON,
-			Records:     []*protomfx.Record{{Payload: payload}},
+			Records: []*protomfx.Record{
+				{
+					Payload:  payload,
+					Location: m.Location(),
+				},
+			},
 		}
 
 		err = writer.ConsumeMessage(subject, pm)

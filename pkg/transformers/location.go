@@ -1,7 +1,7 @@
 // Copyright (c) Mainflux
 // SPDX-License-Identifier: Apache-2.0
 
-package json
+package transformers
 
 import (
 	"math"
@@ -16,8 +16,8 @@ const (
 	maxLongitude = 180
 )
 
-// parseLatLon parses a "latitude,longitude" string value.
-func parseLatLon(val any) *protomfx.Location {
+// ParseLatLon parses a "latitude,longitude" string value.
+func ParseLatLon(val any) *protomfx.Location {
 	str, ok := val.(string)
 	if !ok {
 		return nil
@@ -29,11 +29,11 @@ func parseLatLon(val any) *protomfx.Location {
 		return nil
 	}
 
-	return parseLocation(parts[0], parts[1])
+	return ParseLocation(parts[0], parts[1])
 }
 
-// parseLocation parses number or numeric string latitude and longitude values.
-func parseLocation(latVal, lonVal any) *protomfx.Location {
+// ParseLocation parses number or numeric string latitude and longitude values.
+func ParseLocation(latVal, lonVal any) *protomfx.Location {
 	lat, ok := parseCoordinate(latVal)
 	if !ok {
 		return nil

@@ -10,6 +10,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
+	"github.com/MainfluxLabs/mainflux/pkg/transformers"
 )
 
 var (
@@ -103,7 +104,7 @@ func transformLocation(payload map[string]any, transformer domain.Transformer) *
 			return nil
 		}
 
-		return parseLatLon(val)
+		return transformers.ParseLatLon(val)
 	}
 
 	if transformer.LatField == "" || transformer.LonField == "" {
@@ -116,7 +117,7 @@ func transformLocation(payload map[string]any, transformer domain.Transformer) *
 		return nil
 	}
 
-	return parseLocation(lat, lon)
+	return transformers.ParseLocation(lat, lon)
 }
 
 // findFieldValue returns the value at the dot-separated path, reading the first item of arrays.

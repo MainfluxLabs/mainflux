@@ -6,6 +6,7 @@ package senml
 import (
 	"encoding/json"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/pkg/transformers"
@@ -31,7 +32,8 @@ var formats = map[string]senml.Format{
 
 // TransformPayload converts a SenML pack into one record per normalized SenML record.
 // Records without a time value are assigned the created timestamp.
-func TransformPayload(contentType string, payload []byte, created int64) ([]*protomfx.Record, error) {
+// The location of a time is set on all records with that time.
+func TransformPayload(transformer domain.Transformer, contentType string, payload []byte, created int64) ([]*protomfx.Record, error) {
 	format, ok := formats[contentType]
 	if !ok {
 		format = formats[JSON]
@@ -82,5 +84,74 @@ func TransformPayload(contentType string, payload []byte, created int64) ([]*pro
 		}
 	}
 
+	locations := transformLocations(records, normalized.Records, transformer)
+	for _, record := range records {
+		record.Location = locations[record.Time]
+	}
+
 	return records, nil
+}
+
+// transformLocations returns locations by record time.
+func transformLocations(records []*protomfx.Record, senmlRecords []senml.Record, transformer domain.Transformer) map[int64]*protomfx.Location {
+	if transformer.LatLonField != "" {
+		return findLatLonLocations(records, senmlRecords, transformer.LatLonField)
+	}
+
+	if transformer.LatField == "" || transformer.LonField == "" {
+		return nil
+	}
+
+	return findPairLocations(records, senmlRecords, transformer.LatField, transformer.LonField)
+}
+
+func findLatLonLocations(records []*protomfx.Record, senmlRecords []senml.Record, latLonField string) map[int64]*protomfx.Location {
+	locations := make(map[int64]*protomfx.Location)
+	for i, v := range senmlRecords {
+		if v.Name != latLonField {
+			continue
+		}
+
+		locations[records[i].Time] = transformers.ParseLatLon(recordValue(v))
+	}
+
+	return locations
+}
+
+func findPairLocations(records []*protomfx.Record, senmlRecords []senml.Record, latField, lonField string) map[int64]*protomfx.Location {
+	lats := make(map[int64]any)
+	lons := make(map[int64]any)
+	for i, v := range senmlRecords {
+		switch v.Name {
+		case latField:
+			lats[records[i].Time] = recordValue(v)
+		case lonField:
+			lons[records[i].Time] = recordValue(v)
+		}
+	}
+
+	locations := make(map[int64]*protomfx.Location)
+	for t, lat := range lats {
+		lon, ok := lons[t]
+		if !ok {
+			continue
+		}
+
+		locations[t] = transformers.ParseLocation(lat, lon)
+	}
+
+	return locations
+}
+
+// recordValue returns the numeric or string value of a record.
+func recordValue(record senml.Record) any {
+	if record.Value != nil {
+		return *record.Value
+	}
+
+	if record.StringValue != nil {
+		return *record.StringValue
+	}
+
+	return nil
 }
