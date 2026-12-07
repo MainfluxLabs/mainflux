@@ -11,8 +11,8 @@ from the message broker and serves the stored commands over HTTP.
 | `id`             | Command ID (UUID), assigned when the command is stored                              |
 | `recipient_type` | `thing` for a command sent to a single thing, `group` for one sent to a group       |
 | `recipient_id`   | ID of the thing or group the command was sent to                                    |
-| `sender_type`    | `thing` for a command sent by a thing, `system` for one sent by a platform service  |
-| `sender_id`      | ID of the sending thing; empty for `system` commands                                |
+| `sender_type`    | `user`, `thing` or `system` (a platform service) - who sent the command             |
+| `sender_id`      | ID of the sending user or thing; empty for `system` commands                        |
 | `subtopic`       | Command subtopic                                                                    |
 | `protocol`       | Protocol or service the command was sent with (`http`, `mqtt`, `certs`, `shadows`…) |
 | `payload`        | Command payload, stored as sent                                                     |

@@ -90,7 +90,6 @@ func (cs *commandsService) ConsumeCommand(subject string, cmd protomfx.Command) 
 		RecipientType: RecipientThing,
 		RecipientID:   thingID,
 		SenderType:    SenderSystem,
-		SenderID:      cmd.ThingId,
 		Subtopic:      cmd.Subtopic,
 		Protocol:      cmd.Protocol,
 		Payload:       cmd.Payload,
@@ -103,8 +102,13 @@ func (cs *commandsService) ConsumeCommand(subject string, cmd protomfx.Command) 
 		c.RecipientID = groupID
 	}
 
-	if cmd.ThingId != "" {
+	switch {
+	case cmd.UserId != "":
+		c.SenderType = SenderUser
+		c.SenderID = cmd.UserId
+	case cmd.ThingId != "":
 		c.SenderType = SenderThing
+		c.SenderID = cmd.ThingId
 	}
 
 	return cs.commands.Save(context.Background(), c)

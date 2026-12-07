@@ -13,6 +13,8 @@ const (
 )
 
 const (
+	// SenderUser marks a command sent by a user with their token.
+	SenderUser = "user"
 	// SenderThing marks a command sent by a thing with its thing key.
 	SenderThing = "thing"
 	// SenderSystem marks a command sent by a platform service, such as certs or shadows.

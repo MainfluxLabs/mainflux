@@ -91,7 +91,7 @@ func newEnv(t *testing.T) testEnv {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = pub.Close() })
 
-	svc := shadows.New(tc, shmocks.NewShadowRepository(), shmocks.NewCommandPublisher(), logger.NewMock())
+	svc := shadows.New(tc, ac, shmocks.NewShadowRepository(), shmocks.NewCommandPublisher(), logger.NewMock())
 
 	return testEnv{
 		svc:  shevents.NewEventStoreMiddleware(svc, tc, pub),
