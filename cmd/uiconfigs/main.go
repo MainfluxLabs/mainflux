@@ -46,49 +46,49 @@ const (
 	svcName      = "uiconfigs"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel              = "error"
-	defDBHost                = "localhost"
-	defDBPort                = "5432"
-	defDBUser                = "mainflux"
-	defDBPass                = "mainflux"
-	defDB                    = svcName
-	defDBSSLMode             = "disable"
-	defDBSSLCert             = ""
-	defDBSSLKey              = ""
-	defDBSSLRootCert         = ""
-	defClientTLS             = "false"
-	defCACerts               = ""
-	defHTTPPort              = "9029"
-	defJaegerURL             = ""
-	defServerCert            = ""
-	defServerKey             = ""
-	defThingsAuthGRPCURL     = "localhost:8183"
-	defThingsAuthGRPCTimeout = "1s"
-	defAuthGRPCURL           = "localhost:8181"
-	defAuthGRPCTimeout       = "1s"
-	defESURL                 = "redis://localhost:6379/0"
+	defLogLevel          = "error"
+	defDBHost            = "localhost"
+	defDBPort            = "5432"
+	defDBUser            = "mainflux"
+	defDBPass            = "mainflux"
+	defDB                = svcName
+	defDBSSLMode         = "disable"
+	defDBSSLCert         = ""
+	defDBSSLKey          = ""
+	defDBSSLRootCert     = ""
+	defClientTLS         = "false"
+	defCACerts           = ""
+	defHTTPPort          = "9029"
+	defJaegerURL         = ""
+	defServerCert        = ""
+	defServerKey         = ""
+	defThingsGRPCURL     = "localhost:8183"
+	defThingsGRPCTimeout = "1s"
+	defAuthGRPCURL       = "localhost:8181"
+	defAuthGRPCTimeout   = "1s"
+	defESURL             = "redis://localhost:6379/0"
 
-	envLogLevel              = "MF_UI_CONFIGS_LOG_LEVEL"
-	envDBHost                = "MF_UI_CONFIGS_DB_HOST"
-	envDBPort                = "MF_UI_CONFIGS_DB_PORT"
-	envDBUser                = "MF_UI_CONFIGS_DB_USER"
-	envDBPass                = "MF_UI_CONFIGS_DB_PASS"
-	envDB                    = "MF_UI_CONFIGS_DB"
-	envDBSSLMode             = "MF_UI_CONFIGS_DB_SSL_MODE"
-	envDBSSLCert             = "MF_UI_CONFIGS_DB_SSL_CERT"
-	envDBSSLKey              = "MF_UI_CONFIGS_DB_SSL_KEY"
-	envDBSSLRootCert         = "MF_UI_CONFIGS_DB_SSL_ROOT_CERT"
-	envClientTLS             = "MF_UI_CONFIGS_CLIENT_TLS"
-	envCACerts               = "MF_UI_CONFIGS_CA_CERTS"
-	envHTTPPort              = "MF_UI_CONFIGS_HTTP_PORT"
-	envServerCert            = "MF_UI_CONFIGS_SERVER_CERT"
-	envServerKey             = "MF_UI_CONFIGS_SERVER_KEY"
-	envJaegerURL             = "MF_JAEGER_URL"
-	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL                 = "MF_UI_CONFIGS_ES_URL"
+	envLogLevel          = "MF_UI_CONFIGS_LOG_LEVEL"
+	envDBHost            = "MF_UI_CONFIGS_DB_HOST"
+	envDBPort            = "MF_UI_CONFIGS_DB_PORT"
+	envDBUser            = "MF_UI_CONFIGS_DB_USER"
+	envDBPass            = "MF_UI_CONFIGS_DB_PASS"
+	envDB                = "MF_UI_CONFIGS_DB"
+	envDBSSLMode         = "MF_UI_CONFIGS_DB_SSL_MODE"
+	envDBSSLCert         = "MF_UI_CONFIGS_DB_SSL_CERT"
+	envDBSSLKey          = "MF_UI_CONFIGS_DB_SSL_KEY"
+	envDBSSLRootCert     = "MF_UI_CONFIGS_DB_SSL_ROOT_CERT"
+	envClientTLS         = "MF_UI_CONFIGS_CLIENT_TLS"
+	envCACerts           = "MF_UI_CONFIGS_CA_CERTS"
+	envHTTPPort          = "MF_UI_CONFIGS_HTTP_PORT"
+	envServerCert        = "MF_UI_CONFIGS_SERVER_CERT"
+	envServerKey         = "MF_UI_CONFIGS_SERVER_KEY"
+	envJaegerURL         = "MF_JAEGER_URL"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL             = "MF_UI_CONFIGS_ES_URL"
 )
 
 type config struct {
@@ -171,9 +171,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsAuthGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
 
 	authGRPCTimeout, err := time.ParseDuration(mainflux.Env(envAuthGRPCTimeout, defAuthGRPCTimeout))
@@ -204,7 +204,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
+		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
 		ClientName: clients.Things,
 	}
 
@@ -222,7 +222,7 @@ func loadConfig() config {
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
-		thingsGRPCTimeout: thingsAuthGRPCTimeout,
+		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
 		esURL:             mainflux.Env(envESURL, defESURL),
 	}

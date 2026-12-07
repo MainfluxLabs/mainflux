@@ -60,8 +60,8 @@ const (
 	defWSTargetPort          = "8080"
 	defWSTargetPath          = "/mqtt"
 	defWSPort                = "8285"
-	defThingsAuthGRPCURL     = "localhost:8183"
-	defThingsAuthGRPCTimeout = "1s"
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
 	defBrokerURL             = "nats://localhost:4222"
 	defJaegerURL             = ""
 	defClientTLS             = "false"
@@ -94,8 +94,8 @@ const (
 	envWSTargetPort          = "MF_MQTT_ADAPTER_WS_TARGET_PORT"
 	envWSTargetPath          = "MF_MQTT_ADAPTER_WS_TARGET_PATH"
 	envWSPort                = "MF_MQTT_ADAPTER_WS_PORT"
-	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
 	envBrokerURL             = "MF_BROKER_URL"
 	envJaegerURL             = "MF_JAEGER_URL"
 	envClientTLS             = "MF_MQTT_ADAPTER_CLIENT_TLS"
@@ -264,9 +264,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
 
 	mqttTimeout, err := time.ParseDuration(mainflux.Env(envForwarderTimeout, defForwarderTimeout))
@@ -302,7 +302,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
+		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
 		ClientName: clients.Things,
 	}
 

@@ -46,31 +46,31 @@ const (
 	svcName      = "smtp-notifier"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel              = "error"
-	defFromAddr              = ""
-	defJaegerURL             = ""
-	defBrokerURL             = "nats://localhost:4222"
-	defDBHost                = "localhost"
-	defDBPort                = "5432"
-	defDBUser                = "mainflux"
-	defDBPass                = "mainflux"
-	defDB                    = "smtp-notifiers"
-	defDBSSLMode             = "disable"
-	defDBSSLCert             = ""
-	defDBSSLKey              = ""
-	defDBSSLRootCert         = ""
-	defThingsTLS             = "false"
-	defThingsCACerts         = ""
-	defHTTPPort              = "9023"
-	defServerCert            = ""
-	defServerKey             = ""
-	defThingsAuthGRPCURL     = "localhost:8183"
-	defThingsAuthGRPCTimeout = "1s"
-	defAuthGRPCURL           = "localhost:8181"
-	defAuthGRPCTimeout       = "1s"
-	defESURL                 = "redis://localhost:6379/0"
-	defESStreamMaxLen        = "100000"
-	defESBufferSize          = "10000"
+	defLogLevel          = "error"
+	defFromAddr          = ""
+	defJaegerURL         = ""
+	defBrokerURL         = "nats://localhost:4222"
+	defDBHost            = "localhost"
+	defDBPort            = "5432"
+	defDBUser            = "mainflux"
+	defDBPass            = "mainflux"
+	defDB                = "smtp-notifiers"
+	defDBSSLMode         = "disable"
+	defDBSSLCert         = ""
+	defDBSSLKey          = ""
+	defDBSSLRootCert     = ""
+	defThingsTLS         = "false"
+	defThingsCACerts     = ""
+	defHTTPPort          = "9023"
+	defServerCert        = ""
+	defServerKey         = ""
+	defThingsGRPCURL     = "localhost:8183"
+	defThingsGRPCTimeout = "1s"
+	defAuthGRPCURL       = "localhost:8181"
+	defAuthGRPCTimeout   = "1s"
+	defESURL             = "redis://localhost:6379/0"
+	defESStreamMaxLen    = "100000"
+	defESBufferSize      = "10000"
 
 	defEmailHost         = "localhost"
 	defEmailPort         = "25"
@@ -84,31 +84,31 @@ const (
 	defThingPath = ""
 	defRulePath  = ""
 
-	envLogLevel              = "MF_SMTP_NOTIFIER_LOG_LEVEL"
-	envFromAddr              = "MF_SMTP_NOTIFIER_FROM_ADDR"
-	envJaegerURL             = "MF_JAEGER_URL"
-	envBrokerURL             = "MF_BROKER_URL"
-	envDBHost                = "MF_SMTP_NOTIFIER_DB_HOST"
-	envDBPort                = "MF_SMTP_NOTIFIER_DB_PORT"
-	envDBUser                = "MF_SMTP_NOTIFIER_DB_USER"
-	envDBPass                = "MF_SMTP_NOTIFIER_DB_PASS"
-	envDB                    = "MF_SMTP_NOTIFIER_DB"
-	envDBSSLMode             = "MF_SMTP_NOTIFIER_DB_SSL_MODE"
-	envDBSSLCert             = "MF_SMTP_NOTIFIER_DB_SSL_CERT"
-	envDBSSLKey              = "MF_SMTP_NOTIFIER_DB_SSL_KEY"
-	envDBSSLRootCert         = "MF_SMTP_NOTIFIER_DB_SSL_ROOT_CERT"
-	envThingsTLS             = "MF_SMTP_NOTIFIER_THINGS_TLS"
-	envThingsCACerts         = "MF_SMTP_NOTIFIER_THINGS_CA_CERTS"
-	envHTTPPort              = "MF_SMTP_NOTIFIER_PORT"
-	envServerCert            = "MF_SMTP_NOTIFIER_SERVER_CERT"
-	envServerKey             = "MF_SMTP_NOTIFIER_SERVER_KEY"
-	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL                 = "MF_SMTP_NOTIFIER_ES_URL"
-	envESStreamMaxLen        = "MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN"
-	envESBufferSize          = "MF_SMTP_NOTIFIER_ES_BUFFER_SIZE"
+	envLogLevel          = "MF_SMTP_NOTIFIER_LOG_LEVEL"
+	envFromAddr          = "MF_SMTP_NOTIFIER_FROM_ADDR"
+	envJaegerURL         = "MF_JAEGER_URL"
+	envBrokerURL         = "MF_BROKER_URL"
+	envDBHost            = "MF_SMTP_NOTIFIER_DB_HOST"
+	envDBPort            = "MF_SMTP_NOTIFIER_DB_PORT"
+	envDBUser            = "MF_SMTP_NOTIFIER_DB_USER"
+	envDBPass            = "MF_SMTP_NOTIFIER_DB_PASS"
+	envDB                = "MF_SMTP_NOTIFIER_DB"
+	envDBSSLMode         = "MF_SMTP_NOTIFIER_DB_SSL_MODE"
+	envDBSSLCert         = "MF_SMTP_NOTIFIER_DB_SSL_CERT"
+	envDBSSLKey          = "MF_SMTP_NOTIFIER_DB_SSL_KEY"
+	envDBSSLRootCert     = "MF_SMTP_NOTIFIER_DB_SSL_ROOT_CERT"
+	envThingsTLS         = "MF_SMTP_NOTIFIER_THINGS_TLS"
+	envThingsCACerts     = "MF_SMTP_NOTIFIER_THINGS_CA_CERTS"
+	envHTTPPort          = "MF_SMTP_NOTIFIER_PORT"
+	envServerCert        = "MF_SMTP_NOTIFIER_SERVER_CERT"
+	envServerKey         = "MF_SMTP_NOTIFIER_SERVER_KEY"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL             = "MF_SMTP_NOTIFIER_ES_URL"
+	envESStreamMaxLen    = "MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN"
+	envESBufferSize      = "MF_SMTP_NOTIFIER_ES_BUFFER_SIZE"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -231,9 +231,9 @@ func main() {
 }
 
 func loadConfig() config {
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
 
 	thingsTLS, err := strconv.ParseBool(mainflux.Env(envThingsTLS, defThingsTLS))
@@ -279,7 +279,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  thingsTLS,
 		CaCerts:    mainflux.Env(envThingsCACerts, defThingsCACerts),
-		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
+		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
 		ClientName: clients.Things,
 	}
 

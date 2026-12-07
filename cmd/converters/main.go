@@ -33,27 +33,27 @@ const (
 	stopWaitTime = 5 * time.Second
 	svcName      = "converters"
 
-	defLogLevel              = "error"
-	defClientTLS             = "false"
-	defCACerts               = ""
-	defPort                  = "8180"
-	defJaegerURL             = ""
-	defBrokerURL             = "nats://localhost:4222"
-	defThingsAuthGRPCURL     = "localhost:8183"
-	defThingsAuthGRPCTimeout = "1s"
-	defAuthGRPCURL           = "localhost:8181"
-	defAuthGRPCTimeout       = "1s"
+	defLogLevel          = "error"
+	defClientTLS         = "false"
+	defCACerts           = ""
+	defPort              = "8180"
+	defJaegerURL         = ""
+	defBrokerURL         = "nats://localhost:4222"
+	defThingsGRPCURL     = "localhost:8183"
+	defThingsGRPCTimeout = "1s"
+	defAuthGRPCURL       = "localhost:8181"
+	defAuthGRPCTimeout   = "1s"
 
-	envLogLevel              = "MF_CONVERTERS_LOG_LEVEL"
-	envClientTLS             = "MF_CONVERTERS_CLIENT_TLS"
-	envCACerts               = "MF_CONVERTERS_CA_CERTS"
-	envPort                  = "MF_CONVERTERS_PORT"
-	envJaegerURL             = "MF_JAEGER_URL"
-	envBrokerURL             = "MF_BROKER_URL"
-	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envLogLevel          = "MF_CONVERTERS_LOG_LEVEL"
+	envClientTLS         = "MF_CONVERTERS_CLIENT_TLS"
+	envCACerts           = "MF_CONVERTERS_CA_CERTS"
+	envPort              = "MF_CONVERTERS_PORT"
+	envJaegerURL         = "MF_JAEGER_URL"
+	envBrokerURL         = "MF_BROKER_URL"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 )
 
 type config struct {
@@ -151,9 +151,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
 
 	httpConfig := servers.Config{
@@ -170,7 +170,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
+		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
 		ClientName: clients.Things,
 	}
 

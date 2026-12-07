@@ -30,7 +30,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_JAEGER_URL`                 | Jaeger server URL for distributed tracing. Leave empty to disable tracing.        |                          |
 | `MF_AUTH_ES_URL`                | Event store (Redis) URL                                                           | redis://localhost:6379/0 |
 | `MF_AUTH_GRPC_TIMEOUT`          | Timeout for outgoing gRPC calls (Things and Users services)                       | 1s                       |
-| `MF_THINGS_AUTH_GRPC_URL`       | Things service auth gRPC URL                                                      | localhost:8183           |
+| `MF_THINGS_GRPC_URL`            | Things service auth gRPC URL                                                      | localhost:8183           |
 | `MF_THINGS_CLIENT_TLS`          | Enable TLS for Things gRPC connection                                             | false                    |
 | `MF_THINGS_CA_CERTS`            | Path to trusted CAs in PEM format for Things gRPC TLS                             |                          |
 | `MF_USERS_GRPC_URL`             | Users service gRPC URL                                                            | localhost:8184           |

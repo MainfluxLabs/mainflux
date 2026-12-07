@@ -42,51 +42,51 @@ const (
 	svcName      = "postgres-reader"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel              = "error"
-	defPort                  = "8180"
-	defGRPCPort              = "8186"
-	defGRPCServerCert        = ""
-	defGRPCServerKey         = ""
-	defClientTLS             = "false"
-	defCACerts               = ""
-	defDBHost                = "localhost"
-	defDBPort                = "5432"
-	defDBUser                = "mainflux"
-	defDBPass                = "mainflux"
-	defDB                    = "mainflux"
-	defDBSSLMode             = "disable"
-	defDBSSLCert             = ""
-	defDBSSLKey              = ""
-	defDBSSLRootCert         = ""
-	defJaegerURL             = ""
-	defThingsAuthGRPCURL     = "localhost:8183"
-	defThingsAuthGRPCTimeout = "1s"
-	defAuthGRPCURL           = "localhost:8181"
-	defAuthGRPCTimeout       = "1s"
-	defESURL                 = "redis://localhost:6379/0"
+	defLogLevel          = "error"
+	defPort              = "8180"
+	defGRPCPort          = "8186"
+	defGRPCServerCert    = ""
+	defGRPCServerKey     = ""
+	defClientTLS         = "false"
+	defCACerts           = ""
+	defDBHost            = "localhost"
+	defDBPort            = "5432"
+	defDBUser            = "mainflux"
+	defDBPass            = "mainflux"
+	defDB                = "mainflux"
+	defDBSSLMode         = "disable"
+	defDBSSLCert         = ""
+	defDBSSLKey          = ""
+	defDBSSLRootCert     = ""
+	defJaegerURL         = ""
+	defThingsGRPCURL     = "localhost:8183"
+	defThingsGRPCTimeout = "1s"
+	defAuthGRPCURL       = "localhost:8181"
+	defAuthGRPCTimeout   = "1s"
+	defESURL             = "redis://localhost:6379/0"
 
-	envLogLevel              = "MF_POSTGRES_READER_LOG_LEVEL"
-	envPort                  = "MF_POSTGRES_READER_PORT"
-	envGRPCPort              = "MF_POSTGRES_READER_GRPC_PORT"
-	envGRPCServerCert        = "MF_POSTGRES_READER_GRPC_SERVER_CERT"
-	envGRPCServerKey         = "MF_POSTGRES_READER_GRPC_SERVER_KEY"
-	envClientTLS             = "MF_POSTGRES_READER_CLIENT_TLS"
-	envCACerts               = "MF_POSTGRES_READER_CA_CERTS"
-	envDBHost                = "MF_POSTGRES_READER_DB_HOST"
-	envDBPort                = "MF_POSTGRES_READER_DB_PORT"
-	envDBUser                = "MF_POSTGRES_READER_DB_USER"
-	envDBPass                = "MF_POSTGRES_READER_DB_PASS"
-	envDB                    = "MF_POSTGRES_READER_DB"
-	envDBSSLMode             = "MF_POSTGRES_READER_DB_SSL_MODE"
-	envDBSSLCert             = "MF_POSTGRES_READER_DB_SSL_CERT"
-	envDBSSLKey              = "MF_POSTGRES_READER_DB_SSL_KEY"
-	envDBSSLRootCert         = "MF_POSTGRES_READER_DB_SSL_ROOT_CERT"
-	envJaegerURL             = "MF_JAEGER_URL"
-	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL                 = "MF_POSTGRES_READER_ES_URL"
+	envLogLevel          = "MF_POSTGRES_READER_LOG_LEVEL"
+	envPort              = "MF_POSTGRES_READER_PORT"
+	envGRPCPort          = "MF_POSTGRES_READER_GRPC_PORT"
+	envGRPCServerCert    = "MF_POSTGRES_READER_GRPC_SERVER_CERT"
+	envGRPCServerKey     = "MF_POSTGRES_READER_GRPC_SERVER_KEY"
+	envClientTLS         = "MF_POSTGRES_READER_CLIENT_TLS"
+	envCACerts           = "MF_POSTGRES_READER_CA_CERTS"
+	envDBHost            = "MF_POSTGRES_READER_DB_HOST"
+	envDBPort            = "MF_POSTGRES_READER_DB_PORT"
+	envDBUser            = "MF_POSTGRES_READER_DB_USER"
+	envDBPass            = "MF_POSTGRES_READER_DB_PASS"
+	envDB                = "MF_POSTGRES_READER_DB"
+	envDBSSLMode         = "MF_POSTGRES_READER_DB_SSL_MODE"
+	envDBSSLCert         = "MF_POSTGRES_READER_DB_SSL_CERT"
+	envDBSSLKey          = "MF_POSTGRES_READER_DB_SSL_KEY"
+	envDBSSLRootCert     = "MF_POSTGRES_READER_DB_SSL_ROOT_CERT"
+	envJaegerURL         = "MF_JAEGER_URL"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL             = "MF_POSTGRES_READER_ES_URL"
 )
 
 type config struct {
@@ -199,9 +199,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
 
 	authGRPCTimeout, err := time.ParseDuration(mainflux.Env(envAuthGRPCTimeout, defAuthGRPCTimeout))
@@ -212,7 +212,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
+		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
 		ClientName: clients.Things,
 	}
 

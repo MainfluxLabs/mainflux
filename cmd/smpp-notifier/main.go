@@ -45,31 +45,31 @@ const (
 	svcName      = "smpp-notifier"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel              = "error"
-	defSourceAddr            = ""
-	defJaegerURL             = ""
-	defBrokerURL             = "nats://localhost:4222"
-	defDBHost                = "localhost"
-	defDBPort                = "5432"
-	defDBUser                = "mainflux"
-	defDBPass                = "mainflux"
-	defDB                    = "smpp-notifiers"
-	defDBSSLMode             = "disable"
-	defDBSSLCert             = ""
-	defDBSSLKey              = ""
-	defDBSSLRootCert         = ""
-	defThingsTLS             = "false"
-	defThingsCACerts         = ""
-	defHTTPPort              = "9024"
-	defServerCert            = ""
-	defServerKey             = ""
-	defThingsAuthGRPCURL     = "localhost:8183"
-	defThingsAuthGRPCTimeout = "1s"
-	defAuthGRPCURL           = "localhost:8181"
-	defAuthGRPCTimeout       = "1s"
-	defESURL                 = "redis://localhost:6379/0"
-	defESStreamMaxLen        = "100000"
-	defESBufferSize          = "10000"
+	defLogLevel          = "error"
+	defSourceAddr        = ""
+	defJaegerURL         = ""
+	defBrokerURL         = "nats://localhost:4222"
+	defDBHost            = "localhost"
+	defDBPort            = "5432"
+	defDBUser            = "mainflux"
+	defDBPass            = "mainflux"
+	defDB                = "smpp-notifiers"
+	defDBSSLMode         = "disable"
+	defDBSSLCert         = ""
+	defDBSSLKey          = ""
+	defDBSSLRootCert     = ""
+	defThingsTLS         = "false"
+	defThingsCACerts     = ""
+	defHTTPPort          = "9024"
+	defServerCert        = ""
+	defServerKey         = ""
+	defThingsGRPCURL     = "localhost:8183"
+	defThingsGRPCTimeout = "1s"
+	defAuthGRPCURL       = "localhost:8181"
+	defAuthGRPCTimeout   = "1s"
+	defESURL             = "redis://localhost:6379/0"
+	defESStreamMaxLen    = "100000"
+	defESBufferSize      = "10000"
 
 	defSMPPAddress    = ""
 	defSMPPUsername   = ""
@@ -80,31 +80,31 @@ const (
 	defSMPPSrcAddrNPI = "0"
 	defSMPPDstAddrNPI = "0"
 
-	envLogLevel              = "MF_SMPP_NOTIFIER_LOG_LEVEL"
-	envSourceAddr            = "MF_SMPP_NOTIFIER_SOURCE_ADDR"
-	envJaegerURL             = "MF_JAEGER_URL"
-	envBrokerURL             = "MF_BROKER_URL"
-	envDBHost                = "MF_SMPP_NOTIFIER_DB_HOST"
-	envDBPort                = "MF_SMPP_NOTIFIER_DB_PORT"
-	envDBUser                = "MF_SMPP_NOTIFIER_DB_USER"
-	envDBPass                = "MF_SMPP_NOTIFIER_DB_PASS"
-	envDB                    = "MF_SMPP_NOTIFIER_DB"
-	envDBSSLMode             = "MF_SMPP_NOTIFIER_DB_SSL_MODE"
-	envDBSSLCert             = "MF_SMPP_NOTIFIER_DB_SSL_CERT"
-	envDBSSLKey              = "MF_SMPP_NOTIFIER_DB_SSL_KEY"
-	envDBSSLRootCert         = "MF_SMPP_NOTIFIER_DB_SSL_ROOT_CERT"
-	envThingsTLS             = "MF_SMPP_NOTIFIER_THINGS_TLS"
-	envThingsCACerts         = "MF_SMPP_NOTIFIER_THINGS_CA_CERTS"
-	envHTTPPort              = "MF_SMPP_NOTIFIER_PORT"
-	envServerCert            = "MF_SMPP_NOTIFIER_SERVER_CERT"
-	envServerKey             = "MF_SMPP_NOTIFIER_SERVER_KEY"
-	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL                 = "MF_SMPP_NOTIFIER_ES_URL"
-	envESStreamMaxLen        = "MF_SMPP_NOTIFIER_ES_STREAM_MAXLEN"
-	envESBufferSize          = "MF_SMPP_NOTIFIER_ES_BUFFER_SIZE"
+	envLogLevel          = "MF_SMPP_NOTIFIER_LOG_LEVEL"
+	envSourceAddr        = "MF_SMPP_NOTIFIER_SOURCE_ADDR"
+	envJaegerURL         = "MF_JAEGER_URL"
+	envBrokerURL         = "MF_BROKER_URL"
+	envDBHost            = "MF_SMPP_NOTIFIER_DB_HOST"
+	envDBPort            = "MF_SMPP_NOTIFIER_DB_PORT"
+	envDBUser            = "MF_SMPP_NOTIFIER_DB_USER"
+	envDBPass            = "MF_SMPP_NOTIFIER_DB_PASS"
+	envDB                = "MF_SMPP_NOTIFIER_DB"
+	envDBSSLMode         = "MF_SMPP_NOTIFIER_DB_SSL_MODE"
+	envDBSSLCert         = "MF_SMPP_NOTIFIER_DB_SSL_CERT"
+	envDBSSLKey          = "MF_SMPP_NOTIFIER_DB_SSL_KEY"
+	envDBSSLRootCert     = "MF_SMPP_NOTIFIER_DB_SSL_ROOT_CERT"
+	envThingsTLS         = "MF_SMPP_NOTIFIER_THINGS_TLS"
+	envThingsCACerts     = "MF_SMPP_NOTIFIER_THINGS_CA_CERTS"
+	envHTTPPort          = "MF_SMPP_NOTIFIER_PORT"
+	envServerCert        = "MF_SMPP_NOTIFIER_SERVER_CERT"
+	envServerKey         = "MF_SMPP_NOTIFIER_SERVER_KEY"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL             = "MF_SMPP_NOTIFIER_ES_URL"
+	envESStreamMaxLen    = "MF_SMPP_NOTIFIER_ES_STREAM_MAXLEN"
+	envESBufferSize      = "MF_SMPP_NOTIFIER_ES_BUFFER_SIZE"
 
 	envSMPPAddress    = "MF_SMPP_ADDRESS"
 	envSMPPUsername   = "MF_SMPP_USERNAME"
@@ -223,9 +223,9 @@ func main() {
 }
 
 func loadConfig() config {
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
 
 	thingsTLS, err := strconv.ParseBool(mainflux.Env(envThingsTLS, defThingsTLS))
@@ -289,7 +289,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  thingsTLS,
 		CaCerts:    mainflux.Env(envThingsCACerts, defThingsCACerts),
-		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
+		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
 		ClientName: clients.Things,
 	}
 

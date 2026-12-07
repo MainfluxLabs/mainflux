@@ -68,7 +68,7 @@ const (
 	defInviteDuration          = "168h"
 	defUsersPlatformOwnerEmail = ""
 	defGRPCTimeout             = "1s"
-	defThingsAuthGRPCURL       = "localhost:8183"
+	defThingsGRPCURL           = "localhost:8183"
 	defThingsCACerts           = ""
 	defThingsClientTLS         = "false"
 	defUsersCACerts            = ""
@@ -109,7 +109,7 @@ const (
 	envMaxSessionDuration      = "MF_AUTH_MAX_SESSION_DURATION"
 	envInviteDuration          = "MF_INVITE_DURATION"
 	envUsersPlatformOwnerEmail = "MF_USERS_PLATFORM_OWNER_EMAIL"
-	envThingsAuthGRPCURL       = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsGRPCURL           = "MF_THINGS_GRPC_URL"
 	envThingsCACerts           = "MF_THINGS_CA_CERTS"
 	envThingsClientTLS         = "MF_THINGS_CLIENT_TLS"
 	envUsersGRPCURL            = "MF_USERS_GRPC_URL"
@@ -270,7 +270,7 @@ func loadConfig() config {
 	thingsConfig := clients.Config{
 		ClientTLS:  thingsClientTLS,
 		CaCerts:    mainflux.Env(envThingsCACerts, defThingsCACerts),
-		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
+		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
 		ClientName: clients.Things,
 	}
 

@@ -93,8 +93,8 @@ default values.
 | `MF_MODBUS_CA_CERTS`          | Path to trusted CAs in PEM format                                          |                          |
 | `MF_MODBUS_SERVER_CERT`       | Path to server certificate in PEM format                                   |                          |
 | `MF_MODBUS_SERVER_KEY`        | Path to server key in PEM format                                           |                          |
-| `MF_THINGS_AUTH_GRPC_URL`     | Things service Auth gRPC URL                                               | localhost:8183           |
-| `MF_THINGS_AUTH_GRPC_TIMEOUT` | Things service Auth gRPC request timeout in seconds                        | 1s                       |
+| `MF_THINGS_GRPC_URL`          | Things service Auth gRPC URL                                               | localhost:8183           |
+| `MF_THINGS_GRPC_TIMEOUT`      | Things service Auth gRPC request timeout in seconds                        | 1s                       |
 | `MF_MODBUS_ES_URL`            | Event store URL                                                            | redis://localhost:6379/0 |
 | `MF_MODBUS_ES_STREAM_MAXLEN`  | Approximate maximum number of entries kept in the event stream             | 100000                   |
 | `MF_MODBUS_ES_BUFFER_SIZE`    | Capacity of the in-memory buffer for events awaiting publishing            | 10000                    |
@@ -126,8 +126,8 @@ MF_MODBUS_DB_PORT=[Database host port] \
 MF_MODBUS_DB_USER=[Database user] \
 MF_MODBUS_DB_PASS=[Database password] \
 MF_MODBUS_DB=[Modbus database name] \
-MF_THINGS_AUTH_GRPC_URL=[Things service Auth gRPC URL] \
-MF_THINGS_AUTH_GRPC_TIMEOUT=[Things service Auth gRPC request timeout] \
+MF_THINGS_GRPC_URL=[Things service Auth gRPC URL] \
+MF_THINGS_GRPC_TIMEOUT=[Things service Auth gRPC request timeout] \
 $GOBIN/mainfluxlabs-modbus
 ```
 
