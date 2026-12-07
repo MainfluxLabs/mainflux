@@ -28,6 +28,7 @@ volumes:
   mainfluxlabs-downlinks-db-volume:
   mainfluxlabs-shadows-db-volume:
   mainfluxlabs-ota-db-volume:
+  mainfluxlabs-commands-db-volume:
   mainfluxlabs-modbus-db-volume:
   mainfluxlabs-alarms-db-volume:
   mainfluxlabs-rules-db-volume:
@@ -981,6 +982,50 @@ services:
       MF_BROKER_URL: ${MF_NATS_URL}
     ports:
       - ${MF_OTA_HTTP_PORT}:${MF_OTA_HTTP_PORT}
+    networks:
+      - mainfluxlabs-base-net
+
+  commands-db:
+    image: postgres:13.3-alpine
+    container_name: mainfluxlabs-commands-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${MF_COMMANDS_DB_USER}
+      POSTGRES_PASSWORD: ${MF_COMMANDS_DB_PASS}
+      POSTGRES_DB: ${MF_COMMANDS_DB}
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-commands-db-volume:/var/lib/postgresql/data
+
+  commands:
+    image: ${MF_RELEASE_PREFIX}/commands:${MF_RELEASE_TAG}
+    container_name: mainfluxlabs-commands
+    depends_on:
+      - things
+      - commands-db
+      - broker
+    restart: unless-stopped
+    environment:
+      MF_COMMANDS_LOG_LEVEL: ${MF_COMMANDS_LOG_LEVEL}
+      MF_COMMANDS_HTTP_PORT: ${MF_COMMANDS_HTTP_PORT}
+      MF_JAEGER_URL: ${MF_JAEGER_URL}
+      MF_COMMANDS_DB_HOST: commands-db
+      MF_COMMANDS_DB_PORT: ${MF_COMMANDS_DB_PORT}
+      MF_COMMANDS_DB_USER: ${MF_COMMANDS_DB_USER}
+      MF_COMMANDS_DB_PASS: ${MF_COMMANDS_DB_PASS}
+      MF_COMMANDS_DB: ${MF_COMMANDS_DB}
+      MF_COMMANDS_SERVER_CERT: ${MF_COMMANDS_SERVER_CERT}
+      MF_COMMANDS_SERVER_KEY: ${MF_COMMANDS_SERVER_KEY}
+      MF_COMMANDS_CA_CERTS: ${MF_COMMANDS_CA_CERTS}
+      MF_COMMANDS_CLIENT_TLS: ${MF_COMMANDS_CLIENT_TLS}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
+      MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
+      MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
+      MF_BROKER_URL: ${MF_NATS_URL}
+    ports:
+      - ${MF_COMMANDS_HTTP_PORT}:${MF_COMMANDS_HTTP_PORT}
     networks:
       - mainfluxlabs-base-net
 

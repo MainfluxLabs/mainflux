@@ -13,6 +13,11 @@ type MessageConsumer interface {
 	ConsumeMessage(subject string, msg protomfx.Message) error
 }
 
+// CommandConsumer specifies an API for consuming protomfx.Command.
+type CommandConsumer interface {
+	ConsumeCommand(subject string, cmd protomfx.Command) error
+}
+
 // AlarmConsumer specifies an API for consuming protomfx.Alarm.
 type AlarmConsumer interface {
 	ConsumeAlarm(subject string, alarm protomfx.Alarm) error
@@ -32,6 +37,16 @@ type WebhookConsumer interface {
 func Messages(id string, sub messaging.Subscriber, c MessageConsumer, subjects ...string) error {
 	for _, subject := range subjects {
 		if err := sub.Subscribe(id, subject, messageHandlerFunc(c.ConsumeMessage)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Commands subscribes the given CommandConsumer to the given subjects.
+func Commands(id string, sub messaging.CommandSubscriber, c CommandConsumer, subjects ...string) error {
+	for _, subject := range subjects {
+		if err := sub.SubscribeCommands(id, subject, commandHandlerFunc(c.ConsumeCommand)); err != nil {
 			return err
 		}
 	}
@@ -58,4 +73,11 @@ type messageHandlerFunc func(subject string, msg protomfx.Message) error
 
 func (f messageHandlerFunc) Handle(subject string, msg protomfx.Message) error {
 	return f(subject, msg)
+}
+
+// commandHandlerFunc adapts a ConsumeCommand-shaped function to messaging.CommandHandler.
+type commandHandlerFunc func(subject string, cmd protomfx.Command) error
+
+func (f commandHandlerFunc) HandleCommand(subject string, cmd protomfx.Command) error {
+	return f(subject, cmd)
 }
