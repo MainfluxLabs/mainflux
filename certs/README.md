@@ -43,8 +43,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_CERTS_SIGN_RSA_BITS`    | RSA key size used when not specified in the request                        | 2048                       |
 | `MF_AUTH_GRPC_URL`          | Auth service gRPC URL                                                      | localhost:8181             |
 | `MF_AUTH_GRPC_TIMEOUT`      | Auth service gRPC request timeout                                          | 1s                         |
-| `MF_THINGS_GRPC_URL`        | Things service gRPC URL (used to verify thing ownership)                   | localhost:8183             |
-| `MF_THINGS_GRPC_TIMEOUT`    | Things service gRPC request timeout                                        | 1s                         |
+| `MF_THINGS_AUTH_GRPC_URL`   | Things service auth gRPC URL (used to verify thing ownership)              | localhost:8183             |
+| `MF_THINGS_AUTH_GRPC_TIMEOUT` | Things service auth gRPC request timeout                                 | 1s                         |
 | `MF_SDK_CERTS_URL`          | Base URL of the Certs service, used by the SDK client                      | http://localhost           |
 | `MF_BROKER_URL`             | Message broker URL, used to send renewed certificates to things            | nats://localhost:4222      |
 | `MF_CERTS_CHECK_TIME`       | Daily UTC time of the expiring certificates renewal                        | 02:00                      |

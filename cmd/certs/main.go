@@ -42,27 +42,27 @@ const (
 	stopWaitTime = 5 * time.Second
 	svcName      = "certs"
 
-	defLogLevel          = "error"
-	defDBHost            = "localhost"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = "certs"
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defHTTPPort          = "8204"
-	defServerCert        = ""
-	defServerKey         = ""
-	defSDKCertsURL       = "http://localhost"
-	defJaegerURL         = ""
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
+	defLogLevel              = "error"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = "certs"
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defHTTPPort              = "8204"
+	defServerCert            = ""
+	defServerKey             = ""
+	defSDKCertsURL           = "http://localhost"
+	defJaegerURL             = ""
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defThingsAuthGRPCURL     = "localhost:8183"
+	defThingsAuthGRPCTimeout = "1s"
 
 	defBrokerURL      = "nats://localhost:4222"
 	defCheckTime      = "02:00"
@@ -76,32 +76,32 @@ const (
 	defSignRSABits    = ""
 	defCRLPath        = "/etc/ssl/certs/crl/crl.pem"
 
-	envHTTPPort          = "MF_CERTS_HTTP_PORT"
-	envLogLevel          = "MF_CERTS_LOG_LEVEL"
-	envDBHost            = "MF_CERTS_DB_HOST"
-	envDBPort            = "MF_CERTS_DB_PORT"
-	envDBUser            = "MF_CERTS_DB_USER"
-	envDBPass            = "MF_CERTS_DB_PASS"
-	envDB                = "MF_CERTS_DB"
-	envDBSSLMode         = "MF_CERTS_DB_SSL_MODE"
-	envDBSSLCert         = "MF_CERTS_DB_SSL_CERT"
-	envDBSSLKey          = "MF_CERTS_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_CERTS_DB_SSL_ROOT_CERT"
-	envClientTLS         = "MF_CERTS_CLIENT_TLS"
-	envCACerts           = "MF_CERTS_CA_CERTS"
-	envServerCert        = "MF_CERTS_SERVER_CERT"
-	envServerKey         = "MF_CERTS_SERVER_KEY"
-	envSDKCertsURL       = "MF_SDK_CERTS_URL"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
-	envBrokerURL         = "MF_BROKER_URL"
-	envCheckTime         = "MF_CERTS_CHECK_TIME"
-	envESURL             = "MF_CERTS_ES_URL"
-	envESStreamMaxLen    = "MF_CERTS_ES_STREAM_MAXLEN"
-	envESBufferSize      = "MF_CERTS_ES_BUFFER_SIZE"
+	envHTTPPort              = "MF_CERTS_HTTP_PORT"
+	envLogLevel              = "MF_CERTS_LOG_LEVEL"
+	envDBHost                = "MF_CERTS_DB_HOST"
+	envDBPort                = "MF_CERTS_DB_PORT"
+	envDBUser                = "MF_CERTS_DB_USER"
+	envDBPass                = "MF_CERTS_DB_PASS"
+	envDB                    = "MF_CERTS_DB"
+	envDBSSLMode             = "MF_CERTS_DB_SSL_MODE"
+	envDBSSLCert             = "MF_CERTS_DB_SSL_CERT"
+	envDBSSLKey              = "MF_CERTS_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_CERTS_DB_SSL_ROOT_CERT"
+	envClientTLS             = "MF_CERTS_CLIENT_TLS"
+	envCACerts               = "MF_CERTS_CA_CERTS"
+	envServerCert            = "MF_CERTS_SERVER_CERT"
+	envServerKey             = "MF_CERTS_SERVER_KEY"
+	envSDKCertsURL           = "MF_SDK_CERTS_URL"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envThingsAuthGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsAuthGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envBrokerURL             = "MF_BROKER_URL"
+	envCheckTime             = "MF_CERTS_CHECK_TIME"
+	envESURL                 = "MF_CERTS_ES_URL"
+	envESStreamMaxLen        = "MF_CERTS_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_CERTS_ES_BUFFER_SIZE"
 
 	envSignCAPath     = "MF_CERTS_SIGN_CA_PATH"
 	envSignCAKeyPath  = "MF_CERTS_SIGN_CA_KEY_PATH"
@@ -282,15 +282,15 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
-	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsAuthGRPCTimeout, defThingsAuthGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envThingsAuthGRPCTimeout, err.Error())
 	}
 
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
-		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
+		URL:        mainflux.Env(envThingsAuthGRPCURL, defThingsAuthGRPCURL),
 		ClientName: clients.Things,
 	}
 
