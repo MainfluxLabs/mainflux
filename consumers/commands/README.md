@@ -6,18 +6,16 @@ from the message broker and serves the stored commands over HTTP.
 
 ## Commands
 
-| Field            | Description                                                                         |
-| ---------------- | ----------------------------------------------------------------------------------- |
-| `id`             | Command ID (UUID), assigned when the command is stored                              |
-| `recipient_type` | `thing` for a command sent to a single thing, `group` for one sent to a group       |
-| `recipient_id`   | ID of the thing or group the command was sent to                                    |
-| `sender_type`    | `user`, `thing` or `system` (a platform service) - who sent the command             |
-| `sender_id`      | ID of the sending user or thing; empty for `system` commands                        |
-| `subtopic`       | Command subtopic                                                                    |
-| `protocol`       | Protocol or service the command was sent with (`http`, `mqtt`, `certs`, `shadows`…) |
-| `payload`        | Command payload, stored as sent                                                     |
-| `created`        | Unix time in nanoseconds when the command was sent                                  |
-| `status`         | `sent`                                                                              |
+| Field         | Description                                                                         |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `id`          | Command ID (UUID), assigned when the command is stored                              |
+| `sender_type` | `user`, `thing` or `system` (a platform service) - who sent the command             |
+| `sender_id`   | ID of the sending user or thing; empty for `system` commands                        |
+| `subtopic`    | Command subtopic                                                                    |
+| `protocol`    | Protocol or service the command was sent with (`http`, `mqtt`, `certs`, `shadows`…) |
+| `payload`     | Command payload, stored as sent                                                     |
+| `created`     | Unix time in nanoseconds when the command was sent                                  |
+| `status`      | `sent`                                                                              |
 
 A command sent to a group is stored once, with the group as its recipient, not once per thing of the
 group. OTA updates use their own subjects and are tracked by the OTA service.
