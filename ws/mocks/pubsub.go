@@ -15,15 +15,18 @@ var _ ws.PubSub = (*mockPubSub)(nil)
 type MockPubSub interface {
 	ws.PubSub
 	SetFail(bool)
+	// Commands returns the commands published so far.
+	Commands() []protomfx.Command
 }
 
 type mockPubSub struct {
-	fail bool
+	fail     bool
+	commands []protomfx.Command
 }
 
 // NewPubSub returns mock message publisher-subscriber
 func NewPubSub() MockPubSub {
-	return &mockPubSub{false}
+	return &mockPubSub{}
 }
 
 func (pubsub *mockPubSub) Subscribe(string, string, messaging.MessageHandler) error {
@@ -40,11 +43,16 @@ func (pubsub *mockPubSub) Unsubscribe(string, string) error {
 	return nil
 }
 
-func (pubsub *mockPubSub) PublishCommand(string, protomfx.Command) error {
+func (pubsub *mockPubSub) PublishCommand(_ string, cmd protomfx.Command) error {
 	if pubsub.fail {
 		return messaging.ErrPublishCommand
 	}
+	pubsub.commands = append(pubsub.commands, cmd)
 	return nil
+}
+
+func (pubsub *mockPubSub) Commands() []protomfx.Command {
+	return pubsub.commands
 }
 
 func (pubsub *mockPubSub) Dispatch(protomfx.Message, *domain.ProfileConfig) error {

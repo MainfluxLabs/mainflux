@@ -3,7 +3,7 @@ info:
   title: Mainflux commands service
   description: |
     HTTP API for reading sent commands. The service stores every command published to
-    a thing or a group, by things over any protocol and by platform services.
+    a thing or a group, by users, by things over any protocol and by platform services.
   version: 1.0.0
 
 paths:
@@ -96,15 +96,16 @@ components:
           example: 5384fb1c-d0ae-4cbe-be52-c54223150fe0
         sender_type:
           type: string
-          enum: [thing, system]
+          enum: [user, thing, system]
           description: |
-            `thing` for a command sent by a thing with its key, `system` for a command
-            sent by a platform service (see `protocol`).
-          example: thing
+            `user` for a command sent by a user with their token, `thing` for a command
+            sent by a thing with its key, `system` for a command sent by a platform service
+            (see `protocol`).
+          example: user
         sender_id:
           type: string
           format: uuid
-          description: ID of the sending thing; omitted for `system` commands.
+          description: ID of the sending user or thing; omitted for `system` commands.
           example: 7384fb1c-d0ae-4cbe-be52-c54223150fe3
         subtopic:
           type: string
@@ -215,7 +216,7 @@ components:
       required: false
     SenderId:
       name: sender_id
-      description: Filter commands by the sending thing.
+      description: Filter commands by the sending user or thing.
       in: query
       schema:
         type: string

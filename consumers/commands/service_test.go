@@ -26,6 +26,7 @@ const (
 	thingID      = "5384fb1c-d0ae-4cbe-be52-c54223150fe0"
 	otherThingID = "6384fb1c-d0ae-4cbe-be52-c54223150fe1"
 	senderID     = "7384fb1c-d0ae-4cbe-be52-c54223150fe3"
+	userID       = "8384fb1c-d0ae-4cbe-be52-c54223150fe4"
 	groupID      = "574106f7-030e-4881-8ab0-151195c29f94"
 	otherGroupID = "674106f7-030e-4881-8ab0-151195c29f95"
 	subtopic     = "engine"
@@ -72,6 +73,37 @@ func TestConsumeCommand(t *testing.T) {
 				Protocol:      protocol,
 				Payload:       payload,
 				Created:       1,
+				Status:        commands.StatusSent,
+			},
+		},
+		{
+			desc:    "consume thing command sent by user",
+			subject: nats.GetThingCommandsSubject(thingID, ""),
+			cmd:     protomfx.Command{UserId: userID, RecipientId: thingID, Protocol: protocol, Payload: payload, Created: 4},
+			command: commands.Command{
+				RecipientType: commands.RecipientThing,
+				RecipientID:   thingID,
+				SenderType:    commands.SenderUser,
+				SenderID:      userID,
+				Protocol:      protocol,
+				Payload:       payload,
+				Created:       4,
+				Status:        commands.StatusSent,
+			},
+		},
+		{
+			desc:     "consume group command sent by user",
+			subject:  nats.GetGroupCommandsSubject(groupID, ""),
+			cmd:      protomfx.Command{UserId: userID, Protocol: protocol, Payload: payload, Created: 5},
+			groupCmd: true,
+			command: commands.Command{
+				RecipientType: commands.RecipientGroup,
+				RecipientID:   groupID,
+				SenderType:    commands.SenderUser,
+				SenderID:      userID,
+				Protocol:      protocol,
+				Payload:       payload,
+				Created:       5,
 				Status:        commands.StatusSent,
 			},
 		},

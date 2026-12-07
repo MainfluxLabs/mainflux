@@ -26,7 +26,7 @@ const ServiceErrToken = "unavailable"
 
 func newService(tc domain.ThingsClient) adapter.Service {
 	pub := mocks.NewPublisher()
-	return adapter.New(pub, tc)
+	return adapter.New(pub, tc, mocks.NewAuthService("", nil, nil))
 }
 
 func newHTTPServer(svc adapter.Service) *httptest.Server {

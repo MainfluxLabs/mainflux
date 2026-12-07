@@ -39,13 +39,15 @@ var _ Service = (*adapterService)(nil)
 type adapterService struct {
 	publisher Publisher
 	things    domain.ThingsClient
+	auth      domain.AuthClient
 }
 
 // New instantiates the HTTP adapter implementation.
-func New(publisher Publisher, things domain.ThingsClient) Service {
+func New(publisher Publisher, things domain.ThingsClient, auth domain.AuthClient) Service {
 	return &adapterService{
 		publisher: publisher,
 		things:    things,
+		auth:      auth,
 	}
 }
 
@@ -63,10 +65,16 @@ func (as *adapterService) Publish(ctx context.Context, key domain.ThingKey, msg 
 }
 
 func (as *adapterService) SendCommandToThing(ctx context.Context, token, recipientID string, cmd protomfx.Command) error {
+	identity, err := as.auth.Identify(ctx, token)
+	if err != nil {
+		return err
+	}
+
 	if err := as.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: recipientID, Action: domain.GroupEditor}); err != nil {
 		return err
 	}
 
+	cmd.UserId = identity.ID
 	cmd.RecipientId = recipientID
 	if err := as.publisher.PublishCommand(nats.GetThingCommandsSubject(recipientID, cmd.Subtopic), cmd); err != nil {
 		return err
@@ -76,9 +84,16 @@ func (as *adapterService) SendCommandToThing(ctx context.Context, token, recipie
 }
 
 func (as *adapterService) SendCommandToGroup(ctx context.Context, token, groupID string, cmd protomfx.Command) error {
+	identity, err := as.auth.Identify(ctx, token)
+	if err != nil {
+		return err
+	}
+
 	if err := as.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: groupID, Action: domain.GroupEditor}); err != nil {
 		return err
 	}
+
+	cmd.UserId = identity.ID
 
 	if err := as.publisher.PublishCommand(nats.GetGroupCommandsSubject(groupID, cmd.Subtopic), cmd); err != nil {
 		return err

@@ -14,6 +14,7 @@ import (
 	pkgmock "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/things"
+	"github.com/MainfluxLabs/mainflux/users"
 	"github.com/MainfluxLabs/mainflux/ws"
 	"github.com/MainfluxLabs/mainflux/ws/mocks"
 	"github.com/stretchr/testify/assert"
@@ -25,6 +26,7 @@ const (
 	subtopic     = "subtopic"
 	protocol     = "ws"
 	userToken    = "user-auth-token"
+	userID       = "f9e0f1a2-4567-89ab-def0-123456789013"
 	invalidValue = "invalid"
 	otherThingID = "f1a2b3c4-6789-abcd-ef01-234567890123"
 	controllerID = "a6b7c8d9-1234-5678-abcd-ef0123456789"
@@ -47,8 +49,9 @@ var cmd = protomfx.Command{
 }
 
 func newService(tc domain.ThingsClient) (ws.Service, mocks.MockPubSub) {
+	ac := pkgmock.NewAuthService("", []users.User{{ID: userID, Email: userToken}}, nil)
 	pubsub := mocks.NewPubSub()
-	return ws.New(tc, pubsub), pubsub
+	return ws.New(tc, ac, pubsub), pubsub
 }
 
 func TestPublish(t *testing.T) {
@@ -214,7 +217,7 @@ func TestSendCommandToThing(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{
 		userToken: {ID: thingID},
 	}, nil)
-	svc, _ := newService(tc)
+	svc, pubsub := newService(tc)
 
 	cases := []struct {
 		desc    string
@@ -243,8 +246,14 @@ func TestSendCommandToThing(t *testing.T) {
 	}
 
 	for _, tc := range cases {
+		sent := len(pubsub.Commands())
 		err := svc.SendCommandToThing(context.Background(), tc.token, tc.thingID, cmd)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		if err == nil {
+			cmds := pubsub.Commands()
+			assert.Len(t, cmds, sent+1, fmt.Sprintf("%s: expected the command to be published", tc.desc))
+			assert.Equal(t, userID, cmds[len(cmds)-1].UserId, fmt.Sprintf("%s: expected user id %s", tc.desc, userID))
+		}
 	}
 }
 
@@ -299,7 +308,7 @@ func TestSendCommandToGroup(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, nil, map[string]things.Group{
 		userToken: {ID: groupID},
 	})
-	svc, _ := newService(tc)
+	svc, pubsub := newService(tc)
 
 	cases := []struct {
 		desc    string
@@ -328,8 +337,14 @@ func TestSendCommandToGroup(t *testing.T) {
 	}
 
 	for _, tc := range cases {
+		sent := len(pubsub.Commands())
 		err := svc.SendCommandToGroup(context.Background(), tc.token, tc.groupID, cmd)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		if err == nil {
+			cmds := pubsub.Commands()
+			assert.Len(t, cmds, sent+1, fmt.Sprintf("%s: expected the command to be published", tc.desc))
+			assert.Equal(t, userID, cmds[len(cmds)-1].UserId, fmt.Sprintf("%s: expected user id %s", tc.desc, userID))
+		}
 	}
 }
 
