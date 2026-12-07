@@ -21,16 +21,14 @@ type pageRes struct {
 }
 
 type commandRes struct {
-	ID            string `json:"id"`
-	RecipientType string `json:"recipient_type"`
-	RecipientID   string `json:"recipient_id"`
-	SenderType    string `json:"sender_type"`
-	SenderID      string `json:"sender_id,omitempty"`
-	Subtopic      string `json:"subtopic,omitempty"`
-	Protocol      string `json:"protocol"`
-	Payload       any    `json:"payload,omitempty"`
-	Created       int64  `json:"created"`
-	Status        string `json:"status"`
+	ID         string `json:"id"`
+	SenderType string `json:"sender_type"`
+	SenderID   string `json:"sender_id,omitempty"`
+	Subtopic   string `json:"subtopic,omitempty"`
+	Protocol   string `json:"protocol"`
+	Payload    any    `json:"payload,omitempty"`
+	Created    int64  `json:"created"`
+	Status     string `json:"status"`
 }
 
 type commandsPageRes struct {
@@ -63,16 +61,14 @@ func buildCommandsPageRes(page commands.CommandsPage, pm commands.PageMetadata) 
 
 	for _, cmd := range page.Commands {
 		res.Commands = append(res.Commands, commandRes{
-			ID:            cmd.ID,
-			RecipientType: cmd.RecipientType,
-			RecipientID:   cmd.RecipientID,
-			SenderType:    cmd.SenderType,
-			SenderID:      cmd.SenderID,
-			Subtopic:      cmd.Subtopic,
-			Protocol:      cmd.Protocol,
-			Payload:       payloadRes(cmd.Payload),
-			Created:       cmd.Created,
-			Status:        cmd.Status,
+			ID:         cmd.ID,
+			SenderType: cmd.SenderType,
+			SenderID:   cmd.SenderID,
+			Subtopic:   cmd.Subtopic,
+			Protocol:   cmd.Protocol,
+			Payload:    payloadRes(cmd.Payload),
+			Created:    cmd.Created,
+			Status:     cmd.Status,
 		})
 	}
 

@@ -84,16 +84,6 @@ components:
           type: string
           format: uuid
           example: 3f1c2a4e-8b7d-4f6a-9c0e-1d2b3a4c5d6e
-        recipient_type:
-          type: string
-          enum: [thing, group]
-          description: Whether the command was sent to a single thing or to a group.
-          example: thing
-        recipient_id:
-          type: string
-          format: uuid
-          description: ID of the thing or group the command was sent to.
-          example: 5384fb1c-d0ae-4cbe-be52-c54223150fe0
         sender_type:
           type: string
           enum: [user, thing, system]
@@ -131,8 +121,6 @@ components:
           example: sent
       required:
         - id
-        - recipient_type
-        - recipient_id
         - sender_type
         - protocol
         - created
