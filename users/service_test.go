@@ -2093,13 +2093,17 @@ func TestLoginRateLimit(t *testing.T) {
 				_, err := svc.Login(context.Background(), user)
 				assert.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
 				assert.False(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: unexpected %s", desc, err))
-				assert.Equal(t, 10*time.Minute, users.RetryAfter(err), desc)
+				rle, ok := err.(*users.RateLimitError)
+				require.True(t, ok, desc)
+				assert.Equal(t, 10*time.Minute, rle.RetryAfter, desc)
 
 				// Repeated attempts within the same window decrease Retry-After without extending the window.
 				advance(2 * time.Minute)
 				_, err = svc.Login(context.Background(), user)
 				assert.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
-				assert.Equal(t, 8*time.Minute, users.RetryAfter(err), desc)
+				rle, ok = err.(*users.RateLimitError)
+				require.True(t, ok, desc)
+				assert.Equal(t, 8*time.Minute, rle.RetryAfter, desc)
 
 				// Another account is unaffected.
 				_, err = svc.Login(context.Background(), platformOwner)
@@ -2127,7 +2131,9 @@ func TestLoginRateLimit(t *testing.T) {
 
 				_, err := svc.Login(context.Background(), user)
 				assert.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
-				assert.Equal(t, 6*time.Minute, users.RetryAfter(err), desc)
+				rle, ok := err.(*users.RateLimitError)
+				require.True(t, ok, desc)
+				assert.Equal(t, 6*time.Minute, rle.RetryAfter, desc)
 			},
 		},
 		{

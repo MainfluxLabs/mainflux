@@ -241,33 +241,6 @@ func (e *RateLimitError) Err() errors.Error {
 	return nil
 }
 
-// Unwrap returns ErrRateLimited for errors.Is compatibility.
-func (e *RateLimitError) Unwrap() error {
-	return ErrRateLimited
-}
-
-// RetryAfter extracts the Retry-After duration from a rate-limit error.
-func RetryAfter(err error) time.Duration {
-	for err != nil {
-		if rle, ok := err.(*RateLimitError); ok {
-			return rle.RetryAfter
-		}
-		if pe, ok := err.(errors.Error); ok {
-			if pe.Err() == nil {
-				break
-			}
-			err = pe.Err()
-			continue
-		}
-		if u, ok := err.(interface{ Unwrap() error }); ok {
-			err = u.Unwrap()
-			continue
-		}
-		break
-	}
-	return 0
-}
-
 // LoginRateLimitConfig configures failed-login rate limiting.
 type LoginRateLimitConfig struct {
 	MaxAttempts int
@@ -553,7 +526,7 @@ func (svc usersService) Login(ctx context.Context, user User) (string, error) {
 		return "", errors.Wrap(errors.ErrAuthentication, err)
 	}
 	if failedCount > svc.loginRateLimit.MaxAttempts {
-		retryAfter := windowStartedAt.UTC().Add(svc.loginRateLimit.Window).Sub(now)
+		retryAfter := windowStartedAt.Add(svc.loginRateLimit.Window).Sub(now)
 		return "", &RateLimitError{RetryAfter: retryAfter}
 	}
 	if dbUser.Password == "" {
