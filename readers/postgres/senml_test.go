@@ -495,7 +495,15 @@ func TestSenMLAggregation(t *testing.T) {
 			ThingId:     thingID,
 			Protocol:    mqttProt,
 			ContentType: senml.JSON,
-			Records:     []*protomfx.Record{{Payload: payload}},
+			Records: []*protomfx.Record{
+				{
+					Payload: payload,
+					Location: &protomfx.Location{
+						Lat: float64(i),
+						Lon: float64(i),
+					},
+				},
+			},
 		})
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	}
@@ -548,6 +556,43 @@ func TestSenMLAggregation(t *testing.T) {
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
 		assert.NotEmpty(t, result.Messages, fmt.Sprintf("%s: expected non-empty messages", desc))
 		assert.GreaterOrEqual(t, result.Total, uint64(1), fmt.Sprintf("%s: expected total >= 1", desc))
+	}
+
+	positionCases := map[string]struct {
+		aggType  string
+		position float64
+	}{
+		"first aggregation returns the position of the first message": {
+			aggType:  firstAgg,
+			position: 0,
+		},
+		"last aggregation returns the position of the last message": {
+			aggType:  lastAgg,
+			position: 9,
+		},
+	}
+
+	for desc, tc := range positionCases {
+		pageMeta := readers.SenMLPageMetadata{
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				Limit:       noLimit,
+				ThingID:     thingID,
+				AggType:     tc.aggType,
+				AggInterval: "hour",
+				AggValue:    1,
+			},
+		}
+		result, err := reader.Retrieve(context.Background(), pageMeta)
+		require.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
+		require.Len(t, result.Messages, 1, fmt.Sprintf("%s: expected one bucket", desc))
+
+		msg := result.Messages[0].(senml.Message)
+		require.NotNil(t, msg.Lat, fmt.Sprintf("%s: expected lat", desc))
+		require.NotNil(t, msg.Lon, fmt.Sprintf("%s: expected lon", desc))
+		latMsg := fmt.Sprintf("%s: expected lat %v got %v", desc, tc.position, *msg.Lat)
+		assert.Equal(t, tc.position, *msg.Lat, latMsg)
+		lonMsg := fmt.Sprintf("%s: expected lon %v got %v", desc, tc.position, *msg.Lon)
+		assert.Equal(t, tc.position, *msg.Lon, lonMsg)
 	}
 }
 

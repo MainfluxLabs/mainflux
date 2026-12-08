@@ -530,6 +530,14 @@ func TestSenmlFirstLastSubquery(t *testing.T) {
 			},
 		},
 		{
+			desc:    "position comes from the picked row",
+			aggType: readers.AggregationLast,
+			resParts: []string{
+				"last(lat, time) AS lat",
+				"last(lon, time) AS lon",
+			},
+		},
+		{
 			desc:    "nullable non-pointer columns are coalesced",
 			aggType: readers.AggregationFirst,
 			resParts: []string{
