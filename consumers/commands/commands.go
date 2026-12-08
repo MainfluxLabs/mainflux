@@ -40,13 +40,15 @@ type Command struct {
 
 // PageMetadata contains page metadata and filters that help navigation.
 type PageMetadata struct {
-	Offset   uint64 `json:"offset,omitempty"`
-	Limit    uint64 `json:"limit,omitempty"`
-	Dir      string `json:"dir,omitempty"`
-	Protocol string `json:"protocol,omitempty"`
-	SenderID string `json:"sender_id,omitempty"`
-	From     int64  `json:"from,omitempty"`
-	To       int64  `json:"to,omitempty"`
+	Offset     uint64 `json:"offset,omitempty"`
+	Limit      uint64 `json:"limit,omitempty"`
+	Dir        string `json:"dir,omitempty"`
+	Protocol   string `json:"protocol,omitempty"`
+	Subtopic   string `json:"subtopic,omitempty"`
+	SenderType string `json:"sender_type,omitempty"`
+	SenderID   string `json:"sender_id,omitempty"`
+	From       int64  `json:"from,omitempty"`
+	To         int64  `json:"to,omitempty"`
 }
 
 // CommandsPage contains a page of commands.

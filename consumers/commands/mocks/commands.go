@@ -45,6 +45,12 @@ func (crm *commandRepositoryMock) RetrieveByRecipient(_ context.Context, recipie
 		if pm.Protocol != "" && cmd.Protocol != pm.Protocol {
 			continue
 		}
+		if pm.Subtopic != "" && cmd.Subtopic != pm.Subtopic {
+			continue
+		}
+		if pm.SenderType != "" && cmd.SenderType != pm.SenderType {
+			continue
+		}
 		if pm.SenderID != "" && cmd.SenderID != pm.SenderID {
 			continue
 		}

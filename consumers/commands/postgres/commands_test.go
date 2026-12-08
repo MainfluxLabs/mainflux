@@ -124,6 +124,7 @@ func TestRetrieveCommandsByRecipient(t *testing.T) {
 
 	systemCmd := newCommand(t, commands.RecipientThing, thingID, "", int64(n+1))
 	systemCmd.Protocol = "certs"
+	systemCmd.Subtopic = "cert"
 	err := repo.Save(context.Background(), systemCmd)
 	require.Nil(t, err, fmt.Sprintf("saving command failed: %s", err))
 
@@ -173,6 +174,22 @@ func TestRetrieveCommandsByRecipient(t *testing.T) {
 			recipientType: commands.RecipientThing,
 			recipientID:   thingID,
 			pm:            commands.PageMetadata{Limit: 1, SenderID: senderID},
+			commands:      []commands.Command{thingCmds[9]},
+			total:         uint64(n),
+		},
+		{
+			desc:          "retrieve commands by thing filtered by subtopic",
+			recipientType: commands.RecipientThing,
+			recipientID:   thingID,
+			pm:            commands.PageMetadata{Limit: 10, Subtopic: "cert"},
+			commands:      []commands.Command{systemCmd},
+			total:         1,
+		},
+		{
+			desc:          "retrieve commands by thing filtered by sender type",
+			recipientType: commands.RecipientThing,
+			recipientID:   thingID,
+			pm:            commands.PageMetadata{Limit: 1, SenderType: commands.SenderThing},
 			commands:      []commands.Command{thingCmds[9]},
 			total:         uint64(n),
 		},

@@ -47,6 +47,12 @@ func (req listGroupCommandsReq) validate() error {
 }
 
 func validatePageMetadata(pm commands.PageMetadata) error {
+	switch pm.SenderType {
+	case "", commands.SenderUser, commands.SenderThing, commands.SenderSystem:
+	default:
+		return apiutil.ErrInvalidSenderType
+	}
+
 	if pm.SenderID != "" {
 		if err := apiutil.ValidateUUID(pm.SenderID); err != nil {
 			return err

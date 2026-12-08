@@ -91,7 +91,7 @@ func TestListCommandsByThing(t *testing.T) {
 		cmd := protomfx.Command{ThingId: senderID, Protocol: protocol, Payload: []byte(`{"n":1}`), Created: int64(i + 1)}
 		consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), cmd)
 	}
-	consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), protomfx.Command{Protocol: "certs", Created: 4})
+	consume(t, svc, nats.GetThingCommandsSubject(thingID, "cert"), protomfx.Command{Subtopic: "cert", Protocol: "certs", Created: 4})
 
 	cases := []struct {
 		desc   string
@@ -138,6 +138,24 @@ func TestListCommandsByThing(t *testing.T) {
 			total:  3,
 		},
 		{
+			desc:   "list commands by thing filtered by subtopic",
+			id:     thingID,
+			query:  "?subtopic=cert",
+			token:  token,
+			status: http.StatusOK,
+			size:   1,
+			total:  1,
+		},
+		{
+			desc:   "list commands by thing filtered by sender type",
+			id:     thingID,
+			query:  "?sender_type=thing",
+			token:  token,
+			status: http.StatusOK,
+			size:   3,
+			total:  3,
+		},
+		{
 			desc:   "list commands by thing filtered by time range",
 			id:     thingID,
 			query:  "?from=2&to=4",
@@ -159,6 +177,13 @@ func TestListCommandsByThing(t *testing.T) {
 			desc:   "list commands by thing with invalid sender id",
 			id:     thingID,
 			query:  "?sender_id=invalid",
+			token:  token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "list commands by thing with invalid sender type",
+			id:     thingID,
+			query:  "?sender_type=invalid",
 			token:  token,
 			status: http.StatusBadRequest,
 		},

@@ -62,6 +62,8 @@ func (cr commandRepository) RetrieveByRecipient(ctx context.Context, recipientTy
 		"recipient_type": recipientType,
 		"recipient_id":   recipientID,
 		"protocol":       pm.Protocol,
+		"subtopic":       pm.Subtopic,
+		"sender_type":    pm.SenderType,
 		"sender_id":      pm.SenderID,
 		"from":           pm.From,
 		"to":             pm.To,
@@ -99,6 +101,12 @@ func conditions(pm commands.PageMetadata) []string {
 	conds := []string{"recipient_type = :recipient_type", "recipient_id = :recipient_id"}
 	if pm.Protocol != "" {
 		conds = append(conds, "protocol = :protocol")
+	}
+	if pm.Subtopic != "" {
+		conds = append(conds, "subtopic = :subtopic")
+	}
+	if pm.SenderType != "" {
+		conds = append(conds, "sender_type = :sender_type")
 	}
 	if pm.SenderID != "" {
 		conds = append(conds, "sender_id = :sender_id")

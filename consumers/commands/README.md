@@ -22,7 +22,7 @@ group. OTA updates use their own subjects and are tracked by the OTA service.
 
 List the commands sent to a thing with `GET /things/{id}/commands` and the ones sent to a group with
 `GET /groups/{id}/commands`. Both require viewer access to the thing or group and can be filtered by
-`protocol`, `sender_id` and a `from`/`to` time range in nanoseconds.
+`protocol`, `subtopic`, `sender_type`, `sender_id` and a `from`/`to` time range in nanoseconds.
 
 ## Configuration
 
