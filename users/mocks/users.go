@@ -194,7 +194,7 @@ func (urm *userRepositoryMock) UpdatePassword(_ context.Context, email, password
 	return nil
 }
 
-func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
+func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email string, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
 	urm.mu.Lock()
 	defer urm.mu.Unlock()
 
@@ -210,7 +210,7 @@ func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email str
 			count:           1,
 			windowStartedAt: now,
 		}
-	} else if state.count <= maxAttempts {
+	} else {
 		state.count++
 	}
 	urm.failedLogins[email] = state

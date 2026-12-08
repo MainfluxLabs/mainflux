@@ -76,8 +76,8 @@ const (
 	defPlatformOwnerPassword = ""
 	defPassMinLength         = "15"
 
-	defLoginRateLimitEmailMax = "5"
-	defLoginRateLimitWindow   = "15m"
+	defLoginMaxAttempts     = "5"
+	defLoginRateLimitWindow = "15m"
 
 	defHost = "http://localhost"
 
@@ -122,8 +122,8 @@ const (
 	envPlatformOwnerPassword = "MF_USERS_PLATFORM_OWNER_PASSWORD"
 	envPassMinLength         = "MF_USERS_PASS_MIN_LENGTH"
 
-	envLoginRateLimitEmailMax = "MF_USERS_LOGIN_RATE_LIMIT_EMAIL_MAX"
-	envLoginRateLimitWindow   = "MF_USERS_LOGIN_RATE_LIMIT_WINDOW"
+	envLoginMaxAttempts     = "MF_USERS_LOGIN_MAX_ATTEMPTS"
+	envLoginRateLimitWindow = "MF_USERS_LOGIN_RATE_LIMIT_WINDOW"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -282,9 +282,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: must be an integer between %d and %d", envPassMinLength, users.MinPasswordLength, users.MaxPasswordLength)
 	}
 
-	loginRateLimitEmailMax, err := strconv.Atoi(mainflux.Env(envLoginRateLimitEmailMax, defLoginRateLimitEmailMax))
-	if err != nil || loginRateLimitEmailMax < 1 {
-		log.Fatalf("Invalid %s value: must be a positive integer", envLoginRateLimitEmailMax)
+	loginMaxAttempts, err := strconv.Atoi(mainflux.Env(envLoginMaxAttempts, defLoginMaxAttempts))
+	if err != nil || loginMaxAttempts < 1 {
+		log.Fatalf("Invalid %s value: must be a positive integer", envLoginMaxAttempts)
 	}
 
 	loginRateLimitWindow, err := time.ParseDuration(mainflux.Env(envLoginRateLimitWindow, defLoginRateLimitWindow))
@@ -411,8 +411,9 @@ func loadConfig() config {
 		host:                  mainflux.Env(envHost, defHost),
 		passMinLength:         passMinLength,
 		loginRateLimit: users.LoginRateLimitConfig{
-			EmailMaxAttempts: loginRateLimitEmailMax,
-			Window:           loginRateLimitWindow,
+			MaxAttempts: loginMaxAttempts,
+			Window:      loginRateLimitWindow,
+			Now:         time.Now,
 		},
 		selfRegisterEnabled: selfRegisterEnabled,
 		emailVerifyEnabled:  emailVerifyEnabled,
