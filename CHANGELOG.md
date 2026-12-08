@@ -13,7 +13,7 @@ git log --pretty=oneline --abbrev-commit
 
 ## Unreleased
 ### Breaking Changes
-- NOISSUE - Rename `MF_THINGS_AUTH_GRPC_PORT`, `MF_THINGS_AUTH_GRPC_URL` and `MF_THINGS_AUTH_GRPC_TIMEOUT` to `MF_THINGS_GRPC_PORT`, `MF_THINGS_GRPC_URL` and `MF_THINGS_GRPC_TIMEOUT`. Deployments must rename these variables for every service that sets them.
+- MF-1401 - Rename `MF_THINGS_AUTH_GRPC_PORT`, `MF_THINGS_AUTH_GRPC_URL` and `MF_THINGS_AUTH_GRPC_TIMEOUT` to `MF_THINGS_GRPC_PORT`, `MF_THINGS_GRPC_URL` and `MF_THINGS_GRPC_TIMEOUT`. Deployments must rename these variables for every service that sets them. The old names are ignored without an error: services fall back to `localhost:8183` and Things listens on port `8183`.
 
 ## 0.13.0 - 15. APR 2022.
 ### Features and Bugfixes
