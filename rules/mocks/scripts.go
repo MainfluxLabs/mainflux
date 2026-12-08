@@ -71,15 +71,21 @@ func (rrm *ruleRepositoryMock) UpdateScript(_ context.Context, script rules.LuaS
 	return nil
 }
 
-func (rrm *ruleRepositoryMock) RemoveScripts(_ context.Context, ids ...string) error {
+func (rrm *ruleRepositoryMock) RemoveScripts(_ context.Context, ids ...string) ([]rules.LuaScript, error) {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
 
+	var removed []rules.LuaScript
 	for _, id := range ids {
+		s, ok := rrm.scripts[id]
+		if !ok {
+			continue
+		}
 		delete(rrm.scripts, id)
+		removed = append(removed, s)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (rrm *ruleRepositoryMock) RemoveScriptsByGroup(_ context.Context, groupID string) error {
