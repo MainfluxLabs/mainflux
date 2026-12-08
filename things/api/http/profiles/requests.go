@@ -111,14 +111,11 @@ func validateContentType(contentType string) error {
 }
 
 func validateCoordinateFields(tr domain.Transformer) error {
-	hasLatField := tr.LatField != ""
-	hasLonField := tr.LonField != ""
-
-	if hasLatField != hasLonField {
-		return apiutil.ErrInvalidCoordinateFields
+	if tr.LatField == "" && tr.LonField == "" {
+		return nil
 	}
 
-	if tr.LatLonField != "" && hasLatField {
+	if tr.LatField == "" || tr.LonField == "" || tr.LatLonField != "" {
 		return apiutil.ErrInvalidCoordinateFields
 	}
 
