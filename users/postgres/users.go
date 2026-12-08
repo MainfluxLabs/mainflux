@@ -267,20 +267,18 @@ func (ur userRepository) UpdatePassword(ctx context.Context, email, password str
 	return nil
 }
 
-func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
+func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
 	q := `UPDATE users
 		SET
 			failed_login_count = CASE
 				WHEN failed_login_window_started_at IS NULL
-					OR failed_login_window_started_at + ($2::bigint * INTERVAL '1 microsecond') <= $3::timestamptz
+					OR failed_login_window_started_at + ($2::float8 * INTERVAL '1 second') <= $3::timestamptz
 				THEN 1
-				WHEN failed_login_count <= $4::integer
-				THEN failed_login_count + 1
-				ELSE failed_login_count
+				ELSE failed_login_count + 1
 			END,
 			failed_login_window_started_at = CASE
 				WHEN failed_login_window_started_at IS NULL
-					OR failed_login_window_started_at + ($2::bigint * INTERVAL '1 microsecond') <= $3::timestamptz
+					OR failed_login_window_started_at + ($2::float8 * INTERVAL '1 second') <= $3::timestamptz
 				THEN $3::timestamptz
 				ELSE failed_login_window_started_at
 			END
@@ -288,7 +286,7 @@ func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string,
 		RETURNING id, email, password, metadata, status, failed_login_count, failed_login_window_started_at`
 
 	var dbu dbUser
-	if err := ur.db.QueryRowxContext(ctx, q, email, window.Microseconds(), now.UTC().Truncate(time.Microsecond), maxAttempts).StructScan(&dbu); err != nil {
+	if err := ur.db.QueryRowxContext(ctx, q, email, window.Seconds(), now).StructScan(&dbu); err != nil {
 		if err == sql.ErrNoRows {
 			return users.User{}, 0, time.Time{}, errors.Wrap(dbutil.ErrNotFound, err)
 		}

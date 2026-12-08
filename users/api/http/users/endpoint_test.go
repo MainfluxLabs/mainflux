@@ -167,6 +167,11 @@ func newServiceWithUsers(userList []users.User) users.Service {
 		GoogleOAuth:         oauthGoogleCfg,
 		GitHubOAuth:         oauthGithubCfg,
 		URLs:                cfgURLs,
+		LoginRateLimit: users.LoginRateLimitConfig{
+			MaxAttempts: 5,
+			Window:      15 * time.Minute,
+			Now:         time.Now,
+		},
 	}
 	return users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, usmocks.NewLegacyHasher(), auth, email, idProvider, logger.NewMock(), c)
 }
@@ -1531,43 +1536,41 @@ func TestLoginRateLimit(t *testing.T) {
 		return res, strings.TrimSpace(string(body))
 	}
 
-	t.Run("per-email limit returns 429 with Retry-After and stops user.login_fail events", func(t *testing.T) {
-		now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-		ts, pub := newEnv(users.LoginRateLimitConfig{
-			EmailMaxAttempts: 3,
-			Window:           5 * time.Minute,
-			Now:              func() time.Time { return now },
-		})
-		defer ts.Close()
-
-		// Attempts under limit for an existing user return 401 and publish user.login_fail.
-		for i := 0; i < 3; i++ {
-			res, body := postLogin(t, ts.Client(), ts.URL, validEmail, "wrong-pass")
-			assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
-			assert.Equal(t, unauthRes, body)
-			assert.Empty(t, res.Header.Get("Retry-After"))
-			assert.Equal(t, i+1, pub.count(), "attempts under limit must keep publishing user.login_fail")
-		}
-
-		// Unknown e-mails are not tracked or rate-limited.
-		for i := 0; i < 5; i++ {
-			res, body := postLogin(t, ts.Client(), ts.URL, "unknown@example.com", "wrong-pass")
-			assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
-			assert.Equal(t, unauthRes, body)
-		}
-
-		// Advance 30.5s: remaining window is 269.5s -> Retry-After ceiling is 270.
-		now = now.Add(30*time.Second + 500*time.Millisecond)
-		res, body := postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
-		assert.Equal(t, http.StatusTooManyRequests, res.StatusCode)
-		assert.Equal(t, apiutil.ContentTypeJSON, res.Header.Get("Content-Type"))
-		assert.Equal(t, "270", res.Header.Get("Retry-After"))
-		assert.Equal(t, rateLimitedRes, body)
-		assert.Equal(t, 8, pub.count(), "rate-limited attempt must not publish user.login_fail")
-
-		// Window expiry restores valid login.
-		now = now.Add(5 * time.Minute)
-		res, _ = postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
-		assert.Equal(t, http.StatusCreated, res.StatusCode)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	ts, pub := newEnv(users.LoginRateLimitConfig{
+		MaxAttempts: 3,
+		Window:      5 * time.Minute,
+		Now:         func() time.Time { return now },
 	})
+	defer ts.Close()
+
+	// Attempts under limit for an existing user return 401 and publish user.login_fail.
+	for i := 0; i < 3; i++ {
+		res, body := postLogin(t, ts.Client(), ts.URL, validEmail, "wrong-pass")
+		assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
+		assert.Equal(t, unauthRes, body)
+		assert.Empty(t, res.Header.Get("Retry-After"))
+		assert.Equal(t, i+1, pub.count(), "attempts under limit must keep publishing user.login_fail")
+	}
+
+	// Unknown e-mails are not tracked or rate-limited.
+	for i := 0; i < 5; i++ {
+		res, body := postLogin(t, ts.Client(), ts.URL, "unknown@example.com", "wrong-pass")
+		assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
+		assert.Equal(t, unauthRes, body)
+	}
+
+	// Advance 30.5s: remaining window is 269.5s -> Retry-After ceiling is 270.
+	now = now.Add(30*time.Second + 500*time.Millisecond)
+	res, body := postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
+	assert.Equal(t, http.StatusTooManyRequests, res.StatusCode)
+	assert.Equal(t, apiutil.ContentTypeJSON, res.Header.Get("Content-Type"))
+	assert.Equal(t, "270", res.Header.Get("Retry-After"))
+	assert.Equal(t, rateLimitedRes, body)
+	assert.Equal(t, 8, pub.count(), "rate-limited attempt must not publish user.login_fail")
+
+	// Window expiry restores valid login.
+	now = now.Add(5 * time.Minute)
+	res, _ = postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
+	assert.Equal(t, http.StatusCreated, res.StatusCode)
 }

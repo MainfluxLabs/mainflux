@@ -92,12 +92,12 @@ func (urm userRepositoryMiddleware) UpdatePassword(ctx context.Context, email, p
 	return urm.repo.UpdatePassword(ctx, email, password)
 }
 
-func (urm userRepositoryMiddleware) RegisterLoginAttempt(ctx context.Context, email string, maxAttempts int, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
+func (urm userRepositoryMiddleware) RegisterLoginAttempt(ctx context.Context, email string, window time.Duration, now time.Time) (users.User, int, time.Time, error) {
 	span := dbutil.CreateSpan(ctx, urm.tracer, registerLoginAttempt)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
-	return urm.repo.RegisterLoginAttempt(ctx, email, maxAttempts, window, now)
+	return urm.repo.RegisterLoginAttempt(ctx, email, window, now)
 }
 
 func (urm userRepositoryMiddleware) ClearFailedLogins(ctx context.Context, email string) error {
