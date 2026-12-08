@@ -21,6 +21,8 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Direction"
         - $ref: "#/components/parameters/Protocol"
+        - $ref: "#/components/parameters/Subtopic"
+        - $ref: "#/components/parameters/SenderType"
         - $ref: "#/components/parameters/SenderId"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
@@ -49,6 +51,8 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Direction"
         - $ref: "#/components/parameters/Protocol"
+        - $ref: "#/components/parameters/Subtopic"
+        - $ref: "#/components/parameters/SenderType"
         - $ref: "#/components/parameters/SenderId"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
@@ -201,6 +205,21 @@ components:
       in: query
       schema:
         type: string
+      required: false
+    Subtopic:
+      name: subtopic
+      description: Filter commands by subtopic.
+      in: query
+      schema:
+        type: string
+      required: false
+    SenderType:
+      name: sender_type
+      description: Filter commands by sender type.
+      in: query
+      schema:
+        type: string
+        enum: [user, thing, system]
       required: false
     SenderId:
       name: sender_id

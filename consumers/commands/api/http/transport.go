@@ -23,8 +23,10 @@ import (
 )
 
 const (
-	protocolKey = "protocol"
-	senderIDKey = "sender_id"
+	protocolKey   = "protocol"
+	subtopicKey   = "subtopic"
+	senderTypeKey = "sender_type"
+	senderIDKey   = "sender_id"
 )
 
 // MakeHandler returns a HTTP handler for API endpoints.
@@ -105,6 +107,16 @@ func buildPageMetadata(r *http.Request) (commands.PageMetadata, error) {
 		return commands.PageMetadata{}, err
 	}
 
+	subtopic, err := apiutil.ReadStringQuery(r, subtopicKey, "")
+	if err != nil {
+		return commands.PageMetadata{}, err
+	}
+
+	senderType, err := apiutil.ReadStringQuery(r, senderTypeKey, "")
+	if err != nil {
+		return commands.PageMetadata{}, err
+	}
+
 	senderID, err := apiutil.ReadStringQuery(r, senderIDKey, "")
 	if err != nil {
 		return commands.PageMetadata{}, err
@@ -121,13 +133,15 @@ func buildPageMetadata(r *http.Request) (commands.PageMetadata, error) {
 	}
 
 	return commands.PageMetadata{
-		Offset:   pm.Offset,
-		Limit:    pm.Limit,
-		Dir:      pm.Dir,
-		Protocol: protocol,
-		SenderID: senderID,
-		From:     from,
-		To:       to,
+		Offset:     pm.Offset,
+		Limit:      pm.Limit,
+		Dir:        pm.Dir,
+		Protocol:   protocol,
+		Subtopic:   subtopic,
+		SenderType: senderType,
+		SenderID:   senderID,
+		From:       from,
+		To:         to,
 	}, nil
 }
 
