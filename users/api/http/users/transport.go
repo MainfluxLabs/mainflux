@@ -6,10 +6,10 @@ package users
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
@@ -625,9 +625,8 @@ func encodeError(_ context.Context, err error, w http.ResponseWriter) {
 		w.WriteHeader(http.StatusConflict)
 	case errors.Contains(err, users.ErrRateLimited):
 		w.Header().Set("Content-Type", apiutil.ContentTypeJSON)
-		if retryAfter := users.RetryAfter(err); retryAfter > 0 {
-			secs := int64((retryAfter + time.Second - 1) / time.Second)
-			w.Header().Set("Retry-After", strconv.FormatInt(secs, 10))
+		if rle, ok := err.(*users.RateLimitError); ok {
+			w.Header().Set("Retry-After", strconv.FormatInt(int64(math.Ceil(rle.RetryAfter.Seconds())), 10))
 		}
 		w.WriteHeader(http.StatusTooManyRequests)
 	default:
