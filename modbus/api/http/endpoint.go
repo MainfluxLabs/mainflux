@@ -48,6 +48,39 @@ func createClientsEndpoint(svc modbus.Service) endpoint.Endpoint {
 	}
 }
 
+func createClientFromFileEndpoint(svc modbus.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(createClientReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		scheduler := cron.NormalizeTimezone(req.Scheduler)
+		dataFields := toDataFields(req.DataFields)
+
+		cl := modbus.Client{
+			Name:         req.Name,
+			IPAddress:    req.IPAddress,
+			Port:         req.Port,
+			SlaveID:      req.SlaveID,
+			FunctionCode: req.FunctionCode,
+			Scheduler:    scheduler,
+			DataFields:   dataFields,
+			Metadata:     req.Metadata,
+		}
+
+		saved, err := svc.CreateClient(ctx, req.token, req.thingID, cl)
+		if err != nil {
+			return nil, err
+		}
+
+		res := buildClientResponse(saved)
+		res.created = true
+
+		return res, nil
+	}
+}
+
 func listClientsByThingEndpoint(svc modbus.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(listClientsByThingReq)
@@ -96,6 +129,66 @@ func viewClientEndpoint(svc modbus.Service) endpoint.Endpoint {
 	}
 }
 
+func readRegisterEndpoint(svc modbus.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(readRegisterReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		rr := modbus.ReadRequest{
+			ThingID:      req.ThingID,
+			Name:         req.Name,
+			Unit:         req.Unit,
+			IPAddress:    req.IPAddress,
+			Port:         req.Port,
+			SlaveID:      req.SlaveID,
+			FunctionCode: req.FunctionCode,
+			Address:      *req.Address,
+			Type:         req.Type,
+			ByteOrder:    req.ByteOrder,
+			Scale:        req.Scale,
+			Length:       req.Length,
+		}
+
+		value, err := svc.ReadRegister(ctx, req.token, rr)
+		if err != nil {
+			return nil, err
+		}
+
+		return readRegisterRes{Value: value}, nil
+	}
+}
+
+func writeRegisterEndpoint(svc modbus.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(writeRegisterReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		wr := modbus.WriteRequest{
+			ThingID:   req.ThingID,
+			Name:      req.Name,
+			Unit:      req.Unit,
+			IPAddress: req.IPAddress,
+			Port:      req.Port,
+			SlaveID:   req.SlaveID,
+			Address:   *req.Address,
+			Type:      req.Type,
+			ByteOrder: req.ByteOrder,
+			Scale:     req.Scale,
+			Value:     req.Value,
+		}
+
+		if err := svc.WriteRegister(ctx, req.token, wr); err != nil {
+			return nil, err
+		}
+
+		return apiutil.EmptyRes{StatusCode: http.StatusOK}, nil
+	}
+}
+
 func updateClientEndpoint(svc modbus.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(updateClientReq)
@@ -122,7 +215,7 @@ func updateClientEndpoint(svc modbus.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		return clientResponse{updated: true}, nil
+		return apiutil.EmptyRes{StatusCode: http.StatusOK}, nil
 	}
 }
 
@@ -133,7 +226,7 @@ func removeClientsEndpoint(svc modbus.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.RemoveClients(ctx, req.token, req.ClientIDs...); err != nil {
+		if _, err := svc.RemoveClients(ctx, req.token, req.ClientIDs...); err != nil {
 			return nil, err
 		}
 
@@ -150,8 +243,9 @@ func toDataFields(fields []field) []modbus.DataField {
 			Unit:      f.Unit,
 			Scale:     f.Scale,
 			ByteOrder: f.ByteOrder,
-			Address:   f.Address,
+			Address:   *f.Address,
 			Length:    f.Length,
+			Value:     f.Value,
 		}
 	}
 	return res
@@ -166,8 +260,9 @@ func toDataFieldsRes(fields []modbus.DataField) []field {
 			Unit:      f.Unit,
 			Scale:     f.Scale,
 			ByteOrder: f.ByteOrder,
-			Address:   f.Address,
+			Address:   &f.Address,
 			Length:    f.Length,
+			Value:     f.Value,
 		}
 	}
 	return res

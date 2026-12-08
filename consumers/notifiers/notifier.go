@@ -7,11 +7,17 @@ import (
 	"context"
 	"errors"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 )
 
-// ErrNotify wraps sending notification errors,
-var ErrNotify = errors.New("failed to send notification")
+var (
+	// ErrNotify wraps sending notification errors,
+	ErrNotify = errors.New("failed to send notification")
+
+	// ErrMissingSource indicates a notification that carries neither a message nor an alarm.
+	ErrMissingSource = errors.New("notification has no source")
+)
 
 type Notifier struct {
 	ID       string
@@ -21,6 +27,12 @@ type Notifier struct {
 	Metadata map[string]any
 }
 
+// NotifierOrderFields maps API-facing order keys to SQL column expressions for the notifiers table.
+var NotifierOrderFields = map[string]string{
+	"id":   "id",
+	"name": "LOWER(name)",
+}
+
 type NotifiersPage struct {
 	Total     uint64
 	Notifiers []Notifier
@@ -28,9 +40,8 @@ type NotifiersPage struct {
 
 // Sender represents an API for sending notification.
 type Sender interface {
-	// Send method is used to send notification for the
-	// received message to the provided list of receivers.
-	Send(to []string, msg protomfx.Message) error
+	// Send method is used to send a notification to the provided list of receivers.
+	Send(to []string, notification protomfx.Notification, group domain.Group) error
 
 	// ValidateContacts method is used to validate contacts
 	// to which notifications will be sent.
@@ -55,8 +66,8 @@ type NotifierRepository interface {
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, n Notifier) error
 
-	// Remove removes notifiers having the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes notifiers having the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Notifier, error)
 
 	// RemoveByGroup removes notifiers related to a certain group,
 	// identified by a given group ID.

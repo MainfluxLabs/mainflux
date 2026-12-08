@@ -38,6 +38,10 @@ const (
 
 	DefaultRSAKeyBits   = RSAKeyBits2048
 	DefaultECDSAKeyBits = ECDSAKeyBits256
+
+	// CRLValidity is longer than the daily CRL refresh interval, so the published CRL stays valid
+	// when a refresh fails.
+	CRLValidity = 2 * 24 * time.Hour
 )
 
 type Cert struct {
@@ -172,7 +176,7 @@ func (a *agent) IssueCert(cn, ttl, keyType string, keyBits int) (Cert, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	duration, err := parseTTL(ttl)
+	duration, err := ParseTTL(ttl)
 	if err != nil {
 		return Cert{}, errors.Wrap(ErrFailedCertCreation, err)
 	}
@@ -331,7 +335,7 @@ func (a *agent) GenerateCRL(revokedSerials []RevokedSerial) ([]byte, error) {
 	template := &x509.RevocationList{
 		Number:              big.NewInt(now.UnixNano()),
 		ThisUpdate:          now,
-		NextUpdate:          now.Add(24 * time.Hour),
+		NextUpdate:          now.Add(CRLValidity),
 		RevokedCertificateEntries: revokedCerts,
 	}
 
@@ -375,7 +379,8 @@ func generateSerialNumber() (*big.Int, error) {
 	return serialNumber, nil
 }
 
-func parseTTL(ttl string) (time.Duration, error) {
+// ParseTTL parses a TTL given as a Go duration or whole hours; empty means one year.
+func ParseTTL(ttl string) (time.Duration, error) {
 	if ttl == "" {
 		return 8760 * time.Hour, nil
 	}

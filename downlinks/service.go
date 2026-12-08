@@ -15,7 +15,6 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
-	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"golang.org/x/time/rate"
@@ -33,7 +32,6 @@ type PageMetadata struct {
 	URL       string `json:"url,omitempty"`
 	Frequency string `json:"frequency,omitempty"`
 }
-
 
 // Service specifies an API that must be fullfiled by the domain service
 // implementation, and all of its decorators (e.g. logging & metrics).
@@ -57,8 +55,8 @@ type Service interface {
 	// UpdateDownlink updates the downlink identified by the provided ID.
 	UpdateDownlink(ctx context.Context, token string, downlink Downlink) error
 
-	// RemoveDownlinks removes downlinks identified with the provided IDs.
-	RemoveDownlinks(ctx context.Context, token string, id ...string) error
+	// RemoveDownlinks removes downlinks identified with the provided IDs and returns the removed downlinks.
+	RemoveDownlinks(ctx context.Context, token string, id ...string) ([]Downlink, error)
 
 	// RemoveDownlinksByThing removes downlinks related to the specified thing,
 	// identified by the provided thing ID.
@@ -81,12 +79,17 @@ type Service interface {
 	Restore(ctx context.Context, token string, downlinks []Downlink) error
 }
 
+// Publisher specifies the minimal publishing capability the downlinks service needs.
+type Publisher interface {
+	messaging.MessageDispatcher
+}
+
 type downlinksService struct {
 	things     domain.ThingsClient
 	auth       domain.AuthClient
 	downlinks  DownlinkRepository
 	idProvider uuid.IDProvider
-	publisher  messaging.Publisher
+	publisher  Publisher
 	logger     logger.Logger
 	scheduler  *cron.ScheduleManager
 	limiters   map[string]*rate.Limiter
@@ -113,7 +116,7 @@ var (
 
 var _ Service = (*downlinksService)(nil)
 
-func New(things domain.ThingsClient, auth domain.AuthClient, pub messaging.Publisher, downlinks DownlinkRepository, idp uuid.IDProvider, logger logger.Logger) Service {
+func New(things domain.ThingsClient, auth domain.AuthClient, pub Publisher, downlinks DownlinkRepository, idp uuid.IDProvider, logger logger.Logger) Service {
 	return &downlinksService{
 		things:     things,
 		auth:       auth,
@@ -208,30 +211,41 @@ func (ds *downlinksService) UpdateDownlink(ctx context.Context, token string, do
 		return err
 	}
 
-	ds.unscheduleTask(dl)
-
 	if err = ds.downlinks.Update(ctx, downlink); err != nil {
 		return err
 	}
+
+	ds.unscheduleTask(dl)
 
 	downlink.ThingID = dl.ThingID
 	return ds.scheduleTasks(ctx, downlink)
 }
 
-func (ds *downlinksService) RemoveDownlinks(ctx context.Context, token string, ids ...string) error {
+func (ds *downlinksService) RemoveDownlinks(ctx context.Context, token string, ids ...string) ([]Downlink, error) {
+	thingIDs := make([]string, 0, len(ids))
 	for _, id := range ids {
 		downlink, err := ds.downlinks.RetrieveByID(ctx, id)
 		if err != nil {
-			return err
-		}
-		if err := ds.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: downlink.ThingID, Action: domain.GroupEditor}); err != nil {
-			return err
+			return nil, err
 		}
 
+		thingIDs = append(thingIDs, downlink.ThingID)
+	}
+
+	if err := ds.things.CanUserAccessThings(ctx, domain.UserAccessThingsReq{Token: token, IDs: thingIDs, Action: domain.GroupEditor}); err != nil {
+		return nil, err
+	}
+
+	dls, err := ds.downlinks.Remove(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, downlink := range dls {
 		ds.unscheduleTask(downlink)
 	}
 
-	return ds.downlinks.Remove(ctx, ids...)
+	return dls, nil
 }
 
 func (ds *downlinksService) RemoveDownlinksByThing(ctx context.Context, thingID string) error {
@@ -327,14 +341,8 @@ func (ds *downlinksService) scheduleTask(d Downlink, cfg *domain.ProfileConfig) 
 }
 
 func (ds *downlinksService) unscheduleTask(d Downlink) {
-	if d.Scheduler.Frequency != cron.OnceFreq {
-		ds.scheduler.RemoveCronEntry(d.ID, d.Scheduler.TimeZone)
-	}
-
-	if t, ok := ds.scheduler.TimerByID[d.ID]; ok {
-		t.Stop()
-		delete(ds.scheduler.TimerByID, d.ID)
-	}
+	ds.scheduler.RemoveCronEntry(d.ID)
+	ds.scheduler.RemoveTimer(d.ID)
 }
 
 func (ds *downlinksService) createTask(d Downlink, config *domain.ProfileConfig) func() {
@@ -377,7 +385,7 @@ func (ds *downlinksService) createTask(d Downlink, config *domain.ProfileConfig)
 		}
 
 		if err := ds.publish(config, d.ThingID, formattedPayload); err != nil {
-			ds.logger.Error(fmt.Sprintf("%s with publisher %s: %s", errPublishMessage, d.ThingID, err))
+			ds.logger.Error(fmt.Sprintf("%s with thing %s: %s", errPublishMessage, d.ThingID, err))
 			return
 		}
 
@@ -426,11 +434,11 @@ func (ds *downlinksService) LoadAndScheduleTasks(ctx context.Context) error {
 func (ds *downlinksService) publish(config *domain.ProfileConfig, thingID string, payload []byte) error {
 	msg := protomfx.Message{
 		Protocol: downlinkProtocol,
-		Payload:  payload,
+		Records:  []*protomfx.Record{{Payload: payload}},
 	}
 
 	conn := domain.PubConfigInfo{
-		PublisherID:   thingID,
+		ThingID:       thingID,
 		ProfileConfig: config,
 	}
 
@@ -438,13 +446,7 @@ func (ds *downlinksService) publish(config *domain.ProfileConfig, thingID string
 		return err
 	}
 
-	for _, subject := range nats.GetPublishSubjects(msg.Publisher, msg.Subtopic, config) {
-		if err := ds.publisher.Publish(subject, msg); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return ds.publisher.Dispatch(msg, config)
 }
 
 func (ds *downlinksService) getLimiter(baseURL string) *rate.Limiter {
@@ -461,7 +463,7 @@ func (ds *downlinksService) getLimiter(baseURL string) *rate.Limiter {
 }
 
 func (ds *downlinksService) Backup(ctx context.Context, token string) ([]Downlink, error) {
-	if err := ds.isAdmin(ctx, token); err != nil {
+	if err := ds.canAccessPlatform(ctx, token); err != nil {
 		return nil, err
 	}
 
@@ -469,7 +471,7 @@ func (ds *downlinksService) Backup(ctx context.Context, token string) ([]Downlin
 }
 
 func (ds *downlinksService) Restore(ctx context.Context, token string, dls []Downlink) error {
-	if err := ds.isAdmin(ctx, token); err != nil {
+	if err := ds.canAccessPlatform(ctx, token); err != nil {
 		return err
 	}
 
@@ -480,10 +482,6 @@ func (ds *downlinksService) Restore(ctx context.Context, token string, dls []Dow
 	return ds.scheduleTasks(ctx, dls...)
 }
 
-func (ds *downlinksService) isAdmin(ctx context.Context, token string) error {
-	if err := ds.auth.Authorize(ctx, domain.AuthzReq{Token: token, Subject: domain.RootSub}); err != nil {
-		return errors.Wrap(errors.ErrAuthorization, err)
-	}
-
-	return nil
+func (ds *downlinksService) canAccessPlatform(ctx context.Context, token string) error {
+	return ds.auth.Authorize(ctx, domain.AuthzReq{Token: token, Subject: domain.PlatformSub})
 }

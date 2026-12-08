@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/things"
 )
@@ -116,8 +117,8 @@ func (sdk mfSDK) ListSenMLMessages(pm SenMLPageMetadata, token string, key thing
 	return decodeMessages(response)
 }
 
-func (sdk mfSDK) DeleteJSONMessages(publisherID, token string, pm JSONPageMetadata) error {
-	u := fmt.Sprintf("%s/json/%s?%s", sdk.readerURL, publisherID, pm.query())
+func (sdk mfSDK) DeleteJSONMessages(thingID, token string, pm JSONPageMetadata) error {
+	u := fmt.Sprintf("%s/json/%s?%s", sdk.readerURL, thingID, pm.query())
 
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
 	if err != nil {
@@ -136,8 +137,8 @@ func (sdk mfSDK) DeleteJSONMessages(publisherID, token string, pm JSONPageMetada
 	return nil
 }
 
-func (sdk mfSDK) DeleteSenMLMessages(publisherID, token string, pm SenMLPageMetadata) error {
-	u := fmt.Sprintf("%s/senml/%s?%s", sdk.readerURL, publisherID, pm.query())
+func (sdk mfSDK) DeleteSenMLMessages(thingID, token string, pm SenMLPageMetadata) error {
+	u := fmt.Sprintf("%s/senml/%s?%s", sdk.readerURL, thingID, pm.query())
 
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
 	if err != nil {
@@ -352,8 +353,8 @@ func (pm JSONPageMetadata) query() string {
 		q.Add("subtopic", pm.Subtopic)
 	}
 
-	if pm.Publisher != "" {
-		q.Add("publisher", pm.Publisher)
+	if pm.ThingID != "" {
+		q.Add("thing_id", pm.ThingID)
 	}
 
 	if pm.Protocol != "" {
@@ -368,8 +369,16 @@ func (pm JSONPageMetadata) query() string {
 		q.Add("to", strconv.FormatInt(pm.To, 10))
 	}
 
-	if pm.Filter != "" {
-		q.Add("filter", pm.Filter)
+	for _, kv := range pm.KeyValues {
+		entry := kv.Key
+		if kv.Value != "" {
+			entry += domain.KeyValueSeparator + kv.Value
+		}
+		q.Add("key_val", entry)
+	}
+
+	if pm.Comparator != "" {
+		q.Add("comparator", pm.Comparator)
 	}
 
 	if pm.AggInterval != "" {
@@ -403,8 +412,8 @@ func (pm SenMLPageMetadata) query() string {
 		q.Add("subtopic", pm.Subtopic)
 	}
 
-	if pm.Publisher != "" {
-		q.Add("publisher", pm.Publisher)
+	if pm.ThingID != "" {
+		q.Add("thing_id", pm.ThingID)
 	}
 
 	if pm.Protocol != "" {

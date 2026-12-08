@@ -12,6 +12,7 @@ import (
 
 	twriter "github.com/MainfluxLabs/mainflux/consumers/writers/timescale"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
+	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/pkg/transformers/senml"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"github.com/MainfluxLabs/mainflux/readers"
@@ -48,14 +49,14 @@ func TestListSenMLMessages(t *testing.T) {
 	reader := treader.NewSenMLRepository(db)
 	writer := twriter.New(db)
 
-	pubID, err := idProvider.ID()
+	thingID, err := idProvider.ID()
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
-	pubID2, err := idProvider.ID()
+	thingID2, err := idProvider.ID()
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	m := senml.Message{
-		Publisher: pubID,
-		Protocol:  mqttProt,
+		ThingID:  thingID,
+		Protocol: mqttProt,
 	}
 
 	messages := []senml.Message{}
@@ -89,7 +90,7 @@ func TestListSenMLMessages(t *testing.T) {
 			msg.Sum = &sum
 			msg.Subtopic = subtopic
 			msg.Protocol = httpProt
-			msg.Publisher = pubID2
+			msg.ThingID = thingID2
 			msg.Name = msgName
 			queryMsgs = append(queryMsgs, msg)
 		}
@@ -113,11 +114,11 @@ func TestListSenMLMessages(t *testing.T) {
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 		pm := protomfx.Message{
-			Publisher:   m.Publisher,
+			ThingId:     m.ThingID,
 			Subtopic:    m.Subtopic,
 			Protocol:    m.Protocol,
 			ContentType: senml.JSON,
-			Payload:     payload,
+			Records:     []*protomfx.Record{{Payload: payload}},
 		}
 
 		err = writer.ConsumeMessage(subject, pm)
@@ -133,7 +134,9 @@ func TestListSenMLMessages(t *testing.T) {
 	}{
 		"read all senml messages": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit: noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -144,8 +147,10 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with non-existent subtopic": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:    noLimit,
-				Subtopic: "not-present",
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:    noLimit,
+					Subtopic: "not-present",
+				},
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -155,8 +160,10 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with subtopic": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:    noLimit,
-				Subtopic: subtopic,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:    noLimit,
+					Subtopic: subtopic,
+				},
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -165,10 +172,12 @@ func TestListSenMLMessages(t *testing.T) {
 				},
 			},
 		},
-		"read senml messages with publisher": {
+		"read senml messages with thing ID": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:     noLimit,
-				Publisher: pubID2,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:   noLimit,
+					ThingID: thingID2,
+				},
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -179,8 +188,10 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with protocol": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:    noLimit,
-				Protocol: httpProt,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:    noLimit,
+					Protocol: httpProt,
+				},
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -191,8 +202,10 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with name": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit: noLimit,
-				Name:  msgName,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
+				Name: msgName,
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -203,7 +216,9 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with value": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit: noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				Value: v,
 			},
 			page: readers.SenMLMessagesPage{
@@ -215,9 +230,11 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with value and equal comparator": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:      noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				Value:      v,
-				Comparator: readers.EqualKey,
+				Comparator: mfreaders.EqualKey,
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -228,9 +245,11 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with value and lower-than comparator": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:      noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				Value:      v + 1,
-				Comparator: readers.LowerThanKey,
+				Comparator: mfreaders.LowerThanKey,
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -241,9 +260,11 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with value and lower-than-or-equal comparator": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:      noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				Value:      v + 1,
-				Comparator: readers.LowerThanEqualKey,
+				Comparator: mfreaders.LowerThanEqualKey,
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -254,9 +275,11 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with value and greater-than comparator": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:      noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				Value:      v - 1,
-				Comparator: readers.GreaterThanKey,
+				Comparator: mfreaders.GreaterThanKey,
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -267,9 +290,11 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with value and greater-than-or-equal comparator": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:      noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				Value:      v - 1,
-				Comparator: readers.GreaterThanEqualKey,
+				Comparator: mfreaders.GreaterThanEqualKey,
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -280,7 +305,9 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with boolean value": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:     noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				BoolValue: vb,
 			},
 			page: readers.SenMLMessagesPage{
@@ -292,7 +319,9 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with string value": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:       noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				StringValue: vs,
 			},
 			page: readers.SenMLMessagesPage{
@@ -304,7 +333,9 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with data value": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit:     noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 				DataValue: vd,
 			},
 			page: readers.SenMLMessagesPage{
@@ -316,8 +347,10 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with from": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit: noLimit,
-				From:  messages[20].Time,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					From:  messages[20].Time,
+				},
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -328,8 +361,10 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with to": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit: noLimit,
-				To:    messages[20].Time + 1,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					To:    messages[20].Time + 1,
+				},
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -340,9 +375,11 @@ func TestListSenMLMessages(t *testing.T) {
 		},
 		"read senml messages with from/to": {
 			pageMeta: readers.SenMLPageMetadata{
-				Limit: noLimit,
-				From:  messages[5].Time,
-				To:    messages[0].Time + 1,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					From:  messages[5].Time,
+					To:    messages[0].Time + 1,
+				},
 			},
 			page: readers.SenMLMessagesPage{
 				MessagesPage: readers.MessagesPage{

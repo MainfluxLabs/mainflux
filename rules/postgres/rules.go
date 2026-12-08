@@ -39,30 +39,38 @@ func (rr ruleRepository) Save(ctx context.Context, rls ...rules.Rule) ([]rules.R
 	rq := `INSERT INTO rules (id, group_id, name, description, input_type, input_config, conditions, operator, actions)
 		VALUES (:id, :group_id, :name, :description, :input_type, :input_config, :conditions, :operator, :actions);`
 
+	dbrs := make([]dbRule, 0, len(rls))
 	for _, rule := range rls {
 		dbr, err := toDBRule(rule)
 		if err != nil {
 			return []rules.Rule{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 		}
 
-		if _, err := tx.NamedExecContext(ctx, rq, dbr); err != nil {
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return []rules.Rule{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.UniqueViolation:
-					return []rules.Rule{}, errors.Wrap(dbutil.ErrConflict, err)
-				case pgerrcode.StringDataRightTruncationWarning:
-					return []rules.Rule{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				}
-			}
-			return []rules.Rule{}, errors.Wrap(dbutil.ErrCreateEntity, err)
-		}
+		dbrs = append(dbrs, dbr)
+	}
 
-		if err := insertRulesThings(ctx, tx, rule.ID, rule.Input.ThingIDs); err != nil {
-			return []rules.Rule{}, errors.Wrap(dbutil.ErrCreateEntity, err)
+	if err := dbutil.NamedExecBatch(ctx, tx, rq, dbrs); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok {
+			switch pgErr.Code {
+			case pgerrcode.InvalidTextRepresentation:
+				return []rules.Rule{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			case pgerrcode.UniqueViolation:
+				return []rules.Rule{}, errors.Wrap(dbutil.ErrConflict, err)
+			case pgerrcode.StringDataRightTruncationWarning:
+				return []rules.Rule{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			}
 		}
+		return []rules.Rule{}, errors.Wrap(dbutil.ErrCreateEntity, err)
+	}
+
+	var rulesThings []map[string]any
+	for _, rule := range rls {
+		rulesThings = append(rulesThings, toDBRulesThings(rule.ID, rule.Input.ThingIDs)...)
+	}
+
+	if err := insertRulesThings(ctx, tx, rulesThings); err != nil {
+		return []rules.Rule{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -78,7 +86,7 @@ func (rr ruleRepository) RetrieveByGroup(ctx context.Context, groupID string, pm
 	}
 
 	gq := "group_id = :group_id"
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
@@ -110,7 +118,7 @@ func (rr ruleRepository) RetrieveByThing(ctx context.Context, thingID string, pm
 		return rules.RulesPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
@@ -141,6 +149,33 @@ func (rr ruleRepository) RetrieveByThing(ctx context.Context, thingID string, pm
 	}
 
 	return rr.retrieveRules(ctx, q, qc, params)
+}
+
+func (rr ruleRepository) RetrieveByThingAndInputType(ctx context.Context, thingID, inputType string) ([]rules.Rule, error) {
+	if _, err := uuid.FromString(thingID); err != nil {
+		return nil, errors.Wrap(dbutil.ErrNotFound, err)
+	}
+
+	q := `SELECT r.id, r.group_id, r.name, r.description,
+		r.input_type, r.input_config, r.conditions, r.operator, r.actions
+		FROM rules r JOIN rules_things rt ON rt.rule_id = r.id
+		WHERE rt.thing_id = $1 AND r.input_type = $2;`
+
+	var dbRules []dbRule
+	if err := rr.db.SelectContext(ctx, &dbRules, q, thingID, inputType); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	items := make([]rules.Rule, 0, len(dbRules))
+	for _, dbr := range dbRules {
+		rule, err := toRule(dbr, nil)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+		}
+		items = append(items, rule)
+	}
+
+	return items, nil
 }
 
 func (rr ruleRepository) RetrieveByID(ctx context.Context, id string) (rules.Rule, error) {
@@ -199,17 +234,40 @@ func (rr ruleRepository) Update(ctx context.Context, r rules.Rule) error {
 	return nil
 }
 
-func (rr ruleRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM rules WHERE id = :id;`
+func (rr ruleRepository) Remove(ctx context.Context, ids ...string) ([]rules.Rule, error) {
+	q := `DELETE FROM rules WHERE id = ANY(:ids)
+		RETURNING id, group_id, name, description, input_type, input_config, conditions, operator, actions;`
 
-	for _, id := range ids {
-		dbr := dbRule{ID: id}
-		if _, err := rr.db.NamedExecContext(ctx, q, dbr); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	params := map[string]any{
+		"ids": ids,
 	}
 
-	return nil
+	rows, err := rr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var rls []rules.Rule
+	for rows.Next() {
+		var dbr dbRule
+		if err := rows.StructScan(&dbr); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		rule, err := toRule(dbr, nil)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		rls = append(rls, rule)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return rls, nil
 }
 
 func (rr ruleRepository) RemoveByGroup(ctx context.Context, groupID string) error {
@@ -240,7 +298,7 @@ func (rr ruleRepository) AssignThings(ctx context.Context, ruleID string, thingI
 	}
 	defer tx.Rollback()
 
-	if err := insertRulesThings(ctx, tx, ruleID, thingIDs); err != nil {
+	if err := insertRulesThings(ctx, tx, toDBRulesThings(ruleID, thingIDs)); err != nil {
 		pgErr, ok := err.(*pgconn.PgError)
 		if ok && pgErr.Code == pgerrcode.UniqueViolation {
 			return errors.Wrap(dbutil.ErrConflict, err)
@@ -255,19 +313,35 @@ func (rr ruleRepository) AssignThings(ctx context.Context, ruleID string, thingI
 	return nil
 }
 
-func (rr ruleRepository) UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) error {
-	q := `DELETE FROM rules_things WHERE rule_id = :rule_id AND thing_id = :thing_id;`
+func (rr ruleRepository) UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) ([]string, error) {
+	q := `DELETE FROM rules_things WHERE rule_id = :rule_id AND thing_id = ANY(:thing_ids) RETURNING thing_id;`
 
-	for _, thingID := range thingIDs {
-		if _, err := rr.db.NamedExecContext(ctx, q, map[string]any{
-			"rule_id":  ruleID,
-			"thing_id": thingID,
-		}); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	params := map[string]any{
+		"rule_id":   ruleID,
+		"thing_ids": thingIDs,
 	}
 
-	return nil
+	rows, err := rr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var unassigned []string
+	for rows.Next() {
+		var thingID string
+		if err := rows.Scan(&thingID); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		unassigned = append(unassigned, thingID)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return unassigned, nil
 }
 
 func (rr ruleRepository) retrieveRules(ctx context.Context, query, cquery string, params map[string]any) (rules.RulesPage, error) {
@@ -338,23 +412,22 @@ func (rr ruleRepository) fetchThingIDsByRules(ctx context.Context, ruleIDs []str
 	return result, nil
 }
 
-func insertRulesThings(ctx context.Context, tx *sqlx.Tx, ruleID string, thingIDs []string) error {
-	if len(thingIDs) == 0 {
-		return nil
-	}
-
+func insertRulesThings(ctx context.Context, tx *sqlx.Tx, rulesThings []map[string]any) error {
 	q := `INSERT INTO rules_things (rule_id, thing_id) VALUES (:rule_id, :thing_id);`
 
+	return dbutil.NamedExecBatch(ctx, tx, q, rulesThings)
+}
+
+func toDBRulesThings(ruleID string, thingIDs []string) []map[string]any {
+	rulesThings := make([]map[string]any, 0, len(thingIDs))
 	for _, thingID := range thingIDs {
-		if _, err := tx.NamedExecContext(ctx, q, map[string]any{
+		rulesThings = append(rulesThings, map[string]any{
 			"rule_id":  ruleID,
 			"thing_id": thingID,
-		}); err != nil {
-			return err
-		}
+		})
 	}
 
-	return nil
+	return rulesThings
 }
 
 type dbRule struct {

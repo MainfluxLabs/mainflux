@@ -9,6 +9,7 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/rules"
+	"github.com/MainfluxLabs/mainflux/rules/api"
 	"github.com/go-kit/kit/endpoint"
 )
 
@@ -157,7 +158,7 @@ func unassignThingsEndpoint(svc rules.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.UnassignThings(ctx, req.token, req.ruleID, req.ThingIDs...); err != nil {
+		if _, err := svc.UnassignThings(ctx, req.token, req.ruleID, req.ThingIDs...); err != nil {
 			return nil, err
 		}
 
@@ -172,12 +173,78 @@ func removeRulesEndpoint(svc rules.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.RemoveRules(ctx, req.token, req.RuleIDs...); err != nil {
+		if _, err := svc.RemoveRules(ctx, req.token, req.RuleIDs...); err != nil {
 			return nil, err
 		}
 
 		return apiutil.EmptyRes{StatusCode: http.StatusNoContent}, nil
 	}
+}
+
+func listRunsByRuleEndpoint(svc rules.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(listRunsByRuleReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		page, err := svc.ListRunsByRule(ctx, req.token, req.ruleID, req.pageMetadata)
+		if err != nil {
+			return nil, err
+		}
+
+		return buildRunsPageResponse(page, req.pageMetadata), nil
+	}
+}
+
+func listRunsByThingEndpoint(svc rules.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(listRunsByThingReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		page, err := svc.ListRunsByThing(ctx, req.token, req.thingID, req.pageMetadata)
+		if err != nil {
+			return nil, err
+		}
+
+		return buildRunsPageResponse(page, req.pageMetadata), nil
+	}
+}
+
+func removeRunsEndpoint(svc rules.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(removeRunsReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		if _, err := svc.RemoveRuns(ctx, req.token, req.RunIDs...); err != nil {
+			return nil, err
+		}
+
+		return apiutil.EmptyRes{StatusCode: http.StatusNoContent}, nil
+	}
+}
+
+func buildRunsPageResponse(page rules.RuleRunsPage, pm rules.PageMetadata) runsPageRes {
+	res := runsPageRes{
+		pageRes: pageRes{
+			Total:  page.Total,
+			Offset: pm.Offset,
+			Limit:  pm.Limit,
+			Order:  pm.Order,
+			Dir:    pm.Dir,
+		},
+		Runs: []api.RunRes{},
+	}
+
+	for _, run := range page.Runs {
+		res.Runs = append(res.Runs, api.ToRunRes(run))
+	}
+
+	return res
 }
 
 func toRuleResponse(r rules.Rule) ruleResponse {

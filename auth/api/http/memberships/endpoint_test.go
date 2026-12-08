@@ -42,6 +42,7 @@ const (
 	description            = "testDesc"
 	n                      = 10
 	loginDuration          = 30 * time.Minute
+	maxSessionDuration     = 168 * time.Hour
 	inviteDuration         = 7 * 24 * time.Hour
 	emailKey               = "email"
 	idKey                  = "id"
@@ -101,7 +102,7 @@ func newService() auth.Service {
 	uc := mocks.NewUsersService(usersByIDs, usersByEmails)
 	tc := thmocks.NewThingsServiceClient(nil, nil, nil)
 
-	return auth.New(orgsRepo, tc, uc, nil, rolesRepo, membershipsRepo, invitesRepo, nil, idProvider, t, loginDuration, inviteDuration)
+	return auth.New(orgsRepo, tc, uc, nil, mocks.NewSessionRepository(), rolesRepo, membershipsRepo, invitesRepo, nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func newServer(svc auth.Service) *httptest.Server {
@@ -220,7 +221,7 @@ func TestRemoveOrgMemberships(t *testing.T) {
 
 	memberships := []auth.OrgMembership{editor, viewer}
 
-	err = svc.CreateOrgMemberships(context.Background(), token, or.ID, memberships...)
+	_, err = svc.CreateOrgMemberships(context.Background(), token, or.ID, memberships...)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
 	data := toJSON(removeOrgMembershipsReq{MemberIDs: []string{viewer.MemberID, editor.MemberID}})
@@ -316,7 +317,7 @@ func TestUpdateOrgMemberships(t *testing.T) {
 	or, err := svc.CreateOrg(context.Background(), token, org)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
-	err = svc.CreateOrgMemberships(context.Background(), token, or.ID, viewer)
+	_, err = svc.CreateOrgMemberships(context.Background(), token, or.ID, viewer)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
 	viewerData := toJSON(orgMembershipsReq{OrgMemberships: []auth.OrgMembership{editor}})
@@ -416,7 +417,7 @@ func TestListOrgMemberships(t *testing.T) {
 	or, err := svc.CreateOrg(context.Background(), token, org)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
-	err = svc.CreateOrgMemberships(context.Background(), token, or.ID, memberships...)
+	_, err = svc.CreateOrgMemberships(context.Background(), token, or.ID, memberships...)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
 	var data []viewOrgMembershipRes

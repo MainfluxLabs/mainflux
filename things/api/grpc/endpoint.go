@@ -25,7 +25,7 @@ func getPubConfigByKeyEndpoint(svc things.Service) endpoint.Endpoint {
 
 		res := pubConfigByKeyRes{
 			PubConfigInfo: domain.PubConfigInfo{
-				PublisherID:   pc.PublisherID,
+				ThingID:       pc.ThingID,
 				ProfileConfig: pc.ProfileConfig,
 			},
 		}
@@ -64,6 +64,28 @@ func canUserAccessThingEndpoint(svc things.Service) endpoint.Endpoint {
 		}
 
 		if err := svc.CanUserAccessThing(ctx, r); err != nil {
+			return emptyRes{}, err
+		}
+
+		return emptyRes{}, nil
+	}
+}
+
+func canUserAccessThingsEndpoint(svc things.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(userAccessThingsReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		r := things.UserAccessThingsReq{
+			Token:   req.token,
+			IDs:     req.ids,
+			GroupID: req.groupID,
+			Action:  req.action,
+		}
+
+		if err := svc.CanUserAccessThings(ctx, r); err != nil {
 			return emptyRes{}, err
 		}
 
@@ -144,7 +166,7 @@ func canThingCommandEndpoint(svc things.Service) endpoint.Endpoint {
 		}
 
 		r := things.ThingCommandReq{
-			PublisherID: req.publisherID,
+			ThingID:     req.thingID,
 			RecipientID: req.recipientID,
 		}
 
@@ -164,8 +186,8 @@ func canThingGroupCommandEndpoint(svc things.Service) endpoint.Endpoint {
 		}
 
 		r := things.ThingGroupCommandReq{
-			PublisherID: req.publisherID,
-			GroupID:     req.groupID,
+			ThingID: req.thingID,
+			GroupID: req.groupID,
 		}
 
 		if err := svc.CanThingGroupCommand(ctx, r); err != nil {
@@ -289,6 +311,21 @@ func createGroupMembershipsEndpoint(svc things.Service) endpoint.Endpoint {
 		}
 
 		if err := svc.CreateGroupMembershipsInternal(ctx, gms...); err != nil {
+			return emptyRes{}, err
+		}
+
+		return emptyRes{}, nil
+	}
+}
+
+func removeGroupMembershipsByOrgEndpoint(svc things.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(removeGroupMembershipsByOrgReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		if err := svc.RemoveGroupMembershipsByOrg(ctx, req.orgID, req.memberIDs...); err != nil {
 			return emptyRes{}, err
 		}
 

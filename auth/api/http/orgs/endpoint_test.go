@@ -27,33 +27,34 @@ import (
 )
 
 const (
-	secret           = "secret"
-	contentType      = "application/json"
-	id               = "123e4567-e89b-12d3-a456-000000000022"
-	adminID          = "adminID"
-	editorID         = "editorID"
-	viewerID         = "viewerID"
-	email            = "user@example.com"
-	adminEmail       = "admin@example.com"
-	editorEmail      = "editor@example.com"
-	viewerEmail      = "viewer@example.com"
-	wrongValue       = "wrong_value"
-	name             = "testName"
-	description      = "testDesc"
-	n                = 10
-	loginDuration    = 30 * time.Minute
-	inviteDuration   = 7 * 24 * time.Hour
-	maxNameSize      = 1024
-	emptyValue       = ""
-	emptyJson        = "{}"
-	validData        = `{"limit":5,"offset":0}`
-	descData         = `{"limit":5,"offset":0,"dir":"desc","order":"name"}`
-	ascData          = `{"limit":5,"offset":0,"dir":"asc","order":"name"}`
-	invalidOrderData = `{"limit":5,"offset":0,"dir":"asc","order":"wrong"}`
-	zeroLimitData    = `{"limit":0,"offset":0}`
-	invalidDirData   = `{"limit":5,"offset":0,"dir":"wrong"}`
-	invalidLimitData = `{"limit":210,"offset":0}`
-	invalidData      = `{"limit": "invalid"}`
+	secret             = "secret"
+	contentType        = "application/json"
+	id                 = "123e4567-e89b-12d3-a456-000000000022"
+	adminID            = "adminID"
+	editorID           = "editorID"
+	viewerID           = "viewerID"
+	email              = "user@example.com"
+	adminEmail         = "admin@example.com"
+	editorEmail        = "editor@example.com"
+	viewerEmail        = "viewer@example.com"
+	wrongValue         = "wrong_value"
+	name               = "testName"
+	description        = "testDesc"
+	n                  = 10
+	loginDuration      = 30 * time.Minute
+	maxSessionDuration = 168 * time.Hour
+	inviteDuration     = 7 * 24 * time.Hour
+	maxNameSize        = 1024
+	emptyValue         = ""
+	emptyJson          = "{}"
+	validData          = `{"limit":5,"offset":0}`
+	descData           = `{"limit":5,"offset":0,"dir":"desc","order":"name"}`
+	ascData            = `{"limit":5,"offset":0,"dir":"asc","order":"name"}`
+	invalidOrderData   = `{"limit":5,"offset":0,"dir":"asc","order":"wrong"}`
+	zeroLimitData      = `{"limit":0,"offset":0}`
+	invalidDirData     = `{"limit":5,"offset":0,"dir":"wrong"}`
+	invalidLimitData   = `{"limit":210,"offset":0}`
+	invalidData        = `{"limit": "invalid"}`
 )
 
 var (
@@ -107,7 +108,7 @@ func newService() auth.Service {
 	uc := mocks.NewUsersService(usersByIDs, usersByEmails)
 	tc := thmocks.NewThingsServiceClient(nil, nil, nil)
 
-	return auth.New(orgsRepo, tc, uc, nil, rolesRepo, membsRepo, invitesRepo, nil, idProvider, t, loginDuration, inviteDuration)
+	return auth.New(orgsRepo, tc, uc, nil, mocks.NewSessionRepository(), rolesRepo, membsRepo, invitesRepo, nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func newServer(svc auth.Service) *httptest.Server {
@@ -217,6 +218,16 @@ func TestViewOrg(t *testing.T) {
 	or, err := svc.CreateOrg(context.Background(), token, org)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
+	expiredKey := auth.Key{
+		Type:      auth.LoginKey,
+		IssuedAt:  time.Now().Add(-time.Hour),
+		ExpiresAt: time.Now().Add(-time.Minute),
+		IssuerID:  id,
+		Subject:   email,
+	}
+	expiredToken, err := jwt.New(secret).Issue(expiredKey)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+
 	data := orgRes{
 		ID:          or.ID,
 		OwnerID:     or.OwnerID,
@@ -257,6 +268,13 @@ func TestViewOrg(t *testing.T) {
 			desc:   "view org with invalid auth token",
 			id:     or.ID,
 			token:  wrongValue,
+			status: http.StatusUnauthorized,
+			res:    orgRes{},
+		},
+		{
+			desc:   "view org with expired auth token",
+			id:     or.ID,
+			token:  expiredToken,
 			status: http.StatusUnauthorized,
 			res:    orgRes{},
 		},

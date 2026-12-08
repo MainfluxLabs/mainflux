@@ -271,7 +271,7 @@ func (lm *loggingMiddleware) RemoveProfiles(ctx context.Context, token string, i
 
 func (lm *loggingMiddleware) GetPubConfigByKey(ctx context.Context, key things.ThingKey) (pc things.PubConfigInfo, err error) {
 	defer func(begin time.Time) {
-		message := fmt.Sprintf("Method get_pub_config_by_key for thing id %s took %s to complete", pc.PublisherID, time.Since(begin))
+		message := fmt.Sprintf("Method get_pub_config_by_key for thing id %s took %s to complete", pc.ThingID, time.Since(begin))
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
@@ -305,6 +305,19 @@ func (lm *loggingMiddleware) CanUserAccessThing(ctx context.Context, req things.
 	}(time.Now())
 
 	return lm.svc.CanUserAccessThing(ctx, req)
+}
+
+func (lm *loggingMiddleware) CanUserAccessThings(ctx context.Context, req things.UserAccessThingsReq) (err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method can_user_access_things for %d thing ids took %s to complete", len(req.IDs), time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.CanUserAccessThings(ctx, req)
 }
 
 func (lm *loggingMiddleware) CanUserAccessProfile(ctx context.Context, req things.UserAccessReq) (err error) {
@@ -348,7 +361,7 @@ func (lm *loggingMiddleware) CanThingAccessGroup(ctx context.Context, req things
 
 func (lm *loggingMiddleware) CanThingCommand(ctx context.Context, req things.ThingCommandReq) (err error) {
 	defer func(begin time.Time) {
-		message := fmt.Sprintf("Method can_thing_command for publisher id %s and recipient id %s took %s to complete", req.PublisherID, req.RecipientID, time.Since(begin))
+		message := fmt.Sprintf("Method can_thing_command for thing id %s and recipient id %s took %s to complete", req.ThingID, req.RecipientID, time.Since(begin))
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
@@ -361,7 +374,7 @@ func (lm *loggingMiddleware) CanThingCommand(ctx context.Context, req things.Thi
 
 func (lm *loggingMiddleware) CanThingGroupCommand(ctx context.Context, req things.ThingGroupCommandReq) (err error) {
 	defer func(begin time.Time) {
-		message := fmt.Sprintf("Method can_thing_group_command for publisher id %s and group id %s took %s to complete", req.PublisherID, req.GroupID, time.Since(begin))
+		message := fmt.Sprintf("Method can_thing_group_command for thing id %s and group id %s took %s to complete", req.ThingID, req.GroupID, time.Since(begin))
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
@@ -422,6 +435,19 @@ func (lm *loggingMiddleware) GetGroupIDByProfile(ctx context.Context, profileID 
 	}(time.Now())
 
 	return lm.svc.GetGroupIDByProfile(ctx, profileID)
+}
+
+func (lm *loggingMiddleware) GetOrgIDByGroup(ctx context.Context, groupID string) (_ string, err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method get_org_id_by_group for group id %s took %s to complete", groupID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetOrgIDByGroup(ctx, groupID)
 }
 
 func (lm *loggingMiddleware) GetGroupIDsByOrg(ctx context.Context, orgID string, token string) (_ []string, err error) {
@@ -699,6 +725,20 @@ func (lm *loggingMiddleware) RemoveGroupMemberships(ctx context.Context, token, 
 	}(time.Now())
 
 	return lm.svc.RemoveGroupMemberships(ctx, token, groupID, memberIDs...)
+}
+
+func (lm *loggingMiddleware) RemoveGroupMembershipsByOrg(ctx context.Context, orgID string, memberIDs ...string) (err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method remove_group_memberships_by_org for org id %s and "+
+			"member ids %v took %s to complete", orgID, memberIDs, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.RemoveGroupMembershipsByOrg(ctx, orgID, memberIDs...)
 }
 
 func (lm *loggingMiddleware) UpdateExternalKey(ctx context.Context, token, key, thingID string) (err error) {

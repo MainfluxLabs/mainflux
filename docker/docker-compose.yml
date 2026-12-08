@@ -15,15 +15,19 @@ volumes:
   mainfluxlabs-auth-redis-volume:
   mainfluxlabs-es-redis-volume:
   mainfluxlabs-mqtt-broker-volume:
-  mainfluxlabs-mqtt-db-volume:
-  mainfluxlabs-timescale-volume:
+  mainfluxlabs-mqtt-adapter-db-volume:
+  mainfluxlabs-timescale-db-volume:
   mainfluxlabs-filestore-db-volume:
   mainfluxlabs-filestore-volume:
+  mainfluxlabs-seaweedfs-master-volume:
+  mainfluxlabs-seaweedfs-volume:
+  mainfluxlabs-seaweedfs-filer-volume:
   mainfluxlabs-webhooks-db-volume:
   mainfluxlabs-smtp-notifier-db-volume:
   mainfluxlabs-smpp-notifier-db-volume:
   mainfluxlabs-downlinks-db-volume:
   mainfluxlabs-shadows-db-volume:
+  mainfluxlabs-ota-db-volume:
   mainfluxlabs-modbus-db-volume:
   mainfluxlabs-alarms-db-volume:
   mainfluxlabs-rules-db-volume:
@@ -31,12 +35,13 @@ volumes:
   mainfluxlabs-crl-volume:
   mainfluxlabs-uiconfigs-db-volume:
   mainfluxlabs-broker-volume:
+  mainfluxlabs-pyscripts-db-volume:
 
 services:
   ui:
     image: ${MF_RELEASE_PREFIX}/ui:${MF_RELEASE_TAG}
     container_name: mainfluxlabs-ui
-    restart: on-failure
+    restart: unless-stopped
     ports:
       - ${MF_UI_PORT}:${MF_UI_PORT}
     networks:
@@ -44,11 +49,13 @@ services:
     environment:
       MF_UI_PORT: ${MF_UI_PORT}
       MF_USERS_SELF_REGISTER_ENABLED: ${MF_USERS_SELF_REGISTER_ENABLED}
+      MF_OIDC_ENABLED: ${MF_OIDC_ISSUER_URL:+true}
+      MF_OIDC_LABEL: ${MF_OIDC_LABEL}
 
   nginx:
-    image: nginx:1.20.0-alpine
+    image: nginx:1.30.8-alpine
     container_name: mainfluxlabs-nginx
-    restart: on-failure
+    restart: unless-stopped
     volumes:
       - ./nginx/nginx-${AUTH-key}.conf:/etc/nginx/nginx.conf.template
       - ./nginx/entrypoint.sh:/docker-entrypoint.d/entrypoint.sh
@@ -79,7 +86,7 @@ services:
       file: brokers/nats.yml
       service: broker
     container_name: mainfluxlabs-broker
-    restart: on-failure
+    restart: unless-stopped
     networks:
       - mainfluxlabs-base-net
 
@@ -87,7 +94,7 @@ services:
   auth-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-auth-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_AUTH_DB_USER}
       POSTGRES_PASSWORD: ${MF_AUTH_DB_PASS}
@@ -104,7 +111,7 @@ services:
       - auth-db
     expose:
       - ${MF_AUTH_GRPC_PORT}
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_AUTH_LOG_LEVEL: ${MF_AUTH_LOG_LEVEL}
       MF_AUTH_DB_HOST: auth-db
@@ -116,9 +123,10 @@ services:
       MF_AUTH_GRPC_PORT: ${MF_AUTH_GRPC_PORT}
       MF_AUTH_SECRET: ${MF_AUTH_SECRET}
       MF_AUTH_LOGIN_TOKEN_DURATION: ${MF_AUTH_LOGIN_TOKEN_DURATION}
+      MF_AUTH_MAX_SESSION_DURATION: ${MF_AUTH_MAX_SESSION_DURATION}
       MF_INVITE_DURATION: ${MF_INVITE_DURATION}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_USERS_ADMIN_EMAIL: ${MF_USERS_ADMIN_EMAIL}
+      MF_USERS_PLATFORM_OWNER_EMAIL: ${MF_USERS_PLATFORM_OWNER_EMAIL}
       MF_USERS_GRPC_URL: ${MF_USERS_GRPC_URL}
       MF_USERS_CA_CERTS: ${MF_USERS_CA_CERTS}
       MF_USERS_CLIENT_TLS: ${MF_USERS_CLIENT_TLS}
@@ -149,7 +157,7 @@ services:
   audit-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-audit-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_AUDIT_DB_USER}
       POSTGRES_PASSWORD: ${MF_AUDIT_DB_PASS}
@@ -167,7 +175,7 @@ services:
       - auth
       - things
       - es-redis
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_AUDIT_LOG_LEVEL: ${MF_AUDIT_LOG_LEVEL}
       MF_AUDIT_DB_HOST: audit-db
@@ -191,7 +199,7 @@ services:
   users-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-users-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_USERS_DB_USER}
       POSTGRES_PASSWORD: ${MF_USERS_DB_PASS}
@@ -214,7 +222,7 @@ services:
       - auth
     expose:
       - ${MF_USERS_GRPC_PORT}
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_USERS_LOG_LEVEL: ${MF_USERS_LOG_LEVEL}
       MF_USERS_DB_HOST: users-db
@@ -233,8 +241,9 @@ services:
       MF_EMAIL_TEMPLATES_DIR: ${MF_EMAIL_TEMPLATES_DIR}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
-      MF_USERS_ADMIN_EMAIL: ${MF_USERS_ADMIN_EMAIL}
-      MF_USERS_ADMIN_PASSWORD: ${MF_USERS_ADMIN_PASSWORD}
+      MF_USERS_PLATFORM_OWNER_EMAIL: ${MF_USERS_PLATFORM_OWNER_EMAIL}
+      MF_USERS_PLATFORM_OWNER_PASSWORD: ${MF_USERS_PLATFORM_OWNER_PASSWORD}
+      MF_USERS_PASS_MIN_LENGTH: ${MF_USERS_PASS_MIN_LENGTH}
       MF_USERS_SELF_REGISTER_ENABLED: ${MF_USERS_SELF_REGISTER_ENABLED}
       MF_USERS_GRPC_PORT: ${MF_USERS_GRPC_PORT}
       MF_REQUIRE_EMAIL_VERIFICATION: ${MF_REQUIRE_EMAIL_VERIFICATION}
@@ -249,7 +258,14 @@ services:
       MF_GITHUB_REDIRECT_URL: ${MF_GITHUB_REDIRECT_URL}
       MF_GITHUB_USER_INFO: ${MF_GITHUB_USER_INFO}
       MF_GITHUB_USER_EMAILS: ${MF_GITHUB_USER_EMAILS}
+      MF_OIDC_ISSUER_URL: ${MF_OIDC_ISSUER_URL}
+      MF_OIDC_CLIENT_ID: ${MF_OIDC_CLIENT_ID}
+      MF_OIDC_CLIENT_SECRET: ${MF_OIDC_CLIENT_SECRET}
+      MF_OIDC_REDIRECT_URL: ${MF_OIDC_REDIRECT_URL}
       MF_REDIRECT_LOGIN_URL: ${MF_REDIRECT_LOGIN_URL}
+      MF_USERS_ES_URL: redis://es-redis:${MF_REDIS_TCP_PORT}/0
+      MF_USERS_ES_STREAM_MAXLEN: ${MF_USERS_ES_STREAM_MAXLEN}
+      MF_USERS_ES_BUFFER_SIZE: ${MF_USERS_ES_BUFFER_SIZE}
     ports:
       - ${MF_USERS_HTTP_PORT}:${MF_USERS_HTTP_PORT}
       - ${MF_USERS_GRPC_PORT}:${MF_USERS_GRPC_PORT}
@@ -259,7 +275,7 @@ services:
   things-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-things-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_THINGS_DB_USER}
       POSTGRES_PASSWORD: ${MF_THINGS_DB_PASS}
@@ -272,7 +288,7 @@ services:
   auth-redis:
     image: redis:6.2.2-alpine
     container_name: mainfluxlabs-auth-redis
-    restart: on-failure
+    restart: unless-stopped
     networks:
       - mainfluxlabs-base-net
     volumes:
@@ -284,7 +300,7 @@ services:
     depends_on:
       - things-db
       - auth
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_THINGS_LOG_LEVEL: ${MF_THINGS_LOG_LEVEL}
       MF_THINGS_DB_HOST: things-db
@@ -326,6 +342,7 @@ services:
   jaeger:
     image: jaegertracing/all-in-one:1.53
     container_name: mainfluxlabs-jaeger
+    restart: unless-stopped
     ports:
       - ${MF_JAEGER_PORT}:${MF_JAEGER_PORT}/udp
       - ${MF_JAEGER_FRONTEND}:${MF_JAEGER_FRONTEND}
@@ -337,17 +354,17 @@ services:
   mosquitto:
     image: eclipse-mosquitto:2.0
     container_name: mainfluxlabs-mosquitto
-    restart: on-failure
+    restart: unless-stopped
     networks:
       - mainfluxlabs-base-net
     volumes:
       - mainfluxlabs-mqtt-broker-volume:/mosquitto/data
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
 
-  mqtt-db:
+  mqtt-adapter-db:
     image: postgres:13.3-alpine
-    container_name: mainfluxlabs-mqtt-db
-    restart: on-failure
+    container_name: mainfluxlabs-mqtt-adapter-db
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${MF_MQTT_ADAPTER_DB_USER}
       - POSTGRES_PASSWORD=${MF_MQTT_ADAPTER_DB_PASS}
@@ -355,7 +372,7 @@ services:
     networks:
       - mainfluxlabs-base-net
     volumes:
-      - mainfluxlabs-mqtt-db-volume:/var/lib/postgresql/data
+      - mainfluxlabs-mqtt-adapter-db-volume:/var/lib/postgresql/data
 
   mqtt-adapter:
     image: ${MF_RELEASE_PREFIX}/mqtt:${MF_RELEASE_TAG}
@@ -364,8 +381,8 @@ services:
       - mosquitto
       - things
       - broker
-      - mqtt-db
-    restart: on-failure
+      - mqtt-adapter-db
+    restart: unless-stopped
     environment:
       MF_MQTT_ADAPTER_LOG_LEVEL: ${MF_MQTT_ADAPTER_LOG_LEVEL}
       MF_MQTT_ADAPTER_MQTT_PORT: ${MF_MQTT_ADAPTER_MQTT_PORT}
@@ -402,7 +419,7 @@ services:
     depends_on:
       - things
       - broker
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_HTTP_ADAPTER_LOG_LEVEL: debug
       MF_HTTP_ADAPTER_PORT: ${MF_HTTP_ADAPTER_PORT}
@@ -418,7 +435,7 @@ services:
   es-redis:
     image: redis:6.2.2-alpine
     container_name: mainfluxlabs-es-redis
-    restart: on-failure
+    restart: unless-stopped
     networks:
       - mainfluxlabs-base-net
     volumes:
@@ -430,10 +447,13 @@ services:
     depends_on:
       - things
       - broker
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_COAP_ADAPTER_LOG_LEVEL: ${MF_COAP_ADAPTER_LOG_LEVEL}
       MF_COAP_ADAPTER_PORT: ${MF_COAP_ADAPTER_PORT}
+      MF_COAP_ADAPTER_PLAIN_ENABLED: ${MF_COAP_ADAPTER_PLAIN_ENABLED}
+      MF_COAP_ADAPTER_DTLS_PORT: ${MF_COAP_ADAPTER_DTLS_PORT}
+      MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT: ${MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT}
       MF_BROKER_URL: ${MF_NATS_URL}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
       MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
@@ -441,6 +461,7 @@ services:
     ports:
       - ${MF_COAP_ADAPTER_PORT}:${MF_COAP_ADAPTER_PORT}/udp
       - ${MF_COAP_ADAPTER_PORT}:${MF_COAP_ADAPTER_PORT}/tcp
+      - ${MF_COAP_ADAPTER_DTLS_PORT}:${MF_COAP_ADAPTER_DTLS_PORT}/udp
     networks:
       - mainfluxlabs-base-net
 
@@ -450,7 +471,7 @@ services:
     depends_on:
       - things
       - broker
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_WS_ADAPTER_LOG_LEVEL: ${MF_WS_ADAPTER_LOG_LEVEL}
       MF_WS_ADAPTER_PORT: ${MF_WS_ADAPTER_PORT}
@@ -464,10 +485,10 @@ services:
       - mainfluxlabs-base-net
 
   ## TIMESCALE DB
-  timescale:
+  timescale-db:
     image: timescale/timescaledb:2.15.3-pg16
-    container_name: mainfluxlabs-timescale
-    restart: on-failure
+    container_name: mainfluxlabs-timescale-db
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_TIMESCALE_WRITER_DB_USER}
       POSTGRES_PASSWORD: ${MF_TIMESCALE_WRITER_DB_PASS}
@@ -475,19 +496,19 @@ services:
     networks:
       - mainfluxlabs-base-net
     volumes:
-      - mainfluxlabs-timescale-volume:/var/lib/postgresql/data
+      - mainfluxlabs-timescale-db-volume:/var/lib/postgresql/data
 
   timescale-writer:
     image: ${MF_RELEASE_PREFIX}/timescale-writer:${MF_RELEASE_TAG}
     container_name: mainfluxlabs-timescale-writer
     depends_on:
-      - timescale
-    restart: on-failure
+      - timescale-db
+    restart: unless-stopped
     environment:
       MF_BROKER_URL: ${MF_BROKER_URL}
       MF_TIMESCALE_WRITER_LOG_LEVEL: ${MF_TIMESCALE_WRITER_LOG_LEVEL}
       MF_TIMESCALE_WRITER_PORT: ${MF_TIMESCALE_WRITER_PORT}
-      MF_TIMESCALE_WRITER_DB_HOST: timescale
+      MF_TIMESCALE_WRITER_DB_HOST: ${MF_TIMESCALE_WRITER_DB_HOST}
       MF_TIMESCALE_WRITER_DB_PORT: ${MF_TIMESCALE_WRITER_DB_PORT}
       MF_TIMESCALE_WRITER_DB_USER: ${MF_TIMESCALE_WRITER_DB_USER}
       MF_TIMESCALE_WRITER_DB_PASS: ${MF_TIMESCALE_WRITER_DB_PASS}
@@ -504,13 +525,13 @@ services:
   timescale-reader:
     image: ${MF_RELEASE_PREFIX}/timescale-reader:${MF_RELEASE_TAG}
     container_name: mainfluxlabs-timescale-reader
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_TIMESCALE_READER_LOG_LEVEL: ${MF_TIMESCALE_READER_LOG_LEVEL}
       MF_TIMESCALE_READER_PORT: ${MF_TIMESCALE_READER_PORT}
       MF_TIMESCALE_READER_CLIENT_TLS: ${MF_TIMESCALE_READER_CLIENT_TLS}
       MF_TIMESCALE_READER_CA_CERTS: ${MF_TIMESCALE_READER_CA_CERTS}
-      MF_TIMESCALE_READER_DB_HOST: timescale
+      MF_TIMESCALE_READER_DB_HOST: ${MF_TIMESCALE_READER_DB_HOST}
       MF_TIMESCALE_READER_DB_PORT: ${MF_TIMESCALE_READER_DB_PORT}
       MF_TIMESCALE_READER_DB_USER: ${MF_TIMESCALE_READER_DB_USER}
       MF_TIMESCALE_READER_DB_PASS: ${MF_TIMESCALE_READER_DB_PASS}
@@ -533,7 +554,7 @@ services:
   filestore-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-filestore-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       - POSTGRES_USER=${MF_FILESTORE_DB_USER}
       - POSTGRES_PASSWORD=${MF_FILESTORE_DB_PASS}
@@ -543,13 +564,80 @@ services:
     volumes:
       - mainfluxlabs-filestore-db-volume:/var/lib/postgresql/data
 
+  seaweedfs-master:
+    image: chrislusf/seaweedfs:3.71
+    container_name: mainfluxlabs-seaweedfs-master
+    profiles: ["seaweedfs"]
+    restart: unless-stopped
+    command: "master -ip=seaweedfs-master -ip.bind=0.0.0.0 -mdir=/data"
+    expose:
+      - 9333
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-seaweedfs-master-volume:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9333 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  seaweedfs-volume:
+    image: chrislusf/seaweedfs:3.71
+    container_name: mainfluxlabs-seaweedfs-volume
+    profiles: ["seaweedfs"]
+    depends_on:
+      seaweedfs-master:
+        condition: service_healthy
+    restart: unless-stopped
+    command: "volume -mserver=seaweedfs-master:9333 -ip=seaweedfs-volume -ip.bind=0.0.0.0 -dir=/data -port=8080 -disk=hdd"
+    expose:
+      - 8080
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-seaweedfs-volume:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8080 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  seaweedfs-filer:
+    image: chrislusf/seaweedfs:3.71
+    container_name: mainfluxlabs-seaweedfs-filer
+    profiles: ["seaweedfs"]
+    depends_on:
+      seaweedfs-master:
+        condition: service_healthy
+      seaweedfs-volume:
+        condition: service_healthy
+    restart: unless-stopped
+    command: "filer -master=seaweedfs-master:9333 -ip=seaweedfs-filer -ip.bind=0.0.0.0 -port=8888 -maxMB=${MF_FILESTORE_SEAWEED_CHUNK_MIB}"
+    expose:
+      - 8888
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-seaweedfs-filer-volume:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8888 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   filestore:
     image: ${MF_RELEASE_PREFIX}/filestore:${MF_RELEASE_TAG}
     container_name: mainfluxlabs-filestore
     depends_on:
-      - things
-      - filestore-db
-    restart: on-failure
+      things:
+        condition: service_started
+      filestore-db:
+        condition: service_started
+      seaweedfs-filer:
+        condition: service_healthy
+        required: false
+    restart: unless-stopped
     environment:
       MF_FILESTORE_LOG_LEVEL: ${MF_FILESTORE_LOG_LEVEL}
       MF_FILESTORE_DB_HOST: ${MF_FILESTORE_DB_HOST}
@@ -559,7 +647,7 @@ services:
       MF_FILESTORE_DB: ${MF_FILESTORE_DB}
       MF_FILESTORE_DB_SSL_MODE: ${MF_FILESTORE_DB_SSL_MODE}
       MF_FILESTORE_DB_SSL_CERT: ${MF_FILESTORE_DB_SSL_CERT}
-      MF_FILESTORE_TLS: ${MF_FILESTORE_TLS}
+      MF_FILESTORE_CLIENT_TLS: ${MF_FILESTORE_CLIENT_TLS}
       MF_FILESTORE_HTTP_PORT: ${MF_FILESTORE_HTTP_PORT}
       MF_FILESTORE_SERVER_CERT: ${MF_FILESTORE_SERVER_CERT}
       MF_FILESTORE_SERVER_KEY: ${MF_FILESTORE_SERVER_KEY}
@@ -568,6 +656,13 @@ services:
       MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
       MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
       MF_FILESTORE_ES_URL: ${MF_FILESTORE_ES_URL}
+      MF_FILESTORE_BACKEND: ${MF_FILESTORE_BACKEND}
+      MF_FILESTORE_SEAWEED_URL: ${MF_FILESTORE_SEAWEED_URL}
+      MF_FILESTORE_SEAWEED_PREFIX: ${MF_FILESTORE_SEAWEED_PREFIX}
+      MF_FILESTORE_SEAWEED_TIMEOUT: ${MF_FILESTORE_SEAWEED_TIMEOUT}
+      MF_FILESTORE_SEAWEED_CHUNK_MIB: ${MF_FILESTORE_SEAWEED_CHUNK_MIB}
+      MF_FILESTORE_FILES_PATH: ${MF_FILESTORE_FILES_PATH}
+      MF_FILESTORE_UPLOAD_LIMIT_MIB: ${MF_FILESTORE_UPLOAD_LIMIT_MIB}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
     ports:
@@ -581,7 +676,7 @@ services:
   webhooks-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-webhooks-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_WEBHOOKS_DB_USER}
       POSTGRES_PASSWORD: ${MF_WEBHOOKS_DB_PASS}
@@ -598,7 +693,7 @@ services:
       - things
       - webhooks-db
       - broker
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_WEBHOOKS_LOG_LEVEL: ${MF_WEBHOOKS_LOG_LEVEL}
       MF_BROKER_URL: ${MF_NATS_URL}
@@ -616,15 +711,82 @@ services:
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_WEBHOOKS_ES_URL: ${MF_WEBHOOKS_ES_URL}
+      MF_WEBHOOKS_ES_STREAM_MAXLEN: ${MF_WEBHOOKS_ES_STREAM_MAXLEN}
+      MF_WEBHOOKS_ES_BUFFER_SIZE: ${MF_WEBHOOKS_ES_BUFFER_SIZE}
     ports:
       - ${MF_WEBHOOKS_HTTP_PORT}:${MF_WEBHOOKS_HTTP_PORT}
     networks:
       - mainfluxlabs-base-net
 
+  pyscripts-db:
+    image: postgres:13.3-alpine
+    container_name: mainfluxlabs-pyscripts-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${MF_PYSCRIPTS_DB_USER}
+      POSTGRES_PASSWORD: ${MF_PYSCRIPTS_DB_PASS}
+      POSTGRES_DB: ${MF_PYSCRIPTS_DB}
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-pyscripts-db-volume:/var/lib/postgresql/data
+
+  pyscripts:
+    image: ${MF_RELEASE_PREFIX}/pyscripts:${MF_RELEASE_TAG}
+    container_name: mainfluxlabs-pyscripts
+    depends_on:
+      - things
+      - pyscripts-db
+    restart: unless-stopped
+    environment:
+      MF_PYSCRIPTS_LOG_LEVEL: ${MF_PYSCRIPTS_LOG_LEVEL}
+      MF_PYSCRIPTS_DB_HOST: pyscripts-db
+      MF_PYSCRIPTS_DB_PORT: ${MF_PYSCRIPTS_DB_PORT}
+      MF_PYSCRIPTS_DB_USER: ${MF_PYSCRIPTS_DB_USER}
+      MF_PYSCRIPTS_DB_PASS: ${MF_PYSCRIPTS_DB_PASS}
+      MF_PYSCRIPTS_DB: ${MF_PYSCRIPTS_DB}
+      MF_PYSCRIPTS_HTTP_PORT: ${MF_PYSCRIPTS_HTTP_PORT}
+      MF_PYSCRIPTS_SERVER_CERT: ${MF_PYSCRIPTS_SERVER_CERT}
+      MF_PYSCRIPTS_SERVER_KEY: ${MF_PYSCRIPTS_SERVER_KEY}
+      MF_PYSCRIPTS_CLIENT_TLS: ${MF_PYSCRIPTS_CLIENT_TLS}
+      MF_PYSCRIPTS_CA_CERTS: ${MF_PYSCRIPTS_CA_CERTS}
+      MF_JAEGER_URL: ${MF_JAEGER_URL}
+      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
+      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
+      MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
+      MF_PYSCRIPTS_ES_URL: ${MF_PYSCRIPTS_ES_URL}
+      MF_PYSCRIPTS_WORKERS: ${MF_PYSCRIPTS_WORKERS}
+      MF_PYSCRIPTS_RUN_TIMEOUT: ${MF_PYSCRIPTS_RUN_TIMEOUT}
+      MF_PYSCRIPTS_ACQUIRE_TIMEOUT: ${MF_PYSCRIPTS_ACQUIRE_TIMEOUT}
+      MF_PYSCRIPTS_START_TIMEOUT: ${MF_PYSCRIPTS_START_TIMEOUT}
+      MF_PYSCRIPTS_MAX_SCRIPT_SIZE: ${MF_PYSCRIPTS_MAX_SCRIPT_SIZE}
+      MF_PYSCRIPTS_MAX_OUTPUT_SIZE: ${MF_PYSCRIPTS_MAX_OUTPUT_SIZE}
+      MF_PYSCRIPTS_MAX_LOG_LINES: ${MF_PYSCRIPTS_MAX_LOG_LINES}
+      MF_PYSCRIPTS_MAX_CPU_SECONDS: ${MF_PYSCRIPTS_MAX_CPU_SECONDS}
+      MF_PYSCRIPTS_MAX_MEMORY: ${MF_PYSCRIPTS_MAX_MEMORY}
+      MF_PYSCRIPTS_MAX_FILE_SIZE: ${MF_PYSCRIPTS_MAX_FILE_SIZE}
+      MF_PYSCRIPTS_BLAS_THREADS: ${MF_PYSCRIPTS_BLAS_THREADS}
+    ports:
+      - ${MF_PYSCRIPTS_HTTP_PORT}:${MF_PYSCRIPTS_HTTP_PORT}
+    networks:
+      - mainfluxlabs-base-net
+    mem_limit: ${MF_PYSCRIPTS_MEM_LIMIT}
+    memswap_limit: ${MF_PYSCRIPTS_MEM_LIMIT}
+    cpus: ${MF_PYSCRIPTS_CPUS}
+    pids_limit: ${MF_PYSCRIPTS_PIDS_LIMIT}
+    read_only: true
+    tmpfs:
+      - /tmp:size=${MF_PYSCRIPTS_TMPFS_SIZE}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   smtp-notifier-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-smtp-notifier-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_SMTP_NOTIFIER_DB_USER}
       POSTGRES_PASSWORD: ${MF_SMTP_NOTIFIER_DB_PASS}
@@ -640,7 +802,7 @@ services:
     depends_on:
       - things
       - smtp-notifier-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_SMTP_NOTIFIER_LOG_LEVEL: ${MF_SMTP_NOTIFIER_LOG_LEVEL}
       MF_SMTP_NOTIFIER_PORT: ${MF_SMTP_NOTIFIER_PORT}
@@ -654,6 +816,9 @@ services:
       MF_EMAIL_FROM_NAME: ${MF_EMAIL_FROM_NAME}
       MF_EMAIL_TEMPLATES_DIR: ${MF_EMAIL_TEMPLATES_DIR}
       MF_SMTP_NOTIFIER_FROM_ADDR: ${MF_SMTP_NOTIFIER_FROM_ADDR}
+      MF_HOST: ${MF_HOST}
+      MF_SMTP_NOTIFIER_THING_PATH: ${MF_SMTP_NOTIFIER_THING_PATH}
+      MF_SMTP_NOTIFIER_RULE_PATH: ${MF_SMTP_NOTIFIER_RULE_PATH}
       MF_SMTP_NOTIFIER_DB_HOST: smtp-notifier-db
       MF_SMTP_NOTIFIER_DB_PORT: ${MF_SMTP_NOTIFIER_DB_PORT}
       MF_SMTP_NOTIFIER_DB_USER: ${MF_SMTP_NOTIFIER_DB_USER}
@@ -668,6 +833,8 @@ services:
       MF_SMTP_NOTIFIER_THINGS_TLS: ${MF_SMTP_NOTIFIER_THINGS_TLS}
       MF_SMTP_NOTIFIER_THINGS_CA_CERTS: ${MF_SMTP_NOTIFIER_THINGS_CA_CERTS}
       MF_SMTP_NOTIFIER_ES_URL: ${MF_SMTP_NOTIFIER_ES_URL}
+      MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN: ${MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN}
+      MF_SMTP_NOTIFIER_ES_BUFFER_SIZE: ${MF_SMTP_NOTIFIER_ES_BUFFER_SIZE}
     ports:
       - ${MF_SMTP_NOTIFIER_PORT}:${MF_SMTP_NOTIFIER_PORT}
     networks:
@@ -675,11 +842,12 @@ services:
     volumes:
       - ./templates/base.tmpl:/base.tmpl
       - ./templates/smtp/notification.tmpl:/notification.tmpl
+      - ./templates/smtp/alarm.tmpl:/alarm.tmpl
 
   downlinks-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-downlinks-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_DOWNLINKS_DB_USER}
       POSTGRES_PASSWORD: ${MF_DOWNLINKS_DB_PASS}
@@ -696,7 +864,7 @@ services:
       - things
       - downlinks-db
       - broker
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_DOWNLINKS_LOG_LEVEL: ${MF_DOWNLINKS_LOG_LEVEL}
       MF_DOWNLINKS_HTTP_PORT: ${MF_DOWNLINKS_HTTP_PORT}
@@ -713,6 +881,8 @@ services:
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_DOWNLINKS_ES_URL: ${MF_DOWNLINKS_ES_URL}
+      MF_DOWNLINKS_ES_STREAM_MAXLEN: ${MF_DOWNLINKS_ES_STREAM_MAXLEN}
+      MF_DOWNLINKS_ES_BUFFER_SIZE: ${MF_DOWNLINKS_ES_BUFFER_SIZE}
       MF_BROKER_URL: ${MF_NATS_URL}
     ports:
       - ${MF_DOWNLINKS_HTTP_PORT}:${MF_DOWNLINKS_HTTP_PORT}
@@ -722,7 +892,7 @@ services:
   shadows-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-shadows-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_SHADOWS_DB_USER}
       POSTGRES_PASSWORD: ${MF_SHADOWS_DB_PASS}
@@ -739,7 +909,7 @@ services:
       - things
       - shadows-db
       - broker
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_SHADOWS_LOG_LEVEL: ${MF_SHADOWS_LOG_LEVEL}
       MF_SHADOWS_HTTP_PORT: ${MF_SHADOWS_HTTP_PORT}
@@ -762,10 +932,57 @@ services:
     networks:
       - mainfluxlabs-base-net
 
+  ota-db:
+    image: postgres:13.3-alpine
+    container_name: mainfluxlabs-ota-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${MF_OTA_DB_USER}
+      POSTGRES_PASSWORD: ${MF_OTA_DB_PASS}
+      POSTGRES_DB: ${MF_OTA_DB}
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-ota-db-volume:/var/lib/postgresql/data
+
+  ota:
+    image: ${MF_RELEASE_PREFIX}/ota:${MF_RELEASE_TAG}
+    container_name: mainfluxlabs-ota
+    depends_on:
+      - things
+      - ota-db
+      - broker
+    restart: unless-stopped
+    environment:
+      MF_OTA_LOG_LEVEL: ${MF_OTA_LOG_LEVEL}
+      MF_OTA_HTTP_PORT: ${MF_OTA_HTTP_PORT}
+      MF_JAEGER_URL: ${MF_JAEGER_URL}
+      MF_OTA_DB_HOST: ota-db
+      MF_OTA_DB_PORT: ${MF_OTA_DB_PORT}
+      MF_OTA_DB_USER: ${MF_OTA_DB_USER}
+      MF_OTA_DB_PASS: ${MF_OTA_DB_PASS}
+      MF_OTA_DB: ${MF_OTA_DB}
+      MF_OTA_SERVER_CERT: ${MF_OTA_SERVER_CERT}
+      MF_OTA_SERVER_KEY: ${MF_OTA_SERVER_KEY}
+      MF_OTA_CA_CERTS: ${MF_OTA_CA_CERTS}
+      MF_OTA_CLIENT_TLS: ${MF_OTA_CLIENT_TLS}
+      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
+      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
+      MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
+      MF_OTA_ES_URL: ${MF_OTA_ES_URL}
+      MF_OTA_FIRMWARE_URL: ${MF_OTA_FIRMWARE_URL}
+      MF_OTA_TIMEOUT_CHECK_INTERVAL: ${MF_OTA_TIMEOUT_CHECK_INTERVAL}
+      MF_BROKER_URL: ${MF_NATS_URL}
+    ports:
+      - ${MF_OTA_HTTP_PORT}:${MF_OTA_HTTP_PORT}
+    networks:
+      - mainfluxlabs-base-net
+
   modbus-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-modbus-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_MODBUS_DB_USER}
       POSTGRES_PASSWORD: ${MF_MODBUS_DB_PASS}
@@ -782,7 +999,7 @@ services:
       - things
       - modbus-db
       - broker
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_MODBUS_LOG_LEVEL: ${MF_MODBUS_LOG_LEVEL}
       MF_MODBUS_HTTP_PORT: ${MF_MODBUS_HTTP_PORT}
@@ -797,6 +1014,8 @@ services:
       MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
       MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
       MF_MODBUS_ES_URL: ${MF_MODBUS_ES_URL}
+      MF_MODBUS_ES_STREAM_MAXLEN: ${MF_MODBUS_ES_STREAM_MAXLEN}
+      MF_MODBUS_ES_BUFFER_SIZE: ${MF_MODBUS_ES_BUFFER_SIZE}
       MF_BROKER_URL: ${MF_NATS_URL}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
@@ -808,7 +1027,7 @@ services:
   converters:
     image: ${MF_RELEASE_PREFIX}/converters:${MF_RELEASE_TAG}
     container_name: mainfluxlabs-converters
-    restart: on-failure
+    restart: unless-stopped
     depends_on:
       - things
       - broker
@@ -831,7 +1050,7 @@ services:
   alarms-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-alarms-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_ALARMS_DB_USER}
       POSTGRES_PASSWORD: ${MF_ALARMS_DB_PASS}
@@ -847,7 +1066,7 @@ services:
     depends_on:
       - things
       - alarms-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_ALARMS_LOG_LEVEL: ${MF_ALARMS_LOG_LEVEL}
       MF_BROKER_URL: ${MF_NATS_URL}
@@ -873,7 +1092,7 @@ services:
   rules-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-rules-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_RULES_DB_USER}
       POSTGRES_PASSWORD: ${MF_RULES_DB_PASS}
@@ -889,7 +1108,7 @@ services:
     depends_on:
       - things
       - rules-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_RULES_LOG_LEVEL: ${MF_RULES_LOG_LEVEL}
       MF_BROKER_URL: ${MF_NATS_URL}
@@ -898,7 +1117,6 @@ services:
       MF_RULES_DB_USER: ${MF_RULES_DB_USER}
       MF_RULES_DB_PASS: ${MF_RULES_DB_PASS}
       MF_RULES_DB: ${MF_RULES_DB}
-      MF_RULES_SCRIPTS_ENABLED: ${MF_RULES_SCRIPTS_ENABLED}
       MF_RULES_HTTP_PORT: ${MF_RULES_HTTP_PORT}
       MF_RULES_SERVER_CERT: ${MF_RULES_SERVER_CERT}
       MF_RULES_SERVER_KEY: ${MF_RULES_SERVER_KEY}
@@ -907,9 +1125,9 @@ services:
       MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
-      MF_POSTGRES_READER_GRPC_URL: ${MF_POSTGRES_READER_GRPC_URL}
-      MF_POSTGRES_READER_GRPC_TIMEOUT: ${MF_POSTGRES_READER_GRPC_TIMEOUT}
       MF_RULES_ES_URL: ${MF_RULES_ES_URL}
+      MF_RULES_ES_STREAM_MAXLEN: ${MF_RULES_ES_STREAM_MAXLEN}
+      MF_RULES_ES_BUFFER_SIZE: ${MF_RULES_ES_BUFFER_SIZE}
     ports:
       - ${MF_RULES_HTTP_PORT}:${MF_RULES_HTTP_PORT}
     networks:
@@ -918,7 +1136,7 @@ services:
   certs-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-certs-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_CERTS_DB_USER}
       POSTGRES_PASSWORD: ${MF_CERTS_DB_PASS}
@@ -933,7 +1151,7 @@ services:
     container_name: mainfluxlabs-certs
     depends_on:
       - certs-db
-    restart: on-failure
+    restart: unless-stopped
     networks:
       - mainfluxlabs-base-net
     ports:
@@ -968,6 +1186,8 @@ services:
       MF_CERTS_CHECK_TIME: ${MF_CERTS_CHECK_TIME}
       MF_CERTS_CRL_PATH: ${MF_CERTS_CRL_PATH}
       MF_CERTS_ES_URL: ${MF_CERTS_ES_URL}
+      MF_CERTS_ES_STREAM_MAXLEN: ${MF_CERTS_ES_STREAM_MAXLEN}
+      MF_CERTS_ES_BUFFER_SIZE: ${MF_CERTS_ES_BUFFER_SIZE}
     volumes:
       - ./ssl/certs/ca.key:/etc/ssl/certs/ca.key
       - ./ssl/certs/ca.crt:/etc/ssl/certs/ca.crt
@@ -975,7 +1195,7 @@ services:
   uiconfigs-db:
     image: postgres:13.3-alpine
     container_name: mainfluxlabs-uiconfigs-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${MF_UI_CONFIGS_DB_USER}
       POSTGRES_PASSWORD: ${MF_UI_CONFIGS_DB_PASS}
@@ -990,7 +1210,7 @@ services:
     container_name: mainfluxlabs-uiconfigs
     depends_on:
       - uiconfigs-db
-    restart: on-failure
+    restart: unless-stopped
     environment:
       MF_UI_CONFIGS_LOG_LEVEL: ${MF_UI_CONFIGS_LOG_LEVEL}
       MF_UI_CONFIGS_HTTP_PORT: ${MF_UI_CONFIGS_HTTP_PORT}

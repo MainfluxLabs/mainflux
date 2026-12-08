@@ -34,22 +34,25 @@ func (mr groupMembershipsRepository) Save(ctx context.Context, gms ...things.Gro
 
 	q := `INSERT INTO group_memberships (member_id, group_id, role) VALUES (:member_id, :group_id, :role);`
 
+	dbgms := make([]dbGroupMembership, 0, len(gms))
 	for _, g := range gms {
 		dbgm := toDBGroupMembership(g)
-		if _, err := mr.db.NamedExecContext(ctx, q, dbgm); err != nil {
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.ForeignKeyViolation:
-					return errors.Wrap(dbutil.ErrConflict, errors.New(pgErr.Detail))
-				case pgerrcode.UniqueViolation:
-					return errors.Wrap(things.ErrGroupMembershipExists, errors.New(pgErr.Detail))
-				}
+		dbgms = append(dbgms, dbgm)
+	}
+
+	if err := dbutil.NamedExecBatch(ctx, tx, q, dbgms); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok {
+			switch pgErr.Code {
+			case pgerrcode.InvalidTextRepresentation:
+				return errors.Wrap(dbutil.ErrMalformedEntity, err)
+			case pgerrcode.ForeignKeyViolation:
+				return errors.Wrap(dbutil.ErrConflict, errors.New(pgErr.Detail))
+			case pgerrcode.UniqueViolation:
+				return errors.Wrap(things.ErrGroupMembershipExists, errors.New(pgErr.Detail))
 			}
-			return errors.Wrap(dbutil.ErrCreateEntity, err)
 		}
+		return errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -77,10 +80,12 @@ func (mr groupMembershipsRepository) RetrieveRole(ctx context.Context, gm things
 
 func (mr groupMembershipsRepository) RetrieveByGroup(ctx context.Context, groupID string, pm things.PageMetadata) (things.GroupMembershipsPage, error) {
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
-	q := fmt.Sprintf(`SELECT member_id, role FROM group_memberships WHERE group_id = :group_id %s;`, olq)
+	whereClause := dbutil.BuildWhereClause("group_id = :group_id", roleQuery(pm.Role))
+	q := fmt.Sprintf(`SELECT member_id, role FROM group_memberships %s %s;`, whereClause, olq)
 
 	params := map[string]any{
 		"group_id": groupID,
+		"role":     pm.Role,
 		"limit":    pm.Limit,
 		"offset":   pm.Offset,
 	}
@@ -102,7 +107,7 @@ func (mr groupMembershipsRepository) RetrieveByGroup(ctx context.Context, groupI
 		items = append(items, gm)
 	}
 
-	cq := `SELECT COUNT(*) FROM group_memberships WHERE group_id = :group_id;`
+	cq := fmt.Sprintf(`SELECT COUNT(*) FROM group_memberships %s;`, whereClause)
 
 	total, err := dbutil.Total(ctx, mr.db, cq, params)
 	if err != nil {
@@ -140,31 +145,6 @@ func (mr groupMembershipsRepository) BackupAll(ctx context.Context) ([]things.Gr
 	return items, nil
 }
 
-func (mr groupMembershipsRepository) BackupByGroup(ctx context.Context, groupID string) ([]things.GroupMembership, error) {
-	q := `SELECT member_id, group_id, role FROM group_memberships WHERE group_id = :group_id;`
-
-	rows, err := mr.db.NamedQueryContext(ctx, q, map[string]any{
-		"group_id": groupID,
-	})
-	if err != nil {
-		return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
-	}
-	defer rows.Close()
-
-	var items []things.GroupMembership
-	for rows.Next() {
-		dbgm := dbGroupMembership{}
-		if err := rows.StructScan(&dbgm); err != nil {
-			return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
-		}
-
-		gm := toGroupMemberships(dbgm)
-		items = append(items, gm)
-	}
-
-	return items, nil
-}
-
 func (mr groupMembershipsRepository) RetrieveGroupIDsByMember(ctx context.Context, memberID string) ([]string, error) {
 	var groupIDs []string
 
@@ -178,17 +158,16 @@ func (mr groupMembershipsRepository) RetrieveGroupIDsByMember(ctx context.Contex
 }
 
 func (mr groupMembershipsRepository) Remove(ctx context.Context, groupID string, memberIDs ...string) error {
-	q := `DELETE FROM group_memberships WHERE member_id = :member_id AND group_id = :group_id;`
+	q := `DELETE FROM group_memberships
+		  WHERE group_id = :group_id AND member_id = ANY(:member_ids);`
 
-	for _, memberID := range memberIDs {
-		dbgm := dbGroupMembership{
-			MemberID: memberID,
-			GroupID:  groupID,
-		}
+	params := map[string]any{
+		"group_id":   groupID,
+		"member_ids": memberIDs,
+	}
 
-		if _, err := mr.db.NamedExecContext(ctx, q, dbgm); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	if _, err := mr.db.NamedExecContext(ctx, q, params); err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
 	}
 	return nil
 }
@@ -224,6 +203,14 @@ func (mr groupMembershipsRepository) Update(ctx context.Context, gms ...things.G
 	}
 
 	return nil
+}
+
+func roleQuery(role string) string {
+	if role == "" {
+		return ""
+	}
+
+	return "role = :role"
 }
 
 type dbGroupMembership struct {

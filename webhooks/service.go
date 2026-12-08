@@ -5,13 +5,21 @@ package webhooks
 
 import (
 	"context"
+	stderrors "errors"
+	"fmt"
 
 	"github.com/MainfluxLabs/mainflux/consumers"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
+	"golang.org/x/sync/errgroup"
 )
+
+const forwardWorkers = 10
+
+// ErrForwardWebhooks indicates that forwarding to one or more webhooks failed.
+var ErrForwardWebhooks = errors.New("failed to forward webhooks")
 
 // PageMetadata contains page metadata that helps navigation.
 type PageMetadata struct {
@@ -47,8 +55,8 @@ type Service interface {
 	// UpdateWebhook updates the webhook identified by the provided ID.
 	UpdateWebhook(ctx context.Context, token string, webhook Webhook) error
 
-	// RemoveWebhooks removes the webhooks identified with the provided IDs.
-	RemoveWebhooks(ctx context.Context, token string, id ...string) error
+	// RemoveWebhooks removes the webhooks identified with the provided IDs and returns the removed webhooks.
+	RemoveWebhooks(ctx context.Context, token string, id ...string) ([]Webhook, error)
 
 	// RemoveWebhooksByThing removes webhooks related to the given thing ID.
 	RemoveWebhooksByThing(ctx context.Context, thingID string) error
@@ -56,7 +64,7 @@ type Service interface {
 	// RemoveWebhooksByGroup removes webhooks related to the given group ID.
 	RemoveWebhooksByGroup(ctx context.Context, groupID string) error
 
-	consumers.MessageConsumer
+	consumers.WebhookConsumer
 }
 
 type webhooksService struct {
@@ -165,22 +173,18 @@ func (ws *webhooksService) UpdateWebhook(ctx context.Context, token string, webh
 	return ws.webhooks.Update(ctx, webhook)
 }
 
-func (ws *webhooksService) RemoveWebhooks(ctx context.Context, token string, ids ...string) error {
+func (ws *webhooksService) RemoveWebhooks(ctx context.Context, token string, ids ...string) ([]Webhook, error) {
 	for _, id := range ids {
 		webhook, err := ws.webhooks.RetrieveByID(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := ws.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: webhook.GroupID, Action: domain.GroupEditor}); err != nil {
-			return errors.Wrap(errors.ErrAuthorization, err)
+			return nil, errors.Wrap(errors.ErrAuthorization, err)
 		}
 	}
 
-	if err := ws.webhooks.Remove(ctx, ids...); err != nil {
-		return err
-	}
-
-	return nil
+	return ws.webhooks.Remove(ctx, ids...)
 }
 
 func (ws *webhooksService) RemoveWebhooksByThing(ctx context.Context, thingID string) error {
@@ -191,18 +195,33 @@ func (ws *webhooksService) RemoveWebhooksByGroup(ctx context.Context, groupID st
 	return ws.webhooks.RemoveByGroup(ctx, groupID)
 }
 
-func (ws *webhooksService) ConsumeMessage(_ string, msg protomfx.Message) error {
+func (ws *webhooksService) ConsumeWebhook(_ string, webhook protomfx.Webhook) error {
 	ctx := context.Background()
 
-	whs, err := ws.webhooks.RetrieveByThing(ctx, msg.Publisher, PageMetadata{})
+	whs, err := ws.webhooks.RetrieveByThing(ctx, webhook.ThingId, PageMetadata{})
 	if err != nil {
 		return err
 	}
 
-	for _, wh := range whs.Webhooks {
-		if err := ws.forwarder.Forward(ctx, msg, wh); err != nil {
-			return err
-		}
+	errs := make([]error, len(whs.Webhooks))
+
+	var g errgroup.Group
+	g.SetLimit(forwardWorkers)
+
+	for i, wh := range whs.Webhooks {
+		g.Go(func() error {
+			if err := ws.forwarder.Forward(ctx, webhook, wh); err != nil {
+				errs[i] = fmt.Errorf("webhook %s: %w", wh.ID, err)
+			}
+
+			return nil
+		})
+	}
+
+	g.Wait()
+
+	if err := stderrors.Join(errs...); err != nil {
+		return errors.Wrap(ErrForwardWebhooks, err)
 	}
 
 	return nil

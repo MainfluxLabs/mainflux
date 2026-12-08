@@ -39,6 +39,15 @@ func (ms *metricsMiddleware) CreateClients(ctx context.Context, token, thingID s
 	return ms.svc.CreateClients(ctx, token, thingID, clients...)
 }
 
+func (ms *metricsMiddleware) CreateClient(ctx context.Context, token, thingID string, client modbus.Client) (modbus.Client, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "create_client").Add(1)
+		ms.latency.With("method", "create_client").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.CreateClient(ctx, token, thingID, client)
+}
+
 func (ms *metricsMiddleware) ListClientsByThing(ctx context.Context, token, thingID string, pm modbus.PageMetadata) (modbus.ClientsPage, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "list_clients_by_thing").Add(1)
@@ -66,6 +75,24 @@ func (ms *metricsMiddleware) ViewClient(ctx context.Context, token, id string) (
 	return ms.svc.ViewClient(ctx, token, id)
 }
 
+func (ms *metricsMiddleware) ReadRegister(ctx context.Context, token string, req modbus.ReadRequest) (any, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "read_register").Add(1)
+		ms.latency.With("method", "read_register").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.ReadRegister(ctx, token, req)
+}
+
+func (ms *metricsMiddleware) WriteRegister(ctx context.Context, token string, req modbus.WriteRequest) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "write_register").Add(1)
+		ms.latency.With("method", "write_register").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.WriteRegister(ctx, token, req)
+}
+
 func (ms *metricsMiddleware) UpdateClient(ctx context.Context, token string, client modbus.Client) error {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "update_client").Add(1)
@@ -75,7 +102,7 @@ func (ms *metricsMiddleware) UpdateClient(ctx context.Context, token string, cli
 	return ms.svc.UpdateClient(ctx, token, client)
 }
 
-func (ms *metricsMiddleware) RemoveClients(ctx context.Context, token string, id ...string) error {
+func (ms *metricsMiddleware) RemoveClients(ctx context.Context, token string, id ...string) ([]modbus.Client, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_clients").Add(1)
 		ms.latency.With("method", "remove_clients").Observe(time.Since(begin).Seconds())

@@ -36,28 +36,31 @@ func (wr webhookRepository) Save(ctx context.Context, whs ...webhooks.Webhook) (
 
 	q := `INSERT INTO webhooks (id, thing_id, group_id, name, url, headers, metadata) VALUES (:id, :thing_id, :group_id, :name, :url, :headers, :metadata);`
 
+	dbWhs := make([]dbWebhook, 0, len(whs))
 	for _, webhook := range whs {
 		dbWh, err := toDBWebhook(webhook)
 		if err != nil {
 			return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 		}
 
-		if _, err := tx.NamedExecContext(ctx, q, dbWh); err != nil {
-			tx.Rollback()
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.UniqueViolation:
-					return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrConflict, err)
-				case pgerrcode.StringDataRightTruncationWarning:
-					return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				}
-			}
+		dbWhs = append(dbWhs, dbWh)
+	}
 
-			return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrCreateEntity, err)
+	if err := dbutil.NamedExecBatch(ctx, tx, q, dbWhs); err != nil {
+		tx.Rollback()
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok {
+			switch pgErr.Code {
+			case pgerrcode.InvalidTextRepresentation:
+				return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			case pgerrcode.UniqueViolation:
+				return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrConflict, err)
+			case pgerrcode.StringDataRightTruncationWarning:
+				return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			}
 		}
+
+		return []webhooks.Webhook{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -72,7 +75,7 @@ func (wr webhookRepository) RetrieveByGroup(ctx context.Context, groupID string,
 	}
 
 	gq := "group_id = :group_id"
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, webhooks.WebhookOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
@@ -104,7 +107,7 @@ func (wr webhookRepository) RetrieveByThing(ctx context.Context, thingID string,
 	}
 
 	tq := "thing_id = :thing_id"
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, webhooks.WebhookOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
@@ -181,17 +184,39 @@ func (wr webhookRepository) Update(ctx context.Context, w webhooks.Webhook) erro
 	return nil
 }
 
-func (wr webhookRepository) Remove(ctx context.Context, ids ...string) error {
-	for _, id := range ids {
-		dbwh := dbWebhook{ID: id}
-		q := `DELETE FROM webhooks WHERE id = :id;`
+func (wr webhookRepository) Remove(ctx context.Context, ids ...string) ([]webhooks.Webhook, error) {
+	q := `DELETE FROM webhooks WHERE id = ANY(:ids) RETURNING id, thing_id, group_id, name, url, headers, metadata;`
 
-		if _, err := wr.db.NamedExecContext(ctx, q, dbwh); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	params := map[string]any{
+		"ids": ids,
 	}
 
-	return nil
+	rows, err := wr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var whs []webhooks.Webhook
+	for rows.Next() {
+		dbWh := dbWebhook{}
+		if err := rows.StructScan(&dbWh); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		wh, err := toWebhook(dbWh)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		whs = append(whs, wh)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return whs, nil
 }
 
 func (wr webhookRepository) RemoveByThing(ctx context.Context, thingID string) error {

@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -68,50 +69,81 @@ const (
 	ComparatorLTE = "<="
 	ComparatorGT  = ">"
 	ComparatorLT  = "<"
+
+	// ConditionTypeThreshold compares a payload field against a numeric threshold.
+	ConditionTypeThreshold = "threshold"
+	// ConditionTypeScript runs a Lua script and uses its boolean return value.
+	ConditionTypeScript = "script"
 )
 
-func (rs *rulesService) processRule(msg *protomfx.Message, parsedPayload any, rule Rule) error {
-	triggered, err := processPayload(parsedPayload, rule.Conditions, rule.Operator, msg.ContentType)
+// runRule runs the actions of rule when the message fires it and returns the run details.
+func (rs *rulesService) runRule(ctx context.Context, msg *protomfx.Message, payload []byte, parsedPayload any, rule Rule) (RuleRunDetails, bool, error) {
+	conditions, triggered, err := rs.evaluateMessagePayload(ctx, msg, parsedPayload, rule)
+	details := RuleRunDetails{Conditions: conditions}
 	if err != nil {
-		return err
+		// An error without a failed condition belongs to the payload.
+		if !details.failed() {
+			details.Error = err.Error()
+		}
+		return details, false, err
 	}
 	if !triggered {
-		return nil
+		return details, false, nil
+	}
+
+	ruleInfo, err := json.Marshal(domain.RuleInfo{Conditions: rule.Conditions, Operator: rule.Operator})
+	if err != nil {
+		details.Error = err.Error()
+		return details, true, err
 	}
 
 	for _, action := range rule.Actions {
+		var err error
 		switch action.Type {
 		case ActionTypeAlarm:
-			ruleInfo, err := json.Marshal(domain.RuleInfo{Conditions: rule.Conditions, Operator: rule.Operator})
-			if err != nil {
-				return err
-			}
-			if err := rs.pub.PublishAlarm(fmt.Sprintf("%s.%s", subjectAlarms, domain.AlarmOriginRule), protomfx.Alarm{
-				ThingId:  msg.Publisher,
+			err = rs.pub.PublishAlarm(fmt.Sprintf("%s.%s", subjectAlarms, domain.AlarmOriginRule), protomfx.Alarm{
+				ThingId:  msg.ThingId,
 				Subtopic: msg.Subtopic,
 				Protocol: msg.Protocol,
 				Created:  msg.Created,
 				Level:    action.Level,
 				RuleId:   rule.ID,
 				RuleInfo: ruleInfo,
-			}); err != nil {
-				return err
-			}
+			})
 		case ActionTypeSMTP, ActionTypeSMPP:
-			if err := rs.pub.Publish(fmt.Sprintf("%s.%s", action.Type, action.ID), *msg); err != nil {
-				return err
+			notification := protomfx.Notification{
+				Source: &protomfx.Notification_Message{
+					Message: msg,
+				},
+				RuleId:   rule.ID,
+				RuleInfo: ruleInfo,
 			}
+			err = rs.pub.PublishNotification(fmt.Sprintf("%s.%s", action.Type, action.ID), notification)
 		case ActionTypeWebhook:
-			if err := rs.pub.Publish(subjectWebhooks, *msg); err != nil {
-				return err
+			webhook := protomfx.Webhook{
+				ThingId: msg.ThingId,
+				Payload: payload,
+				Created: msg.Created,
 			}
+			err = rs.pub.PublishWebhook(subjectWebhooks, webhook)
+		default:
+			continue
 		}
+
+		result := RuleRunAction{Type: action.Type, ID: action.ID}
+		if err != nil {
+			result.Error = err.Error()
+			details.Actions = append(details.Actions, result)
+			return details, true, err
+		}
+		details.Actions = append(details.Actions, result)
 	}
 
-	return nil
+	return details, true, nil
 }
 
-func processPayload(payload any, conditions []Condition, operator string, contentType string) (bool, error) {
+// evaluateAlarmPayload evaluates an alarm-input rule's conditions against payload
+func evaluateAlarmPayload(payload any, conditions []Condition, operator string, contentType string) ([]RuleRunCondition, bool, error) {
 	switch data := payload.(type) {
 	case []any:
 		for _, item := range data {
@@ -119,75 +151,139 @@ func processPayload(payload any, conditions []Condition, operator string, conten
 			if !ok {
 				continue
 			}
-			triggered, err := checkConditionsMet(obj, conditions, operator, contentType)
-			if err != nil {
-				return false, err
-			}
-			if triggered {
-				return true, nil
+			results, triggered, err := evaluateAlarmConditions(obj, conditions, operator, contentType)
+			if err != nil || triggered {
+				return results, triggered, err
 			}
 		}
-		return false, nil
+		return nil, false, nil
 	case map[string]any:
-		return checkConditionsMet(data, conditions, operator, contentType)
+		return evaluateAlarmConditions(data, conditions, operator, contentType)
 	default:
-		return false, errors.ErrInvalidPayload
+		return nil, false, errors.ErrInvalidPayload
 	}
 }
 
-func checkConditionsMet(payloadMap map[string]any, conditions []Condition, operator, contentType string) (bool, error) {
-	results := make([]bool, len(conditions))
+// evaluateAlarmConditions evaluates every condition of an alarm-input rule against a single
+// payload object and reduces the results under the rule's operator.
+func evaluateAlarmConditions(payloadMap map[string]any, conditions []Condition, operator, contentType string) ([]RuleRunCondition, bool, error) {
+	results := make([]RuleRunCondition, 0, len(conditions))
 
-	for i, condition := range conditions {
-		value := findPayloadParam(payloadMap, condition.Field, contentType)
-		if value == nil {
-			results[i] = false
-			continue
+	for _, condition := range conditions {
+		met, err := evaluateThreshold(payloadMap, condition, contentType)
+		if err != nil {
+			results = append(results, RuleRunCondition{Type: condition.Type, Error: err.Error()})
+			return results, false, err
 		}
-
-		var payloadValue float64
-		switch v := value.(type) {
-		case string:
-			val, err := strconv.ParseFloat(v, 64)
-			if err != nil {
-				return false, err
-			}
-			payloadValue = val
-		case float64:
-			payloadValue = v
-		case int:
-			payloadValue = float64(v)
-		case int32:
-			payloadValue = float64(v)
-		case int64:
-			payloadValue = float64(v)
-		case uint:
-			payloadValue = float64(v)
-		case uint64:
-			payloadValue = float64(v)
-		default:
-			results[i] = false
-			continue
-		}
-
-		results[i] = isConditionMet(condition.Comparator, payloadValue, *condition.Threshold)
+		results = append(results, RuleRunCondition{Type: condition.Type, Met: met})
 	}
 
-	if operator == OperatorOR {
-		for _, r := range results {
-			if r {
-				return true, nil
+	return results, evaluateOperator(results, operator), nil
+}
+
+// evaluateMessagePayload evaluates a message-input rule against each payload object and returns
+// the results of the first object that fires the rule or else has a failed condition.
+func (rs *rulesService) evaluateMessagePayload(ctx context.Context, msg *protomfx.Message, parsedPayload any, rule Rule) ([]RuleRunCondition, bool, error) {
+	switch data := parsedPayload.(type) {
+	case []any:
+		var failed []RuleRunCondition
+		for _, item := range data {
+			obj, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			results, triggered, err := rs.evaluateMessageConditions(ctx, msg, obj, rule)
+			if err != nil || triggered {
+				return results, triggered, err
+			}
+			if failed == nil && (RuleRunDetails{Conditions: results}).failed() {
+				failed = results
 			}
 		}
+		return failed, false, nil
+	case map[string]any:
+		return rs.evaluateMessageConditions(ctx, msg, data, rule)
+	default:
+		return nil, false, errors.ErrInvalidPayload
+	}
+}
+
+// evaluateMessageConditions evaluates every condition of a message-input rule against a
+// single payload object, running script conditions along the way, and reduces the results
+// under the rule's operator.
+func (rs *rulesService) evaluateMessageConditions(ctx context.Context, msg *protomfx.Message, payload map[string]any, rule Rule) ([]RuleRunCondition, bool, error) {
+	results := make([]RuleRunCondition, 0, len(rule.Conditions))
+
+	for _, condition := range rule.Conditions {
+		if condition.Type == ConditionTypeScript {
+			results = append(results, rs.runScriptCondition(ctx, msg, payload, rule.ID, condition.ScriptID))
+			continue
+		}
+
+		met, err := evaluateThreshold(payload, condition, msg.ContentType)
+		if err != nil {
+			results = append(results, RuleRunCondition{Type: condition.Type, Error: err.Error()})
+			return results, false, err
+		}
+		results = append(results, RuleRunCondition{Type: condition.Type, Met: met})
+	}
+
+	return results, evaluateOperator(results, rule.Operator), nil
+}
+
+// evaluateThreshold evaluates a single threshold condition against payload. A missing or
+// non-numeric field is not met (false, nil); a field present but unparsable as a number
+// is an error.
+func evaluateThreshold(payload map[string]any, condition Condition, contentType string) (bool, error) {
+	value := findPayloadParam(payload, condition.Field, contentType)
+	if value == nil {
 		return false, nil
 	}
 
+	var payloadValue float64
+	switch v := value.(type) {
+	case string:
+		val, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return false, err
+		}
+		payloadValue = val
+	case float64:
+		payloadValue = v
+	case int:
+		payloadValue = float64(v)
+	case int32:
+		payloadValue = float64(v)
+	case int64:
+		payloadValue = float64(v)
+	case uint:
+		payloadValue = float64(v)
+	case uint64:
+		payloadValue = float64(v)
+	default:
+		return false, nil
+	}
+
+	return isConditionMet(condition.Comparator, payloadValue, *condition.Threshold), nil
+}
+
+// evaluateOperator combines per-condition results under the rule's operator (AND if unset).
+func evaluateOperator(results []RuleRunCondition, operator string) bool {
+	if operator == OperatorOR {
+		for _, r := range results {
+			if r.Met {
+				return true
+			}
+		}
+		return false
+	}
+
 	for _, r := range results {
-		if !r {
-			return false, nil
+		if !r.Met {
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
 
 func isConditionMet(comparator string, val1, val2 float64) bool {
@@ -244,4 +340,18 @@ func findParam(payload map[string]any, param string) any {
 		return nil
 	}
 	return val
+}
+
+// RuleOrderFields maps API-facing order keys to SQL column expressions for the rules table.
+var RuleOrderFields = map[string]string{
+	"id":   "id",
+	"name": "LOWER(name)",
+}
+
+// ScriptRunOrderFields maps API-facing order keys to SQL column expressions for the lua_script_runs table.
+var ScriptRunOrderFields = map[string]string{
+	"id":          "id",
+	"started_at":  "started_at",
+	"finished_at": "finished_at",
+	"status":      "status",
 }

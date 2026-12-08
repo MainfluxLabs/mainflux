@@ -28,23 +28,78 @@ var _ = math.Inf
 // proto package needs to be updated.
 const _ = proto.ProtoPackageIsVersion3 // please upgrade the proto package
 
-type Message struct {
-	Publisher            string   `protobuf:"bytes,1,opt,name=publisher,proto3" json:"publisher,omitempty"`
-	Subtopic             string   `protobuf:"bytes,2,opt,name=subtopic,proto3" json:"subtopic,omitempty"`
-	Payload              []byte   `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`
-	ContentType          string   `protobuf:"bytes,4,opt,name=contentType,proto3" json:"contentType,omitempty"`
-	Protocol             string   `protobuf:"bytes,5,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	Created              int64    `protobuf:"varint,6,opt,name=created,proto3" json:"created,omitempty"`
+type Record struct {
+	Payload              []byte   `protobuf:"bytes,1,opt,name=payload,proto3" json:"payload,omitempty"`
+	Time                 int64    `protobuf:"varint,2,opt,name=time,proto3" json:"time,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *Record) Reset()         { *m = Record{} }
+func (m *Record) String() string { return proto.CompactTextString(m) }
+func (*Record) ProtoMessage()    {}
+func (*Record) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{0}
+}
+func (m *Record) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *Record) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_Record.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *Record) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_Record.Merge(m, src)
+}
+func (m *Record) XXX_Size() int {
+	return m.Size()
+}
+func (m *Record) XXX_DiscardUnknown() {
+	xxx_messageInfo_Record.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_Record proto.InternalMessageInfo
+
+func (m *Record) GetPayload() []byte {
+	if m != nil {
+		return m.Payload
+	}
+	return nil
+}
+
+func (m *Record) GetTime() int64 {
+	if m != nil {
+		return m.Time
+	}
+	return 0
+}
+
+type Message struct {
+	ThingId              string    `protobuf:"bytes,1,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
+	Subtopic             string    `protobuf:"bytes,2,opt,name=subtopic,proto3" json:"subtopic,omitempty"`
+	ContentType          string    `protobuf:"bytes,3,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Protocol             string    `protobuf:"bytes,4,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	Created              int64     `protobuf:"varint,5,opt,name=created,proto3" json:"created,omitempty"`
+	Records              []*Record `protobuf:"bytes,6,rep,name=records,proto3" json:"records,omitempty"`
+	XXX_NoUnkeyedLiteral struct{}  `json:"-"`
+	XXX_unrecognized     []byte    `json:"-"`
+	XXX_sizecache        int32     `json:"-"`
 }
 
 func (m *Message) Reset()         { *m = Message{} }
 func (m *Message) String() string { return proto.CompactTextString(m) }
 func (*Message) ProtoMessage()    {}
 func (*Message) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{0}
+	return fileDescriptor_4f5c89a6f82d4869, []int{1}
 }
 func (m *Message) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -73,9 +128,9 @@ func (m *Message) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_Message proto.InternalMessageInfo
 
-func (m *Message) GetPublisher() string {
+func (m *Message) GetThingId() string {
 	if m != nil {
-		return m.Publisher
+		return m.ThingId
 	}
 	return ""
 }
@@ -85,13 +140,6 @@ func (m *Message) GetSubtopic() string {
 		return m.Subtopic
 	}
 	return ""
-}
-
-func (m *Message) GetPayload() []byte {
-	if m != nil {
-		return m.Payload
-	}
-	return nil
 }
 
 func (m *Message) GetContentType() string {
@@ -115,11 +163,18 @@ func (m *Message) GetCreated() int64 {
 	return 0
 }
 
+func (m *Message) GetRecords() []*Record {
+	if m != nil {
+		return m.Records
+	}
+	return nil
+}
+
 type Command struct {
-	Publisher            string   `protobuf:"bytes,1,opt,name=publisher,proto3" json:"publisher,omitempty"`
+	ThingId              string   `protobuf:"bytes,1,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
 	Subtopic             string   `protobuf:"bytes,2,opt,name=subtopic,proto3" json:"subtopic,omitempty"`
 	Payload              []byte   `protobuf:"bytes,3,opt,name=payload,proto3" json:"payload,omitempty"`
-	RecipientID          string   `protobuf:"bytes,4,opt,name=recipientID,proto3" json:"recipientID,omitempty"`
+	RecipientId          string   `protobuf:"bytes,4,opt,name=recipient_id,json=recipientId,proto3" json:"recipient_id,omitempty"`
 	Protocol             string   `protobuf:"bytes,5,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	Created              int64    `protobuf:"varint,6,opt,name=created,proto3" json:"created,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
@@ -131,7 +186,7 @@ func (m *Command) Reset()         { *m = Command{} }
 func (m *Command) String() string { return proto.CompactTextString(m) }
 func (*Command) ProtoMessage()    {}
 func (*Command) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{1}
+	return fileDescriptor_4f5c89a6f82d4869, []int{2}
 }
 func (m *Command) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -160,9 +215,9 @@ func (m *Command) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_Command proto.InternalMessageInfo
 
-func (m *Command) GetPublisher() string {
+func (m *Command) GetThingId() string {
 	if m != nil {
-		return m.Publisher
+		return m.ThingId
 	}
 	return ""
 }
@@ -181,9 +236,9 @@ func (m *Command) GetPayload() []byte {
 	return nil
 }
 
-func (m *Command) GetRecipientID() string {
+func (m *Command) GetRecipientId() string {
 	if m != nil {
-		return m.RecipientID
+		return m.RecipientId
 	}
 	return ""
 }
@@ -219,7 +274,7 @@ func (m *Alarm) Reset()         { *m = Alarm{} }
 func (m *Alarm) String() string { return proto.CompactTextString(m) }
 func (*Alarm) ProtoMessage()    {}
 func (*Alarm) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{2}
+	return fileDescriptor_4f5c89a6f82d4869, []int{3}
 }
 func (m *Alarm) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -297,6 +352,174 @@ func (m *Alarm) GetRuleInfo() []byte {
 	return nil
 }
 
+type Notification struct {
+	// Types that are valid to be assigned to Source:
+	//
+	//	*Notification_Alarm
+	//	*Notification_Message
+	Source               isNotification_Source `protobuf_oneof:"source"`
+	RuleId               string                `protobuf:"bytes,3,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"`
+	RuleInfo             []byte                `protobuf:"bytes,4,opt,name=rule_info,json=ruleInfo,proto3" json:"rule_info,omitempty"`
+	XXX_NoUnkeyedLiteral struct{}              `json:"-"`
+	XXX_unrecognized     []byte                `json:"-"`
+	XXX_sizecache        int32                 `json:"-"`
+}
+
+func (m *Notification) Reset()         { *m = Notification{} }
+func (m *Notification) String() string { return proto.CompactTextString(m) }
+func (*Notification) ProtoMessage()    {}
+func (*Notification) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{4}
+}
+func (m *Notification) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *Notification) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_Notification.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *Notification) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_Notification.Merge(m, src)
+}
+func (m *Notification) XXX_Size() int {
+	return m.Size()
+}
+func (m *Notification) XXX_DiscardUnknown() {
+	xxx_messageInfo_Notification.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_Notification proto.InternalMessageInfo
+
+type isNotification_Source interface {
+	isNotification_Source()
+	MarshalTo([]byte) (int, error)
+	Size() int
+}
+
+type Notification_Alarm struct {
+	Alarm *Alarm `protobuf:"bytes,1,opt,name=alarm,proto3,oneof" json:"alarm,omitempty"`
+}
+type Notification_Message struct {
+	Message *Message `protobuf:"bytes,2,opt,name=message,proto3,oneof" json:"message,omitempty"`
+}
+
+func (*Notification_Alarm) isNotification_Source()   {}
+func (*Notification_Message) isNotification_Source() {}
+
+func (m *Notification) GetSource() isNotification_Source {
+	if m != nil {
+		return m.Source
+	}
+	return nil
+}
+
+func (m *Notification) GetAlarm() *Alarm {
+	if x, ok := m.GetSource().(*Notification_Alarm); ok {
+		return x.Alarm
+	}
+	return nil
+}
+
+func (m *Notification) GetMessage() *Message {
+	if x, ok := m.GetSource().(*Notification_Message); ok {
+		return x.Message
+	}
+	return nil
+}
+
+func (m *Notification) GetRuleId() string {
+	if m != nil {
+		return m.RuleId
+	}
+	return ""
+}
+
+func (m *Notification) GetRuleInfo() []byte {
+	if m != nil {
+		return m.RuleInfo
+	}
+	return nil
+}
+
+// XXX_OneofWrappers is for the internal use of the proto package.
+func (*Notification) XXX_OneofWrappers() []interface{} {
+	return []interface{}{
+		(*Notification_Alarm)(nil),
+		(*Notification_Message)(nil),
+	}
+}
+
+type Webhook struct {
+	ThingId              string   `protobuf:"bytes,1,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
+	Payload              []byte   `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
+	Created              int64    `protobuf:"varint,3,opt,name=created,proto3" json:"created,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *Webhook) Reset()         { *m = Webhook{} }
+func (m *Webhook) String() string { return proto.CompactTextString(m) }
+func (*Webhook) ProtoMessage()    {}
+func (*Webhook) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{5}
+}
+func (m *Webhook) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *Webhook) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_Webhook.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *Webhook) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_Webhook.Merge(m, src)
+}
+func (m *Webhook) XXX_Size() int {
+	return m.Size()
+}
+func (m *Webhook) XXX_DiscardUnknown() {
+	xxx_messageInfo_Webhook.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_Webhook proto.InternalMessageInfo
+
+func (m *Webhook) GetThingId() string {
+	if m != nil {
+		return m.ThingId
+	}
+	return ""
+}
+
+func (m *Webhook) GetPayload() []byte {
+	if m != nil {
+		return m.Payload
+	}
+	return nil
+}
+
+func (m *Webhook) GetCreated() int64 {
+	if m != nil {
+		return m.Created
+	}
+	return 0
+}
+
 type ThingKey struct {
 	Value                string   `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
 	Type                 string   `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
@@ -309,7 +532,7 @@ func (m *ThingKey) Reset()         { *m = ThingKey{} }
 func (m *ThingKey) String() string { return proto.CompactTextString(m) }
 func (*ThingKey) ProtoMessage()    {}
 func (*ThingKey) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{3}
+	return fileDescriptor_4f5c89a6f82d4869, []int{6}
 }
 func (m *ThingKey) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -353,8 +576,8 @@ func (m *ThingKey) GetType() string {
 }
 
 type PubConfigByKeyRes struct {
-	PublisherID          string   `protobuf:"bytes,1,opt,name=publisherID,proto3" json:"publisherID,omitempty"`
-	ProfileConfig        *Config  `protobuf:"bytes,2,opt,name=profileConfig,proto3" json:"profileConfig,omitempty"`
+	ThingId              string   `protobuf:"bytes,1,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
+	ProfileConfig        *Config  `protobuf:"bytes,2,opt,name=profile_config,json=profileConfig,proto3" json:"profile_config,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -364,7 +587,7 @@ func (m *PubConfigByKeyRes) Reset()         { *m = PubConfigByKeyRes{} }
 func (m *PubConfigByKeyRes) String() string { return proto.CompactTextString(m) }
 func (*PubConfigByKeyRes) ProtoMessage()    {}
 func (*PubConfigByKeyRes) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{4}
+	return fileDescriptor_4f5c89a6f82d4869, []int{7}
 }
 func (m *PubConfigByKeyRes) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -393,9 +616,9 @@ func (m *PubConfigByKeyRes) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_PubConfigByKeyRes proto.InternalMessageInfo
 
-func (m *PubConfigByKeyRes) GetPublisherID() string {
+func (m *PubConfigByKeyRes) GetThingId() string {
 	if m != nil {
-		return m.PublisherID
+		return m.ThingId
 	}
 	return ""
 }
@@ -408,11 +631,11 @@ func (m *PubConfigByKeyRes) GetProfileConfig() *Config {
 }
 
 type Config struct {
-	ContentType          string       `protobuf:"bytes,1,opt,name=contentType,proto3" json:"contentType,omitempty"`
+	ContentType          string       `protobuf:"bytes,1,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
 	Transformer          *Transformer `protobuf:"bytes,2,opt,name=transformer,proto3" json:"transformer,omitempty"`
-	WriteEnabled         bool         `protobuf:"varint,3,opt,name=writeEnabled,proto3" json:"writeEnabled,omitempty"`
-	WebhookEnabled       bool         `protobuf:"varint,4,opt,name=webhookEnabled,proto3" json:"webhookEnabled,omitempty"`
-	RuleEnabled          bool         `protobuf:"varint,5,opt,name=ruleEnabled,proto3" json:"ruleEnabled,omitempty"`
+	WriteEnabled         bool         `protobuf:"varint,3,opt,name=write_enabled,json=writeEnabled,proto3" json:"write_enabled,omitempty"`
+	WebhookEnabled       bool         `protobuf:"varint,4,opt,name=webhook_enabled,json=webhookEnabled,proto3" json:"webhook_enabled,omitempty"`
+	RuleEnabled          bool         `protobuf:"varint,5,opt,name=rule_enabled,json=ruleEnabled,proto3" json:"rule_enabled,omitempty"`
 	XXX_NoUnkeyedLiteral struct{}     `json:"-"`
 	XXX_unrecognized     []byte       `json:"-"`
 	XXX_sizecache        int32        `json:"-"`
@@ -422,7 +645,7 @@ func (m *Config) Reset()         { *m = Config{} }
 func (m *Config) String() string { return proto.CompactTextString(m) }
 func (*Config) ProtoMessage()    {}
 func (*Config) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{5}
+	return fileDescriptor_4f5c89a6f82d4869, []int{8}
 }
 func (m *Config) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -497,7 +720,7 @@ func (m *ConfigByThingRes) Reset()         { *m = ConfigByThingRes{} }
 func (m *ConfigByThingRes) String() string { return proto.CompactTextString(m) }
 func (*ConfigByThingRes) ProtoMessage()    {}
 func (*ConfigByThingRes) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{6}
+	return fileDescriptor_4f5c89a6f82d4869, []int{9}
 }
 func (m *ConfigByThingRes) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -534,11 +757,11 @@ func (m *ConfigByThingRes) GetConfig() *Config {
 }
 
 type Transformer struct {
-	DataFilters          []string `protobuf:"bytes,1,rep,name=dataFilters,proto3" json:"dataFilters,omitempty"`
-	DataField            string   `protobuf:"bytes,2,opt,name=dataField,proto3" json:"dataField,omitempty"`
-	TimeField            string   `protobuf:"bytes,3,opt,name=timeField,proto3" json:"timeField,omitempty"`
-	TimeFormat           string   `protobuf:"bytes,4,opt,name=timeFormat,proto3" json:"timeFormat,omitempty"`
-	TimeLocation         string   `protobuf:"bytes,5,opt,name=timeLocation,proto3" json:"timeLocation,omitempty"`
+	DataFilters          []string `protobuf:"bytes,1,rep,name=data_filters,json=dataFilters,proto3" json:"data_filters,omitempty"`
+	DataField            string   `protobuf:"bytes,2,opt,name=data_field,json=dataField,proto3" json:"data_field,omitempty"`
+	TimeField            string   `protobuf:"bytes,3,opt,name=time_field,json=timeField,proto3" json:"time_field,omitempty"`
+	TimeFormat           string   `protobuf:"bytes,4,opt,name=time_format,json=timeFormat,proto3" json:"time_format,omitempty"`
+	TimeLocation         string   `protobuf:"bytes,5,opt,name=time_location,json=timeLocation,proto3" json:"time_location,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -548,7 +771,7 @@ func (m *Transformer) Reset()         { *m = Transformer{} }
 func (m *Transformer) String() string { return proto.CompactTextString(m) }
 func (*Transformer) ProtoMessage()    {}
 func (*Transformer) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{7}
+	return fileDescriptor_4f5c89a6f82d4869, []int{10}
 }
 func (m *Transformer) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -623,7 +846,7 @@ func (m *ThingID) Reset()         { *m = ThingID{} }
 func (m *ThingID) String() string { return proto.CompactTextString(m) }
 func (*ThingID) ProtoMessage()    {}
 func (*ThingID) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{8}
+	return fileDescriptor_4f5c89a6f82d4869, []int{11}
 }
 func (m *ThingID) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -670,7 +893,7 @@ func (m *ThingIDs) Reset()         { *m = ThingIDs{} }
 func (m *ThingIDs) String() string { return proto.CompactTextString(m) }
 func (*ThingIDs) ProtoMessage()    {}
 func (*ThingIDs) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{9}
+	return fileDescriptor_4f5c89a6f82d4869, []int{12}
 }
 func (m *ThingIDs) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -717,7 +940,7 @@ func (m *ProfileID) Reset()         { *m = ProfileID{} }
 func (m *ProfileID) String() string { return proto.CompactTextString(m) }
 func (*ProfileID) ProtoMessage()    {}
 func (*ProfileID) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{10}
+	return fileDescriptor_4f5c89a6f82d4869, []int{13}
 }
 func (m *ProfileID) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -764,7 +987,7 @@ func (m *GroupID) Reset()         { *m = GroupID{} }
 func (m *GroupID) String() string { return proto.CompactTextString(m) }
 func (*GroupID) ProtoMessage()    {}
 func (*GroupID) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{11}
+	return fileDescriptor_4f5c89a6f82d4869, []int{14}
 }
 func (m *GroupID) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -811,7 +1034,7 @@ func (m *GroupIDs) Reset()         { *m = GroupIDs{} }
 func (m *GroupIDs) String() string { return proto.CompactTextString(m) }
 func (*GroupIDs) ProtoMessage()    {}
 func (*GroupIDs) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{12}
+	return fileDescriptor_4f5c89a6f82d4869, []int{15}
 }
 func (m *GroupIDs) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -858,7 +1081,7 @@ func (m *OrgID) Reset()         { *m = OrgID{} }
 func (m *OrgID) String() string { return proto.CompactTextString(m) }
 func (*OrgID) ProtoMessage()    {}
 func (*OrgID) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{13}
+	return fileDescriptor_4f5c89a6f82d4869, []int{16}
 }
 func (m *OrgID) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -905,7 +1128,7 @@ func (m *OwnerID) Reset()         { *m = OwnerID{} }
 func (m *OwnerID) String() string { return proto.CompactTextString(m) }
 func (*OwnerID) ProtoMessage()    {}
 func (*OwnerID) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{14}
+	return fileDescriptor_4f5c89a6f82d4869, []int{17}
 }
 func (m *OwnerID) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -941,6 +1164,100 @@ func (m *OwnerID) GetValue() string {
 	return ""
 }
 
+type OrgIDs struct {
+	Ids                  []string `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *OrgIDs) Reset()         { *m = OrgIDs{} }
+func (m *OrgIDs) String() string { return proto.CompactTextString(m) }
+func (*OrgIDs) ProtoMessage()    {}
+func (*OrgIDs) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{18}
+}
+func (m *OrgIDs) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *OrgIDs) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_OrgIDs.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *OrgIDs) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_OrgIDs.Merge(m, src)
+}
+func (m *OrgIDs) XXX_Size() int {
+	return m.Size()
+}
+func (m *OrgIDs) XXX_DiscardUnknown() {
+	xxx_messageInfo_OrgIDs.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_OrgIDs proto.InternalMessageInfo
+
+func (m *OrgIDs) GetIds() []string {
+	if m != nil {
+		return m.Ids
+	}
+	return nil
+}
+
+type MemberID struct {
+	Value                string   `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *MemberID) Reset()         { *m = MemberID{} }
+func (m *MemberID) String() string { return proto.CompactTextString(m) }
+func (*MemberID) ProtoMessage()    {}
+func (*MemberID) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{19}
+}
+func (m *MemberID) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *MemberID) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_MemberID.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *MemberID) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_MemberID.Merge(m, src)
+}
+func (m *MemberID) XXX_Size() int {
+	return m.Size()
+}
+func (m *MemberID) XXX_DiscardUnknown() {
+	xxx_messageInfo_MemberID.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_MemberID proto.InternalMessageInfo
+
+func (m *MemberID) GetValue() string {
+	if m != nil {
+		return m.Value
+	}
+	return ""
+}
+
 // If a token is not carrying any information itself, the type
 // field can be used to determine how to validate the token.
 // Also, different tokens can be encoded in different ways.
@@ -955,7 +1272,7 @@ func (m *Token) Reset()         { *m = Token{} }
 func (m *Token) String() string { return proto.CompactTextString(m) }
 func (*Token) ProtoMessage()    {}
 func (*Token) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{15}
+	return fileDescriptor_4f5c89a6f82d4869, []int{20}
 }
 func (m *Token) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -994,6 +1311,8 @@ func (m *Token) GetValue() string {
 type UserIdentity struct {
 	Id                   string   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Email                string   `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
+	ImpersonatorId       string   `protobuf:"bytes,3,opt,name=impersonator_id,json=impersonatorId,proto3" json:"impersonator_id,omitempty"`
+	ImpersonatorEmail    string   `protobuf:"bytes,4,opt,name=impersonator_email,json=impersonatorEmail,proto3" json:"impersonator_email,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -1003,7 +1322,7 @@ func (m *UserIdentity) Reset()         { *m = UserIdentity{} }
 func (m *UserIdentity) String() string { return proto.CompactTextString(m) }
 func (*UserIdentity) ProtoMessage()    {}
 func (*UserIdentity) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{16}
+	return fileDescriptor_4f5c89a6f82d4869, []int{21}
 }
 func (m *UserIdentity) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1046,10 +1365,26 @@ func (m *UserIdentity) GetEmail() string {
 	return ""
 }
 
+func (m *UserIdentity) GetImpersonatorId() string {
+	if m != nil {
+		return m.ImpersonatorId
+	}
+	return ""
+}
+
+func (m *UserIdentity) GetImpersonatorEmail() string {
+	if m != nil {
+		return m.ImpersonatorEmail
+	}
+	return ""
+}
+
 type IssueReq struct {
 	Id                   string   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Email                string   `protobuf:"bytes,2,opt,name=email,proto3" json:"email,omitempty"`
 	Type                 uint32   `protobuf:"varint,3,opt,name=type,proto3" json:"type,omitempty"`
+	ImpersonatorId       string   `protobuf:"bytes,4,opt,name=impersonator_id,json=impersonatorId,proto3" json:"impersonator_id,omitempty"`
+	ImpersonatorEmail    string   `protobuf:"bytes,5,opt,name=impersonator_email,json=impersonatorEmail,proto3" json:"impersonator_email,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -1059,7 +1394,7 @@ func (m *IssueReq) Reset()         { *m = IssueReq{} }
 func (m *IssueReq) String() string { return proto.CompactTextString(m) }
 func (*IssueReq) ProtoMessage()    {}
 func (*IssueReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{17}
+	return fileDescriptor_4f5c89a6f82d4869, []int{22}
 }
 func (m *IssueReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1109,6 +1444,114 @@ func (m *IssueReq) GetType() uint32 {
 	return 0
 }
 
+func (m *IssueReq) GetImpersonatorId() string {
+	if m != nil {
+		return m.ImpersonatorId
+	}
+	return ""
+}
+
+func (m *IssueReq) GetImpersonatorEmail() string {
+	if m != nil {
+		return m.ImpersonatorEmail
+	}
+	return ""
+}
+
+type RevokeSessionsReq struct {
+	Id                   string   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *RevokeSessionsReq) Reset()         { *m = RevokeSessionsReq{} }
+func (m *RevokeSessionsReq) String() string { return proto.CompactTextString(m) }
+func (*RevokeSessionsReq) ProtoMessage()    {}
+func (*RevokeSessionsReq) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{23}
+}
+func (m *RevokeSessionsReq) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *RevokeSessionsReq) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_RevokeSessionsReq.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *RevokeSessionsReq) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_RevokeSessionsReq.Merge(m, src)
+}
+func (m *RevokeSessionsReq) XXX_Size() int {
+	return m.Size()
+}
+func (m *RevokeSessionsReq) XXX_DiscardUnknown() {
+	xxx_messageInfo_RevokeSessionsReq.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_RevokeSessionsReq proto.InternalMessageInfo
+
+func (m *RevokeSessionsReq) GetId() string {
+	if m != nil {
+		return m.Id
+	}
+	return ""
+}
+
+type RevokeAPIKeysReq struct {
+	Id                   string   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *RevokeAPIKeysReq) Reset()         { *m = RevokeAPIKeysReq{} }
+func (m *RevokeAPIKeysReq) String() string { return proto.CompactTextString(m) }
+func (*RevokeAPIKeysReq) ProtoMessage()    {}
+func (*RevokeAPIKeysReq) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{24}
+}
+func (m *RevokeAPIKeysReq) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *RevokeAPIKeysReq) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_RevokeAPIKeysReq.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *RevokeAPIKeysReq) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_RevokeAPIKeysReq.Merge(m, src)
+}
+func (m *RevokeAPIKeysReq) XXX_Size() int {
+	return m.Size()
+}
+func (m *RevokeAPIKeysReq) XXX_DiscardUnknown() {
+	xxx_messageInfo_RevokeAPIKeysReq.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_RevokeAPIKeysReq proto.InternalMessageInfo
+
+func (m *RevokeAPIKeysReq) GetId() string {
+	if m != nil {
+		return m.Id
+	}
+	return ""
+}
+
 type AuthorizeReq struct {
 	Token                string   `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
 	Object               string   `protobuf:"bytes,2,opt,name=object,proto3" json:"object,omitempty"`
@@ -1123,7 +1566,7 @@ func (m *AuthorizeReq) Reset()         { *m = AuthorizeReq{} }
 func (m *AuthorizeReq) String() string { return proto.CompactTextString(m) }
 func (*AuthorizeReq) ProtoMessage()    {}
 func (*AuthorizeReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{18}
+	return fileDescriptor_4f5c89a6f82d4869, []int{25}
 }
 func (m *AuthorizeReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1193,7 +1636,7 @@ func (m *UserAccessReq) Reset()         { *m = UserAccessReq{} }
 func (m *UserAccessReq) String() string { return proto.CompactTextString(m) }
 func (*UserAccessReq) ProtoMessage()    {}
 func (*UserAccessReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{19}
+	return fileDescriptor_4f5c89a6f82d4869, []int{26}
 }
 func (m *UserAccessReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1243,6 +1686,77 @@ func (m *UserAccessReq) GetAction() string {
 	return ""
 }
 
+type UserAccessThingsReq struct {
+	Token                string   `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	Ids                  []string `protobuf:"bytes,2,rep,name=ids,proto3" json:"ids,omitempty"`
+	GroupId              string   `protobuf:"bytes,3,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	Action               string   `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *UserAccessThingsReq) Reset()         { *m = UserAccessThingsReq{} }
+func (m *UserAccessThingsReq) String() string { return proto.CompactTextString(m) }
+func (*UserAccessThingsReq) ProtoMessage()    {}
+func (*UserAccessThingsReq) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{27}
+}
+func (m *UserAccessThingsReq) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *UserAccessThingsReq) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_UserAccessThingsReq.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *UserAccessThingsReq) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_UserAccessThingsReq.Merge(m, src)
+}
+func (m *UserAccessThingsReq) XXX_Size() int {
+	return m.Size()
+}
+func (m *UserAccessThingsReq) XXX_DiscardUnknown() {
+	xxx_messageInfo_UserAccessThingsReq.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_UserAccessThingsReq proto.InternalMessageInfo
+
+func (m *UserAccessThingsReq) GetToken() string {
+	if m != nil {
+		return m.Token
+	}
+	return ""
+}
+
+func (m *UserAccessThingsReq) GetIds() []string {
+	if m != nil {
+		return m.Ids
+	}
+	return nil
+}
+
+func (m *UserAccessThingsReq) GetGroupId() string {
+	if m != nil {
+		return m.GroupId
+	}
+	return ""
+}
+
+func (m *UserAccessThingsReq) GetAction() string {
+	if m != nil {
+		return m.Action
+	}
+	return ""
+}
+
 type ThingAccessReq struct {
 	Key                  string   `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
 	Id                   string   `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
@@ -1255,7 +1769,7 @@ func (m *ThingAccessReq) Reset()         { *m = ThingAccessReq{} }
 func (m *ThingAccessReq) String() string { return proto.CompactTextString(m) }
 func (*ThingAccessReq) ProtoMessage()    {}
 func (*ThingAccessReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{20}
+	return fileDescriptor_4f5c89a6f82d4869, []int{28}
 }
 func (m *ThingAccessReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1299,8 +1813,8 @@ func (m *ThingAccessReq) GetId() string {
 }
 
 type ThingCommandReq struct {
-	PublisherID          string   `protobuf:"bytes,1,opt,name=publisherID,proto3" json:"publisherID,omitempty"`
-	RecipientID          string   `protobuf:"bytes,2,opt,name=recipientID,proto3" json:"recipientID,omitempty"`
+	ThingId              string   `protobuf:"bytes,1,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
+	RecipientId          string   `protobuf:"bytes,2,opt,name=recipient_id,json=recipientId,proto3" json:"recipient_id,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -1310,7 +1824,7 @@ func (m *ThingCommandReq) Reset()         { *m = ThingCommandReq{} }
 func (m *ThingCommandReq) String() string { return proto.CompactTextString(m) }
 func (*ThingCommandReq) ProtoMessage()    {}
 func (*ThingCommandReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{21}
+	return fileDescriptor_4f5c89a6f82d4869, []int{29}
 }
 func (m *ThingCommandReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1339,23 +1853,23 @@ func (m *ThingCommandReq) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_ThingCommandReq proto.InternalMessageInfo
 
-func (m *ThingCommandReq) GetPublisherID() string {
+func (m *ThingCommandReq) GetThingId() string {
 	if m != nil {
-		return m.PublisherID
+		return m.ThingId
 	}
 	return ""
 }
 
-func (m *ThingCommandReq) GetRecipientID() string {
+func (m *ThingCommandReq) GetRecipientId() string {
 	if m != nil {
-		return m.RecipientID
+		return m.RecipientId
 	}
 	return ""
 }
 
 type ThingGroupCommandReq struct {
-	PublisherID          string   `protobuf:"bytes,1,opt,name=publisherID,proto3" json:"publisherID,omitempty"`
-	GroupID              string   `protobuf:"bytes,2,opt,name=groupID,proto3" json:"groupID,omitempty"`
+	ThingId              string   `protobuf:"bytes,1,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
+	GroupId              string   `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -1365,7 +1879,7 @@ func (m *ThingGroupCommandReq) Reset()         { *m = ThingGroupCommandReq{} }
 func (m *ThingGroupCommandReq) String() string { return proto.CompactTextString(m) }
 func (*ThingGroupCommandReq) ProtoMessage()    {}
 func (*ThingGroupCommandReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{22}
+	return fileDescriptor_4f5c89a6f82d4869, []int{30}
 }
 func (m *ThingGroupCommandReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1394,16 +1908,16 @@ func (m *ThingGroupCommandReq) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_ThingGroupCommandReq proto.InternalMessageInfo
 
-func (m *ThingGroupCommandReq) GetPublisherID() string {
+func (m *ThingGroupCommandReq) GetThingId() string {
 	if m != nil {
-		return m.PublisherID
+		return m.ThingId
 	}
 	return ""
 }
 
-func (m *ThingGroupCommandReq) GetGroupID() string {
+func (m *ThingGroupCommandReq) GetGroupId() string {
 	if m != nil {
-		return m.GroupID
+		return m.GroupId
 	}
 	return ""
 }
@@ -1421,7 +1935,7 @@ func (m *User) Reset()         { *m = User{} }
 func (m *User) String() string { return proto.CompactTextString(m) }
 func (*User) ProtoMessage()    {}
 func (*User) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{23}
+	return fileDescriptor_4f5c89a6f82d4869, []int{31}
 }
 func (m *User) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1487,7 +2001,7 @@ func (m *PageMetadata) Reset()         { *m = PageMetadata{} }
 func (m *PageMetadata) String() string { return proto.CompactTextString(m) }
 func (*PageMetadata) ProtoMessage()    {}
 func (*PageMetadata) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{24}
+	return fileDescriptor_4f5c89a6f82d4869, []int{32}
 }
 func (m *PageMetadata) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1569,7 +2083,7 @@ func (m *UsersByEmailsReq) Reset()         { *m = UsersByEmailsReq{} }
 func (m *UsersByEmailsReq) String() string { return proto.CompactTextString(m) }
 func (*UsersByEmailsReq) ProtoMessage()    {}
 func (*UsersByEmailsReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{25}
+	return fileDescriptor_4f5c89a6f82d4869, []int{33}
 }
 func (m *UsersByEmailsReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1607,7 +2121,7 @@ func (m *UsersByEmailsReq) GetEmails() []string {
 
 type UsersByIDsReq struct {
 	Ids                  []string      `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
-	PageMetadata         *PageMetadata `protobuf:"bytes,2,opt,name=pageMetadata,proto3" json:"pageMetadata,omitempty"`
+	PageMetadata         *PageMetadata `protobuf:"bytes,2,opt,name=page_metadata,json=pageMetadata,proto3" json:"page_metadata,omitempty"`
 	XXX_NoUnkeyedLiteral struct{}      `json:"-"`
 	XXX_unrecognized     []byte        `json:"-"`
 	XXX_sizecache        int32         `json:"-"`
@@ -1617,7 +2131,7 @@ func (m *UsersByIDsReq) Reset()         { *m = UsersByIDsReq{} }
 func (m *UsersByIDsReq) String() string { return proto.CompactTextString(m) }
 func (*UsersByIDsReq) ProtoMessage()    {}
 func (*UsersByIDsReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{26}
+	return fileDescriptor_4f5c89a6f82d4869, []int{34}
 }
 func (m *UsersByIDsReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1662,7 +2176,7 @@ func (m *UsersByIDsReq) GetPageMetadata() *PageMetadata {
 
 type UsersRes struct {
 	Users                []*User       `protobuf:"bytes,1,rep,name=users,proto3" json:"users,omitempty"`
-	PageMetadata         *PageMetadata `protobuf:"bytes,2,opt,name=pageMetadata,proto3" json:"pageMetadata,omitempty"`
+	PageMetadata         *PageMetadata `protobuf:"bytes,2,opt,name=page_metadata,json=pageMetadata,proto3" json:"page_metadata,omitempty"`
 	XXX_NoUnkeyedLiteral struct{}      `json:"-"`
 	XXX_unrecognized     []byte        `json:"-"`
 	XXX_sizecache        int32         `json:"-"`
@@ -1672,7 +2186,7 @@ func (m *UsersRes) Reset()         { *m = UsersRes{} }
 func (m *UsersRes) String() string { return proto.CompactTextString(m) }
 func (*UsersRes) ProtoMessage()    {}
 func (*UsersRes) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{27}
+	return fileDescriptor_4f5c89a6f82d4869, []int{35}
 }
 func (m *UsersRes) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1727,7 +2241,7 @@ func (m *AssignRoleReq) Reset()         { *m = AssignRoleReq{} }
 func (m *AssignRoleReq) String() string { return proto.CompactTextString(m) }
 func (*AssignRoleReq) ProtoMessage()    {}
 func (*AssignRoleReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{28}
+	return fileDescriptor_4f5c89a6f82d4869, []int{36}
 }
 func (m *AssignRoleReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1781,7 +2295,7 @@ func (m *RetrieveRoleReq) Reset()         { *m = RetrieveRoleReq{} }
 func (m *RetrieveRoleReq) String() string { return proto.CompactTextString(m) }
 func (*RetrieveRoleReq) ProtoMessage()    {}
 func (*RetrieveRoleReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{29}
+	return fileDescriptor_4f5c89a6f82d4869, []int{37}
 }
 func (m *RetrieveRoleReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1828,7 +2342,7 @@ func (m *RetrieveRoleRes) Reset()         { *m = RetrieveRoleRes{} }
 func (m *RetrieveRoleRes) String() string { return proto.CompactTextString(m) }
 func (*RetrieveRoleRes) ProtoMessage()    {}
 func (*RetrieveRoleRes) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{30}
+	return fileDescriptor_4f5c89a6f82d4869, []int{38}
 }
 func (m *RetrieveRoleRes) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1864,6 +2378,202 @@ func (m *RetrieveRoleRes) GetRole() string {
 	return ""
 }
 
+type RetrieveRolesReq struct {
+	Ids                  []string `protobuf:"bytes,1,rep,name=ids,proto3" json:"ids,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *RetrieveRolesReq) Reset()         { *m = RetrieveRolesReq{} }
+func (m *RetrieveRolesReq) String() string { return proto.CompactTextString(m) }
+func (*RetrieveRolesReq) ProtoMessage()    {}
+func (*RetrieveRolesReq) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{39}
+}
+func (m *RetrieveRolesReq) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *RetrieveRolesReq) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_RetrieveRolesReq.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *RetrieveRolesReq) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_RetrieveRolesReq.Merge(m, src)
+}
+func (m *RetrieveRolesReq) XXX_Size() int {
+	return m.Size()
+}
+func (m *RetrieveRolesReq) XXX_DiscardUnknown() {
+	xxx_messageInfo_RetrieveRolesReq.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_RetrieveRolesReq proto.InternalMessageInfo
+
+func (m *RetrieveRolesReq) GetIds() []string {
+	if m != nil {
+		return m.Ids
+	}
+	return nil
+}
+
+type UserRole struct {
+	UserId               string   `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Role                 string   `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *UserRole) Reset()         { *m = UserRole{} }
+func (m *UserRole) String() string { return proto.CompactTextString(m) }
+func (*UserRole) ProtoMessage()    {}
+func (*UserRole) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{40}
+}
+func (m *UserRole) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *UserRole) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_UserRole.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *UserRole) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_UserRole.Merge(m, src)
+}
+func (m *UserRole) XXX_Size() int {
+	return m.Size()
+}
+func (m *UserRole) XXX_DiscardUnknown() {
+	xxx_messageInfo_UserRole.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_UserRole proto.InternalMessageInfo
+
+func (m *UserRole) GetUserId() string {
+	if m != nil {
+		return m.UserId
+	}
+	return ""
+}
+
+func (m *UserRole) GetRole() string {
+	if m != nil {
+		return m.Role
+	}
+	return ""
+}
+
+type RetrieveRolesRes struct {
+	Roles                []*UserRole `protobuf:"bytes,1,rep,name=roles,proto3" json:"roles,omitempty"`
+	XXX_NoUnkeyedLiteral struct{}    `json:"-"`
+	XXX_unrecognized     []byte      `json:"-"`
+	XXX_sizecache        int32       `json:"-"`
+}
+
+func (m *RetrieveRolesRes) Reset()         { *m = RetrieveRolesRes{} }
+func (m *RetrieveRolesRes) String() string { return proto.CompactTextString(m) }
+func (*RetrieveRolesRes) ProtoMessage()    {}
+func (*RetrieveRolesRes) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{41}
+}
+func (m *RetrieveRolesRes) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *RetrieveRolesRes) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_RetrieveRolesRes.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *RetrieveRolesRes) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_RetrieveRolesRes.Merge(m, src)
+}
+func (m *RetrieveRolesRes) XXX_Size() int {
+	return m.Size()
+}
+func (m *RetrieveRolesRes) XXX_DiscardUnknown() {
+	xxx_messageInfo_RetrieveRolesRes.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_RetrieveRolesRes proto.InternalMessageInfo
+
+func (m *RetrieveRolesRes) GetRoles() []*UserRole {
+	if m != nil {
+		return m.Roles
+	}
+	return nil
+}
+
+type UnassignRoleReq struct {
+	Id                   string   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *UnassignRoleReq) Reset()         { *m = UnassignRoleReq{} }
+func (m *UnassignRoleReq) String() string { return proto.CompactTextString(m) }
+func (*UnassignRoleReq) ProtoMessage()    {}
+func (*UnassignRoleReq) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{42}
+}
+func (m *UnassignRoleReq) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *UnassignRoleReq) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_UnassignRoleReq.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *UnassignRoleReq) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_UnassignRoleReq.Merge(m, src)
+}
+func (m *UnassignRoleReq) XXX_Size() int {
+	return m.Size()
+}
+func (m *UnassignRoleReq) XXX_DiscardUnknown() {
+	xxx_messageInfo_UnassignRoleReq.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_UnassignRoleReq proto.InternalMessageInfo
+
+func (m *UnassignRoleReq) GetId() string {
+	if m != nil {
+		return m.Id
+	}
+	return ""
+}
+
 type OrgAccessReq struct {
 	OrgId                string   `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	Token                string   `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
@@ -1876,7 +2586,7 @@ func (m *OrgAccessReq) Reset()         { *m = OrgAccessReq{} }
 func (m *OrgAccessReq) String() string { return proto.CompactTextString(m) }
 func (*OrgAccessReq) ProtoMessage()    {}
 func (*OrgAccessReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{31}
+	return fileDescriptor_4f5c89a6f82d4869, []int{43}
 }
 func (m *OrgAccessReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1920,8 +2630,8 @@ func (m *OrgAccessReq) GetToken() string {
 }
 
 type GroupInvite struct {
-	GroupID              string   `protobuf:"bytes,1,opt,name=groupID,proto3" json:"groupID,omitempty"`
-	MemberRole           string   `protobuf:"bytes,2,opt,name=memberRole,proto3" json:"memberRole,omitempty"`
+	GroupId              string   `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	MemberRole           string   `protobuf:"bytes,2,opt,name=member_role,json=memberRole,proto3" json:"member_role,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -1931,7 +2641,7 @@ func (m *GroupInvite) Reset()         { *m = GroupInvite{} }
 func (m *GroupInvite) String() string { return proto.CompactTextString(m) }
 func (*GroupInvite) ProtoMessage()    {}
 func (*GroupInvite) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{32}
+	return fileDescriptor_4f5c89a6f82d4869, []int{44}
 }
 func (m *GroupInvite) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -1960,9 +2670,9 @@ func (m *GroupInvite) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_GroupInvite proto.InternalMessageInfo
 
-func (m *GroupInvite) GetGroupID() string {
+func (m *GroupInvite) GetGroupId() string {
 	if m != nil {
-		return m.GroupID
+		return m.GroupId
 	}
 	return ""
 }
@@ -1976,10 +2686,10 @@ func (m *GroupInvite) GetMemberRole() string {
 
 type CreateDormantOrgInviteReq struct {
 	Token                string         `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
-	OrgID                string         `protobuf:"bytes,2,opt,name=orgID,proto3" json:"orgID,omitempty"`
-	InviteeRole          string         `protobuf:"bytes,3,opt,name=inviteeRole,proto3" json:"inviteeRole,omitempty"`
-	PlatformInviteID     string         `protobuf:"bytes,4,opt,name=platformInviteID,proto3" json:"platformInviteID,omitempty"`
-	GroupInvites         []*GroupInvite `protobuf:"bytes,5,rep,name=groupInvites,proto3" json:"groupInvites,omitempty"`
+	OrgId                string         `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	InviteeRole          string         `protobuf:"bytes,3,opt,name=invitee_role,json=inviteeRole,proto3" json:"invitee_role,omitempty"`
+	PlatformInviteId     string         `protobuf:"bytes,4,opt,name=platform_invite_id,json=platformInviteId,proto3" json:"platform_invite_id,omitempty"`
+	GroupInvites         []*GroupInvite `protobuf:"bytes,5,rep,name=group_invites,json=groupInvites,proto3" json:"group_invites,omitempty"`
 	XXX_NoUnkeyedLiteral struct{}       `json:"-"`
 	XXX_unrecognized     []byte         `json:"-"`
 	XXX_sizecache        int32          `json:"-"`
@@ -1989,7 +2699,7 @@ func (m *CreateDormantOrgInviteReq) Reset()         { *m = CreateDormantOrgInvit
 func (m *CreateDormantOrgInviteReq) String() string { return proto.CompactTextString(m) }
 func (*CreateDormantOrgInviteReq) ProtoMessage()    {}
 func (*CreateDormantOrgInviteReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{33}
+	return fileDescriptor_4f5c89a6f82d4869, []int{45}
 }
 func (m *CreateDormantOrgInviteReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2025,9 +2735,9 @@ func (m *CreateDormantOrgInviteReq) GetToken() string {
 	return ""
 }
 
-func (m *CreateDormantOrgInviteReq) GetOrgID() string {
+func (m *CreateDormantOrgInviteReq) GetOrgId() string {
 	if m != nil {
-		return m.OrgID
+		return m.OrgId
 	}
 	return ""
 }
@@ -2039,9 +2749,9 @@ func (m *CreateDormantOrgInviteReq) GetInviteeRole() string {
 	return ""
 }
 
-func (m *CreateDormantOrgInviteReq) GetPlatformInviteID() string {
+func (m *CreateDormantOrgInviteReq) GetPlatformInviteId() string {
 	if m != nil {
-		return m.PlatformInviteID
+		return m.PlatformInviteId
 	}
 	return ""
 }
@@ -2054,9 +2764,9 @@ func (m *CreateDormantOrgInviteReq) GetGroupInvites() []*GroupInvite {
 }
 
 type ActivateOrgInviteReq struct {
-	PlatformInviteID     string   `protobuf:"bytes,1,opt,name=platformInviteID,proto3" json:"platformInviteID,omitempty"`
-	UserID               string   `protobuf:"bytes,2,opt,name=userID,proto3" json:"userID,omitempty"`
-	RedirectPath         string   `protobuf:"bytes,3,opt,name=redirectPath,proto3" json:"redirectPath,omitempty"`
+	PlatformInviteId     string   `protobuf:"bytes,1,opt,name=platform_invite_id,json=platformInviteId,proto3" json:"platform_invite_id,omitempty"`
+	UserId               string   `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	RedirectPath         string   `protobuf:"bytes,3,opt,name=redirect_path,json=redirectPath,proto3" json:"redirect_path,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -2066,7 +2776,7 @@ func (m *ActivateOrgInviteReq) Reset()         { *m = ActivateOrgInviteReq{} }
 func (m *ActivateOrgInviteReq) String() string { return proto.CompactTextString(m) }
 func (*ActivateOrgInviteReq) ProtoMessage()    {}
 func (*ActivateOrgInviteReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{34}
+	return fileDescriptor_4f5c89a6f82d4869, []int{46}
 }
 func (m *ActivateOrgInviteReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2095,16 +2805,16 @@ func (m *ActivateOrgInviteReq) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_ActivateOrgInviteReq proto.InternalMessageInfo
 
-func (m *ActivateOrgInviteReq) GetPlatformInviteID() string {
+func (m *ActivateOrgInviteReq) GetPlatformInviteId() string {
 	if m != nil {
-		return m.PlatformInviteID
+		return m.PlatformInviteId
 	}
 	return ""
 }
 
-func (m *ActivateOrgInviteReq) GetUserID() string {
+func (m *ActivateOrgInviteReq) GetUserId() string {
 	if m != nil {
-		return m.UserID
+		return m.UserId
 	}
 	return ""
 }
@@ -2117,8 +2827,8 @@ func (m *ActivateOrgInviteReq) GetRedirectPath() string {
 }
 
 type GroupMembership struct {
-	UserID               string   `protobuf:"bytes,1,opt,name=userID,proto3" json:"userID,omitempty"`
-	GroupID              string   `protobuf:"bytes,2,opt,name=groupID,proto3" json:"groupID,omitempty"`
+	UserId               string   `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	GroupId              string   `protobuf:"bytes,2,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	Role                 string   `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
@@ -2129,7 +2839,7 @@ func (m *GroupMembership) Reset()         { *m = GroupMembership{} }
 func (m *GroupMembership) String() string { return proto.CompactTextString(m) }
 func (*GroupMembership) ProtoMessage()    {}
 func (*GroupMembership) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{35}
+	return fileDescriptor_4f5c89a6f82d4869, []int{47}
 }
 func (m *GroupMembership) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2158,16 +2868,16 @@ func (m *GroupMembership) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_GroupMembership proto.InternalMessageInfo
 
-func (m *GroupMembership) GetUserID() string {
+func (m *GroupMembership) GetUserId() string {
 	if m != nil {
-		return m.UserID
+		return m.UserId
 	}
 	return ""
 }
 
-func (m *GroupMembership) GetGroupID() string {
+func (m *GroupMembership) GetGroupId() string {
 	if m != nil {
-		return m.GroupID
+		return m.GroupId
 	}
 	return ""
 }
@@ -2190,7 +2900,7 @@ func (m *CreateGroupMembershipsReq) Reset()         { *m = CreateGroupMembership
 func (m *CreateGroupMembershipsReq) String() string { return proto.CompactTextString(m) }
 func (*CreateGroupMembershipsReq) ProtoMessage()    {}
 func (*CreateGroupMembershipsReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{36}
+	return fileDescriptor_4f5c89a6f82d4869, []int{48}
 }
 func (m *CreateGroupMembershipsReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2226,8 +2936,63 @@ func (m *CreateGroupMembershipsReq) GetMemberships() []*GroupMembership {
 	return nil
 }
 
+type RemoveGroupMembershipsByOrgReq struct {
+	OrgId                string   `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	MemberIds            []string `protobuf:"bytes,2,rep,name=member_ids,json=memberIds,proto3" json:"member_ids,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *RemoveGroupMembershipsByOrgReq) Reset()         { *m = RemoveGroupMembershipsByOrgReq{} }
+func (m *RemoveGroupMembershipsByOrgReq) String() string { return proto.CompactTextString(m) }
+func (*RemoveGroupMembershipsByOrgReq) ProtoMessage()    {}
+func (*RemoveGroupMembershipsByOrgReq) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{49}
+}
+func (m *RemoveGroupMembershipsByOrgReq) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *RemoveGroupMembershipsByOrgReq) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_RemoveGroupMembershipsByOrgReq.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *RemoveGroupMembershipsByOrgReq) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_RemoveGroupMembershipsByOrgReq.Merge(m, src)
+}
+func (m *RemoveGroupMembershipsByOrgReq) XXX_Size() int {
+	return m.Size()
+}
+func (m *RemoveGroupMembershipsByOrgReq) XXX_DiscardUnknown() {
+	xxx_messageInfo_RemoveGroupMembershipsByOrgReq.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_RemoveGroupMembershipsByOrgReq proto.InternalMessageInfo
+
+func (m *RemoveGroupMembershipsByOrgReq) GetOrgId() string {
+	if m != nil {
+		return m.OrgId
+	}
+	return ""
+}
+
+func (m *RemoveGroupMembershipsByOrgReq) GetMemberIds() []string {
+	if m != nil {
+		return m.MemberIds
+	}
+	return nil
+}
+
 type GetDormantOrgInviteByPlatformInviteReq struct {
-	PlatformInviteID     string   `protobuf:"bytes,1,opt,name=platformInviteID,proto3" json:"platformInviteID,omitempty"`
+	PlatformInviteId     string   `protobuf:"bytes,1,opt,name=platform_invite_id,json=platformInviteId,proto3" json:"platform_invite_id,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -2239,7 +3004,7 @@ func (m *GetDormantOrgInviteByPlatformInviteReq) Reset() {
 func (m *GetDormantOrgInviteByPlatformInviteReq) String() string { return proto.CompactTextString(m) }
 func (*GetDormantOrgInviteByPlatformInviteReq) ProtoMessage()    {}
 func (*GetDormantOrgInviteByPlatformInviteReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{37}
+	return fileDescriptor_4f5c89a6f82d4869, []int{50}
 }
 func (m *GetDormantOrgInviteByPlatformInviteReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2268,19 +3033,19 @@ func (m *GetDormantOrgInviteByPlatformInviteReq) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_GetDormantOrgInviteByPlatformInviteReq proto.InternalMessageInfo
 
-func (m *GetDormantOrgInviteByPlatformInviteReq) GetPlatformInviteID() string {
+func (m *GetDormantOrgInviteByPlatformInviteReq) GetPlatformInviteId() string {
 	if m != nil {
-		return m.PlatformInviteID
+		return m.PlatformInviteId
 	}
 	return ""
 }
 
 type OrgInvite struct {
 	Id                   string         `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	OrgID                string         `protobuf:"bytes,2,opt,name=orgID,proto3" json:"orgID,omitempty"`
-	OrgName              string         `protobuf:"bytes,3,opt,name=orgName,proto3" json:"orgName,omitempty"`
-	InviteeRole          string         `protobuf:"bytes,4,opt,name=inviteeRole,proto3" json:"inviteeRole,omitempty"`
-	GroupInvites         []*GroupInvite `protobuf:"bytes,5,rep,name=groupInvites,proto3" json:"groupInvites,omitempty"`
+	OrgId                string         `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	OrgName              string         `protobuf:"bytes,3,opt,name=org_name,json=orgName,proto3" json:"org_name,omitempty"`
+	InviteeRole          string         `protobuf:"bytes,4,opt,name=invitee_role,json=inviteeRole,proto3" json:"invitee_role,omitempty"`
+	GroupInvites         []*GroupInvite `protobuf:"bytes,5,rep,name=group_invites,json=groupInvites,proto3" json:"group_invites,omitempty"`
 	XXX_NoUnkeyedLiteral struct{}       `json:"-"`
 	XXX_unrecognized     []byte         `json:"-"`
 	XXX_sizecache        int32          `json:"-"`
@@ -2290,7 +3055,7 @@ func (m *OrgInvite) Reset()         { *m = OrgInvite{} }
 func (m *OrgInvite) String() string { return proto.CompactTextString(m) }
 func (*OrgInvite) ProtoMessage()    {}
 func (*OrgInvite) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{38}
+	return fileDescriptor_4f5c89a6f82d4869, []int{51}
 }
 func (m *OrgInvite) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2326,9 +3091,9 @@ func (m *OrgInvite) GetId() string {
 	return ""
 }
 
-func (m *OrgInvite) GetOrgID() string {
+func (m *OrgInvite) GetOrgId() string {
 	if m != nil {
-		return m.OrgID
+		return m.OrgId
 	}
 	return ""
 }
@@ -2356,7 +3121,7 @@ func (m *OrgInvite) GetGroupInvites() []*GroupInvite {
 
 type ViewOrgReq struct {
 	Token                string   `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
-	OrgID                string   `protobuf:"bytes,2,opt,name=orgID,proto3" json:"orgID,omitempty"`
+	OrgId                string   `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -2366,7 +3131,7 @@ func (m *ViewOrgReq) Reset()         { *m = ViewOrgReq{} }
 func (m *ViewOrgReq) String() string { return proto.CompactTextString(m) }
 func (*ViewOrgReq) ProtoMessage()    {}
 func (*ViewOrgReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{39}
+	return fileDescriptor_4f5c89a6f82d4869, []int{52}
 }
 func (m *ViewOrgReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2402,16 +3167,16 @@ func (m *ViewOrgReq) GetToken() string {
 	return ""
 }
 
-func (m *ViewOrgReq) GetOrgID() string {
+func (m *ViewOrgReq) GetOrgId() string {
 	if m != nil {
-		return m.OrgID
+		return m.OrgId
 	}
 	return ""
 }
 
 type Org struct {
 	Id                   string   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	OwnerID              string   `protobuf:"bytes,2,opt,name=ownerID,proto3" json:"ownerID,omitempty"`
+	OwnerId              string   `protobuf:"bytes,2,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
 	Name                 string   `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
@@ -2422,7 +3187,7 @@ func (m *Org) Reset()         { *m = Org{} }
 func (m *Org) String() string { return proto.CompactTextString(m) }
 func (*Org) ProtoMessage()    {}
 func (*Org) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{40}
+	return fileDescriptor_4f5c89a6f82d4869, []int{53}
 }
 func (m *Org) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2458,9 +3223,9 @@ func (m *Org) GetId() string {
 	return ""
 }
 
-func (m *Org) GetOwnerID() string {
+func (m *Org) GetOwnerId() string {
 	if m != nil {
-		return m.OwnerID
+		return m.OwnerId
 	}
 	return ""
 }
@@ -2472,8 +3237,165 @@ func (m *Org) GetName() string {
 	return ""
 }
 
+type OrgMembership struct {
+	MemberId             string   `protobuf:"bytes,1,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	Role                 string   `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *OrgMembership) Reset()         { *m = OrgMembership{} }
+func (m *OrgMembership) String() string { return proto.CompactTextString(m) }
+func (*OrgMembership) ProtoMessage()    {}
+func (*OrgMembership) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{54}
+}
+func (m *OrgMembership) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *OrgMembership) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_OrgMembership.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *OrgMembership) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_OrgMembership.Merge(m, src)
+}
+func (m *OrgMembership) XXX_Size() int {
+	return m.Size()
+}
+func (m *OrgMembership) XXX_DiscardUnknown() {
+	xxx_messageInfo_OrgMembership.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_OrgMembership proto.InternalMessageInfo
+
+func (m *OrgMembership) GetMemberId() string {
+	if m != nil {
+		return m.MemberId
+	}
+	return ""
+}
+
+func (m *OrgMembership) GetRole() string {
+	if m != nil {
+		return m.Role
+	}
+	return ""
+}
+
+type OrgMemberships struct {
+	Memberships          []*OrgMembership `protobuf:"bytes,1,rep,name=memberships,proto3" json:"memberships,omitempty"`
+	XXX_NoUnkeyedLiteral struct{}         `json:"-"`
+	XXX_unrecognized     []byte           `json:"-"`
+	XXX_sizecache        int32            `json:"-"`
+}
+
+func (m *OrgMemberships) Reset()         { *m = OrgMemberships{} }
+func (m *OrgMemberships) String() string { return proto.CompactTextString(m) }
+func (*OrgMemberships) ProtoMessage()    {}
+func (*OrgMemberships) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{55}
+}
+func (m *OrgMemberships) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *OrgMemberships) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_OrgMemberships.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *OrgMemberships) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_OrgMemberships.Merge(m, src)
+}
+func (m *OrgMemberships) XXX_Size() int {
+	return m.Size()
+}
+func (m *OrgMemberships) XXX_DiscardUnknown() {
+	xxx_messageInfo_OrgMemberships.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_OrgMemberships proto.InternalMessageInfo
+
+func (m *OrgMemberships) GetMemberships() []*OrgMembership {
+	if m != nil {
+		return m.Memberships
+	}
+	return nil
+}
+
+type OrgMembershipReq struct {
+	OrgId                string   `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	MemberId             string   `protobuf:"bytes,2,opt,name=member_id,json=memberId,proto3" json:"member_id,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *OrgMembershipReq) Reset()         { *m = OrgMembershipReq{} }
+func (m *OrgMembershipReq) String() string { return proto.CompactTextString(m) }
+func (*OrgMembershipReq) ProtoMessage()    {}
+func (*OrgMembershipReq) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{56}
+}
+func (m *OrgMembershipReq) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *OrgMembershipReq) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_OrgMembershipReq.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *OrgMembershipReq) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_OrgMembershipReq.Merge(m, src)
+}
+func (m *OrgMembershipReq) XXX_Size() int {
+	return m.Size()
+}
+func (m *OrgMembershipReq) XXX_DiscardUnknown() {
+	xxx_messageInfo_OrgMembershipReq.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_OrgMembershipReq proto.InternalMessageInfo
+
+func (m *OrgMembershipReq) GetOrgId() string {
+	if m != nil {
+		return m.OrgId
+	}
+	return ""
+}
+
+func (m *OrgMembershipReq) GetMemberId() string {
+	if m != nil {
+		return m.MemberId
+	}
+	return ""
+}
+
 type GetGroupReq struct {
-	GroupID              string   `protobuf:"bytes,1,opt,name=groupID,proto3" json:"groupID,omitempty"`
+	GroupId              string   `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
 	XXX_sizecache        int32    `json:"-"`
@@ -2483,7 +3405,7 @@ func (m *GetGroupReq) Reset()         { *m = GetGroupReq{} }
 func (m *GetGroupReq) String() string { return proto.CompactTextString(m) }
 func (*GetGroupReq) ProtoMessage()    {}
 func (*GetGroupReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{41}
+	return fileDescriptor_4f5c89a6f82d4869, []int{57}
 }
 func (m *GetGroupReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2512,16 +3434,16 @@ func (m *GetGroupReq) XXX_DiscardUnknown() {
 
 var xxx_messageInfo_GetGroupReq proto.InternalMessageInfo
 
-func (m *GetGroupReq) GetGroupID() string {
+func (m *GetGroupReq) GetGroupId() string {
 	if m != nil {
-		return m.GroupID
+		return m.GroupId
 	}
 	return ""
 }
 
 type Group struct {
 	Id                   string   `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	OrgID                string   `protobuf:"bytes,2,opt,name=orgID,proto3" json:"orgID,omitempty"`
+	OrgId                string   `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	Name                 string   `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	XXX_NoUnkeyedLiteral struct{} `json:"-"`
 	XXX_unrecognized     []byte   `json:"-"`
@@ -2532,7 +3454,7 @@ func (m *Group) Reset()         { *m = Group{} }
 func (m *Group) String() string { return proto.CompactTextString(m) }
 func (*Group) ProtoMessage()    {}
 func (*Group) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{42}
+	return fileDescriptor_4f5c89a6f82d4869, []int{58}
 }
 func (m *Group) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2568,9 +3490,9 @@ func (m *Group) GetId() string {
 	return ""
 }
 
-func (m *Group) GetOrgID() string {
+func (m *Group) GetOrgId() string {
 	if m != nil {
-		return m.OrgID
+		return m.OrgId
 	}
 	return ""
 }
@@ -2583,30 +3505,31 @@ func (m *Group) GetName() string {
 }
 
 type ListJSONMessagesReq struct {
-	ThingKey             *ThingKey `protobuf:"bytes,1,opt,name=thing_key,json=thingKey,proto3" json:"thing_key,omitempty"`
-	Offset               uint64    `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
-	Limit                uint64    `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
-	Subtopic             string    `protobuf:"bytes,4,opt,name=subtopic,proto3" json:"subtopic,omitempty"`
-	Publisher            string    `protobuf:"bytes,5,opt,name=publisher,proto3" json:"publisher,omitempty"`
-	Protocol             string    `protobuf:"bytes,6,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	From                 int64     `protobuf:"varint,7,opt,name=from,proto3" json:"from,omitempty"`
-	To                   int64     `protobuf:"varint,8,opt,name=to,proto3" json:"to,omitempty"`
-	Filter               string    `protobuf:"bytes,9,opt,name=filter,proto3" json:"filter,omitempty"`
-	AggInterval          string    `protobuf:"bytes,10,opt,name=agg_interval,json=aggInterval,proto3" json:"agg_interval,omitempty"`
-	AggValue             uint64    `protobuf:"varint,11,opt,name=agg_value,json=aggValue,proto3" json:"agg_value,omitempty"`
-	AggType              string    `protobuf:"bytes,12,opt,name=agg_type,json=aggType,proto3" json:"agg_type,omitempty"`
-	AggFields            []string  `protobuf:"bytes,13,rep,name=agg_fields,json=aggFields,proto3" json:"agg_fields,omitempty"`
-	Dir                  string    `protobuf:"bytes,14,opt,name=dir,proto3" json:"dir,omitempty"`
-	XXX_NoUnkeyedLiteral struct{}  `json:"-"`
-	XXX_unrecognized     []byte    `json:"-"`
-	XXX_sizecache        int32     `json:"-"`
+	ThingKey             *ThingKey   `protobuf:"bytes,1,opt,name=thing_key,json=thingKey,proto3" json:"thing_key,omitempty"`
+	Offset               uint64      `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	Limit                uint64      `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
+	Subtopic             string      `protobuf:"bytes,4,opt,name=subtopic,proto3" json:"subtopic,omitempty"`
+	ThingId              string      `protobuf:"bytes,5,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
+	Protocol             string      `protobuf:"bytes,6,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	From                 int64       `protobuf:"varint,7,opt,name=from,proto3" json:"from,omitempty"`
+	To                   int64       `protobuf:"varint,8,opt,name=to,proto3" json:"to,omitempty"`
+	AggInterval          string      `protobuf:"bytes,9,opt,name=agg_interval,json=aggInterval,proto3" json:"agg_interval,omitempty"`
+	AggValue             uint64      `protobuf:"varint,10,opt,name=agg_value,json=aggValue,proto3" json:"agg_value,omitempty"`
+	AggType              string      `protobuf:"bytes,11,opt,name=agg_type,json=aggType,proto3" json:"agg_type,omitempty"`
+	AggFields            []string    `protobuf:"bytes,12,rep,name=agg_fields,json=aggFields,proto3" json:"agg_fields,omitempty"`
+	Dir                  string      `protobuf:"bytes,13,opt,name=dir,proto3" json:"dir,omitempty"`
+	Comparator           string      `protobuf:"bytes,14,opt,name=comparator,proto3" json:"comparator,omitempty"`
+	KeyValues            []*KeyValue `protobuf:"bytes,15,rep,name=key_values,json=keyValues,proto3" json:"key_values,omitempty"`
+	XXX_NoUnkeyedLiteral struct{}    `json:"-"`
+	XXX_unrecognized     []byte      `json:"-"`
+	XXX_sizecache        int32       `json:"-"`
 }
 
 func (m *ListJSONMessagesReq) Reset()         { *m = ListJSONMessagesReq{} }
 func (m *ListJSONMessagesReq) String() string { return proto.CompactTextString(m) }
 func (*ListJSONMessagesReq) ProtoMessage()    {}
 func (*ListJSONMessagesReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{43}
+	return fileDescriptor_4f5c89a6f82d4869, []int{59}
 }
 func (m *ListJSONMessagesReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2663,9 +3586,9 @@ func (m *ListJSONMessagesReq) GetSubtopic() string {
 	return ""
 }
 
-func (m *ListJSONMessagesReq) GetPublisher() string {
+func (m *ListJSONMessagesReq) GetThingId() string {
 	if m != nil {
-		return m.Publisher
+		return m.ThingId
 	}
 	return ""
 }
@@ -2689,13 +3612,6 @@ func (m *ListJSONMessagesReq) GetTo() int64 {
 		return m.To
 	}
 	return 0
-}
-
-func (m *ListJSONMessagesReq) GetFilter() string {
-	if m != nil {
-		return m.Filter
-	}
-	return ""
 }
 
 func (m *ListJSONMessagesReq) GetAggInterval() string {
@@ -2733,6 +3649,75 @@ func (m *ListJSONMessagesReq) GetDir() string {
 	return ""
 }
 
+func (m *ListJSONMessagesReq) GetComparator() string {
+	if m != nil {
+		return m.Comparator
+	}
+	return ""
+}
+
+func (m *ListJSONMessagesReq) GetKeyValues() []*KeyValue {
+	if m != nil {
+		return m.KeyValues
+	}
+	return nil
+}
+
+type KeyValue struct {
+	Key                  string   `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Value                string   `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	XXX_NoUnkeyedLiteral struct{} `json:"-"`
+	XXX_unrecognized     []byte   `json:"-"`
+	XXX_sizecache        int32    `json:"-"`
+}
+
+func (m *KeyValue) Reset()         { *m = KeyValue{} }
+func (m *KeyValue) String() string { return proto.CompactTextString(m) }
+func (*KeyValue) ProtoMessage()    {}
+func (*KeyValue) Descriptor() ([]byte, []int) {
+	return fileDescriptor_4f5c89a6f82d4869, []int{60}
+}
+func (m *KeyValue) XXX_Unmarshal(b []byte) error {
+	return m.Unmarshal(b)
+}
+func (m *KeyValue) XXX_Marshal(b []byte, deterministic bool) ([]byte, error) {
+	if deterministic {
+		return xxx_messageInfo_KeyValue.Marshal(b, m, deterministic)
+	} else {
+		b = b[:cap(b)]
+		n, err := m.MarshalToSizedBuffer(b)
+		if err != nil {
+			return nil, err
+		}
+		return b[:n], nil
+	}
+}
+func (m *KeyValue) XXX_Merge(src proto.Message) {
+	xxx_messageInfo_KeyValue.Merge(m, src)
+}
+func (m *KeyValue) XXX_Size() int {
+	return m.Size()
+}
+func (m *KeyValue) XXX_DiscardUnknown() {
+	xxx_messageInfo_KeyValue.DiscardUnknown(m)
+}
+
+var xxx_messageInfo_KeyValue proto.InternalMessageInfo
+
+func (m *KeyValue) GetKey() string {
+	if m != nil {
+		return m.Key
+	}
+	return ""
+}
+
+func (m *KeyValue) GetValue() string {
+	if m != nil {
+		return m.Value
+	}
+	return ""
+}
+
 type ListJSONMessagesRes struct {
 	Total                uint64     `protobuf:"varint,1,opt,name=total,proto3" json:"total,omitempty"`
 	Messages             []*Message `protobuf:"bytes,2,rep,name=messages,proto3" json:"messages,omitempty"`
@@ -2745,7 +3730,7 @@ func (m *ListJSONMessagesRes) Reset()         { *m = ListJSONMessagesRes{} }
 func (m *ListJSONMessagesRes) String() string { return proto.CompactTextString(m) }
 func (*ListJSONMessagesRes) ProtoMessage()    {}
 func (*ListJSONMessagesRes) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{44}
+	return fileDescriptor_4f5c89a6f82d4869, []int{61}
 }
 func (m *ListJSONMessagesRes) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2793,7 +3778,7 @@ type ListSenMLMessagesReq struct {
 	Offset               uint64    `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
 	Limit                uint64    `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	Subtopic             string    `protobuf:"bytes,4,opt,name=subtopic,proto3" json:"subtopic,omitempty"`
-	Publisher            string    `protobuf:"bytes,5,opt,name=publisher,proto3" json:"publisher,omitempty"`
+	ThingId              string    `protobuf:"bytes,5,opt,name=thing_id,json=thingId,proto3" json:"thing_id,omitempty"`
 	Protocol             string    `protobuf:"bytes,6,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	Name                 string    `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
 	Value                float64   `protobuf:"fixed64,8,opt,name=value,proto3" json:"value,omitempty"`
@@ -2817,7 +3802,7 @@ func (m *ListSenMLMessagesReq) Reset()         { *m = ListSenMLMessagesReq{} }
 func (m *ListSenMLMessagesReq) String() string { return proto.CompactTextString(m) }
 func (*ListSenMLMessagesReq) ProtoMessage()    {}
 func (*ListSenMLMessagesReq) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{45}
+	return fileDescriptor_4f5c89a6f82d4869, []int{62}
 }
 func (m *ListSenMLMessagesReq) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -2874,9 +3859,9 @@ func (m *ListSenMLMessagesReq) GetSubtopic() string {
 	return ""
 }
 
-func (m *ListSenMLMessagesReq) GetPublisher() string {
+func (m *ListSenMLMessagesReq) GetThingId() string {
 	if m != nil {
-		return m.Publisher
+		return m.ThingId
 	}
 	return ""
 }
@@ -2991,7 +3976,7 @@ func (m *ListSenMLMessagesRes) Reset()         { *m = ListSenMLMessagesRes{} }
 func (m *ListSenMLMessagesRes) String() string { return proto.CompactTextString(m) }
 func (*ListSenMLMessagesRes) ProtoMessage()    {}
 func (*ListSenMLMessagesRes) Descriptor() ([]byte, []int) {
-	return fileDescriptor_4f5c89a6f82d4869, []int{46}
+	return fileDescriptor_4f5c89a6f82d4869, []int{63}
 }
 func (m *ListSenMLMessagesRes) XXX_Unmarshal(b []byte) error {
 	return m.Unmarshal(b)
@@ -3035,9 +4020,12 @@ func (m *ListSenMLMessagesRes) GetMessages() []*Message {
 }
 
 func init() {
+	proto.RegisterType((*Record)(nil), "protomfx.Record")
 	proto.RegisterType((*Message)(nil), "protomfx.Message")
 	proto.RegisterType((*Command)(nil), "protomfx.Command")
 	proto.RegisterType((*Alarm)(nil), "protomfx.Alarm")
+	proto.RegisterType((*Notification)(nil), "protomfx.Notification")
+	proto.RegisterType((*Webhook)(nil), "protomfx.Webhook")
 	proto.RegisterType((*ThingKey)(nil), "protomfx.ThingKey")
 	proto.RegisterType((*PubConfigByKeyRes)(nil), "protomfx.PubConfigByKeyRes")
 	proto.RegisterType((*Config)(nil), "protomfx.Config")
@@ -3050,11 +4038,16 @@ func init() {
 	proto.RegisterType((*GroupIDs)(nil), "protomfx.GroupIDs")
 	proto.RegisterType((*OrgID)(nil), "protomfx.OrgID")
 	proto.RegisterType((*OwnerID)(nil), "protomfx.OwnerID")
+	proto.RegisterType((*OrgIDs)(nil), "protomfx.OrgIDs")
+	proto.RegisterType((*MemberID)(nil), "protomfx.MemberID")
 	proto.RegisterType((*Token)(nil), "protomfx.Token")
 	proto.RegisterType((*UserIdentity)(nil), "protomfx.UserIdentity")
 	proto.RegisterType((*IssueReq)(nil), "protomfx.IssueReq")
+	proto.RegisterType((*RevokeSessionsReq)(nil), "protomfx.RevokeSessionsReq")
+	proto.RegisterType((*RevokeAPIKeysReq)(nil), "protomfx.RevokeAPIKeysReq")
 	proto.RegisterType((*AuthorizeReq)(nil), "protomfx.AuthorizeReq")
 	proto.RegisterType((*UserAccessReq)(nil), "protomfx.UserAccessReq")
+	proto.RegisterType((*UserAccessThingsReq)(nil), "protomfx.UserAccessThingsReq")
 	proto.RegisterType((*ThingAccessReq)(nil), "protomfx.ThingAccessReq")
 	proto.RegisterType((*ThingCommandReq)(nil), "protomfx.ThingCommandReq")
 	proto.RegisterType((*ThingGroupCommandReq)(nil), "protomfx.ThingGroupCommandReq")
@@ -3066,19 +4059,28 @@ func init() {
 	proto.RegisterType((*AssignRoleReq)(nil), "protomfx.AssignRoleReq")
 	proto.RegisterType((*RetrieveRoleReq)(nil), "protomfx.RetrieveRoleReq")
 	proto.RegisterType((*RetrieveRoleRes)(nil), "protomfx.RetrieveRoleRes")
+	proto.RegisterType((*RetrieveRolesReq)(nil), "protomfx.RetrieveRolesReq")
+	proto.RegisterType((*UserRole)(nil), "protomfx.UserRole")
+	proto.RegisterType((*RetrieveRolesRes)(nil), "protomfx.RetrieveRolesRes")
+	proto.RegisterType((*UnassignRoleReq)(nil), "protomfx.UnassignRoleReq")
 	proto.RegisterType((*OrgAccessReq)(nil), "protomfx.OrgAccessReq")
 	proto.RegisterType((*GroupInvite)(nil), "protomfx.GroupInvite")
 	proto.RegisterType((*CreateDormantOrgInviteReq)(nil), "protomfx.CreateDormantOrgInviteReq")
 	proto.RegisterType((*ActivateOrgInviteReq)(nil), "protomfx.ActivateOrgInviteReq")
 	proto.RegisterType((*GroupMembership)(nil), "protomfx.GroupMembership")
 	proto.RegisterType((*CreateGroupMembershipsReq)(nil), "protomfx.CreateGroupMembershipsReq")
+	proto.RegisterType((*RemoveGroupMembershipsByOrgReq)(nil), "protomfx.RemoveGroupMembershipsByOrgReq")
 	proto.RegisterType((*GetDormantOrgInviteByPlatformInviteReq)(nil), "protomfx.GetDormantOrgInviteByPlatformInviteReq")
 	proto.RegisterType((*OrgInvite)(nil), "protomfx.OrgInvite")
 	proto.RegisterType((*ViewOrgReq)(nil), "protomfx.ViewOrgReq")
 	proto.RegisterType((*Org)(nil), "protomfx.Org")
+	proto.RegisterType((*OrgMembership)(nil), "protomfx.OrgMembership")
+	proto.RegisterType((*OrgMemberships)(nil), "protomfx.OrgMemberships")
+	proto.RegisterType((*OrgMembershipReq)(nil), "protomfx.OrgMembershipReq")
 	proto.RegisterType((*GetGroupReq)(nil), "protomfx.GetGroupReq")
 	proto.RegisterType((*Group)(nil), "protomfx.Group")
 	proto.RegisterType((*ListJSONMessagesReq)(nil), "protomfx.ListJSONMessagesReq")
+	proto.RegisterType((*KeyValue)(nil), "protomfx.KeyValue")
 	proto.RegisterType((*ListJSONMessagesRes)(nil), "protomfx.ListJSONMessagesRes")
 	proto.RegisterType((*ListSenMLMessagesReq)(nil), "protomfx.ListSenMLMessagesReq")
 	proto.RegisterType((*ListSenMLMessagesRes)(nil), "protomfx.ListSenMLMessagesRes")
@@ -3087,143 +4089,180 @@ func init() {
 func init() { proto.RegisterFile("pkg/proto/mfx.proto", fileDescriptor_4f5c89a6f82d4869) }
 
 var fileDescriptor_4f5c89a6f82d4869 = []byte{
-	// 2173 bytes of a gzipped FileDescriptorProto
-	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xdc, 0x58, 0x5b, 0x73, 0x1b, 0x49,
-	0x15, 0xd6, 0x58, 0xf7, 0x23, 0xd9, 0x96, 0xdb, 0x5a, 0xaf, 0xa2, 0xac, 0xbd, 0x4e, 0x2f, 0x2c,
-	0xa9, 0xad, 0xc2, 0xd9, 0x72, 0x02, 0x0b, 0x1b, 0x6e, 0xb6, 0x95, 0xa8, 0x44, 0xe2, 0xb5, 0x6b,
-	0xe2, 0x64, 0x29, 0x28, 0x2a, 0x35, 0x92, 0x5a, 0xe3, 0x21, 0x73, 0x11, 0x3d, 0x2d, 0x67, 0xc5,
-	0x03, 0xbf, 0x81, 0xa2, 0x78, 0xe0, 0x17, 0x50, 0xbc, 0xf1, 0xc4, 0x13, 0x0f, 0xf0, 0xc8, 0xe3,
-	0xf2, 0x0f, 0x20, 0xfc, 0x11, 0xaa, 0x2f, 0x33, 0xd3, 0x33, 0x1a, 0x29, 0x4e, 0x16, 0x5e, 0x78,
-	0x9a, 0x39, 0x7d, 0xf9, 0xba, 0x4f, 0x9f, 0xef, 0x74, 0x9f, 0x73, 0x60, 0x7b, 0xfa, 0xc2, 0xbe,
-	0x33, 0xa5, 0x01, 0x0b, 0xee, 0x78, 0x93, 0x2f, 0x0e, 0xc4, 0x1f, 0xaa, 0x89, 0x8f, 0x37, 0xf9,
-	0xa2, 0x7b, 0xd3, 0x0e, 0x02, 0xdb, 0x25, 0x72, 0xc4, 0x70, 0x36, 0xb9, 0x43, 0xbc, 0x29, 0x9b,
-	0xcb, 0x61, 0xf8, 0xcf, 0x06, 0x54, 0x4f, 0x49, 0x18, 0x5a, 0x36, 0x41, 0xef, 0x41, 0x7d, 0x3a,
-	0x1b, 0xba, 0x4e, 0x78, 0x49, 0x68, 0xc7, 0xd8, 0x37, 0x6e, 0xd7, 0xcd, 0xa4, 0x01, 0x75, 0xa1,
-	0x16, 0xce, 0x86, 0x2c, 0x98, 0x3a, 0xa3, 0xce, 0x9a, 0xe8, 0x8c, 0x65, 0xd4, 0x81, 0xea, 0xd4,
-	0x9a, 0xbb, 0x81, 0x35, 0xee, 0x14, 0xf7, 0x8d, 0xdb, 0x4d, 0x33, 0x12, 0xd1, 0x3e, 0x34, 0x46,
-	0x81, 0xcf, 0x88, 0xcf, 0x2e, 0xe6, 0x53, 0xd2, 0x29, 0x89, 0x89, 0x7a, 0x13, 0xc7, 0x15, 0x5b,
-	0x19, 0x05, 0x6e, 0xa7, 0x2c, 0x71, 0x23, 0x99, 0xe3, 0x8e, 0x28, 0xb1, 0x18, 0x19, 0x77, 0x2a,
-	0xfb, 0xc6, 0xed, 0xa2, 0x19, 0x89, 0x62, 0xdf, 0x27, 0x81, 0xe7, 0x59, 0xfe, 0xf8, 0x7f, 0xb5,
-	0x6f, 0x4a, 0x46, 0xce, 0xd4, 0x21, 0x3e, 0x1b, 0xf4, 0xa2, 0x7d, 0x6b, 0x4d, 0x6f, 0xb9, 0xef,
-	0xbf, 0x19, 0x50, 0x3e, 0x72, 0x2d, 0xea, 0xa1, 0x1b, 0x50, 0x63, 0x97, 0x8e, 0x6f, 0x3f, 0x77,
-	0xc6, 0x6a, 0xd3, 0x55, 0x21, 0x0f, 0xc6, 0x2b, 0xb7, 0xac, 0x2f, 0x5b, 0x5c, 0xbe, 0x6c, 0x29,
-	0xb5, 0x2c, 0x6a, 0x43, 0xd9, 0x25, 0x57, 0x44, 0xee, 0xb4, 0x6c, 0x4a, 0x01, 0xbd, 0x0b, 0x55,
-	0x3a, 0x73, 0x09, 0xdf, 0x41, 0x45, 0x40, 0x55, 0xb8, 0x38, 0x18, 0xa3, 0x9b, 0x50, 0x97, 0x1d,
-	0xfe, 0x24, 0xe8, 0x54, 0xc5, 0xc9, 0xd4, 0x44, 0x97, 0x3f, 0x09, 0xf0, 0x3d, 0xa8, 0x5d, 0xf0,
-	0x8d, 0x3e, 0x22, 0x73, 0x8e, 0x7b, 0x65, 0xb9, 0x33, 0xa2, 0x34, 0x90, 0x02, 0x42, 0x50, 0x62,
-	0xdc, 0xda, 0x72, 0xef, 0xe2, 0x1f, 0x7b, 0xb0, 0x75, 0x3e, 0x1b, 0x9e, 0x04, 0xfe, 0xc4, 0xb1,
-	0x8f, 0xe7, 0x8f, 0xc8, 0xdc, 0x24, 0x21, 0x3f, 0xe5, 0xd8, 0x50, 0x83, 0x9e, 0x02, 0xd1, 0x9b,
-	0xd0, 0xb7, 0x61, 0x7d, 0x4a, 0x83, 0x89, 0xe3, 0x12, 0x39, 0x55, 0x60, 0x36, 0x0e, 0x5b, 0x07,
-	0x11, 0xbd, 0x0f, 0x64, 0xbb, 0x99, 0x1e, 0x86, 0xff, 0x61, 0x40, 0x45, 0xfe, 0x66, 0x29, 0x68,
-	0x2c, 0x52, 0xf0, 0x13, 0x68, 0x30, 0x6a, 0xf9, 0xe1, 0x24, 0xa0, 0x1e, 0xa1, 0x6a, 0x89, 0x77,
-	0x92, 0x25, 0x2e, 0x92, 0x4e, 0x53, 0x1f, 0x89, 0x30, 0x34, 0x5f, 0x52, 0x87, 0x91, 0x07, 0xbe,
-	0x35, 0x74, 0x89, 0x24, 0x51, 0xcd, 0x4c, 0xb5, 0xa1, 0x0f, 0x61, 0xe3, 0x25, 0x19, 0x5e, 0x06,
-	0xc1, 0x8b, 0x68, 0x54, 0x49, 0x8c, 0xca, 0xb4, 0x0a, 0xc6, 0xcd, 0xdc, 0x18, 0xaa, 0x2c, 0x06,
-	0xe9, 0x4d, 0xf8, 0x7b, 0xd0, 0x8a, 0xce, 0x4f, 0x18, 0x80, 0x9f, 0xe0, 0x6d, 0xa8, 0x8c, 0xe4,
-	0xc1, 0x18, 0x4b, 0x0e, 0x46, 0xf5, 0xe3, 0x3f, 0x19, 0xd0, 0xd0, 0x14, 0xe1, 0xeb, 0x8d, 0x2d,
-	0x66, 0x3d, 0x74, 0x5c, 0x46, 0x68, 0xd8, 0x31, 0xf6, 0x8b, 0xfc, 0x58, 0xb4, 0x26, 0xee, 0x57,
-	0x52, 0x24, 0xee, 0x58, 0xd9, 0x32, 0x69, 0xe0, 0xbd, 0xcc, 0xf1, 0x88, 0xec, 0x95, 0x4c, 0x4c,
-	0x1a, 0xd0, 0x1e, 0x80, 0x10, 0x02, 0xea, 0x59, 0x4c, 0xb9, 0x8f, 0xd6, 0xc2, 0x4f, 0x8e, 0x4b,
-	0x8f, 0x83, 0x91, 0xc5, 0x9c, 0xc0, 0x57, 0x1e, 0x94, 0x6a, 0xc3, 0xef, 0x43, 0x55, 0xe8, 0x39,
-	0xe8, 0xe5, 0xf3, 0x0c, 0xbf, 0xa7, 0x98, 0x38, 0xe8, 0x85, 0xa8, 0x05, 0x45, 0x67, 0x1c, 0xa9,
-	0xc1, 0x7f, 0xf1, 0x2d, 0xa8, 0x9f, 0x4b, 0x4e, 0x2c, 0x05, 0x78, 0x1f, 0xaa, 0x7d, 0x1a, 0xcc,
-	0xa6, 0xab, 0x56, 0x50, 0x03, 0xf2, 0x56, 0xd8, 0x85, 0xf2, 0x19, 0xb5, 0x57, 0xa1, 0x9f, 0xbd,
-	0xf4, 0x05, 0x8d, 0xf3, 0x07, 0xec, 0x42, 0xf9, 0x22, 0x78, 0x41, 0xfc, 0x25, 0xdd, 0xf7, 0xa0,
-	0xf9, 0x34, 0x24, 0x74, 0x30, 0x26, 0x3e, 0x73, 0xd8, 0x1c, 0x6d, 0xc0, 0x5a, 0x7c, 0x57, 0xac,
-	0x39, 0xc2, 0xa9, 0x89, 0x67, 0x39, 0xae, 0xb2, 0x8d, 0x14, 0x70, 0x0f, 0x6a, 0x83, 0x30, 0x9c,
-	0x11, 0x93, 0xfc, 0xf2, 0x7a, 0x33, 0x62, 0x77, 0xe5, 0x46, 0x5c, 0x57, 0xee, 0xea, 0x43, 0xf3,
-	0x68, 0xc6, 0x2e, 0x03, 0xea, 0xfc, 0x4a, 0x20, 0xb5, 0xa1, 0xcc, 0xf8, 0x56, 0xa3, 0x1d, 0x0a,
-	0x01, 0xed, 0x40, 0x25, 0x18, 0xfe, 0x82, 0x8c, 0x98, 0x02, 0x54, 0x12, 0xbf, 0x88, 0xc2, 0x99,
-	0xec, 0x90, 0xcc, 0x88, 0x44, 0x3e, 0xc3, 0x1a, 0x09, 0x8b, 0x4b, 0x4e, 0x28, 0x09, 0x9f, 0xc2,
-	0x3a, 0xd7, 0xf5, 0x68, 0x34, 0x22, 0x61, 0xb8, 0x7c, 0x41, 0xa9, 0xd0, 0x5a, 0xac, 0x50, 0x02,
-	0x57, 0x4c, 0xc1, 0x1d, 0xc2, 0x86, 0x60, 0x46, 0x82, 0xd7, 0x82, 0xe2, 0x0b, 0x32, 0x57, 0x68,
-	0xfc, 0x37, 0x8b, 0x85, 0x9f, 0xc2, 0xa6, 0x98, 0xa3, 0x9e, 0x15, 0x3e, 0xe9, 0xf5, 0xf7, 0x53,
-	0xe6, 0x9d, 0x58, 0x5b, 0x78, 0x27, 0xb0, 0x09, 0x6d, 0x01, 0x2b, 0x78, 0xf4, 0x46, 0xd8, 0x1d,
-	0xa8, 0xda, 0x92, 0x7c, 0x0a, 0x37, 0x12, 0x71, 0x0f, 0x4a, 0xfc, 0xb4, 0xae, 0x69, 0xdf, 0x1d,
-	0xa8, 0x84, 0xcc, 0x62, 0xb3, 0x30, 0x3a, 0x24, 0x29, 0xe1, 0xdf, 0x18, 0xd0, 0x3c, 0xb7, 0x6c,
-	0x72, 0x4a, 0x98, 0xc5, 0xfd, 0x5a, 0x9e, 0x39, 0xb3, 0x5c, 0x81, 0x58, 0x32, 0xa5, 0x20, 0x8c,
-	0x3c, 0x99, 0x84, 0x44, 0x1a, 0xb9, 0x64, 0x2a, 0x49, 0xbc, 0x29, 0x8e, 0xe7, 0x48, 0x13, 0x97,
-	0x4c, 0x29, 0x24, 0x5b, 0x28, 0xe9, 0x5b, 0x68, 0x43, 0x39, 0xa0, 0x63, 0x42, 0x95, 0x9f, 0x4b,
-	0x81, 0xdb, 0x64, 0xec, 0x50, 0xf5, 0xf6, 0xf0, 0x5f, 0xfc, 0x11, 0xb4, 0xb8, 0x62, 0xe1, 0xf1,
-	0xfc, 0x01, 0x9f, 0x27, 0x2c, 0xb7, 0x03, 0x15, 0x01, 0x12, 0xb9, 0x9e, 0x92, 0xf0, 0xcf, 0x25,
-	0x65, 0xc2, 0xe3, 0xf9, 0xa0, 0x17, 0x99, 0x38, 0xed, 0xa0, 0xe8, 0x53, 0x68, 0x4e, 0x35, 0x05,
-	0xd5, 0xcd, 0xbe, 0x93, 0xdc, 0x91, 0xba, 0xfa, 0x66, 0x6a, 0x2c, 0x76, 0xa1, 0x26, 0xe0, 0xf9,
-	0x2d, 0xfb, 0x35, 0x28, 0xcf, 0xc2, 0xe8, 0x96, 0x6c, 0x1c, 0x6e, 0x24, 0x00, 0x7c, 0x88, 0x29,
-	0x3b, 0xbf, 0xd2, 0x6a, 0x77, 0x61, 0xfd, 0x28, 0x0c, 0x1d, 0xdb, 0x37, 0x03, 0x37, 0xd7, 0x75,
-	0x11, 0x94, 0x68, 0xe0, 0xc6, 0x6f, 0x2a, 0xff, 0xc7, 0xb7, 0x60, 0xd3, 0x24, 0x8c, 0x3a, 0xe4,
-	0x8a, 0x2c, 0x99, 0x86, 0xbf, 0x9e, 0x1d, 0x12, 0xc6, 0x48, 0x86, 0x86, 0x74, 0x1f, 0x9a, 0x67,
-	0x54, 0xf3, 0x96, 0x77, 0xa0, 0x12, 0x50, 0x2d, 0x34, 0x29, 0x07, 0x94, 0x07, 0x26, 0xb1, 0x53,
-	0xae, 0x69, 0x4e, 0x89, 0xfb, 0xd0, 0x90, 0x97, 0xa4, 0x7f, 0xe5, 0x30, 0xa2, 0xd3, 0xd6, 0x48,
-	0xd1, 0x96, 0x3f, 0x0a, 0x1e, 0xf1, 0x86, 0x84, 0x9a, 0x89, 0x26, 0x5a, 0x0b, 0xfe, 0xd2, 0x80,
-	0x1b, 0x27, 0x22, 0x62, 0xe9, 0xf1, 0x57, 0xc2, 0x67, 0xfc, 0x76, 0x15, 0xa0, 0xcb, 0x6f, 0x04,
-	0xc1, 0x2c, 0x3b, 0x76, 0x11, 0x29, 0x70, 0xe7, 0x72, 0xc4, 0x44, 0xa1, 0xb5, 0xe2, 0xbd, 0xde,
-	0x84, 0x3e, 0x82, 0xd6, 0xd4, 0xb5, 0x18, 0x7f, 0x0c, 0xe5, 0x12, 0x71, 0x94, 0xb7, 0xd0, 0x8e,
-	0xbe, 0x0b, 0x4d, 0x3b, 0x51, 0x30, 0xec, 0x94, 0x05, 0x0b, 0xb4, 0x00, 0x41, 0x53, 0xdf, 0x4c,
-	0x0d, 0xc5, 0xbf, 0x86, 0xf6, 0xd1, 0x88, 0x39, 0x57, 0x16, 0x23, 0x29, 0x65, 0xf2, 0x96, 0x37,
-	0x96, 0x2c, 0xbf, 0x03, 0x15, 0x4e, 0xb0, 0x58, 0x47, 0x25, 0xf1, 0x37, 0x94, 0x92, 0xb1, 0x43,
-	0xc9, 0x88, 0x9d, 0x5b, 0xec, 0x52, 0x69, 0x99, 0x6a, 0xc3, 0x9f, 0xc3, 0xa6, 0xd8, 0xdc, 0xa9,
-	0x38, 0xe5, 0xf0, 0xd2, 0x99, 0x6a, 0x70, 0x46, 0x0a, 0x6e, 0xe9, 0x75, 0x13, 0x33, 0xa6, 0xa8,
-	0x31, 0xe6, 0x27, 0x91, 0xa9, 0x32, 0xf0, 0x82, 0x3e, 0xf7, 0xa1, 0xe1, 0x25, 0x2d, 0xca, 0x6b,
-	0x6e, 0x64, 0xce, 0x2b, 0x99, 0x63, 0xea, 0xa3, 0xf1, 0x05, 0x7c, 0xd8, 0x27, 0x2c, 0xcb, 0x80,
-	0xe3, 0xf9, 0x79, 0xea, 0x5c, 0xde, 0xf0, 0x10, 0xf1, 0x1f, 0x0d, 0xa8, 0xc7, 0x60, 0x79, 0x17,
-	0x67, 0x0e, 0x8b, 0x3a, 0x50, 0x0d, 0xa8, 0xfd, 0x99, 0xe5, 0x45, 0xaa, 0x47, 0x62, 0x96, 0x5f,
-	0xa5, 0x45, 0x7e, 0x7d, 0x05, 0xce, 0x7c, 0x07, 0xe0, 0x99, 0x43, 0x5e, 0x9e, 0x51, 0xfb, 0x0d,
-	0x69, 0x8f, 0x4f, 0xa0, 0x78, 0x46, 0xed, 0x05, 0xed, 0xb8, 0x1e, 0x32, 0x10, 0x89, 0x2c, 0xab,
-	0x44, 0x6e, 0x59, 0x3f, 0x51, 0x4f, 0xfc, 0xe3, 0x6f, 0x40, 0xa3, 0x4f, 0x98, 0xd8, 0x1e, 0x5f,
-	0x7f, 0xa9, 0x3b, 0xe3, 0x23, 0x28, 0x8b, 0x51, 0xd7, 0x3c, 0xcd, 0xbc, 0xb5, 0x7e, 0x5b, 0x84,
-	0xed, 0xc7, 0x4e, 0xc8, 0x7e, 0xfc, 0xe4, 0xec, 0x33, 0x95, 0x86, 0x0a, 0x02, 0xdd, 0x81, 0xba,
-	0x4c, 0x8e, 0xa2, 0x37, 0xbb, 0x71, 0x88, 0xb4, 0x78, 0x5c, 0xa5, 0x1f, 0xa6, 0xcc, 0xa0, 0x78,
-	0x22, 0xf2, 0x66, 0x8f, 0x94, 0x9e, 0x60, 0x95, 0x32, 0x09, 0x56, 0x2a, 0x9b, 0x2c, 0xe7, 0x64,
-	0x93, 0x71, 0xfa, 0x55, 0xc9, 0xa4, 0x5f, 0x08, 0x4a, 0x13, 0x1a, 0x78, 0x22, 0x61, 0x2a, 0x9a,
-	0xe2, 0x9f, 0x1f, 0x0d, 0x0b, 0x3a, 0x35, 0xd1, 0xb2, 0xc6, 0x02, 0xbe, 0xcf, 0x89, 0x08, 0xaf,
-	0x3b, 0x75, 0xe9, 0x7c, 0x52, 0x42, 0xb7, 0xa0, 0x69, 0xd9, 0xf6, 0x73, 0xc7, 0x67, 0x84, 0x5e,
-	0x59, 0x6e, 0x07, 0x24, 0xa3, 0x2c, 0xdb, 0x1e, 0xa8, 0x26, 0x9e, 0x94, 0xf1, 0x21, 0x32, 0x50,
-	0x6c, 0x08, 0x75, 0x6a, 0x96, 0x6d, 0x3f, 0x13, 0x29, 0xd7, 0x0d, 0xe0, 0xff, 0xcf, 0x45, 0x1c,
-	0xd7, 0x94, 0x66, 0xb2, 0x6c, 0x5b, 0x64, 0x37, 0xbb, 0x00, 0xbc, 0x6b, 0xc2, 0xe3, 0xf2, 0xb0,
-	0xb3, 0x2e, 0x5e, 0x47, 0x8e, 0x24, 0x02, 0xf5, 0x30, 0x7a, 0x84, 0x37, 0x92, 0x47, 0xf8, 0xa7,
-	0x79, 0x36, 0x09, 0x97, 0x44, 0x07, 0xdf, 0x84, 0x9a, 0xa7, 0x06, 0x75, 0xd6, 0x04, 0xc7, 0xb7,
-	0x12, 0x43, 0xa9, 0xe9, 0x66, 0x3c, 0x04, 0xff, 0xa1, 0x04, 0x6d, 0x0e, 0xfe, 0x84, 0xf8, 0xa7,
-	0x8f, 0xff, 0x1f, 0x2c, 0x2e, 0x28, 0x5d, 0x4d, 0x28, 0x9d, 0xc4, 0xf2, 0xdc, 0xe8, 0x46, 0x94,
-	0x12, 0xef, 0x01, 0x8c, 0x02, 0x6f, 0x6a, 0x51, 0x8b, 0x05, 0x91, 0xed, 0xb5, 0x16, 0x6e, 0xa4,
-	0x61, 0x10, 0xb8, 0xca, 0xba, 0x20, 0x92, 0xbf, 0x3a, 0x6f, 0x91, 0xe6, 0xbd, 0x05, 0xcd, 0x90,
-	0x51, 0x7e, 0x3c, 0x89, 0xf9, 0xeb, 0x66, 0x43, 0xb6, 0xc9, 0x21, 0xbb, 0x00, 0x3c, 0x92, 0x50,
-	0x03, 0x9a, 0x49, 0xba, 0xf6, 0x2c, 0xca, 0xc9, 0x05, 0x39, 0xd7, 0x17, 0xc8, 0xb9, 0x11, 0x93,
-	0x33, 0x4b, 0xc2, 0xcd, 0xd7, 0x90, 0xb0, 0xb5, 0x82, 0x84, 0x5b, 0xab, 0x48, 0x88, 0x96, 0x90,
-	0x70, 0x3b, 0x21, 0xe1, 0xcf, 0x72, 0x79, 0xf2, 0xdf, 0x61, 0xe1, 0xe1, 0x5f, 0x0c, 0xd8, 0x30,
-	0x89, 0x35, 0x26, 0x34, 0x7c, 0x42, 0xe8, 0x95, 0x33, 0x22, 0xc8, 0x84, 0x56, 0x96, 0xf4, 0x68,
-	0x37, 0xc1, 0xc8, 0xb9, 0xa4, 0xba, 0x2b, 0xbb, 0x43, 0x5c, 0x40, 0x4f, 0x61, 0x6b, 0x41, 0x07,
-	0xb4, 0x97, 0x9e, 0x95, 0x75, 0x84, 0xee, 0xea, 0xfe, 0x10, 0x17, 0x0e, 0xff, 0x55, 0x83, 0x75,
-	0xe1, 0x10, 0xf1, 0xe6, 0x1f, 0xc2, 0x56, 0x9f, 0xb0, 0x74, 0x7d, 0x05, 0xe5, 0xb8, 0x4f, 0xf7,
-	0xa6, 0x16, 0x8c, 0x66, 0xab, 0x31, 0xb8, 0x80, 0x4e, 0xa0, 0xd5, 0x27, 0x2c, 0x55, 0x64, 0x40,
-	0x5b, 0x19, 0x98, 0x41, 0xaf, 0xdb, 0xcd, 0x16, 0x19, 0x92, 0x82, 0x04, 0x2e, 0xa0, 0x3e, 0xa0,
-	0x13, 0xcb, 0x4f, 0xb2, 0x39, 0x09, 0xf3, 0x6e, 0x3a, 0x66, 0x8e, 0x43, 0xcd, 0xee, 0xce, 0x81,
-	0xac, 0x4f, 0x1e, 0x44, 0xf5, 0xc9, 0x83, 0x07, 0xde, 0x94, 0xcd, 0x71, 0x01, 0x0d, 0xa0, 0x9d,
-	0x02, 0x52, 0xd9, 0xfc, 0xdb, 0x40, 0x65, 0xf7, 0x24, 0xdf, 0xad, 0xb7, 0xda, 0xd3, 0xf6, 0x89,
-	0xe5, 0x6b, 0xb9, 0xa5, 0x44, 0xea, 0x64, 0x0e, 0xe9, 0x3a, 0x50, 0x0f, 0x61, 0x33, 0x82, 0x8a,
-	0x2a, 0x99, 0x37, 0x32, 0x30, 0x49, 0xba, 0xb8, 0x02, 0xe7, 0x5c, 0x1c, 0xd3, 0x42, 0x8e, 0xa9,
-	0x13, 0x2d, 0x2f, 0x01, 0x5d, 0x81, 0x78, 0x17, 0x6a, 0xb2, 0xe8, 0x30, 0xc9, 0x67, 0xd1, 0x22,
-	0x25, 0x70, 0x01, 0xdd, 0x17, 0x1c, 0x54, 0xd5, 0x92, 0x15, 0xe4, 0xd9, 0xca, 0x86, 0x40, 0x7c,
-	0xf2, 0x0f, 0x61, 0x5b, 0x9f, 0x1c, 0x59, 0x7a, 0x5b, 0xa3, 0x6b, 0x54, 0xca, 0xc9, 0x07, 0xf8,
-	0x91, 0x60, 0x6e, 0x54, 0xab, 0x39, 0x9e, 0xf3, 0x30, 0x48, 0xcb, 0xbc, 0xf4, 0xe4, 0xa6, 0x8b,
-	0x16, 0x00, 0x38, 0x6d, 0x8f, 0xa0, 0xdd, 0x27, 0x2c, 0xaa, 0x27, 0xbd, 0x66, 0x0f, 0x68, 0x41,
-	0x2f, 0x0e, 0xf1, 0x39, 0xec, 0xe4, 0xc7, 0xc4, 0xe8, 0x03, 0xcd, 0x63, 0x96, 0x45, 0xcd, 0x2b,
-	0x0c, 0x72, 0x0f, 0x6a, 0x91, 0x76, 0x48, 0x0f, 0x21, 0x93, 0x30, 0xad, 0xbb, 0x99, 0x51, 0x0a,
-	0x17, 0xd0, 0xa7, 0xb0, 0xd9, 0x27, 0xec, 0x11, 0x99, 0x2b, 0x6b, 0x0c, 0x7a, 0x79, 0xf6, 0xc8,
-	0x31, 0x30, 0x2e, 0x1c, 0xfe, 0xce, 0x90, 0xc5, 0xa7, 0xf8, 0x8a, 0xf9, 0x01, 0xac, 0xf7, 0x09,
-	0x4b, 0x12, 0xee, 0xac, 0xf3, 0xc4, 0x69, 0xb8, 0x0e, 0x18, 0x25, 0xd0, 0xb8, 0x80, 0x7a, 0xc2,
-	0x40, 0xa9, 0xe4, 0x1e, 0x75, 0x17, 0x20, 0xe2, 0xac, 0x3f, 0x1f, 0xe5, 0xf0, 0xaf, 0x65, 0x68,
-	0x1c, 0xcd, 0xd8, 0x65, 0xb4, 0xab, 0x03, 0x28, 0x8b, 0x62, 0x97, 0x4e, 0xd3, 0xa8, 0xfa, 0xa5,
-	0x1f, 0x89, 0x28, 0xb3, 0xe1, 0x02, 0xfa, 0x96, 0xc6, 0xec, 0x6c, 0x77, 0x77, 0x27, 0xbd, 0x64,
-	0x54, 0x77, 0xc3, 0x05, 0xf4, 0x7d, 0xa8, 0xc7, 0xd5, 0x30, 0x9d, 0x56, 0x7a, 0x89, 0x6c, 0x85,
-	0xf9, 0x3e, 0x11, 0x86, 0x50, 0xb5, 0x40, 0xc9, 0xcd, 0xcd, 0x14, 0x37, 0xd3, 0xac, 0x56, 0x03,
-	0x85, 0x5b, 0x40, 0x52, 0x15, 0xd0, 0x4f, 0x3c, 0x55, 0x2b, 0x58, 0x79, 0xc7, 0x34, 0xf5, 0xf4,
-	0x5f, 0xbf, 0x60, 0x32, 0x95, 0x83, 0xee, 0xd2, 0xae, 0x14, 0xb3, 0xb3, 0x69, 0xd9, 0x22, 0xb3,
-	0x73, 0x52, 0xf7, 0x15, 0x1b, 0x3c, 0x85, 0xad, 0x85, 0xfc, 0x58, 0xbf, 0xb9, 0xf2, 0x92, 0xe7,
-	0x15, 0x70, 0x3e, 0x7c, 0x70, 0x8d, 0xdc, 0x11, 0x7d, 0x9c, 0xf2, 0xa1, 0x6b, 0xa4, 0x9a, 0xdd,
-	0xed, 0xb4, 0xbd, 0x44, 0x3b, 0x2e, 0xa0, 0x8f, 0xa1, 0xaa, 0x52, 0x35, 0xd4, 0x4e, 0x46, 0x24,
-	0xd9, 0x5b, 0x77, 0x3d, 0x35, 0x0f, 0x17, 0x8e, 0x5b, 0x7f, 0x7f, 0xb5, 0x67, 0x7c, 0xf9, 0x6a,
-	0xcf, 0xf8, 0xe7, 0xab, 0x3d, 0xe3, 0xf7, 0xff, 0xde, 0x2b, 0x0c, 0x2b, 0x62, 0xc4, 0xdd, 0xff,
-	0x04, 0x00, 0x00, 0xff, 0xff, 0xd8, 0xcd, 0xae, 0xcc, 0xc7, 0x1b, 0x00, 0x00,
+	// 2754 bytes of a gzipped FileDescriptorProto
+	0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0xff, 0xd4, 0x59, 0xcd, 0x73, 0x1b, 0x49,
+	0x15, 0xd7, 0xe8, 0x5b, 0x4f, 0x92, 0x2d, 0xb7, 0xbd, 0x8e, 0x22, 0x63, 0x27, 0xee, 0x2c, 0xac,
+	0x6b, 0x8b, 0x38, 0x8b, 0xb3, 0x90, 0xda, 0xcd, 0x02, 0x6b, 0xc7, 0x89, 0x57, 0x38, 0x8e, 0x5d,
+	0x93, 0x8f, 0x5d, 0xa0, 0x0a, 0xd7, 0x58, 0x6a, 0x8d, 0x07, 0x6b, 0x66, 0xb4, 0x33, 0x2d, 0x67,
+	0xc5, 0x91, 0x33, 0x07, 0xaa, 0xe0, 0xc0, 0x81, 0x1b, 0x55, 0x9c, 0xb8, 0xc1, 0x8d, 0x0b, 0x17,
+	0xaa, 0x28, 0x4e, 0x5c, 0xb8, 0x53, 0xe1, 0x1f, 0xa1, 0xfa, 0x63, 0x66, 0x7a, 0x46, 0x33, 0xb3,
+	0x4e, 0x96, 0xcb, 0x9e, 0x34, 0xdd, 0xfd, 0xfa, 0xf5, 0xfb, 0xee, 0xd7, 0x3f, 0xc1, 0xf2, 0xe4,
+	0xc2, 0xbc, 0x33, 0xf1, 0x5c, 0xea, 0xde, 0xb1, 0x47, 0x5f, 0x6c, 0xf3, 0x2f, 0x54, 0xe7, 0x3f,
+	0xf6, 0xe8, 0x8b, 0xde, 0x9a, 0xe9, 0xba, 0xe6, 0x98, 0x08, 0x8a, 0xb3, 0xe9, 0xe8, 0x0e, 0xb1,
+	0x27, 0x74, 0x26, 0xc8, 0xf0, 0xf7, 0xa0, 0xaa, 0x93, 0x81, 0xeb, 0x0d, 0x51, 0x17, 0x6a, 0x13,
+	0x63, 0x36, 0x76, 0x8d, 0x61, 0x57, 0xbb, 0xa9, 0x6d, 0xb5, 0xf4, 0x60, 0x88, 0x10, 0x94, 0xa9,
+	0x65, 0x93, 0x6e, 0xf1, 0xa6, 0xb6, 0x55, 0xd2, 0xf9, 0x37, 0xfe, 0xbb, 0x06, 0xb5, 0x23, 0xe2,
+	0xfb, 0x86, 0x49, 0xd0, 0x75, 0xa8, 0xd3, 0x73, 0xcb, 0x31, 0x4f, 0x2d, 0xb1, 0xb5, 0xa1, 0xd7,
+	0xf8, 0xb8, 0x3f, 0x44, 0x3d, 0xa8, 0xfb, 0xd3, 0x33, 0xea, 0x4e, 0xac, 0x01, 0xdf, 0xde, 0xd0,
+	0xc3, 0x31, 0xda, 0x84, 0xd6, 0xc0, 0x75, 0x28, 0x71, 0xe8, 0x29, 0x9d, 0x4d, 0x48, 0xb7, 0xc4,
+	0xd7, 0x9b, 0x72, 0xee, 0xd9, 0x6c, 0x42, 0xd8, 0x76, 0x2e, 0xe6, 0xc0, 0x1d, 0x77, 0xcb, 0x62,
+	0x7b, 0x30, 0x66, 0xf2, 0x0e, 0x3c, 0x62, 0x50, 0x32, 0xec, 0x56, 0xb8, 0x60, 0xc1, 0x10, 0xbd,
+	0x0b, 0x35, 0x8f, 0xeb, 0xe4, 0x77, 0xab, 0x37, 0x4b, 0x5b, 0xcd, 0x9d, 0xce, 0x76, 0x60, 0x8c,
+	0x6d, 0xa1, 0xac, 0x1e, 0x10, 0xe0, 0x3f, 0x6b, 0x50, 0x7b, 0xe0, 0xda, 0xb6, 0xe1, 0x0c, 0xdf,
+	0x54, 0x0f, 0xc5, 0x70, 0xa5, 0xb8, 0xe1, 0x36, 0xa1, 0xe5, 0x91, 0x81, 0x35, 0xb1, 0x98, 0x8e,
+	0xd6, 0x50, 0xaa, 0xd0, 0x0c, 0xe7, 0x04, 0xe3, 0x50, 0xc3, 0x4a, 0xb6, 0x86, 0xd5, 0x98, 0x86,
+	0xf8, 0x6f, 0x1a, 0x54, 0x76, 0xc7, 0x86, 0x67, 0xbf, 0xa9, 0xcc, 0xea, 0xb1, 0xa5, 0xec, 0x63,
+	0xcb, 0x71, 0xc3, 0xae, 0x40, 0x65, 0x4c, 0x2e, 0x89, 0x90, 0xb4, 0xa2, 0x8b, 0x01, 0xba, 0x06,
+	0x35, 0x6f, 0x3a, 0x26, 0x4c, 0x82, 0x2a, 0x67, 0x55, 0x65, 0xc3, 0xfe, 0x10, 0xad, 0x41, 0x43,
+	0x2c, 0x38, 0x23, 0xb7, 0x5b, 0xe3, 0xa6, 0xa9, 0xf3, 0x25, 0x67, 0xe4, 0xe2, 0x3f, 0x6a, 0xd0,
+	0x7a, 0xe2, 0x52, 0x6b, 0x64, 0x0d, 0x0c, 0x6a, 0xb9, 0x0e, 0x7a, 0x07, 0x2a, 0x06, 0x53, 0x89,
+	0xab, 0xd1, 0xdc, 0x59, 0x8c, 0x7c, 0xc6, 0x35, 0xfd, 0xa4, 0xa0, 0x8b, 0x75, 0x74, 0x1b, 0x6a,
+	0xb6, 0x88, 0x3c, 0xae, 0x56, 0x73, 0x67, 0x29, 0x22, 0x95, 0x21, 0xf9, 0x49, 0x41, 0x0f, 0x68,
+	0x54, 0xf1, 0x4a, 0xd9, 0xe2, 0x95, 0xe3, 0xe2, 0xed, 0xd5, 0xa1, 0xea, 0xbb, 0x53, 0x6f, 0x40,
+	0xf0, 0x67, 0x50, 0xfb, 0x94, 0x9c, 0x9d, 0xbb, 0xee, 0x45, 0x9e, 0xb1, 0x95, 0x20, 0x28, 0xc6,
+	0x83, 0x40, 0x31, 0x67, 0x29, 0xee, 0xc5, 0xf7, 0xa1, 0xfe, 0x8c, 0x6d, 0x3f, 0x24, 0x33, 0x66,
+	0xda, 0x4b, 0x63, 0x3c, 0x25, 0x92, 0xaf, 0x18, 0xf0, 0xcc, 0x63, 0xa9, 0x21, 0xdc, 0xc7, 0xbf,
+	0xb1, 0x09, 0x4b, 0x27, 0xd3, 0xb3, 0x07, 0xae, 0x33, 0xb2, 0xcc, 0xbd, 0xd9, 0x21, 0x99, 0xe9,
+	0xc4, 0xcf, 0x93, 0xec, 0x1e, 0x2c, 0x4c, 0x3c, 0x77, 0x64, 0x8d, 0xc9, 0xe9, 0x80, 0x6f, 0x92,
+	0x56, 0x53, 0x92, 0x42, 0x30, 0xd3, 0xdb, 0x92, 0x4e, 0x0c, 0xf1, 0xbf, 0x35, 0xa8, 0x8a, 0xcf,
+	0xb9, 0x54, 0xd5, 0xe6, 0x53, 0xf5, 0x1e, 0x34, 0xa9, 0x67, 0x38, 0xfe, 0xc8, 0xf5, 0x6c, 0xe2,
+	0xc9, 0x33, 0xde, 0x8a, 0xce, 0x78, 0x16, 0x2d, 0xea, 0x2a, 0x25, 0xba, 0x05, 0xed, 0x97, 0x9e,
+	0x45, 0xc9, 0x29, 0x71, 0x8c, 0xb3, 0xb1, 0xb4, 0x52, 0x5d, 0x6f, 0xf1, 0xc9, 0x87, 0x62, 0x0e,
+	0xbd, 0x03, 0x8b, 0x2f, 0x85, 0x13, 0x42, 0xb2, 0x32, 0x27, 0x5b, 0x90, 0xd3, 0x01, 0x21, 0x4b,
+	0x39, 0xe6, 0xd4, 0x80, 0xaa, 0xc2, 0xa9, 0x9a, 0x6c, 0x4e, 0x92, 0xe0, 0x8f, 0xa0, 0x13, 0x58,
+	0x8f, 0x9b, 0x9f, 0xd9, 0x6f, 0x0b, 0xaa, 0xd2, 0x38, 0x5a, 0x86, 0x71, 0xe4, 0x3a, 0xfe, 0x8b,
+	0x06, 0x4d, 0x45, 0x17, 0x76, 0xe0, 0xd0, 0xa0, 0xc6, 0xe9, 0xc8, 0x1a, 0x53, 0xe2, 0xf9, 0x5d,
+	0xed, 0x66, 0x89, 0x99, 0x86, 0xcd, 0x3d, 0x12, 0x53, 0x68, 0x1d, 0x40, 0x92, 0x90, 0xf1, 0x50,
+	0xfa, 0xb2, 0x21, 0x08, 0xc8, 0x78, 0xc8, 0x96, 0x59, 0x49, 0x95, 0xcb, 0x22, 0x46, 0x1b, 0x6c,
+	0x46, 0x2c, 0xdf, 0x80, 0xa6, 0x58, 0x76, 0x3d, 0xdb, 0xa0, 0xb2, 0x86, 0xf0, 0x1d, 0x8f, 0xf8,
+	0x0c, 0x33, 0x20, 0x27, 0x18, 0xbb, 0x22, 0x93, 0x64, 0x1d, 0x69, 0xb1, 0xc9, 0xc7, 0x72, 0x0e,
+	0xdf, 0x80, 0x1a, 0x57, 0xb6, 0xbf, 0x9f, 0x1e, 0x6a, 0xf8, 0x1b, 0x32, 0x18, 0xfb, 0xfb, 0x3e,
+	0xea, 0x40, 0xc9, 0x1a, 0x06, 0xaa, 0xb0, 0x4f, 0xbc, 0x09, 0x8d, 0x13, 0x11, 0x1c, 0x99, 0x0c,
+	0x6e, 0x40, 0xed, 0xc0, 0x73, 0xa7, 0x93, 0xbc, 0x13, 0x24, 0x41, 0xda, 0x09, 0xeb, 0x50, 0x39,
+	0xf6, 0xcc, 0x3c, 0xee, 0xc7, 0x2f, 0x1d, 0xe2, 0x65, 0x12, 0xf4, 0xa0, 0xca, 0xf7, 0xa7, 0xf1,
+	0xbe, 0x09, 0xf5, 0x23, 0x62, 0x9f, 0xe5, 0xec, 0x5e, 0x87, 0xca, 0x33, 0xf7, 0x82, 0x38, 0x19,
+	0xcb, 0xbf, 0xd2, 0xa0, 0xf5, 0xdc, 0x27, 0x5e, 0x7f, 0x48, 0x1c, 0x6a, 0xd1, 0x19, 0x5a, 0x80,
+	0x62, 0x98, 0x69, 0x45, 0x8b, 0x57, 0x46, 0x62, 0x1b, 0xd6, 0x58, 0x7a, 0x57, 0x0c, 0x58, 0xd4,
+	0x5a, 0xf6, 0x84, 0x78, 0xbe, 0xeb, 0x18, 0xd4, 0xf5, 0xa2, 0x12, 0xb4, 0xa0, 0x4e, 0xf7, 0x87,
+	0xe8, 0x36, 0xa0, 0x18, 0xa1, 0xe0, 0x25, 0x5c, 0xbd, 0xa4, 0xae, 0x3c, 0x64, 0x0b, 0xf8, 0xf7,
+	0x1a, 0xd4, 0xfb, 0xbe, 0x3f, 0x25, 0x3a, 0xf9, 0xfc, 0x8a, 0xa2, 0x04, 0x95, 0x84, 0x9d, 0xdf,
+	0x16, 0x95, 0x24, 0x4d, 0xbc, 0xf2, 0x6b, 0x88, 0x57, 0xc9, 0x12, 0xef, 0x16, 0x2c, 0xe9, 0xe4,
+	0xd2, 0xbd, 0x20, 0x4f, 0x89, 0xef, 0x5b, 0xae, 0xe3, 0xa7, 0x88, 0x89, 0x31, 0x74, 0x04, 0xd1,
+	0xee, 0x49, 0xff, 0x90, 0xcc, 0x52, 0x69, 0x1c, 0x68, 0xed, 0x4e, 0xe9, 0xb9, 0xeb, 0x59, 0xbf,
+	0xe0, 0xaa, 0xae, 0x40, 0x85, 0x32, 0x2f, 0x05, 0xce, 0xe1, 0x03, 0xb4, 0x0a, 0x55, 0xf7, 0xec,
+	0xe7, 0x64, 0x40, 0xa5, 0xc6, 0x72, 0xc4, 0x0a, 0xaf, 0x3f, 0x15, 0x0b, 0xc2, 0xea, 0xc1, 0x90,
+	0xed, 0x30, 0x06, 0x3c, 0x55, 0x84, 0xbe, 0x72, 0x84, 0x8f, 0xa0, 0xcd, 0xbc, 0xbc, 0x3b, 0x18,
+	0x10, 0xdf, 0xcf, 0x3e, 0x50, 0x88, 0x59, 0x0c, 0x2d, 0x1e, 0xb1, 0x2b, 0xc5, 0xd8, 0x4d, 0x60,
+	0x39, 0x62, 0xc7, 0x93, 0x2b, 0x87, 0xa9, 0x8c, 0xda, 0x62, 0x18, 0xb5, 0xac, 0xa6, 0x9b, 0x2c,
+	0x5f, 0xa2, 0xb0, 0xa9, 0xf1, 0x71, 0x7f, 0x98, 0xa9, 0xc0, 0x0e, 0x2c, 0xf0, 0x73, 0x22, 0x0d,
+	0x3a, 0x50, 0xba, 0x20, 0x33, 0x79, 0x14, 0xfb, 0x4c, 0x4a, 0x8f, 0x8f, 0x61, 0x91, 0xef, 0x91,
+	0x5d, 0x10, 0xdb, 0x94, 0x73, 0x9b, 0x24, 0x5b, 0x9a, 0xe2, 0x5c, 0x4b, 0x83, 0x1f, 0xc3, 0x0a,
+	0x67, 0xc8, 0x93, 0xfd, 0x6a, 0x5c, 0x55, 0x55, 0x8b, 0x31, 0x55, 0xf1, 0x3e, 0x94, 0x99, 0x11,
+	0xaf, 0x18, 0xe6, 0xab, 0x50, 0xf5, 0xa9, 0x41, 0xa7, 0x7e, 0xe0, 0x0a, 0x31, 0xc2, 0xbf, 0xd6,
+	0xa0, 0x75, 0x62, 0x98, 0xe4, 0x88, 0x50, 0x83, 0x55, 0x5e, 0xe1, 0x04, 0x6a, 0x8c, 0x39, 0xc7,
+	0xb2, 0x2e, 0x06, 0x3c, 0x94, 0x46, 0x23, 0x9f, 0x88, 0x50, 0x2a, 0xeb, 0x72, 0xc4, 0x1b, 0x1f,
+	0xcb, 0xb6, 0x44, 0x20, 0x95, 0x75, 0x31, 0x88, 0x44, 0x28, 0xab, 0x22, 0xac, 0x40, 0xc5, 0xf5,
+	0x86, 0xc4, 0x93, 0xf9, 0x21, 0x06, 0xcc, 0x0f, 0x43, 0xcb, 0x93, 0x0d, 0x12, 0xfb, 0xc4, 0xef,
+	0x42, 0x87, 0x29, 0xe6, 0xef, 0xcd, 0x78, 0xd6, 0x70, 0x6f, 0xad, 0x42, 0x95, 0x33, 0x09, 0xaa,
+	0x97, 0x1c, 0xe1, 0x9f, 0x89, 0xc0, 0xf4, 0xf7, 0x66, 0xfd, 0xfd, 0xc0, 0xad, 0xf1, 0x1a, 0x87,
+	0xee, 0x43, 0x7b, 0x62, 0x98, 0xe4, 0xd4, 0x96, 0x1a, 0xca, 0x1b, 0x78, 0x35, 0xba, 0xc8, 0x54,
+	0xfd, 0xf5, 0xd6, 0x44, 0x19, 0x61, 0x1b, 0xea, 0x9c, 0x3f, 0xbb, 0x0a, 0xdf, 0x86, 0xca, 0xd4,
+	0x0f, 0x6e, 0xb2, 0xe6, 0xce, 0x42, 0xc4, 0x80, 0x91, 0xe8, 0x62, 0xf1, 0xab, 0x1d, 0x77, 0x17,
+	0xda, 0xbb, 0xbe, 0x6f, 0x99, 0x8e, 0xee, 0x8e, 0x53, 0x6b, 0x18, 0x82, 0xb2, 0xe7, 0x8e, 0xc3,
+	0xbe, 0x87, 0x7d, 0xe3, 0x4d, 0x58, 0xd4, 0x09, 0xf5, 0x2c, 0x72, 0x49, 0x32, 0xb6, 0xe1, 0x6f,
+	0x26, 0x49, 0xfc, 0x90, 0x93, 0xa6, 0x70, 0x7a, 0x9b, 0x95, 0x9e, 0x88, 0x2c, 0xdd, 0xa0, 0xf8,
+	0x9e, 0xb0, 0x09, 0xa3, 0x60, 0x3d, 0x24, 0x53, 0x3b, 0x8a, 0xdc, 0xea, 0x94, 0xdf, 0x06, 0xa9,
+	0x82, 0x7e, 0x34, 0xc7, 0x9e, 0xf5, 0x17, 0x15, 0xb6, 0x16, 0x18, 0x15, 0x25, 0x8c, 0xca, 0x84,
+	0x15, 0x04, 0x4c, 0xcd, 0xe7, 0x8e, 0x91, 0x67, 0x1d, 0x7c, 0x1f, 0x5a, 0xc7, 0x9e, 0x92, 0xe3,
+	0x6f, 0x41, 0xd5, 0xf5, 0x94, 0xb4, 0xaa, 0xb8, 0x1e, 0x4b, 0xaa, 0xb0, 0xce, 0x14, 0x95, 0x3a,
+	0x83, 0xfb, 0xd0, 0x14, 0xb7, 0xb0, 0x73, 0x69, 0x51, 0x12, 0xcb, 0x3c, 0x2d, 0x5e, 0x64, 0x6e,
+	0x40, 0xd3, 0xe6, 0xb7, 0xe6, 0xa9, 0xa2, 0x22, 0x88, 0x29, 0x26, 0x1a, 0x6b, 0x10, 0xaf, 0x3f,
+	0xe0, 0xbd, 0xec, 0x3e, 0xeb, 0x44, 0x1c, 0xca, 0x2e, 0x60, 0xce, 0x36, 0xbb, 0xcc, 0x45, 0xb2,
+	0x16, 0x55, 0x59, 0x37, 0xa1, 0x65, 0xf1, 0x9d, 0x44, 0x1c, 0x26, 0xdf, 0x82, 0x72, 0x8e, 0xfb,
+	0xe0, 0xdb, 0x80, 0x26, 0x63, 0x83, 0xb2, 0x36, 0xe8, 0x54, 0xcc, 0x47, 0x17, 0x56, 0x27, 0x58,
+	0x11, 0xc7, 0xf7, 0x87, 0xe8, 0x43, 0x68, 0x4b, 0xbd, 0xf8, 0x8c, 0xdf, 0xad, 0x70, 0xc3, 0x2b,
+	0x0d, 0xa9, 0x62, 0x05, 0xbd, 0x65, 0x46, 0x03, 0x1f, 0xff, 0x52, 0x83, 0x95, 0xdd, 0x01, 0xb5,
+	0x2e, 0x0d, 0x4a, 0x62, 0x2a, 0xa5, 0x8b, 0xa0, 0x65, 0x88, 0xa0, 0x04, 0x4d, 0x31, 0x16, 0x34,
+	0xb7, 0xa0, 0xed, 0x91, 0xa1, 0xe5, 0x91, 0x01, 0x3d, 0x9d, 0x18, 0xf4, 0x5c, 0x6a, 0xdb, 0x0a,
+	0x26, 0x4f, 0x0c, 0x7a, 0x8e, 0x7f, 0x0c, 0x8b, 0x5c, 0x42, 0xd1, 0xb8, 0xf8, 0xe7, 0xd6, 0x24,
+	0x3b, 0x0a, 0xb3, 0xcb, 0x67, 0x18, 0xa0, 0x25, 0x25, 0x40, 0x3f, 0x0b, 0xdc, 0x96, 0x38, 0x80,
+	0x07, 0xd3, 0xfd, 0xc0, 0xeb, 0x7c, 0x46, 0xc6, 0xeb, 0xf5, 0x84, 0xd9, 0xa2, 0x3d, 0xba, 0x4a,
+	0x8d, 0x5f, 0xc0, 0x86, 0x4e, 0x6c, 0xf7, 0x72, 0x8e, 0xf3, 0xde, 0xec, 0xd8, 0x33, 0x73, 0x62,
+	0x75, 0x1d, 0x64, 0x60, 0x9d, 0x46, 0x97, 0x60, 0x43, 0xcc, 0xf4, 0x87, 0x8c, 0xef, 0xb7, 0x0e,
+	0x08, 0x4d, 0x46, 0xd9, 0xde, 0xec, 0x24, 0x66, 0xf3, 0xd7, 0x76, 0x11, 0xfe, 0x93, 0x06, 0x8d,
+	0x90, 0xdd, 0x5c, 0x15, 0xca, 0x88, 0xd5, 0xeb, 0x50, 0x67, 0xd3, 0x8e, 0x61, 0x07, 0x66, 0xad,
+	0xb9, 0x9e, 0xf9, 0xc4, 0xb0, 0xc9, 0x5c, 0x18, 0x97, 0xe7, 0xc3, 0xf8, 0xab, 0x04, 0xe6, 0x07,
+	0x00, 0x2f, 0x2c, 0xf2, 0x52, 0x9a, 0xf2, 0x75, 0x12, 0x0c, 0xef, 0x43, 0xe9, 0xd8, 0x33, 0xe7,
+	0x54, 0x64, 0xba, 0xb0, 0xb6, 0x5a, 0x89, 0x1c, 0x3e, 0x16, 0x91, 0xa3, 0xa8, 0xc8, 0xbf, 0xf1,
+	0xc7, 0xd0, 0x3e, 0xf6, 0x4c, 0x25, 0x24, 0xd7, 0xa0, 0x11, 0xfa, 0x4d, 0xb2, 0xad, 0x07, 0x6e,
+	0x4b, 0x2d, 0x8e, 0x87, 0xb0, 0x10, 0xe3, 0xe0, 0xa3, 0x0f, 0xd2, 0x02, 0xee, 0x5a, 0x64, 0x8e,
+	0x18, 0x79, 0x3c, 0xdc, 0x1e, 0x41, 0x27, 0xbe, 0x9a, 0x1d, 0x60, 0x31, 0x41, 0x8b, 0x71, 0x41,
+	0xf1, 0x16, 0x34, 0x0f, 0x08, 0xe5, 0x76, 0x97, 0x8d, 0x4a, 0x46, 0x4d, 0xc4, 0x7b, 0x50, 0xe1,
+	0x64, 0x57, 0x8d, 0x95, 0x34, 0x23, 0xfe, 0xb3, 0x04, 0xcb, 0x8f, 0x2d, 0x9f, 0xfe, 0xe8, 0xe9,
+	0xf1, 0x13, 0x89, 0x57, 0xf0, 0xcc, 0xbb, 0x03, 0x0d, 0xd1, 0x1f, 0x05, 0x0d, 0x5b, 0xec, 0x9e,
+	0x08, 0x90, 0x02, 0x5d, 0x34, 0x51, 0x87, 0x64, 0xf6, 0x9a, 0xdd, 0x8a, 0x0a, 0x07, 0x95, 0x13,
+	0x70, 0x90, 0xda, 0x9a, 0x55, 0xe6, 0x50, 0xa4, 0x10, 0x29, 0xaa, 0x26, 0x90, 0x22, 0x04, 0xe5,
+	0x91, 0xe7, 0xda, 0x1c, 0xdb, 0x29, 0xe9, 0xfc, 0x9b, 0x19, 0x86, 0xba, 0xdd, 0x3a, 0x9f, 0x29,
+	0x52, 0x97, 0xa5, 0x84, 0x61, 0x9a, 0xa7, 0x96, 0x43, 0x89, 0x77, 0x69, 0x8c, 0xbb, 0x0d, 0x91,
+	0x12, 0x86, 0x69, 0xf6, 0xe5, 0x14, 0xf3, 0x0d, 0x23, 0x11, 0xef, 0x2e, 0xe0, 0x32, 0xd7, 0x0d,
+	0xd3, 0x7c, 0xc1, 0x21, 0x90, 0xeb, 0xc0, 0xbe, 0x05, 0xec, 0xd0, 0x14, 0xa2, 0x19, 0xa6, 0xc9,
+	0x21, 0x87, 0x75, 0x00, 0xb6, 0xc4, 0xdf, 0xcd, 0x7e, 0xb7, 0x25, 0x8a, 0x86, 0x61, 0x9a, 0xfc,
+	0xdd, 0xec, 0x07, 0x2d, 0x57, 0x3b, 0x6c, 0xb9, 0xd0, 0x06, 0xc0, 0xc0, 0xb5, 0x27, 0x86, 0xc7,
+	0xde, 0x2a, 0xdd, 0x05, 0x71, 0xa1, 0x45, 0x33, 0xe8, 0x3b, 0x00, 0x17, 0x64, 0x26, 0x04, 0xf1,
+	0xbb, 0x8b, 0xc9, 0xab, 0xfa, 0x90, 0xcc, 0xb8, 0x4c, 0x7a, 0xe3, 0x42, 0x7e, 0xf9, 0x78, 0x07,
+	0xea, 0xc1, 0x74, 0x4a, 0xaf, 0x1d, 0xbe, 0x26, 0x8b, 0xea, 0x6b, 0xf2, 0x27, 0x69, 0xfe, 0xf7,
+	0x33, 0x5a, 0xd2, 0xdb, 0x50, 0x97, 0x48, 0x96, 0xa8, 0x8b, 0x69, 0x70, 0x97, 0x1e, 0x92, 0xe0,
+	0x3f, 0x94, 0x61, 0x85, 0x31, 0x7f, 0x4a, 0x9c, 0xa3, 0xc7, 0x5f, 0xfb, 0xe8, 0xe2, 0xb9, 0x53,
+	0x8b, 0x72, 0x27, 0x32, 0x28, 0x0b, 0x30, 0x2d, 0x80, 0xc9, 0xe2, 0x7e, 0x6d, 0xcc, 0xf9, 0x75,
+	0x1d, 0xe0, 0xcc, 0x75, 0xc7, 0x4a, 0x84, 0xd5, 0xf5, 0x06, 0x9b, 0x11, 0x7e, 0xdb, 0x84, 0x96,
+	0x4f, 0x3d, 0x26, 0xa0, 0x20, 0x10, 0x61, 0xd6, 0x14, 0x73, 0x82, 0x24, 0x80, 0x70, 0x04, 0x41,
+	0x2b, 0x82, 0x70, 0x5e, 0x04, 0x38, 0x1d, 0x4f, 0x84, 0xf6, 0x5c, 0x22, 0x2c, 0x64, 0x26, 0xc2,
+	0xe2, 0x97, 0x24, 0x42, 0x27, 0x27, 0x11, 0x96, 0xf2, 0x12, 0x01, 0x65, 0x24, 0xc2, 0x72, 0xf4,
+	0xf6, 0xf8, 0x69, 0x6a, 0x90, 0xfc, 0x7f, 0x42, 0x70, 0xe7, 0xaf, 0x1a, 0x2c, 0xe8, 0xc4, 0x18,
+	0x12, 0xcf, 0x7f, 0x4a, 0xbc, 0x4b, 0x6b, 0x40, 0x90, 0x0e, 0x9d, 0x64, 0xc4, 0xa3, 0xf5, 0x88,
+	0x47, 0x4a, 0x35, 0xec, 0xe5, 0x2e, 0xfb, 0xb8, 0x80, 0x9e, 0xc3, 0xd2, 0x9c, 0x0e, 0x68, 0x23,
+	0xbe, 0x2b, 0x99, 0x05, 0xbd, 0xfc, 0x75, 0x1f, 0x17, 0x76, 0x7e, 0x0b, 0xd0, 0x16, 0x6f, 0xf5,
+	0x40, 0xf8, 0x47, 0xb0, 0x74, 0x40, 0x68, 0x1c, 0x73, 0x45, 0x29, 0xb9, 0xd3, 0x5b, 0x53, 0x1e,
+	0x3f, 0x49, 0x84, 0x16, 0x17, 0xd0, 0x03, 0xe8, 0x1c, 0x10, 0x1a, 0x83, 0x1e, 0xd1, 0x52, 0x82,
+	0x4d, 0x7f, 0xbf, 0xd7, 0x4b, 0x42, 0x8f, 0x11, 0x4c, 0x89, 0x0b, 0xe8, 0x00, 0xd0, 0x03, 0xc3,
+	0x49, 0xc0, 0x0a, 0xe8, 0x5a, 0xfc, 0x3d, 0x11, 0x3e, 0x0d, 0x7a, 0xab, 0xdb, 0xe2, 0xcf, 0x9f,
+	0xed, 0xe0, 0xcf, 0x9f, 0xed, 0x87, 0xf6, 0x84, 0xce, 0x70, 0x01, 0x3d, 0x81, 0xe5, 0x79, 0x46,
+	0x31, 0xaf, 0xa4, 0x60, 0x17, 0x39, 0xfc, 0xfa, 0xb0, 0x12, 0xe3, 0x27, 0xe1, 0xc2, 0x37, 0x11,
+	0x2d, 0xa9, 0xa3, 0xb8, 0x71, 0xdf, 0x80, 0x51, 0x9f, 0xeb, 0xa8, 0x20, 0x22, 0x82, 0x53, 0x37,
+	0x61, 0xf4, 0xab, 0xb0, 0x7a, 0x04, 0x8b, 0x01, 0xab, 0xf0, 0xef, 0xa2, 0x04, 0x9b, 0x08, 0xea,
+	0xc8, 0xe1, 0x73, 0xc2, 0xcd, 0x34, 0x87, 0x8f, 0xa8, 0x81, 0x9b, 0x06, 0x9e, 0xe4, 0x70, 0xbc,
+	0x0b, 0x75, 0x01, 0x4b, 0x8e, 0xd2, 0xa3, 0x72, 0x3e, 0xc4, 0x70, 0x01, 0xdd, 0xe7, 0x31, 0x2d,
+	0xe1, 0xd8, 0x9c, 0x60, 0x5c, 0x4a, 0xb6, 0xa5, 0x6c, 0xf3, 0x0f, 0x61, 0x59, 0xdd, 0x1c, 0x78,
+	0x7a, 0x59, 0x09, 0xff, 0x00, 0x2b, 0x4e, 0x67, 0xf0, 0x31, 0xcf, 0x84, 0x00, 0x0c, 0xe6, 0x6f,
+	0x03, 0xb4, 0x1a, 0xeb, 0xf8, 0x22, 0x97, 0xa0, 0x39, 0x06, 0x2c, 0x0d, 0x76, 0x61, 0xe5, 0x80,
+	0xd0, 0x00, 0xb0, 0xfe, 0x12, 0x19, 0xd0, 0x9c, 0x5e, 0x8c, 0xc5, 0xa7, 0xb0, 0x9a, 0xfe, 0x0a,
+	0x42, 0xb7, 0x94, 0x0c, 0xcc, 0x7a, 0x27, 0xe5, 0x38, 0xc4, 0x80, 0xb5, 0x9c, 0x47, 0x10, 0xda,
+	0x52, 0xff, 0x8c, 0xcc, 0x7b, 0x2b, 0xe5, 0x1c, 0xf1, 0x3e, 0xd4, 0x03, 0x03, 0x22, 0xf5, 0xe5,
+	0x10, 0x35, 0xb1, 0xbd, 0xc5, 0x84, 0xdd, 0x70, 0x01, 0x7d, 0x08, 0x8b, 0x07, 0x84, 0x1e, 0x92,
+	0x99, 0x74, 0x78, 0x7f, 0x3f, 0xcd, 0xe5, 0x29, 0x31, 0xc4, 0xca, 0xa2, 0x44, 0xc0, 0xc3, 0xaa,
+	0xf8, 0x03, 0x68, 0x1f, 0x10, 0x1a, 0xa1, 0x52, 0xc9, 0xfc, 0x0c, 0xb1, 0xaa, 0x5e, 0x02, 0xec,
+	0x90, 0xe5, 0x7b, 0x9f, 0xc7, 0x40, 0x0c, 0x01, 0x43, 0xbd, 0x39, 0x16, 0x21, 0x34, 0x96, 0xce,
+	0x65, 0xe7, 0x37, 0x00, 0xcd, 0xdd, 0x29, 0x3d, 0x0f, 0xa4, 0xda, 0x86, 0x0a, 0x07, 0xc6, 0xd5,
+	0x4c, 0x08, 0x90, 0x72, 0xd5, 0x24, 0x1c, 0xec, 0xc7, 0x05, 0x74, 0x1b, 0x6a, 0x3a, 0x19, 0x79,
+	0xc4, 0x3f, 0x47, 0xc9, 0xd5, 0x34, 0xf2, 0x03, 0x76, 0xb3, 0xa9, 0xc8, 0x36, 0x5a, 0x53, 0xbd,
+	0x99, 0xc0, 0xbc, 0x73, 0x1c, 0xf8, 0x10, 0xda, 0x31, 0xf4, 0x5b, 0x55, 0x3d, 0x09, 0x8b, 0xe7,
+	0xb0, 0xf9, 0xae, 0x92, 0xfb, 0x73, 0xf2, 0xaf, 0xc6, 0x2d, 0x16, 0xfc, 0x77, 0x81, 0x0b, 0xe8,
+	0xfb, 0xd0, 0x09, 0xb6, 0xe9, 0x64, 0xe0, 0x5e, 0x12, 0xef, 0x35, 0xb7, 0x37, 0x42, 0x58, 0x5e,
+	0xcd, 0x5b, 0x15, 0xab, 0xcf, 0x11, 0xfa, 0x1e, 0x0f, 0x43, 0xf9, 0x6f, 0x8e, 0xc8, 0x89, 0xc5,
+	0x58, 0xf2, 0xc7, 0xcb, 0x86, 0x24, 0xe4, 0x75, 0x07, 0x22, 0xd8, 0x50, 0x8d, 0xb7, 0x18, 0x98,
+	0x98, 0x5b, 0xc4, 0x5b, 0x2a, 0x32, 0xa7, 0x56, 0xf0, 0x04, 0xb4, 0xd8, 0xcb, 0x5c, 0xf2, 0xf9,
+	0xbd, 0xd2, 0x8e, 0x21, 0x7c, 0x71, 0xef, 0xc5, 0x91, 0xc5, 0x5e, 0xf6, 0x9a, 0x68, 0x0a, 0x5a,
+	0x2a, 0xdc, 0xa7, 0x8a, 0x94, 0x80, 0x01, 0x73, 0xf4, 0x0a, 0x4b, 0x59, 0x12, 0x21, 0x99, 0x2f,
+	0x65, 0x29, 0x48, 0x5d, 0x0e, 0xe3, 0x23, 0x58, 0x9a, 0x03, 0xc2, 0xd4, 0xab, 0x2a, 0x0d, 0x25,
+	0xcb, 0x61, 0xe7, 0xc0, 0xad, 0x2b, 0xc0, 0x38, 0xe8, 0xbd, 0x58, 0x45, 0xbb, 0x02, 0xea, 0xd3,
+	0x5b, 0x8e, 0xc7, 0x0f, 0x9f, 0xc7, 0x05, 0xf4, 0x1e, 0xd4, 0x24, 0x5e, 0x82, 0x56, 0x22, 0x8a,
+	0x08, 0x42, 0xe9, 0xb5, 0x63, 0xfb, 0x78, 0x68, 0x2f, 0x1c, 0x10, 0xba, 0x3b, 0xb4, 0x2d, 0xc7,
+	0xcf, 0x08, 0xcd, 0x6e, 0x06, 0x34, 0xe1, 0xf3, 0x0a, 0xcb, 0x8a, 0x9a, 0xf8, 0x1f, 0x72, 0x6f,
+	0xc6, 0xd9, 0xa8, 0x95, 0x28, 0xf8, 0x13, 0xb2, 0xd7, 0x49, 0x30, 0x15, 0x41, 0x25, 0xf7, 0x2a,
+	0xf0, 0x4a, 0x2f, 0x0b, 0x06, 0x21, 0x9f, 0xf7, 0xb2, 0x20, 0x12, 0x5c, 0xd8, 0xeb, 0xfc, 0xe3,
+	0xd5, 0x86, 0xf6, 0xaf, 0x57, 0x1b, 0xda, 0x7f, 0x5e, 0x6d, 0x68, 0xbf, 0xfb, 0xef, 0x46, 0xe1,
+	0xac, 0xca, 0x69, 0xef, 0xfe, 0x2f, 0x00, 0x00, 0xff, 0xff, 0x0b, 0x8e, 0x3e, 0xb7, 0x2b, 0x24,
+	0x00, 0x00,
 }
 
 // Reference imports to suppress errors if they are not otherwise used.
@@ -3349,6 +4388,7 @@ type ThingsServiceClient interface {
 	GetPubConfigByKey(ctx context.Context, in *ThingKey, opts ...grpc.CallOption) (*PubConfigByKeyRes, error)
 	GetConfigByThing(ctx context.Context, in *ThingID, opts ...grpc.CallOption) (*ConfigByThingRes, error)
 	CanUserAccessThing(ctx context.Context, in *UserAccessReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	CanUserAccessThings(ctx context.Context, in *UserAccessThingsReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	CanUserAccessProfile(ctx context.Context, in *UserAccessReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	CanUserAccessGroup(ctx context.Context, in *UserAccessReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	CanThingAccessGroup(ctx context.Context, in *ThingAccessReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
@@ -3360,6 +4400,7 @@ type ThingsServiceClient interface {
 	GetGroupIDsByOrg(ctx context.Context, in *OrgAccessReq, opts ...grpc.CallOption) (*GroupIDs, error)
 	GetThingIDsByProfile(ctx context.Context, in *ProfileID, opts ...grpc.CallOption) (*ThingIDs, error)
 	CreateGroupMemberships(ctx context.Context, in *CreateGroupMembershipsReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	RemoveGroupMembershipsByOrg(ctx context.Context, in *RemoveGroupMembershipsByOrgReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	GetGroup(ctx context.Context, in *GetGroupReq, opts ...grpc.CallOption) (*Group, error)
 	GetKeyByThingID(ctx context.Context, in *ThingID, opts ...grpc.CallOption) (*ThingKey, error)
 }
@@ -3393,6 +4434,15 @@ func (c *thingsServiceClient) GetConfigByThing(ctx context.Context, in *ThingID,
 func (c *thingsServiceClient) CanUserAccessThing(ctx context.Context, in *UserAccessReq, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	out := new(emptypb.Empty)
 	err := c.cc.Invoke(ctx, "/protomfx.ThingsService/CanUserAccessThing", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *thingsServiceClient) CanUserAccessThings(ctx context.Context, in *UserAccessThingsReq, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, "/protomfx.ThingsService/CanUserAccessThings", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3498,6 +4548,15 @@ func (c *thingsServiceClient) CreateGroupMemberships(ctx context.Context, in *Cr
 	return out, nil
 }
 
+func (c *thingsServiceClient) RemoveGroupMembershipsByOrg(ctx context.Context, in *RemoveGroupMembershipsByOrgReq, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, "/protomfx.ThingsService/RemoveGroupMembershipsByOrg", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *thingsServiceClient) GetGroup(ctx context.Context, in *GetGroupReq, opts ...grpc.CallOption) (*Group, error) {
 	out := new(Group)
 	err := c.cc.Invoke(ctx, "/protomfx.ThingsService/GetGroup", in, out, opts...)
@@ -3521,6 +4580,7 @@ type ThingsServiceServer interface {
 	GetPubConfigByKey(context.Context, *ThingKey) (*PubConfigByKeyRes, error)
 	GetConfigByThing(context.Context, *ThingID) (*ConfigByThingRes, error)
 	CanUserAccessThing(context.Context, *UserAccessReq) (*emptypb.Empty, error)
+	CanUserAccessThings(context.Context, *UserAccessThingsReq) (*emptypb.Empty, error)
 	CanUserAccessProfile(context.Context, *UserAccessReq) (*emptypb.Empty, error)
 	CanUserAccessGroup(context.Context, *UserAccessReq) (*emptypb.Empty, error)
 	CanThingAccessGroup(context.Context, *ThingAccessReq) (*emptypb.Empty, error)
@@ -3532,6 +4592,7 @@ type ThingsServiceServer interface {
 	GetGroupIDsByOrg(context.Context, *OrgAccessReq) (*GroupIDs, error)
 	GetThingIDsByProfile(context.Context, *ProfileID) (*ThingIDs, error)
 	CreateGroupMemberships(context.Context, *CreateGroupMembershipsReq) (*emptypb.Empty, error)
+	RemoveGroupMembershipsByOrg(context.Context, *RemoveGroupMembershipsByOrgReq) (*emptypb.Empty, error)
 	GetGroup(context.Context, *GetGroupReq) (*Group, error)
 	GetKeyByThingID(context.Context, *ThingID) (*ThingKey, error)
 }
@@ -3548,6 +4609,9 @@ func (*UnimplementedThingsServiceServer) GetConfigByThing(ctx context.Context, r
 }
 func (*UnimplementedThingsServiceServer) CanUserAccessThing(ctx context.Context, req *UserAccessReq) (*emptypb.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CanUserAccessThing not implemented")
+}
+func (*UnimplementedThingsServiceServer) CanUserAccessThings(ctx context.Context, req *UserAccessThingsReq) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CanUserAccessThings not implemented")
 }
 func (*UnimplementedThingsServiceServer) CanUserAccessProfile(ctx context.Context, req *UserAccessReq) (*emptypb.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CanUserAccessProfile not implemented")
@@ -3581,6 +4645,9 @@ func (*UnimplementedThingsServiceServer) GetThingIDsByProfile(ctx context.Contex
 }
 func (*UnimplementedThingsServiceServer) CreateGroupMemberships(ctx context.Context, req *CreateGroupMembershipsReq) (*emptypb.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateGroupMemberships not implemented")
+}
+func (*UnimplementedThingsServiceServer) RemoveGroupMembershipsByOrg(ctx context.Context, req *RemoveGroupMembershipsByOrgReq) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveGroupMembershipsByOrg not implemented")
 }
 func (*UnimplementedThingsServiceServer) GetGroup(ctx context.Context, req *GetGroupReq) (*Group, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetGroup not implemented")
@@ -3643,6 +4710,24 @@ func _ThingsService_CanUserAccessThing_Handler(srv interface{}, ctx context.Cont
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ThingsServiceServer).CanUserAccessThing(ctx, req.(*UserAccessReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ThingsService_CanUserAccessThings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UserAccessThingsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ThingsServiceServer).CanUserAccessThings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.ThingsService/CanUserAccessThings",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ThingsServiceServer).CanUserAccessThings(ctx, req.(*UserAccessThingsReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -3845,6 +4930,24 @@ func _ThingsService_CreateGroupMemberships_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ThingsService_RemoveGroupMembershipsByOrg_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RemoveGroupMembershipsByOrgReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ThingsServiceServer).RemoveGroupMembershipsByOrg(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.ThingsService/RemoveGroupMembershipsByOrg",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ThingsServiceServer).RemoveGroupMembershipsByOrg(ctx, req.(*RemoveGroupMembershipsByOrgReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ThingsService_GetGroup_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetGroupReq)
 	if err := dec(in); err != nil {
@@ -3898,6 +5001,10 @@ var _ThingsService_serviceDesc = grpc.ServiceDesc{
 			Handler:    _ThingsService_CanUserAccessThing_Handler,
 		},
 		{
+			MethodName: "CanUserAccessThings",
+			Handler:    _ThingsService_CanUserAccessThings_Handler,
+		},
+		{
 			MethodName: "CanUserAccessProfile",
 			Handler:    _ThingsService_CanUserAccessProfile_Handler,
 		},
@@ -3940,6 +5047,10 @@ var _ThingsService_serviceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateGroupMemberships",
 			Handler:    _ThingsService_CreateGroupMemberships_Handler,
+		},
+		{
+			MethodName: "RemoveGroupMembershipsByOrg",
+			Handler:    _ThingsService_RemoveGroupMembershipsByOrg_Handler,
 		},
 		{
 			MethodName: "GetGroup",
@@ -4067,15 +5178,24 @@ var _UsersService_serviceDesc = grpc.ServiceDesc{
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://godoc.org/google.golang.org/grpc#ClientConn.NewStream.
 type AuthServiceClient interface {
 	Issue(ctx context.Context, in *IssueReq, opts ...grpc.CallOption) (*Token, error)
+	Refresh(ctx context.Context, in *Token, opts ...grpc.CallOption) (*Token, error)
+	RevokeSessions(ctx context.Context, in *RevokeSessionsReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	RevokeAPIKeys(ctx context.Context, in *RevokeAPIKeysReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	Identify(ctx context.Context, in *Token, opts ...grpc.CallOption) (*UserIdentity, error)
+	IdentifyRecovery(ctx context.Context, in *Token, opts ...grpc.CallOption) (*UserIdentity, error)
 	Authorize(ctx context.Context, in *AuthorizeReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	GetOwnerIDByOrg(ctx context.Context, in *OrgID, opts ...grpc.CallOption) (*OwnerID, error)
 	AssignRole(ctx context.Context, in *AssignRoleReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	RetrieveRole(ctx context.Context, in *RetrieveRoleReq, opts ...grpc.CallOption) (*RetrieveRoleRes, error)
+	RetrieveRoles(ctx context.Context, in *RetrieveRolesReq, opts ...grpc.CallOption) (*RetrieveRolesRes, error)
+	UnassignRole(ctx context.Context, in *UnassignRoleReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	CreateDormantOrgInvite(ctx context.Context, in *CreateDormantOrgInviteReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	ActivateOrgInvite(ctx context.Context, in *ActivateOrgInviteReq, opts ...grpc.CallOption) (*emptypb.Empty, error)
 	GetDormantOrgInviteByPlatformInvite(ctx context.Context, in *GetDormantOrgInviteByPlatformInviteReq, opts ...grpc.CallOption) (*OrgInvite, error)
 	ViewOrg(ctx context.Context, in *ViewOrgReq, opts ...grpc.CallOption) (*Org, error)
+	GetAdminsByOrg(ctx context.Context, in *OrgID, opts ...grpc.CallOption) (*OrgMemberships, error)
+	GetOrgIDsByAdmin(ctx context.Context, in *MemberID, opts ...grpc.CallOption) (*OrgIDs, error)
+	GetOrgMembership(ctx context.Context, in *OrgMembershipReq, opts ...grpc.CallOption) (*OrgMembership, error)
 }
 
 type authServiceClient struct {
@@ -4095,9 +5215,45 @@ func (c *authServiceClient) Issue(ctx context.Context, in *IssueReq, opts ...grp
 	return out, nil
 }
 
+func (c *authServiceClient) Refresh(ctx context.Context, in *Token, opts ...grpc.CallOption) (*Token, error) {
+	out := new(Token)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/Refresh", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) RevokeSessions(ctx context.Context, in *RevokeSessionsReq, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/RevokeSessions", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) RevokeAPIKeys(ctx context.Context, in *RevokeAPIKeysReq, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/RevokeAPIKeys", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *authServiceClient) Identify(ctx context.Context, in *Token, opts ...grpc.CallOption) (*UserIdentity, error) {
 	out := new(UserIdentity)
 	err := c.cc.Invoke(ctx, "/protomfx.AuthService/Identify", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) IdentifyRecovery(ctx context.Context, in *Token, opts ...grpc.CallOption) (*UserIdentity, error) {
+	out := new(UserIdentity)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/IdentifyRecovery", in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -4140,6 +5296,24 @@ func (c *authServiceClient) RetrieveRole(ctx context.Context, in *RetrieveRoleRe
 	return out, nil
 }
 
+func (c *authServiceClient) RetrieveRoles(ctx context.Context, in *RetrieveRolesReq, opts ...grpc.CallOption) (*RetrieveRolesRes, error) {
+	out := new(RetrieveRolesRes)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/RetrieveRoles", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) UnassignRole(ctx context.Context, in *UnassignRoleReq, opts ...grpc.CallOption) (*emptypb.Empty, error) {
+	out := new(emptypb.Empty)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/UnassignRole", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *authServiceClient) CreateDormantOrgInvite(ctx context.Context, in *CreateDormantOrgInviteReq, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	out := new(emptypb.Empty)
 	err := c.cc.Invoke(ctx, "/protomfx.AuthService/CreateDormantOrgInvite", in, out, opts...)
@@ -4176,18 +5350,54 @@ func (c *authServiceClient) ViewOrg(ctx context.Context, in *ViewOrgReq, opts ..
 	return out, nil
 }
 
+func (c *authServiceClient) GetAdminsByOrg(ctx context.Context, in *OrgID, opts ...grpc.CallOption) (*OrgMemberships, error) {
+	out := new(OrgMemberships)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/GetAdminsByOrg", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) GetOrgIDsByAdmin(ctx context.Context, in *MemberID, opts ...grpc.CallOption) (*OrgIDs, error) {
+	out := new(OrgIDs)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/GetOrgIDsByAdmin", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *authServiceClient) GetOrgMembership(ctx context.Context, in *OrgMembershipReq, opts ...grpc.CallOption) (*OrgMembership, error) {
+	out := new(OrgMembership)
+	err := c.cc.Invoke(ctx, "/protomfx.AuthService/GetOrgMembership", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AuthServiceServer is the server API for AuthService service.
 type AuthServiceServer interface {
 	Issue(context.Context, *IssueReq) (*Token, error)
+	Refresh(context.Context, *Token) (*Token, error)
+	RevokeSessions(context.Context, *RevokeSessionsReq) (*emptypb.Empty, error)
+	RevokeAPIKeys(context.Context, *RevokeAPIKeysReq) (*emptypb.Empty, error)
 	Identify(context.Context, *Token) (*UserIdentity, error)
+	IdentifyRecovery(context.Context, *Token) (*UserIdentity, error)
 	Authorize(context.Context, *AuthorizeReq) (*emptypb.Empty, error)
 	GetOwnerIDByOrg(context.Context, *OrgID) (*OwnerID, error)
 	AssignRole(context.Context, *AssignRoleReq) (*emptypb.Empty, error)
 	RetrieveRole(context.Context, *RetrieveRoleReq) (*RetrieveRoleRes, error)
+	RetrieveRoles(context.Context, *RetrieveRolesReq) (*RetrieveRolesRes, error)
+	UnassignRole(context.Context, *UnassignRoleReq) (*emptypb.Empty, error)
 	CreateDormantOrgInvite(context.Context, *CreateDormantOrgInviteReq) (*emptypb.Empty, error)
 	ActivateOrgInvite(context.Context, *ActivateOrgInviteReq) (*emptypb.Empty, error)
 	GetDormantOrgInviteByPlatformInvite(context.Context, *GetDormantOrgInviteByPlatformInviteReq) (*OrgInvite, error)
 	ViewOrg(context.Context, *ViewOrgReq) (*Org, error)
+	GetAdminsByOrg(context.Context, *OrgID) (*OrgMemberships, error)
+	GetOrgIDsByAdmin(context.Context, *MemberID) (*OrgIDs, error)
+	GetOrgMembership(context.Context, *OrgMembershipReq) (*OrgMembership, error)
 }
 
 // UnimplementedAuthServiceServer can be embedded to have forward compatible implementations.
@@ -4197,8 +5407,20 @@ type UnimplementedAuthServiceServer struct {
 func (*UnimplementedAuthServiceServer) Issue(ctx context.Context, req *IssueReq) (*Token, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Issue not implemented")
 }
+func (*UnimplementedAuthServiceServer) Refresh(ctx context.Context, req *Token) (*Token, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Refresh not implemented")
+}
+func (*UnimplementedAuthServiceServer) RevokeSessions(ctx context.Context, req *RevokeSessionsReq) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeSessions not implemented")
+}
+func (*UnimplementedAuthServiceServer) RevokeAPIKeys(ctx context.Context, req *RevokeAPIKeysReq) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RevokeAPIKeys not implemented")
+}
 func (*UnimplementedAuthServiceServer) Identify(ctx context.Context, req *Token) (*UserIdentity, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Identify not implemented")
+}
+func (*UnimplementedAuthServiceServer) IdentifyRecovery(ctx context.Context, req *Token) (*UserIdentity, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method IdentifyRecovery not implemented")
 }
 func (*UnimplementedAuthServiceServer) Authorize(ctx context.Context, req *AuthorizeReq) (*emptypb.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Authorize not implemented")
@@ -4212,6 +5434,12 @@ func (*UnimplementedAuthServiceServer) AssignRole(ctx context.Context, req *Assi
 func (*UnimplementedAuthServiceServer) RetrieveRole(ctx context.Context, req *RetrieveRoleReq) (*RetrieveRoleRes, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RetrieveRole not implemented")
 }
+func (*UnimplementedAuthServiceServer) RetrieveRoles(ctx context.Context, req *RetrieveRolesReq) (*RetrieveRolesRes, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RetrieveRoles not implemented")
+}
+func (*UnimplementedAuthServiceServer) UnassignRole(ctx context.Context, req *UnassignRoleReq) (*emptypb.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UnassignRole not implemented")
+}
 func (*UnimplementedAuthServiceServer) CreateDormantOrgInvite(ctx context.Context, req *CreateDormantOrgInviteReq) (*emptypb.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CreateDormantOrgInvite not implemented")
 }
@@ -4223,6 +5451,15 @@ func (*UnimplementedAuthServiceServer) GetDormantOrgInviteByPlatformInvite(ctx c
 }
 func (*UnimplementedAuthServiceServer) ViewOrg(ctx context.Context, req *ViewOrgReq) (*Org, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ViewOrg not implemented")
+}
+func (*UnimplementedAuthServiceServer) GetAdminsByOrg(ctx context.Context, req *OrgID) (*OrgMemberships, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetAdminsByOrg not implemented")
+}
+func (*UnimplementedAuthServiceServer) GetOrgIDsByAdmin(ctx context.Context, req *MemberID) (*OrgIDs, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOrgIDsByAdmin not implemented")
+}
+func (*UnimplementedAuthServiceServer) GetOrgMembership(ctx context.Context, req *OrgMembershipReq) (*OrgMembership, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetOrgMembership not implemented")
 }
 
 func RegisterAuthServiceServer(s *grpc.Server, srv AuthServiceServer) {
@@ -4247,6 +5484,60 @@ func _AuthService_Issue_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuthService_Refresh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Token)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).Refresh(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/Refresh",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).Refresh(ctx, req.(*Token))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_RevokeSessions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeSessionsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).RevokeSessions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/RevokeSessions",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).RevokeSessions(ctx, req.(*RevokeSessionsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_RevokeAPIKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RevokeAPIKeysReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).RevokeAPIKeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/RevokeAPIKeys",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).RevokeAPIKeys(ctx, req.(*RevokeAPIKeysReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AuthService_Identify_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Token)
 	if err := dec(in); err != nil {
@@ -4261,6 +5552,24 @@ func _AuthService_Identify_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AuthServiceServer).Identify(ctx, req.(*Token))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_IdentifyRecovery_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Token)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).IdentifyRecovery(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/IdentifyRecovery",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).IdentifyRecovery(ctx, req.(*Token))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -4337,6 +5646,42 @@ func _AuthService_RetrieveRole_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuthService_RetrieveRoles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RetrieveRolesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).RetrieveRoles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/RetrieveRoles",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).RetrieveRoles(ctx, req.(*RetrieveRolesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_UnassignRole_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnassignRoleReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).UnassignRole(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/UnassignRole",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).UnassignRole(ctx, req.(*UnassignRoleReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AuthService_CreateDormantOrgInvite_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateDormantOrgInviteReq)
 	if err := dec(in); err != nil {
@@ -4409,6 +5754,60 @@ func _AuthService_ViewOrg_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuthService_GetAdminsByOrg_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OrgID)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).GetAdminsByOrg(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/GetAdminsByOrg",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).GetAdminsByOrg(ctx, req.(*OrgID))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_GetOrgIDsByAdmin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MemberID)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).GetOrgIDsByAdmin(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/GetOrgIDsByAdmin",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).GetOrgIDsByAdmin(ctx, req.(*MemberID))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AuthService_GetOrgMembership_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OrgMembershipReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).GetOrgMembership(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/protomfx.AuthService/GetOrgMembership",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).GetOrgMembership(ctx, req.(*OrgMembershipReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 var _AuthService_serviceDesc = grpc.ServiceDesc{
 	ServiceName: "protomfx.AuthService",
 	HandlerType: (*AuthServiceServer)(nil),
@@ -4418,8 +5817,24 @@ var _AuthService_serviceDesc = grpc.ServiceDesc{
 			Handler:    _AuthService_Issue_Handler,
 		},
 		{
+			MethodName: "Refresh",
+			Handler:    _AuthService_Refresh_Handler,
+		},
+		{
+			MethodName: "RevokeSessions",
+			Handler:    _AuthService_RevokeSessions_Handler,
+		},
+		{
+			MethodName: "RevokeAPIKeys",
+			Handler:    _AuthService_RevokeAPIKeys_Handler,
+		},
+		{
 			MethodName: "Identify",
 			Handler:    _AuthService_Identify_Handler,
+		},
+		{
+			MethodName: "IdentifyRecovery",
+			Handler:    _AuthService_IdentifyRecovery_Handler,
 		},
 		{
 			MethodName: "Authorize",
@@ -4438,6 +5853,14 @@ var _AuthService_serviceDesc = grpc.ServiceDesc{
 			Handler:    _AuthService_RetrieveRole_Handler,
 		},
 		{
+			MethodName: "RetrieveRoles",
+			Handler:    _AuthService_RetrieveRoles_Handler,
+		},
+		{
+			MethodName: "UnassignRole",
+			Handler:    _AuthService_UnassignRole_Handler,
+		},
+		{
 			MethodName: "CreateDormantOrgInvite",
 			Handler:    _AuthService_CreateDormantOrgInvite_Handler,
 		},
@@ -4453,9 +5876,60 @@ var _AuthService_serviceDesc = grpc.ServiceDesc{
 			MethodName: "ViewOrg",
 			Handler:    _AuthService_ViewOrg_Handler,
 		},
+		{
+			MethodName: "GetAdminsByOrg",
+			Handler:    _AuthService_GetAdminsByOrg_Handler,
+		},
+		{
+			MethodName: "GetOrgIDsByAdmin",
+			Handler:    _AuthService_GetOrgIDsByAdmin_Handler,
+		},
+		{
+			MethodName: "GetOrgMembership",
+			Handler:    _AuthService_GetOrgMembership_Handler,
+		},
 	},
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "pkg/proto/mfx.proto",
+}
+
+func (m *Record) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *Record) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *Record) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if m.Time != 0 {
+		i = encodeVarintMfx(dAtA, i, uint64(m.Time))
+		i--
+		dAtA[i] = 0x10
+	}
+	if len(m.Payload) > 0 {
+		i -= len(m.Payload)
+		copy(dAtA[i:], m.Payload)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Payload)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
 }
 
 func (m *Message) Marshal() (dAtA []byte, err error) {
@@ -4482,29 +5956,36 @@ func (m *Message) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
+	if len(m.Records) > 0 {
+		for iNdEx := len(m.Records) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Records[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintMfx(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x32
+		}
+	}
 	if m.Created != 0 {
 		i = encodeVarintMfx(dAtA, i, uint64(m.Created))
 		i--
-		dAtA[i] = 0x30
+		dAtA[i] = 0x28
 	}
 	if len(m.Protocol) > 0 {
 		i -= len(m.Protocol)
 		copy(dAtA[i:], m.Protocol)
 		i = encodeVarintMfx(dAtA, i, uint64(len(m.Protocol)))
 		i--
-		dAtA[i] = 0x2a
+		dAtA[i] = 0x22
 	}
 	if len(m.ContentType) > 0 {
 		i -= len(m.ContentType)
 		copy(dAtA[i:], m.ContentType)
 		i = encodeVarintMfx(dAtA, i, uint64(len(m.ContentType)))
-		i--
-		dAtA[i] = 0x22
-	}
-	if len(m.Payload) > 0 {
-		i -= len(m.Payload)
-		copy(dAtA[i:], m.Payload)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.Payload)))
 		i--
 		dAtA[i] = 0x1a
 	}
@@ -4515,10 +5996,10 @@ func (m *Message) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x12
 	}
-	if len(m.Publisher) > 0 {
-		i -= len(m.Publisher)
-		copy(dAtA[i:], m.Publisher)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.Publisher)))
+	if len(m.ThingId) > 0 {
+		i -= len(m.ThingId)
+		copy(dAtA[i:], m.ThingId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ThingId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -4561,10 +6042,10 @@ func (m *Command) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x2a
 	}
-	if len(m.RecipientID) > 0 {
-		i -= len(m.RecipientID)
-		copy(dAtA[i:], m.RecipientID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.RecipientID)))
+	if len(m.RecipientId) > 0 {
+		i -= len(m.RecipientId)
+		copy(dAtA[i:], m.RecipientId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.RecipientId)))
 		i--
 		dAtA[i] = 0x22
 	}
@@ -4582,10 +6063,10 @@ func (m *Command) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x12
 	}
-	if len(m.Publisher) > 0 {
-		i -= len(m.Publisher)
-		copy(dAtA[i:], m.Publisher)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.Publisher)))
+	if len(m.ThingId) > 0 {
+		i -= len(m.ThingId)
+		copy(dAtA[i:], m.ThingId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ThingId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -4651,6 +6132,144 @@ func (m *Alarm) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.Subtopic)
 		copy(dAtA[i:], m.Subtopic)
 		i = encodeVarintMfx(dAtA, i, uint64(len(m.Subtopic)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.ThingId) > 0 {
+		i -= len(m.ThingId)
+		copy(dAtA[i:], m.ThingId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ThingId)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *Notification) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *Notification) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *Notification) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.RuleInfo) > 0 {
+		i -= len(m.RuleInfo)
+		copy(dAtA[i:], m.RuleInfo)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.RuleInfo)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.RuleId) > 0 {
+		i -= len(m.RuleId)
+		copy(dAtA[i:], m.RuleId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.RuleId)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if m.Source != nil {
+		{
+			size := m.Source.Size()
+			i -= size
+			if _, err := m.Source.MarshalTo(dAtA[i:]); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *Notification_Alarm) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *Notification_Alarm) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	if m.Alarm != nil {
+		{
+			size, err := m.Alarm.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintMfx(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+func (m *Notification_Message) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *Notification_Message) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	if m.Message != nil {
+		{
+			size, err := m.Message.MarshalToSizedBuffer(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = encodeVarintMfx(dAtA, i, uint64(size))
+		}
+		i--
+		dAtA[i] = 0x12
+	}
+	return len(dAtA) - i, nil
+}
+func (m *Webhook) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *Webhook) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *Webhook) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if m.Created != 0 {
+		i = encodeVarintMfx(dAtA, i, uint64(m.Created))
+		i--
+		dAtA[i] = 0x18
+	}
+	if len(m.Payload) > 0 {
+		i -= len(m.Payload)
+		copy(dAtA[i:], m.Payload)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Payload)))
 		i--
 		dAtA[i] = 0x12
 	}
@@ -4741,10 +6360,10 @@ func (m *PubConfigByKeyRes) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x12
 	}
-	if len(m.PublisherID) > 0 {
-		i -= len(m.PublisherID)
-		copy(dAtA[i:], m.PublisherID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.PublisherID)))
+	if len(m.ThingId) > 0 {
+		i -= len(m.ThingId)
+		copy(dAtA[i:], m.ThingId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ThingId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -5172,6 +6791,76 @@ func (m *OwnerID) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *OrgIDs) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *OrgIDs) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *OrgIDs) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Ids) > 0 {
+		for iNdEx := len(m.Ids) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Ids[iNdEx])
+			copy(dAtA[i:], m.Ids[iNdEx])
+			i = encodeVarintMfx(dAtA, i, uint64(len(m.Ids[iNdEx])))
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *MemberID) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *MemberID) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *MemberID) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Value) > 0 {
+		i -= len(m.Value)
+		copy(dAtA[i:], m.Value)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Value)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
 func (m *Token) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -5230,6 +6919,20 @@ func (m *UserIdentity) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
+	if len(m.ImpersonatorEmail) > 0 {
+		i -= len(m.ImpersonatorEmail)
+		copy(dAtA[i:], m.ImpersonatorEmail)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ImpersonatorEmail)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.ImpersonatorId) > 0 {
+		i -= len(m.ImpersonatorId)
+		copy(dAtA[i:], m.ImpersonatorId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ImpersonatorId)))
+		i--
+		dAtA[i] = 0x1a
+	}
 	if len(m.Email) > 0 {
 		i -= len(m.Email)
 		copy(dAtA[i:], m.Email)
@@ -5271,6 +6974,20 @@ func (m *IssueReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
+	if len(m.ImpersonatorEmail) > 0 {
+		i -= len(m.ImpersonatorEmail)
+		copy(dAtA[i:], m.ImpersonatorEmail)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ImpersonatorEmail)))
+		i--
+		dAtA[i] = 0x2a
+	}
+	if len(m.ImpersonatorId) > 0 {
+		i -= len(m.ImpersonatorId)
+		copy(dAtA[i:], m.ImpersonatorId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ImpersonatorId)))
+		i--
+		dAtA[i] = 0x22
+	}
 	if m.Type != 0 {
 		i = encodeVarintMfx(dAtA, i, uint64(m.Type))
 		i--
@@ -5282,6 +6999,74 @@ func (m *IssueReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i = encodeVarintMfx(dAtA, i, uint64(len(m.Email)))
 		i--
 		dAtA[i] = 0x12
+	}
+	if len(m.Id) > 0 {
+		i -= len(m.Id)
+		copy(dAtA[i:], m.Id)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Id)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *RevokeSessionsReq) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *RevokeSessionsReq) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *RevokeSessionsReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Id) > 0 {
+		i -= len(m.Id)
+		copy(dAtA[i:], m.Id)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Id)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *RevokeAPIKeysReq) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *RevokeAPIKeysReq) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *RevokeAPIKeysReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
 	}
 	if len(m.Id) > 0 {
 		i -= len(m.Id)
@@ -5396,6 +7181,63 @@ func (m *UserAccessReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *UserAccessThingsReq) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *UserAccessThingsReq) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *UserAccessThingsReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Action) > 0 {
+		i -= len(m.Action)
+		copy(dAtA[i:], m.Action)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Action)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.GroupId) > 0 {
+		i -= len(m.GroupId)
+		copy(dAtA[i:], m.GroupId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupId)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if len(m.Ids) > 0 {
+		for iNdEx := len(m.Ids) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Ids[iNdEx])
+			copy(dAtA[i:], m.Ids[iNdEx])
+			i = encodeVarintMfx(dAtA, i, uint64(len(m.Ids[iNdEx])))
+			i--
+			dAtA[i] = 0x12
+		}
+	}
+	if len(m.Token) > 0 {
+		i -= len(m.Token)
+		copy(dAtA[i:], m.Token)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Token)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
 func (m *ThingAccessReq) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -5461,17 +7303,17 @@ func (m *ThingCommandReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
-	if len(m.RecipientID) > 0 {
-		i -= len(m.RecipientID)
-		copy(dAtA[i:], m.RecipientID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.RecipientID)))
+	if len(m.RecipientId) > 0 {
+		i -= len(m.RecipientId)
+		copy(dAtA[i:], m.RecipientId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.RecipientId)))
 		i--
 		dAtA[i] = 0x12
 	}
-	if len(m.PublisherID) > 0 {
-		i -= len(m.PublisherID)
-		copy(dAtA[i:], m.PublisherID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.PublisherID)))
+	if len(m.ThingId) > 0 {
+		i -= len(m.ThingId)
+		copy(dAtA[i:], m.ThingId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ThingId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -5502,17 +7344,17 @@ func (m *ThingGroupCommandReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
-	if len(m.GroupID) > 0 {
-		i -= len(m.GroupID)
-		copy(dAtA[i:], m.GroupID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupID)))
+	if len(m.GroupId) > 0 {
+		i -= len(m.GroupId)
+		copy(dAtA[i:], m.GroupId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupId)))
 		i--
 		dAtA[i] = 0x12
 	}
-	if len(m.PublisherID) > 0 {
-		i -= len(m.PublisherID)
-		copy(dAtA[i:], m.PublisherID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.PublisherID)))
+	if len(m.ThingId) > 0 {
+		i -= len(m.ThingId)
+		copy(dAtA[i:], m.ThingId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ThingId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -5876,6 +7718,158 @@ func (m *RetrieveRoleRes) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *RetrieveRolesReq) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *RetrieveRolesReq) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *RetrieveRolesReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Ids) > 0 {
+		for iNdEx := len(m.Ids) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.Ids[iNdEx])
+			copy(dAtA[i:], m.Ids[iNdEx])
+			i = encodeVarintMfx(dAtA, i, uint64(len(m.Ids[iNdEx])))
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *UserRole) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *UserRole) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *UserRole) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Role) > 0 {
+		i -= len(m.Role)
+		copy(dAtA[i:], m.Role)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Role)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.UserId) > 0 {
+		i -= len(m.UserId)
+		copy(dAtA[i:], m.UserId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.UserId)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *RetrieveRolesRes) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *RetrieveRolesRes) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *RetrieveRolesRes) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Roles) > 0 {
+		for iNdEx := len(m.Roles) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Roles[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintMfx(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *UnassignRoleReq) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *UnassignRoleReq) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *UnassignRoleReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Id) > 0 {
+		i -= len(m.Id)
+		copy(dAtA[i:], m.Id)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Id)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
 func (m *OrgAccessReq) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -5948,10 +7942,10 @@ func (m *GroupInvite) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x12
 	}
-	if len(m.GroupID) > 0 {
-		i -= len(m.GroupID)
-		copy(dAtA[i:], m.GroupID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupID)))
+	if len(m.GroupId) > 0 {
+		i -= len(m.GroupId)
+		copy(dAtA[i:], m.GroupId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -5996,10 +7990,10 @@ func (m *CreateDormantOrgInviteReq) MarshalToSizedBuffer(dAtA []byte) (int, erro
 			dAtA[i] = 0x2a
 		}
 	}
-	if len(m.PlatformInviteID) > 0 {
-		i -= len(m.PlatformInviteID)
-		copy(dAtA[i:], m.PlatformInviteID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.PlatformInviteID)))
+	if len(m.PlatformInviteId) > 0 {
+		i -= len(m.PlatformInviteId)
+		copy(dAtA[i:], m.PlatformInviteId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.PlatformInviteId)))
 		i--
 		dAtA[i] = 0x22
 	}
@@ -6010,10 +8004,10 @@ func (m *CreateDormantOrgInviteReq) MarshalToSizedBuffer(dAtA []byte) (int, erro
 		i--
 		dAtA[i] = 0x1a
 	}
-	if len(m.OrgID) > 0 {
-		i -= len(m.OrgID)
-		copy(dAtA[i:], m.OrgID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgID)))
+	if len(m.OrgId) > 0 {
+		i -= len(m.OrgId)
+		copy(dAtA[i:], m.OrgId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgId)))
 		i--
 		dAtA[i] = 0x12
 	}
@@ -6058,17 +8052,17 @@ func (m *ActivateOrgInviteReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x1a
 	}
-	if len(m.UserID) > 0 {
-		i -= len(m.UserID)
-		copy(dAtA[i:], m.UserID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.UserID)))
+	if len(m.UserId) > 0 {
+		i -= len(m.UserId)
+		copy(dAtA[i:], m.UserId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.UserId)))
 		i--
 		dAtA[i] = 0x12
 	}
-	if len(m.PlatformInviteID) > 0 {
-		i -= len(m.PlatformInviteID)
-		copy(dAtA[i:], m.PlatformInviteID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.PlatformInviteID)))
+	if len(m.PlatformInviteId) > 0 {
+		i -= len(m.PlatformInviteId)
+		copy(dAtA[i:], m.PlatformInviteId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.PlatformInviteId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -6106,17 +8100,17 @@ func (m *GroupMembership) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x1a
 	}
-	if len(m.GroupID) > 0 {
-		i -= len(m.GroupID)
-		copy(dAtA[i:], m.GroupID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupID)))
+	if len(m.GroupId) > 0 {
+		i -= len(m.GroupId)
+		copy(dAtA[i:], m.GroupId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupId)))
 		i--
 		dAtA[i] = 0x12
 	}
-	if len(m.UserID) > 0 {
-		i -= len(m.UserID)
-		copy(dAtA[i:], m.UserID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.UserID)))
+	if len(m.UserId) > 0 {
+		i -= len(m.UserId)
+		copy(dAtA[i:], m.UserId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.UserId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -6164,6 +8158,49 @@ func (m *CreateGroupMembershipsReq) MarshalToSizedBuffer(dAtA []byte) (int, erro
 	return len(dAtA) - i, nil
 }
 
+func (m *RemoveGroupMembershipsByOrgReq) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *RemoveGroupMembershipsByOrgReq) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *RemoveGroupMembershipsByOrgReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.MemberIds) > 0 {
+		for iNdEx := len(m.MemberIds) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.MemberIds[iNdEx])
+			copy(dAtA[i:], m.MemberIds[iNdEx])
+			i = encodeVarintMfx(dAtA, i, uint64(len(m.MemberIds[iNdEx])))
+			i--
+			dAtA[i] = 0x12
+		}
+	}
+	if len(m.OrgId) > 0 {
+		i -= len(m.OrgId)
+		copy(dAtA[i:], m.OrgId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgId)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
 func (m *GetDormantOrgInviteByPlatformInviteReq) Marshal() (dAtA []byte, err error) {
 	size := m.Size()
 	dAtA = make([]byte, size)
@@ -6188,10 +8225,10 @@ func (m *GetDormantOrgInviteByPlatformInviteReq) MarshalToSizedBuffer(dAtA []byt
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
-	if len(m.PlatformInviteID) > 0 {
-		i -= len(m.PlatformInviteID)
-		copy(dAtA[i:], m.PlatformInviteID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.PlatformInviteID)))
+	if len(m.PlatformInviteId) > 0 {
+		i -= len(m.PlatformInviteId)
+		copy(dAtA[i:], m.PlatformInviteId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.PlatformInviteId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -6250,10 +8287,10 @@ func (m *OrgInvite) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x1a
 	}
-	if len(m.OrgID) > 0 {
-		i -= len(m.OrgID)
-		copy(dAtA[i:], m.OrgID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgID)))
+	if len(m.OrgId) > 0 {
+		i -= len(m.OrgId)
+		copy(dAtA[i:], m.OrgId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgId)))
 		i--
 		dAtA[i] = 0x12
 	}
@@ -6291,10 +8328,10 @@ func (m *ViewOrgReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
-	if len(m.OrgID) > 0 {
-		i -= len(m.OrgID)
-		copy(dAtA[i:], m.OrgID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgID)))
+	if len(m.OrgId) > 0 {
+		i -= len(m.OrgId)
+		copy(dAtA[i:], m.OrgId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgId)))
 		i--
 		dAtA[i] = 0x12
 	}
@@ -6339,10 +8376,10 @@ func (m *Org) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x1a
 	}
-	if len(m.OwnerID) > 0 {
-		i -= len(m.OwnerID)
-		copy(dAtA[i:], m.OwnerID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.OwnerID)))
+	if len(m.OwnerId) > 0 {
+		i -= len(m.OwnerId)
+		copy(dAtA[i:], m.OwnerId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.OwnerId)))
 		i--
 		dAtA[i] = 0x12
 	}
@@ -6350,6 +8387,129 @@ func (m *Org) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.Id)
 		copy(dAtA[i:], m.Id)
 		i = encodeVarintMfx(dAtA, i, uint64(len(m.Id)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *OrgMembership) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *OrgMembership) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *OrgMembership) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Role) > 0 {
+		i -= len(m.Role)
+		copy(dAtA[i:], m.Role)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Role)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.MemberId) > 0 {
+		i -= len(m.MemberId)
+		copy(dAtA[i:], m.MemberId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.MemberId)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *OrgMemberships) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *OrgMemberships) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *OrgMemberships) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Memberships) > 0 {
+		for iNdEx := len(m.Memberships) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.Memberships[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintMfx(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *OrgMembershipReq) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *OrgMembershipReq) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *OrgMembershipReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.MemberId) > 0 {
+		i -= len(m.MemberId)
+		copy(dAtA[i:], m.MemberId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.MemberId)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.OrgId) > 0 {
+		i -= len(m.OrgId)
+		copy(dAtA[i:], m.OrgId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -6380,10 +8540,10 @@ func (m *GetGroupReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
-	if len(m.GroupID) > 0 {
-		i -= len(m.GroupID)
-		copy(dAtA[i:], m.GroupID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupID)))
+	if len(m.GroupId) > 0 {
+		i -= len(m.GroupId)
+		copy(dAtA[i:], m.GroupId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.GroupId)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -6421,10 +8581,10 @@ func (m *Group) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x1a
 	}
-	if len(m.OrgID) > 0 {
-		i -= len(m.OrgID)
-		copy(dAtA[i:], m.OrgID)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgID)))
+	if len(m.OrgId) > 0 {
+		i -= len(m.OrgId)
+		copy(dAtA[i:], m.OrgId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.OrgId)))
 		i--
 		dAtA[i] = 0x12
 	}
@@ -6462,12 +8622,33 @@ func (m *ListJSONMessagesReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i -= len(m.XXX_unrecognized)
 		copy(dAtA[i:], m.XXX_unrecognized)
 	}
+	if len(m.KeyValues) > 0 {
+		for iNdEx := len(m.KeyValues) - 1; iNdEx >= 0; iNdEx-- {
+			{
+				size, err := m.KeyValues[iNdEx].MarshalToSizedBuffer(dAtA[:i])
+				if err != nil {
+					return 0, err
+				}
+				i -= size
+				i = encodeVarintMfx(dAtA, i, uint64(size))
+			}
+			i--
+			dAtA[i] = 0x7a
+		}
+	}
+	if len(m.Comparator) > 0 {
+		i -= len(m.Comparator)
+		copy(dAtA[i:], m.Comparator)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Comparator)))
+		i--
+		dAtA[i] = 0x72
+	}
 	if len(m.Dir) > 0 {
 		i -= len(m.Dir)
 		copy(dAtA[i:], m.Dir)
 		i = encodeVarintMfx(dAtA, i, uint64(len(m.Dir)))
 		i--
-		dAtA[i] = 0x72
+		dAtA[i] = 0x6a
 	}
 	if len(m.AggFields) > 0 {
 		for iNdEx := len(m.AggFields) - 1; iNdEx >= 0; iNdEx-- {
@@ -6475,7 +8656,7 @@ func (m *ListJSONMessagesReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 			copy(dAtA[i:], m.AggFields[iNdEx])
 			i = encodeVarintMfx(dAtA, i, uint64(len(m.AggFields[iNdEx])))
 			i--
-			dAtA[i] = 0x6a
+			dAtA[i] = 0x62
 		}
 	}
 	if len(m.AggType) > 0 {
@@ -6483,24 +8664,17 @@ func (m *ListJSONMessagesReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		copy(dAtA[i:], m.AggType)
 		i = encodeVarintMfx(dAtA, i, uint64(len(m.AggType)))
 		i--
-		dAtA[i] = 0x62
+		dAtA[i] = 0x5a
 	}
 	if m.AggValue != 0 {
 		i = encodeVarintMfx(dAtA, i, uint64(m.AggValue))
 		i--
-		dAtA[i] = 0x58
+		dAtA[i] = 0x50
 	}
 	if len(m.AggInterval) > 0 {
 		i -= len(m.AggInterval)
 		copy(dAtA[i:], m.AggInterval)
 		i = encodeVarintMfx(dAtA, i, uint64(len(m.AggInterval)))
-		i--
-		dAtA[i] = 0x52
-	}
-	if len(m.Filter) > 0 {
-		i -= len(m.Filter)
-		copy(dAtA[i:], m.Filter)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.Filter)))
 		i--
 		dAtA[i] = 0x4a
 	}
@@ -6521,10 +8695,10 @@ func (m *ListJSONMessagesReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x32
 	}
-	if len(m.Publisher) > 0 {
-		i -= len(m.Publisher)
-		copy(dAtA[i:], m.Publisher)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.Publisher)))
+	if len(m.ThingId) > 0 {
+		i -= len(m.ThingId)
+		copy(dAtA[i:], m.ThingId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ThingId)))
 		i--
 		dAtA[i] = 0x2a
 	}
@@ -6554,6 +8728,47 @@ func (m *ListJSONMessagesReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 			i -= size
 			i = encodeVarintMfx(dAtA, i, uint64(size))
 		}
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *KeyValue) Marshal() (dAtA []byte, err error) {
+	size := m.Size()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBuffer(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *KeyValue) MarshalTo(dAtA []byte) (int, error) {
+	size := m.Size()
+	return m.MarshalToSizedBuffer(dAtA[:size])
+}
+
+func (m *KeyValue) MarshalToSizedBuffer(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.XXX_unrecognized != nil {
+		i -= len(m.XXX_unrecognized)
+		copy(dAtA[i:], m.XXX_unrecognized)
+	}
+	if len(m.Value) > 0 {
+		i -= len(m.Value)
+		copy(dAtA[i:], m.Value)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Value)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if len(m.Key) > 0 {
+		i -= len(m.Key)
+		copy(dAtA[i:], m.Key)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.Key)))
 		i--
 		dAtA[i] = 0xa
 	}
@@ -6734,10 +8949,10 @@ func (m *ListSenMLMessagesReq) MarshalToSizedBuffer(dAtA []byte) (int, error) {
 		i--
 		dAtA[i] = 0x32
 	}
-	if len(m.Publisher) > 0 {
-		i -= len(m.Publisher)
-		copy(dAtA[i:], m.Publisher)
-		i = encodeVarintMfx(dAtA, i, uint64(len(m.Publisher)))
+	if len(m.ThingId) > 0 {
+		i -= len(m.ThingId)
+		copy(dAtA[i:], m.ThingId)
+		i = encodeVarintMfx(dAtA, i, uint64(len(m.ThingId)))
 		i--
 		dAtA[i] = 0x2a
 	}
@@ -6830,21 +9045,36 @@ func encodeVarintMfx(dAtA []byte, offset int, v uint64) int {
 	dAtA[offset] = uint8(v)
 	return base
 }
+func (m *Record) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Payload)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.Time != 0 {
+		n += 1 + sovMfx(uint64(m.Time))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
 func (m *Message) Size() (n int) {
 	if m == nil {
 		return 0
 	}
 	var l int
 	_ = l
-	l = len(m.Publisher)
+	l = len(m.ThingId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
 	l = len(m.Subtopic)
-	if l > 0 {
-		n += 1 + l + sovMfx(uint64(l))
-	}
-	l = len(m.Payload)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -6859,6 +9089,12 @@ func (m *Message) Size() (n int) {
 	if m.Created != 0 {
 		n += 1 + sovMfx(uint64(m.Created))
 	}
+	if len(m.Records) > 0 {
+		for _, e := range m.Records {
+			l = e.Size()
+			n += 1 + l + sovMfx(uint64(l))
+		}
+	}
 	if m.XXX_unrecognized != nil {
 		n += len(m.XXX_unrecognized)
 	}
@@ -6871,7 +9107,7 @@ func (m *Command) Size() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.Publisher)
+	l = len(m.ThingId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -6883,7 +9119,7 @@ func (m *Command) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.RecipientID)
+	l = len(m.RecipientId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -6938,6 +9174,76 @@ func (m *Alarm) Size() (n int) {
 	return n
 }
 
+func (m *Notification) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Source != nil {
+		n += m.Source.Size()
+	}
+	l = len(m.RuleId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.RuleInfo)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *Notification_Alarm) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Alarm != nil {
+		l = m.Alarm.Size()
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	return n
+}
+func (m *Notification_Message) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Message != nil {
+		l = m.Message.Size()
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	return n
+}
+func (m *Webhook) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.ThingId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.Payload)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.Created != 0 {
+		n += 1 + sovMfx(uint64(m.Created))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
 func (m *ThingKey) Size() (n int) {
 	if m == nil {
 		return 0
@@ -6964,7 +9270,7 @@ func (m *PubConfigByKeyRes) Size() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.PublisherID)
+	l = len(m.ThingId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7173,6 +9479,40 @@ func (m *OwnerID) Size() (n int) {
 	return n
 }
 
+func (m *OrgIDs) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Ids) > 0 {
+		for _, s := range m.Ids {
+			l = len(s)
+			n += 1 + l + sovMfx(uint64(l))
+		}
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *MemberID) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Value)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
 func (m *Token) Size() (n int) {
 	if m == nil {
 		return 0
@@ -7203,6 +9543,14 @@ func (m *UserIdentity) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
+	l = len(m.ImpersonatorId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.ImpersonatorEmail)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
 	if m.XXX_unrecognized != nil {
 		n += len(m.XXX_unrecognized)
 	}
@@ -7225,6 +9573,46 @@ func (m *IssueReq) Size() (n int) {
 	}
 	if m.Type != 0 {
 		n += 1 + sovMfx(uint64(m.Type))
+	}
+	l = len(m.ImpersonatorId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.ImpersonatorEmail)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *RevokeSessionsReq) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Id)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *RevokeAPIKeysReq) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Id)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
 	}
 	if m.XXX_unrecognized != nil {
 		n += len(m.XXX_unrecognized)
@@ -7284,6 +9672,36 @@ func (m *UserAccessReq) Size() (n int) {
 	return n
 }
 
+func (m *UserAccessThingsReq) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Token)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if len(m.Ids) > 0 {
+		for _, s := range m.Ids {
+			l = len(s)
+			n += 1 + l + sovMfx(uint64(l))
+		}
+	}
+	l = len(m.GroupId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.Action)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
 func (m *ThingAccessReq) Size() (n int) {
 	if m == nil {
 		return 0
@@ -7310,11 +9728,11 @@ func (m *ThingCommandReq) Size() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.PublisherID)
+	l = len(m.ThingId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.RecipientID)
+	l = len(m.RecipientId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7330,11 +9748,11 @@ func (m *ThingGroupCommandReq) Size() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.PublisherID)
+	l = len(m.ThingId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.GroupID)
+	l = len(m.GroupId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7515,6 +9933,78 @@ func (m *RetrieveRoleRes) Size() (n int) {
 	return n
 }
 
+func (m *RetrieveRolesReq) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Ids) > 0 {
+		for _, s := range m.Ids {
+			l = len(s)
+			n += 1 + l + sovMfx(uint64(l))
+		}
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *UserRole) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.UserId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.Role)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *RetrieveRolesRes) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Roles) > 0 {
+		for _, e := range m.Roles {
+			l = e.Size()
+			n += 1 + l + sovMfx(uint64(l))
+		}
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *UnassignRoleReq) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Id)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
 func (m *OrgAccessReq) Size() (n int) {
 	if m == nil {
 		return 0
@@ -7541,7 +10031,7 @@ func (m *GroupInvite) Size() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.GroupID)
+	l = len(m.GroupId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7565,7 +10055,7 @@ func (m *CreateDormantOrgInviteReq) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.OrgID)
+	l = len(m.OrgId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7573,7 +10063,7 @@ func (m *CreateDormantOrgInviteReq) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.PlatformInviteID)
+	l = len(m.PlatformInviteId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7595,11 +10085,11 @@ func (m *ActivateOrgInviteReq) Size() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.PlatformInviteID)
+	l = len(m.PlatformInviteId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.UserID)
+	l = len(m.UserId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7619,11 +10109,11 @@ func (m *GroupMembership) Size() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.UserID)
+	l = len(m.UserId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.GroupID)
+	l = len(m.GroupId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7655,13 +10145,35 @@ func (m *CreateGroupMembershipsReq) Size() (n int) {
 	return n
 }
 
+func (m *RemoveGroupMembershipsByOrgReq) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.OrgId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if len(m.MemberIds) > 0 {
+		for _, s := range m.MemberIds {
+			l = len(s)
+			n += 1 + l + sovMfx(uint64(l))
+		}
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
 func (m *GetDormantOrgInviteByPlatformInviteReq) Size() (n int) {
 	if m == nil {
 		return 0
 	}
 	var l int
 	_ = l
-	l = len(m.PlatformInviteID)
+	l = len(m.PlatformInviteId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7681,7 +10193,7 @@ func (m *OrgInvite) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.OrgID)
+	l = len(m.OrgId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7715,7 +10227,7 @@ func (m *ViewOrgReq) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.OrgID)
+	l = len(m.OrgId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7735,11 +10247,69 @@ func (m *Org) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.OwnerID)
+	l = len(m.OwnerId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
 	l = len(m.Name)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *OrgMembership) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.MemberId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.Role)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *OrgMemberships) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Memberships) > 0 {
+		for _, e := range m.Memberships {
+			l = e.Size()
+			n += 1 + l + sovMfx(uint64(l))
+		}
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *OrgMembershipReq) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.OrgId)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.MemberId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7755,7 +10325,7 @@ func (m *GetGroupReq) Size() (n int) {
 	}
 	var l int
 	_ = l
-	l = len(m.GroupID)
+	l = len(m.GroupId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7775,7 +10345,7 @@ func (m *Group) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.OrgID)
+	l = len(m.OrgId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7809,7 +10379,7 @@ func (m *ListJSONMessagesReq) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.Publisher)
+	l = len(m.ThingId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7822,10 +10392,6 @@ func (m *ListJSONMessagesReq) Size() (n int) {
 	}
 	if m.To != 0 {
 		n += 1 + sovMfx(uint64(m.To))
-	}
-	l = len(m.Filter)
-	if l > 0 {
-		n += 1 + l + sovMfx(uint64(l))
 	}
 	l = len(m.AggInterval)
 	if l > 0 {
@@ -7845,6 +10411,36 @@ func (m *ListJSONMessagesReq) Size() (n int) {
 		}
 	}
 	l = len(m.Dir)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.Comparator)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	if len(m.KeyValues) > 0 {
+		for _, e := range m.KeyValues {
+			l = e.Size()
+			n += 1 + l + sovMfx(uint64(l))
+		}
+	}
+	if m.XXX_unrecognized != nil {
+		n += len(m.XXX_unrecognized)
+	}
+	return n
+}
+
+func (m *KeyValue) Size() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Key)
+	if l > 0 {
+		n += 1 + l + sovMfx(uint64(l))
+	}
+	l = len(m.Value)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7895,7 +10491,7 @@ func (m *ListSenMLMessagesReq) Size() (n int) {
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
-	l = len(m.Publisher)
+	l = len(m.ThingId)
 	if l > 0 {
 		n += 1 + l + sovMfx(uint64(l))
 	}
@@ -7985,6 +10581,110 @@ func sovMfx(x uint64) (n int) {
 func sozMfx(x uint64) (n int) {
 	return sovMfx(uint64((x << 1) ^ uint64((int64(x) >> 63))))
 }
+func (m *Record) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: Record: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: Record: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Payload", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Payload = append(m.Payload[:0], dAtA[iNdEx:postIndex]...)
+			if m.Payload == nil {
+				m.Payload = []byte{}
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Time", wireType)
+			}
+			m.Time = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Time |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
 func (m *Message) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -8016,7 +10716,7 @@ func (m *Message) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Publisher", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field ThingId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -8044,7 +10744,7 @@ func (m *Message) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Publisher = string(dAtA[iNdEx:postIndex])
+			m.ThingId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
@@ -8080,40 +10780,6 @@ func (m *Message) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 3:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Payload", wireType)
-			}
-			var byteLen int
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowMfx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				byteLen |= int(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			if byteLen < 0 {
-				return ErrInvalidLengthMfx
-			}
-			postIndex := iNdEx + byteLen
-			if postIndex < 0 {
-				return ErrInvalidLengthMfx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Payload = append(m.Payload[:0], dAtA[iNdEx:postIndex]...)
-			if m.Payload == nil {
-				m.Payload = []byte{}
-			}
-			iNdEx = postIndex
-		case 4:
-			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ContentType", wireType)
 			}
 			var stringLen uint64
@@ -8144,7 +10810,7 @@ func (m *Message) Unmarshal(dAtA []byte) error {
 			}
 			m.ContentType = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 5:
+		case 4:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Protocol", wireType)
 			}
@@ -8176,7 +10842,7 @@ func (m *Message) Unmarshal(dAtA []byte) error {
 			}
 			m.Protocol = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 6:
+		case 5:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Created", wireType)
 			}
@@ -8195,6 +10861,40 @@ func (m *Message) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
+		case 6:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Records", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Records = append(m.Records, &Record{})
+			if err := m.Records[len(m.Records)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipMfx(dAtA[iNdEx:])
@@ -8248,7 +10948,7 @@ func (m *Command) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Publisher", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field ThingId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -8276,7 +10976,7 @@ func (m *Command) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Publisher = string(dAtA[iNdEx:postIndex])
+			m.ThingId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
@@ -8346,7 +11046,7 @@ func (m *Command) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 4:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field RecipientID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field RecipientId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -8374,7 +11074,7 @@ func (m *Command) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.RecipientID = string(dAtA[iNdEx:postIndex])
+			m.RecipientId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 5:
 			if wireType != 2 {
@@ -8700,6 +11400,329 @@ func (m *Alarm) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
+func (m *Notification) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: Notification: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: Notification: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Alarm", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			v := &Alarm{}
+			if err := v.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			m.Source = &Notification_Alarm{v}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Message", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			v := &Message{}
+			if err := v.Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			m.Source = &Notification_Message{v}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RuleId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.RuleId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RuleInfo", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.RuleInfo = append(m.RuleInfo[:0], dAtA[iNdEx:postIndex]...)
+			if m.RuleInfo == nil {
+				m.RuleInfo = []byte{}
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *Webhook) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: Webhook: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: Webhook: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ThingId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ThingId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Payload", wireType)
+			}
+			var byteLen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				byteLen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if byteLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + byteLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Payload = append(m.Payload[:0], dAtA[iNdEx:postIndex]...)
+			if m.Payload == nil {
+				m.Payload = []byte{}
+			}
+			iNdEx = postIndex
+		case 3:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Created", wireType)
+			}
+			m.Created = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Created |= int64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
 func (m *ThingKey) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -8846,7 +11869,7 @@ func (m *PubConfigByKeyRes) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field PublisherID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field ThingId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -8874,7 +11897,7 @@ func (m *PubConfigByKeyRes) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.PublisherID = string(dAtA[iNdEx:postIndex])
+			m.ThingId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
@@ -9992,6 +13015,172 @@ func (m *OwnerID) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
+func (m *OrgIDs) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: OrgIDs: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: OrgIDs: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Ids", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Ids = append(m.Ids, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *MemberID) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: MemberID: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: MemberID: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Value", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Value = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
 func (m *Token) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -10168,6 +13357,70 @@ func (m *UserIdentity) Unmarshal(dAtA []byte) error {
 			}
 			m.Email = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ImpersonatorId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ImpersonatorId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ImpersonatorEmail", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ImpersonatorEmail = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipMfx(dAtA[iNdEx:])
@@ -10302,6 +13555,236 @@ func (m *IssueReq) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ImpersonatorId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ImpersonatorId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ImpersonatorEmail", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ImpersonatorEmail = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *RevokeSessionsReq) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: RevokeSessionsReq: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: RevokeSessionsReq: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Id = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *RevokeAPIKeysReq) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: RevokeAPIKeysReq: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: RevokeAPIKeysReq: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Id = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := skipMfx(dAtA[iNdEx:])
@@ -10650,6 +14133,185 @@ func (m *UserAccessReq) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
+func (m *UserAccessThingsReq) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: UserAccessThingsReq: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: UserAccessThingsReq: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Token", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Token = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Ids", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Ids = append(m.Ids, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field GroupId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.GroupId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Action", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Action = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
 func (m *ThingAccessReq) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -10796,7 +14458,7 @@ func (m *ThingCommandReq) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field PublisherID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field ThingId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -10824,11 +14486,11 @@ func (m *ThingCommandReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.PublisherID = string(dAtA[iNdEx:postIndex])
+			m.ThingId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field RecipientID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field RecipientId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -10856,7 +14518,7 @@ func (m *ThingCommandReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.RecipientID = string(dAtA[iNdEx:postIndex])
+			m.RecipientId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -10911,7 +14573,7 @@ func (m *ThingGroupCommandReq) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field PublisherID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field ThingId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -10939,11 +14601,11 @@ func (m *ThingGroupCommandReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.PublisherID = string(dAtA[iNdEx:postIndex])
+			m.ThingId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field GroupID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field GroupId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -10971,7 +14633,7 @@ func (m *ThingGroupCommandReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.GroupID = string(dAtA[iNdEx:postIndex])
+			m.GroupId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -11950,6 +15612,372 @@ func (m *RetrieveRoleRes) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
+func (m *RetrieveRolesReq) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: RetrieveRolesReq: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: RetrieveRolesReq: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Ids", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Ids = append(m.Ids, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *UserRole) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: UserRole: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: UserRole: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field UserId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.UserId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Role", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Role = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *RetrieveRolesRes) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: RetrieveRolesRes: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: RetrieveRolesRes: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Roles", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Roles = append(m.Roles, &UserRole{})
+			if err := m.Roles[len(m.Roles)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *UnassignRoleReq) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: UnassignRoleReq: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: UnassignRoleReq: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Id", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Id = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
 func (m *OrgAccessReq) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -12096,7 +16124,7 @@ func (m *GroupInvite) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field GroupID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field GroupId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12124,7 +16152,7 @@ func (m *GroupInvite) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.GroupID = string(dAtA[iNdEx:postIndex])
+			m.GroupId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
@@ -12243,7 +16271,7 @@ func (m *CreateDormantOrgInviteReq) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field OrgID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field OrgId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12271,7 +16299,7 @@ func (m *CreateDormantOrgInviteReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.OrgID = string(dAtA[iNdEx:postIndex])
+			m.OrgId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 3:
 			if wireType != 2 {
@@ -12307,7 +16335,7 @@ func (m *CreateDormantOrgInviteReq) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 4:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field PlatformInviteID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field PlatformInviteId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12335,7 +16363,7 @@ func (m *CreateDormantOrgInviteReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.PlatformInviteID = string(dAtA[iNdEx:postIndex])
+			m.PlatformInviteId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 5:
 			if wireType != 2 {
@@ -12424,7 +16452,7 @@ func (m *ActivateOrgInviteReq) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field PlatformInviteID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field PlatformInviteId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12452,11 +16480,11 @@ func (m *ActivateOrgInviteReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.PlatformInviteID = string(dAtA[iNdEx:postIndex])
+			m.PlatformInviteId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field UserID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field UserId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12484,7 +16512,7 @@ func (m *ActivateOrgInviteReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.UserID = string(dAtA[iNdEx:postIndex])
+			m.UserId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 3:
 			if wireType != 2 {
@@ -12571,7 +16599,7 @@ func (m *GroupMembership) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field UserID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field UserId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12599,11 +16627,11 @@ func (m *GroupMembership) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.UserID = string(dAtA[iNdEx:postIndex])
+			m.UserId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field GroupID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field GroupId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12631,7 +16659,7 @@ func (m *GroupMembership) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.GroupID = string(dAtA[iNdEx:postIndex])
+			m.GroupId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 3:
 			if wireType != 2 {
@@ -12772,6 +16800,121 @@ func (m *CreateGroupMembershipsReq) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
+func (m *RemoveGroupMembershipsByOrgReq) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: RemoveGroupMembershipsByOrgReq: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: RemoveGroupMembershipsByOrgReq: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field OrgId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.OrgId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MemberIds", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.MemberIds = append(m.MemberIds, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
 func (m *GetDormantOrgInviteByPlatformInviteReq) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -12803,7 +16946,7 @@ func (m *GetDormantOrgInviteByPlatformInviteReq) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field PlatformInviteID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field PlatformInviteId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12831,7 +16974,7 @@ func (m *GetDormantOrgInviteByPlatformInviteReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.PlatformInviteID = string(dAtA[iNdEx:postIndex])
+			m.PlatformInviteId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -12918,7 +17061,7 @@ func (m *OrgInvite) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field OrgID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field OrgId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -12946,7 +17089,7 @@ func (m *OrgInvite) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.OrgID = string(dAtA[iNdEx:postIndex])
+			m.OrgId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 3:
 			if wireType != 2 {
@@ -13131,7 +17274,7 @@ func (m *ViewOrgReq) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field OrgID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field OrgId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -13159,7 +17302,7 @@ func (m *ViewOrgReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.OrgID = string(dAtA[iNdEx:postIndex])
+			m.OrgId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -13246,7 +17389,7 @@ func (m *Org) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field OwnerID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field OwnerId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -13274,7 +17417,7 @@ func (m *Org) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.OwnerID = string(dAtA[iNdEx:postIndex])
+			m.OwnerId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 3:
 			if wireType != 2 {
@@ -13330,6 +17473,321 @@ func (m *Org) Unmarshal(dAtA []byte) error {
 	}
 	return nil
 }
+func (m *OrgMembership) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: OrgMembership: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: OrgMembership: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MemberId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.MemberId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Role", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Role = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *OrgMemberships) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: OrgMemberships: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: OrgMemberships: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Memberships", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Memberships = append(m.Memberships, &OrgMembership{})
+			if err := m.Memberships[len(m.Memberships)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *OrgMembershipReq) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: OrgMembershipReq: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: OrgMembershipReq: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field OrgId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.OrgId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field MemberId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.MemberId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
 func (m *GetGroupReq) Unmarshal(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
@@ -13361,7 +17819,7 @@ func (m *GetGroupReq) Unmarshal(dAtA []byte) error {
 		switch fieldNum {
 		case 1:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field GroupID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field GroupId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -13389,7 +17847,7 @@ func (m *GetGroupReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.GroupID = string(dAtA[iNdEx:postIndex])
+			m.GroupId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -13476,7 +17934,7 @@ func (m *Group) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field OrgID", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field OrgId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -13504,7 +17962,7 @@ func (m *Group) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.OrgID = string(dAtA[iNdEx:postIndex])
+			m.OrgId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 3:
 			if wireType != 2 {
@@ -13697,7 +18155,7 @@ func (m *ListJSONMessagesReq) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 5:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Publisher", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field ThingId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -13725,7 +18183,7 @@ func (m *ListJSONMessagesReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Publisher = string(dAtA[iNdEx:postIndex])
+			m.ThingId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 6:
 			if wireType != 2 {
@@ -13799,38 +18257,6 @@ func (m *ListJSONMessagesReq) Unmarshal(dAtA []byte) error {
 			}
 		case 9:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Filter", wireType)
-			}
-			var stringLen uint64
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return ErrIntOverflowMfx
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				stringLen |= uint64(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-			intStringLen := int(stringLen)
-			if intStringLen < 0 {
-				return ErrInvalidLengthMfx
-			}
-			postIndex := iNdEx + intStringLen
-			if postIndex < 0 {
-				return ErrInvalidLengthMfx
-			}
-			if postIndex > l {
-				return io.ErrUnexpectedEOF
-			}
-			m.Filter = string(dAtA[iNdEx:postIndex])
-			iNdEx = postIndex
-		case 10:
-			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field AggInterval", wireType)
 			}
 			var stringLen uint64
@@ -13861,7 +18287,7 @@ func (m *ListJSONMessagesReq) Unmarshal(dAtA []byte) error {
 			}
 			m.AggInterval = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 11:
+		case 10:
 			if wireType != 0 {
 				return fmt.Errorf("proto: wrong wireType = %d for field AggValue", wireType)
 			}
@@ -13880,7 +18306,7 @@ func (m *ListJSONMessagesReq) Unmarshal(dAtA []byte) error {
 					break
 				}
 			}
-		case 12:
+		case 11:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field AggType", wireType)
 			}
@@ -13912,7 +18338,7 @@ func (m *ListJSONMessagesReq) Unmarshal(dAtA []byte) error {
 			}
 			m.AggType = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
-		case 13:
+		case 12:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field AggFields", wireType)
 			}
@@ -13944,7 +18370,7 @@ func (m *ListJSONMessagesReq) Unmarshal(dAtA []byte) error {
 			}
 			m.AggFields = append(m.AggFields, string(dAtA[iNdEx:postIndex]))
 			iNdEx = postIndex
-		case 14:
+		case 13:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field Dir", wireType)
 			}
@@ -13975,6 +18401,187 @@ func (m *ListJSONMessagesReq) Unmarshal(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Dir = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 14:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Comparator", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Comparator = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 15:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field KeyValues", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.KeyValues = append(m.KeyValues, &KeyValue{})
+			if err := m.KeyValues[len(m.KeyValues)-1].Unmarshal(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := skipMfx(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.XXX_unrecognized = append(m.XXX_unrecognized, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *KeyValue) Unmarshal(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return ErrIntOverflowMfx
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: KeyValue: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: KeyValue: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Key", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Key = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Value", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return ErrIntOverflowMfx
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return ErrInvalidLengthMfx
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return ErrInvalidLengthMfx
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Value = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -14239,7 +18846,7 @@ func (m *ListSenMLMessagesReq) Unmarshal(dAtA []byte) error {
 			iNdEx = postIndex
 		case 5:
 			if wireType != 2 {
-				return fmt.Errorf("proto: wrong wireType = %d for field Publisher", wireType)
+				return fmt.Errorf("proto: wrong wireType = %d for field ThingId", wireType)
 			}
 			var stringLen uint64
 			for shift := uint(0); ; shift += 7 {
@@ -14267,7 +18874,7 @@ func (m *ListSenMLMessagesReq) Unmarshal(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Publisher = string(dAtA[iNdEx:postIndex])
+			m.ThingId = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		case 6:
 			if wireType != 2 {

@@ -41,7 +41,7 @@ func (svc thingsServiceMock) GetPubConfigByKey(_ context.Context, key domain.Thi
 	}
 
 	return domain.PubConfigInfo{
-		PublisherID: th.ID,
+		ThingID: th.ID,
 	}, nil
 }
 
@@ -60,6 +60,30 @@ func (svc thingsServiceMock) CanUserAccessThing(_ context.Context, req domain.Us
 	}
 
 	return errors.ErrAuthorization
+}
+
+func (svc thingsServiceMock) CanUserAccessThings(_ context.Context, req domain.UserAccessThingsReq) error {
+	gr, ok := svc.groups[req.Token]
+	if !ok {
+		return errors.ErrAuthentication
+	}
+
+	if req.GroupID != "" && req.GroupID != gr.ID {
+		return errors.ErrAuthorization
+	}
+
+	for _, id := range req.IDs {
+		th, ok := svc.things[id]
+		if !ok {
+			return errors.ErrAuthorization
+		}
+
+		if th.GroupID != gr.ID {
+			return errors.ErrAuthorization
+		}
+	}
+
+	return nil
 }
 
 func (svc thingsServiceMock) CanUserAccessProfile(_ context.Context, req domain.UserAccessReq) error {
@@ -101,7 +125,7 @@ func (svc thingsServiceMock) CanThingAccessGroup(_ context.Context, req domain.T
 }
 
 func (svc thingsServiceMock) CanThingCommand(_ context.Context, req domain.ThingCommandReq) error {
-	publisher, ok := svc.things[req.PublisherID]
+	thing, ok := svc.things[req.ThingID]
 	if !ok {
 		return errors.ErrAuthentication
 	}
@@ -111,24 +135,24 @@ func (svc thingsServiceMock) CanThingCommand(_ context.Context, req domain.Thing
 		return errors.ErrAuthentication
 	}
 
-	if publisher.GroupID != recipient.GroupID {
+	if thing.GroupID != recipient.GroupID {
 		return errors.ErrAuthorization
 	}
 
-	return things.CanCommand(publisher.Type, recipient.Type)
+	return things.CanCommand(thing.Type, recipient.Type)
 }
 
 func (svc thingsServiceMock) CanThingGroupCommand(_ context.Context, req domain.ThingGroupCommandReq) error {
-	publisher, ok := svc.things[req.PublisherID]
+	thing, ok := svc.things[req.ThingID]
 	if !ok {
 		return errors.ErrAuthentication
 	}
 
-	if publisher.GroupID != req.GroupID {
+	if thing.GroupID != req.GroupID {
 		return errors.ErrAuthorization
 	}
 
-	return things.CanGroupCommand(publisher.Type)
+	return things.CanGroupCommand(thing.Type)
 }
 
 func (svc thingsServiceMock) Identify(_ context.Context, key domain.ThingKey) (string, error) {
@@ -180,6 +204,10 @@ func (svc thingsServiceMock) GetThingIDsByProfile(_ context.Context, profileID s
 }
 
 func (svc thingsServiceMock) CreateGroupMemberships(_ context.Context, _ ...domain.GroupMembership) error {
+	return nil
+}
+
+func (svc thingsServiceMock) RemoveGroupMembershipsByOrg(_ context.Context, _ string, _ ...string) error {
 	return nil
 }
 

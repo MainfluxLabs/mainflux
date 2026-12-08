@@ -3,6 +3,7 @@ package postgres
 import (
 	"fmt"
 
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/jmoiron/sqlx"
 	migrate "github.com/rubenv/sql-migrate"
@@ -43,7 +44,7 @@ func migrateDB(db *sqlx.DB) error {
 	migrations := &migrate.MemoryMigrationSource{
 		Migrations: []*migrate.Migration{
 			{
-				Id: "filestore_1",
+				Id: "filestore_01",
 				Up: []string{
 					`CREATE TABLE IF NOT EXISTS things_files (
 							file_name   VARCHAR(1024) NOT NULL,
@@ -70,7 +71,7 @@ func migrateDB(db *sqlx.DB) error {
 				},
 			},
 			{
-				Id: "filestore_2",
+				Id: "filestore_02",
 				Up: []string{
 					`ALTER TABLE things_files ADD COLUMN group_id UUID;`,
 				},
@@ -78,8 +79,37 @@ func migrateDB(db *sqlx.DB) error {
 					`ALTER TABLE things_files DROP COLUMN group_id`,
 				},
 			},
+			{
+				Id: "filestore_03",
+				Up: []string{
+					`ALTER TABLE groups_files ADD COLUMN checksum TEXT NOT NULL DEFAULT '';`,
+					`ALTER TABLE things_files ADD COLUMN checksum TEXT NOT NULL DEFAULT '';`,
+					`CREATE INDEX IF NOT EXISTS idx_things_files_group_id ON things_files (group_id);`,
+				},
+				Down: []string{
+					`DROP INDEX IF EXISTS idx_things_files_group_id`,
+					`ALTER TABLE things_files DROP COLUMN checksum`,
+					`ALTER TABLE groups_files DROP COLUMN checksum`,
+				},
+			},
+			{
+				Id: "filestore_04",
+				Up: []string{
+					`ALTER TABLE groups_files ADD COLUMN size BIGINT NOT NULL DEFAULT 0;`,
+					`ALTER TABLE things_files ADD COLUMN size BIGINT NOT NULL DEFAULT 0;`,
+				},
+				Down: []string{
+					`ALTER TABLE things_files DROP COLUMN size`,
+					`ALTER TABLE groups_files DROP COLUMN size`,
+				},
+			},
 		},
 	}
+
+	if err := dbutil.PadMigrationIDs(db.DB, migrations.Migrations); err != nil {
+		return err
+	}
+
 	_, err := migrate.Exec(db.DB, "postgres", migrations, migrate.Up)
 	return err
 }

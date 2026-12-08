@@ -46,6 +46,11 @@ func (req createOrgInviteReq) validate() error {
 		return errors.ErrMalformedEntity
 	}
 
+	// Org admins hold their group roles through their org role.
+	if req.Role == auth.Admin && len(req.GroupInvites) > 0 {
+		return errors.ErrMalformedEntity
+	}
+
 	for _, gi := range req.GroupInvites {
 		if err := apiutil.ValidateOrgInviteeRole(gi.MemberRole); err != nil {
 			return err
@@ -105,7 +110,7 @@ func (req listOrgInvitesByUserReq) validate() error {
 		return apiutil.ErrMissingUserID
 	}
 
-	return api.ValidatePageMetadata(req.pm, maxLimitSize, maxNameSize)
+	return api.ValidatePageMetadata(req.pm, maxLimitSize, maxNameSize, auth.OrgInviteOrderFields)
 }
 
 type listOrgInvitesByOrgReq struct {
@@ -123,5 +128,5 @@ func (req listOrgInvitesByOrgReq) validate() error {
 		return apiutil.ErrMissingOrgID
 	}
 
-	return api.ValidatePageMetadata(req.pm, maxLimitSize, maxNameSize)
+	return api.ValidatePageMetadata(req.pm, maxLimitSize, maxNameSize, auth.OrgInviteOrderFields)
 }

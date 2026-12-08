@@ -64,6 +64,29 @@ func (kr repo) Remove(ctx context.Context, issuerID, id string) error {
 		ID:       id,
 		IssuerID: issuerID,
 	}
+	res, err := kr.db.NamedExecContext(ctx, q, key)
+	if err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	cnt, err := res.RowsAffected()
+	if err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	if cnt != 1 {
+		return dbutil.ErrNotFound
+	}
+
+	return nil
+}
+
+func (kr repo) RemoveAPIKeys(ctx context.Context, issuerID string) error {
+	q := `DELETE FROM keys WHERE issuer_id = :issuer_id AND type = :type`
+	key := dbKey{
+		IssuerID: issuerID,
+		Type:     auth.APIKey,
+	}
 	if _, err := kr.db.NamedExecContext(ctx, q, key); err != nil {
 		return errors.Wrap(dbutil.ErrRemoveEntity, err)
 	}
@@ -72,7 +95,7 @@ func (kr repo) Remove(ctx context.Context, issuerID, id string) error {
 }
 
 func (kr repo) RetrieveAPIKeys(ctx context.Context, issuerID string, pm auth.PageMetadata) (auth.KeysPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, auth.KeyOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 

@@ -26,23 +26,26 @@ func (rr ruleRepository) SaveScripts(ctx context.Context, scripts ...rules.LuaSc
 		VALUES (:id, :group_id, :script, :name, :description);
 	`
 
+	dbScripts := make([]dbLuaScript, 0, len(scripts))
 	for _, script := range scripts {
 		dbScript := toDBLuaScript(script)
-		if _, err := tx.NamedExecContext(ctx, query, dbScript); err != nil {
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return []rules.LuaScript{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.UniqueViolation:
-					return []rules.LuaScript{}, errors.Wrap(dbutil.ErrConflict, err)
-				case pgerrcode.StringDataRightTruncationWarning:
-					return []rules.LuaScript{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				}
-			}
+		dbScripts = append(dbScripts, dbScript)
+	}
 
-			return []rules.LuaScript{}, errors.Wrap(dbutil.ErrCreateEntity, err)
+	if err := dbutil.NamedExecBatch(ctx, tx, query, dbScripts); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok {
+			switch pgErr.Code {
+			case pgerrcode.InvalidTextRepresentation:
+				return []rules.LuaScript{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			case pgerrcode.UniqueViolation:
+				return []rules.LuaScript{}, errors.Wrap(dbutil.ErrConflict, err)
+			case pgerrcode.StringDataRightTruncationWarning:
+				return []rules.LuaScript{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			}
 		}
+
+		return []rules.LuaScript{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -77,73 +80,8 @@ func (rr ruleRepository) RetrieveScriptByID(ctx context.Context, id string) (rul
 	return toLuaScript(dbs), nil
 }
 
-func (rr ruleRepository) RetrieveScriptsByThing(ctx context.Context, thingID string, pm rules.PageMetadata) (rules.LuaScriptsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order)
-	dq := dbutil.GetDirQuery(pm.Dir)
-	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
-
-	thingQuery := "lst.thing_id = :thing_id"
-	nameQuery, name := dbutil.GetNameQuery(pm.Name)
-
-	whereClause := dbutil.BuildWhereClause(thingQuery, nameQuery)
-
-	query := `
-		SELECT ls.id, ls.group_id, ls.script, ls.name, ls.description
-		FROM lua_scripts ls
-		INNER JOIN lua_scripts_things lst ON ls.id = lst.lua_script_id
-		%s
-		ORDER BY %s %s
-		%s
-	`
-
-	queryCount := `
-		SELECT COUNT(*)
-		FROM lua_scripts ls
-		INNER JOIN lua_scripts_things lst ON ls.id = lst.lua_script_id
-		%s
-	`
-
-	query = fmt.Sprintf(query, whereClause, oq, dq, olq)
-	queryCount = fmt.Sprintf(queryCount, whereClause)
-
-	params := map[string]any{
-		"thing_id": thingID,
-		"name":     name,
-		"limit":    pm.Limit,
-		"offset":   pm.Offset,
-	}
-
-	rows, err := rr.db.NamedQueryContext(ctx, query, params)
-	if err != nil {
-		return rules.LuaScriptsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
-	}
-	defer rows.Close()
-
-	var scripts []rules.LuaScript
-	for rows.Next() {
-		var dba dbLuaScript
-		if err = rows.StructScan(&dba); err != nil {
-			return rules.LuaScriptsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
-		}
-
-		scripts = append(scripts, toLuaScript(dba))
-	}
-
-	total, err := dbutil.Total(ctx, rr.db, queryCount, params)
-	if err != nil {
-		return rules.LuaScriptsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
-	}
-
-	page := rules.LuaScriptsPage{
-		Scripts: scripts,
-		Total:   total,
-	}
-
-	return page, nil
-}
-
 func (rr ruleRepository) RetrieveScriptsByGroup(ctx context.Context, groupID string, pm rules.PageMetadata) (rules.LuaScriptsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -198,21 +136,6 @@ func (rr ruleRepository) RetrieveScriptsByGroup(ctx context.Context, groupID str
 	return page, nil
 }
 
-func (rr ruleRepository) RetrieveThingIDsByScript(ctx context.Context, scriptID string) ([]string, error) {
-	query := `
-		SELECT thing_id
-		FROM lua_scripts_things
-		WHERE lua_script_id = $1
-	`
-
-	thingIDs := []string{}
-	if err := rr.db.SelectContext(ctx, &thingIDs, query, scriptID); err != nil {
-		return nil, err
-	}
-
-	return thingIDs, nil
-}
-
 func (rr ruleRepository) UpdateScript(ctx context.Context, script rules.LuaScript) error {
 	query := `
 		UPDATE lua_scripts
@@ -248,20 +171,38 @@ func (rr ruleRepository) UpdateScript(ctx context.Context, script rules.LuaScrip
 	return nil
 }
 
-func (rr ruleRepository) RemoveScripts(ctx context.Context, ids ...string) error {
+func (rr ruleRepository) RemoveScripts(ctx context.Context, ids ...string) ([]rules.LuaScript, error) {
 	query := `
 		DELETE FROM lua_scripts
-		WHERE id = :id
+		WHERE id = ANY(:ids)
+		RETURNING id, group_id, script, name, description
 	`
 
-	for _, id := range ids {
-		dbr := dbLuaScript{ID: id}
-		if _, err := rr.db.NamedExecContext(ctx, query, dbr); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	params := map[string]any{
+		"ids": ids,
 	}
 
-	return nil
+	rows, err := rr.db.NamedQueryContext(ctx, query, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var scripts []rules.LuaScript
+	for rows.Next() {
+		var dbs dbLuaScript
+		if err := rows.StructScan(&dbs); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		scripts = append(scripts, toLuaScript(dbs))
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return scripts, nil
 }
 
 func (rr ruleRepository) RemoveScriptsByGroup(ctx context.Context, groupID string) error {
@@ -278,79 +219,6 @@ func (rr ruleRepository) RemoveScriptsByGroup(ctx context.Context, groupID strin
 	return nil
 }
 
-func (rr ruleRepository) AssignScripts(ctx context.Context, thingID string, scriptIDs ...string) error {
-	tx, err := rr.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return errors.Wrap(dbutil.ErrCreateEntity, err)
-	}
-	defer tx.Rollback()
-
-	query := `
-		INSERT INTO lua_scripts_things (thing_id, lua_script_id)
-		VALUES (:thing_id, :lua_script_id)
-	`
-
-	for _, scriptID := range scriptIDs {
-		params := map[string]any{
-			"lua_script_id": scriptID,
-			"thing_id":      thingID,
-		}
-
-		if _, err := tx.NamedExecContext(ctx, query, params); err != nil {
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.UniqueViolation:
-					continue
-				}
-			}
-			return errors.Wrap(dbutil.ErrCreateEntity, err)
-		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		return errors.Wrap(dbutil.ErrCreateEntity, err)
-	}
-
-	return nil
-}
-
-func (rr ruleRepository) UnassignScripts(ctx context.Context, thingID string, scriptIDs ...string) error {
-	query := `
-		DELETE FROM lua_scripts_things
-		WHERE lua_script_id = :lua_script_id AND thing_id = :thing_id
-	`
-
-	for _, scriptID := range scriptIDs {
-		params := map[string]any{
-			"lua_script_id": scriptID,
-			"thing_id":      thingID,
-		}
-		if _, err := rr.db.NamedExecContext(ctx, query, params); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
-	}
-
-	return nil
-}
-
-func (rr ruleRepository) UnassignScriptsFromThing(ctx context.Context, thingID string) error {
-	query := `
-		DELETE FROM lua_scripts_things WHERE thing_id = :thing_id;
-	`
-
-	params := map[string]any{
-		"thing_id": thingID,
-	}
-	if _, err := rr.db.NamedExecContext(ctx, query, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
-	}
-
-	return nil
-}
-
 func (rr ruleRepository) SaveScriptRuns(ctx context.Context, runs ...rules.ScriptRun) ([]rules.ScriptRun, error) {
 	tx, err := rr.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -359,31 +227,34 @@ func (rr ruleRepository) SaveScriptRuns(ctx context.Context, runs ...rules.Scrip
 	defer tx.Rollback()
 
 	query := `
-		INSERT INTO lua_script_runs (id, script_id, thing_id, logs, started_at, finished_at, status, error) 
-		VALUES (:id, :script_id, :thing_id, :logs, :started_at, :finished_at, :status, :error);
+		INSERT INTO lua_script_runs (id, script_id, rule_id, thing_id, logs, started_at, finished_at, status, error)
+		VALUES (:id, :script_id, :rule_id, :thing_id, :logs, :started_at, :finished_at, :status, :error);
 	`
 
+	dbRuns := make([]dbScriptRun, 0, len(runs))
 	for _, run := range runs {
 		dbRun, err := toDBScriptRun(run)
 		if err != nil {
 			return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
 		}
 
-		if _, err := tx.NamedExecContext(ctx, query, dbRun); err != nil {
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.UniqueViolation:
-					return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrConflict, err)
-				case pgerrcode.StringDataRightTruncationWarning:
-					return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				}
-			}
+		dbRuns = append(dbRuns, dbRun)
+	}
 
-			return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrCreateEntity, err)
+	if err := dbutil.NamedExecBatch(ctx, tx, query, dbRuns); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok {
+			switch pgErr.Code {
+			case pgerrcode.InvalidTextRepresentation:
+				return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			case pgerrcode.UniqueViolation:
+				return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrConflict, err)
+			case pgerrcode.StringDataRightTruncationWarning:
+				return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			}
 		}
+
+		return []rules.ScriptRun{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -395,7 +266,7 @@ func (rr ruleRepository) SaveScriptRuns(ctx context.Context, runs ...rules.Scrip
 
 func (rr ruleRepository) RetrieveScriptRunByID(ctx context.Context, id string) (rules.ScriptRun, error) {
 	query := `
-		SELECT id, script_id, thing_id, logs, started_at, finished_at, status, error
+		SELECT id, script_id, rule_id, thing_id, logs, started_at, finished_at, status, error
 		FROM lua_script_runs
 		WHERE id = $1;
 	`
@@ -427,25 +298,34 @@ func (rr ruleRepository) RetrieveScriptRunByID(ctx context.Context, id string) (
 func (rr ruleRepository) RemoveScriptRuns(ctx context.Context, ids ...string) error {
 	query := `
 		DELETE FROM lua_script_runs
-		WHERE id = :id
+		WHERE id = ANY(:ids)
 	`
 
-	for _, id := range ids {
-		dbRun := dbScriptRun{ID: id}
-		if _, err := rr.db.NamedExecContext(ctx, query, dbRun); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	params := map[string]any{
+		"ids": ids,
+	}
+
+	if _, err := rr.db.NamedExecContext(ctx, query, params); err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
 	}
 
 	return nil
 }
 
 func (rr ruleRepository) RetrieveScriptRunsByThing(ctx context.Context, thingID string, pm rules.PageMetadata) (rules.ScriptRunsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order)
+	return rr.retrieveScriptRuns(ctx, "thing_id", thingID, pm)
+}
+
+func (rr ruleRepository) RetrieveScriptRunsByRule(ctx context.Context, ruleID string, pm rules.PageMetadata) (rules.ScriptRunsPage, error) {
+	return rr.retrieveScriptRuns(ctx, "rule_id", ruleID, pm)
+}
+
+func (rr ruleRepository) retrieveScriptRuns(ctx context.Context, col, val string, pm rules.PageMetadata) (rules.ScriptRunsPage, error) {
+	oq := dbutil.GetOrderQuery(pm.Order, rules.ScriptRunOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
-	thingQuery := "thing_id = :thing_id"
+	cq := fmt.Sprintf("%s = :%s", col, col)
 
 	statusQuery := ""
 	if pm.Status != "" {
@@ -460,10 +340,10 @@ func (rr ruleRepository) RetrieveScriptRunsByThing(ctx context.Context, thingID 
 		toQuery = "started_at < :to"
 	}
 
-	whereClause := dbutil.BuildWhereClause(thingQuery, statusQuery, fromQuery, toQuery)
+	whereClause := dbutil.BuildWhereClause(cq, statusQuery, fromQuery, toQuery)
 
 	query := `
-		SELECT id, script_id, thing_id, logs, started_at, finished_at, status, error
+		SELECT id, script_id, rule_id, thing_id, logs, started_at, finished_at, status, error
 		FROM lua_script_runs %s ORDER BY %s %s %s;
 	`
 
@@ -473,12 +353,12 @@ func (rr ruleRepository) RetrieveScriptRunsByThing(ctx context.Context, thingID 
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{
-		"thing_id": thingID,
-		"limit":    pm.Limit,
-		"offset":   pm.Offset,
-		"status":   pm.Status,
-		"from":     pm.From,
-		"to":       pm.To,
+		col:      val,
+		"limit":  pm.Limit,
+		"offset": pm.Offset,
+		"status": pm.Status,
+		"from":   pm.From,
+		"to":     pm.To,
 	}
 
 	rows, err := rr.db.NamedQueryContext(ctx, query, params)
@@ -546,6 +426,7 @@ func toLuaScript(dbScript dbLuaScript) rules.LuaScript {
 type dbScriptRun struct {
 	ID         string         `db:"id"`
 	ScriptID   string         `db:"script_id"`
+	RuleID     sql.NullString `db:"rule_id"`
 	ThingID    string         `db:"thing_id"`
 	Logs       []byte         `db:"logs"`
 	StartedAt  time.Time      `db:"started_at"`
@@ -571,9 +452,15 @@ func toDBScriptRun(run rules.ScriptRun) (dbScriptRun, error) {
 		Valid:  run.Error != "",
 	}
 
+	ruleID := sql.NullString{
+		String: run.RuleID,
+		Valid:  run.RuleID != "",
+	}
+
 	return dbScriptRun{
 		ID:         run.ID,
 		ScriptID:   run.ScriptID,
+		RuleID:     ruleID,
 		ThingID:    run.ThingID,
 		Logs:       logsBytes,
 		StartedAt:  run.StartedAt,
@@ -594,9 +481,15 @@ func toScriptRun(dbs dbScriptRun) (rules.ScriptRun, error) {
 		errorField = dbs.Error.String
 	}
 
+	ruleID := ""
+	if dbs.RuleID.Valid {
+		ruleID = dbs.RuleID.String
+	}
+
 	return rules.ScriptRun{
 		ID:         dbs.ID,
 		ScriptID:   dbs.ScriptID,
+		RuleID:     ruleID,
 		ThingID:    dbs.ThingID,
 		Logs:       logs,
 		StartedAt:  dbs.StartedAt,

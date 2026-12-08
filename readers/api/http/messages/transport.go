@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
@@ -26,21 +27,20 @@ const (
 	octetStreamContentType = "application/octet-stream"
 	subtopicKey            = "subtopic"
 	protocolKey            = "protocol"
-	valueKey               = "v"
-	stringValueKey         = "vs"
-	dataValueKey           = "vd"
-	boolValueKey           = "vb"
+	vKey                   = "v"
+	vsKey                  = "vs"
+	vdKey                  = "vd"
+	vbKey                  = "vb"
 	comparatorKey          = "comparator"
-	fromKey                = "from"
-	toKey                  = "to"
 	convertKey             = "convert"
-	filterKey              = "filter"
+	keyValKey              = "key_val"
 	aggIntervalKey         = "agg_interval"
 	aggValueKey            = "agg_value"
 	aggTypeKey             = "agg_type"
 	aggFieldKey            = "agg_field"
-	publisherKey           = "publisher"
-	publisherIDKey         = "publisherID"
+	noTotalKey             = "no_total"
+	thingIDKey             = "thing_id"
+	thingIDParamKey        = "thingID"
 	timeFormatKey          = "time_format"
 	jsonFormat             = "json"
 	csvFormat              = "csv"
@@ -104,7 +104,7 @@ func MakeHandler(svc readers.Service, ac domain.AuthClient, mux *bone.Mux, trace
 		opts...,
 	))
 
-	mux.Delete("/json/:publisherID", kithttp.NewServer(
+	mux.Delete("/json/:thingID", kithttp.NewServer(
 		endpoint.Chain(
 			kitot.TraceServer(tracer, "delete_json_messages"),
 			withIdentity,
@@ -124,7 +124,7 @@ func MakeHandler(svc readers.Service, ac domain.AuthClient, mux *bone.Mux, trace
 		opts...,
 	))
 
-	mux.Delete("/senml/:publisherID", kithttp.NewServer(
+	mux.Delete("/senml/:thingID", kithttp.NewServer(
 		endpoint.Chain(
 			kitot.TraceServer(tracer, "delete_senml_messages"),
 			withIdentity,
@@ -158,7 +158,7 @@ func MakeHandler(svc readers.Service, ac domain.AuthClient, mux *bone.Mux, trace
 }
 
 func decodeListJSONMessages(_ context.Context, r *http.Request) (any, error) {
-	publisher, err := apiutil.ReadStringQuery(r, publisherKey, "")
+	thingID, err := apiutil.ReadStringQuery(r, thingIDKey, "")
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func decodeListJSONMessages(_ context.Context, r *http.Request) (any, error) {
 		return nil, err
 	}
 
-	filter, err := apiutil.ReadStringQuery(r, filterKey, "")
+	comparator, err := apiutil.ReadStringQuery(r, comparatorKey, "")
 	if err != nil {
 		return nil, err
 	}
@@ -185,8 +185,9 @@ func decodeListJSONMessages(_ context.Context, r *http.Request) (any, error) {
 
 	pageMeta.Offset = offset
 	pageMeta.Limit = limit
-	pageMeta.Publisher = publisher
-	pageMeta.Filter = filter
+	pageMeta.ThingID = thingID
+	pageMeta.KeyValues = readKeyValuesQuery(r)
+	pageMeta.Comparator = comparator
 
 	return listJSONMessagesReq{
 		token:    apiutil.ExtractBearerToken(r),
@@ -195,8 +196,19 @@ func decodeListJSONMessages(_ context.Context, r *http.Request) (any, error) {
 	}, nil
 }
 
+// readKeyValuesQuery splits every key_val entry at its first colon into a key and a value.
+func readKeyValuesQuery(r *http.Request) []readers.KeyValue {
+	var keyValues []readers.KeyValue
+	for _, entry := range r.URL.Query()[keyValKey] {
+		key, value, _ := strings.Cut(entry, domain.KeyValueSeparator)
+		keyValues = append(keyValues, readers.KeyValue{Key: key, Value: value})
+	}
+
+	return keyValues
+}
+
 func decodeListSenMLMessages(_ context.Context, r *http.Request) (any, error) {
-	publisher, err := apiutil.ReadStringQuery(r, publisherKey, "")
+	thingID, err := apiutil.ReadStringQuery(r, thingIDKey, "")
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +230,7 @@ func decodeListSenMLMessages(_ context.Context, r *http.Request) (any, error) {
 
 	pageMeta.Offset = offset
 	pageMeta.Limit = limit
-	pageMeta.Publisher = publisher
+	pageMeta.ThingID = thingID
 
 	return listSenMLMessagesReq{
 		token:    apiutil.ExtractBearerToken(r),
@@ -262,20 +274,20 @@ func decodeSearchSenMLMessages(_ context.Context, r *http.Request) (any, error) 
 func decodeDeleteAllJSONMessages(_ context.Context, r *http.Request) (any, error) {
 	subtopic, err := apiutil.ReadStringQuery(r, subtopicKey, "")
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return nil, err
 	}
 
 	protocol, err := apiutil.ReadStringQuery(r, protocolKey, "")
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return nil, err
 	}
 
-	from, err := apiutil.ReadIntQuery(r, fromKey, 0)
+	from, err := apiutil.ReadIntQuery(r, apiutil.FromKey, 0)
 	if err != nil {
 		return nil, err
 	}
 
-	to, err := apiutil.ReadIntQuery(r, toKey, 0)
+	to, err := apiutil.ReadIntQuery(r, apiutil.ToKey, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -283,10 +295,12 @@ func decodeDeleteAllJSONMessages(_ context.Context, r *http.Request) (any, error
 	req := deleteAllJSONMessagesReq{
 		token: apiutil.ExtractBearerToken(r),
 		pageMeta: readers.JSONPageMetadata{
-			Subtopic: subtopic,
-			Protocol: protocol,
-			From:     from,
-			To:       to,
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				Subtopic: subtopic,
+				Protocol: protocol,
+				From:     from,
+				To:       to,
+			},
 		},
 	}
 
@@ -294,24 +308,24 @@ func decodeDeleteAllJSONMessages(_ context.Context, r *http.Request) (any, error
 }
 
 func decodeDeleteJSONMessages(_ context.Context, r *http.Request) (any, error) {
-	publisherID := bone.GetValue(r, publisherIDKey)
+	thingID := bone.GetValue(r, thingIDParamKey)
 
 	subtopic, err := apiutil.ReadStringQuery(r, subtopicKey, "")
-	if err != nil {
-		return readers.JSONPageMetadata{}, err
-	}
-
-	protocol, err := apiutil.ReadStringQuery(r, protocolKey, "")
-	if err != nil {
-		return readers.JSONPageMetadata{}, err
-	}
-
-	from, err := apiutil.ReadIntQuery(r, fromKey, 0)
 	if err != nil {
 		return nil, err
 	}
 
-	to, err := apiutil.ReadIntQuery(r, toKey, 0)
+	protocol, err := apiutil.ReadStringQuery(r, protocolKey, "")
+	if err != nil {
+		return nil, err
+	}
+
+	from, err := apiutil.ReadIntQuery(r, apiutil.FromKey, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	to, err := apiutil.ReadIntQuery(r, apiutil.ToKey, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -319,11 +333,13 @@ func decodeDeleteJSONMessages(_ context.Context, r *http.Request) (any, error) {
 	req := deleteJSONMessagesReq{
 		token: apiutil.ExtractBearerToken(r),
 		pageMeta: readers.JSONPageMetadata{
-			Publisher: publisherID,
-			Subtopic:  subtopic,
-			Protocol:  protocol,
-			From:      from,
-			To:        to,
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID:  thingID,
+				Subtopic: subtopic,
+				Protocol: protocol,
+				From:     from,
+				To:       to,
+			},
 		},
 	}
 
@@ -331,12 +347,12 @@ func decodeDeleteJSONMessages(_ context.Context, r *http.Request) (any, error) {
 }
 
 func decodeDeleteAllSenMLMessages(_ context.Context, r *http.Request) (any, error) {
-	from, err := apiutil.ReadIntQuery(r, fromKey, 0)
+	from, err := apiutil.ReadIntQuery(r, apiutil.FromKey, 0)
 	if err != nil {
 		return nil, err
 	}
 
-	to, err := apiutil.ReadIntQuery(r, toKey, 0)
+	to, err := apiutil.ReadIntQuery(r, apiutil.ToKey, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -344,8 +360,10 @@ func decodeDeleteAllSenMLMessages(_ context.Context, r *http.Request) (any, erro
 	req := deleteAllSenMLMessagesReq{
 		token: apiutil.ExtractBearerToken(r),
 		pageMeta: readers.SenMLPageMetadata{
-			From: from,
-			To:   to,
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				From: from,
+				To:   to,
+			},
 		},
 	}
 
@@ -353,24 +371,24 @@ func decodeDeleteAllSenMLMessages(_ context.Context, r *http.Request) (any, erro
 }
 
 func decodeDeleteSenMLMessages(_ context.Context, r *http.Request) (any, error) {
-	publisher := bone.GetValue(r, publisherIDKey)
+	thingID := bone.GetValue(r, thingIDParamKey)
 
 	subtopic, err := apiutil.ReadStringQuery(r, subtopicKey, "")
-	if err != nil {
-		return readers.JSONPageMetadata{}, err
-	}
-
-	protocol, err := apiutil.ReadStringQuery(r, protocolKey, "")
-	if err != nil {
-		return readers.JSONPageMetadata{}, err
-	}
-
-	from, err := apiutil.ReadIntQuery(r, fromKey, 0)
 	if err != nil {
 		return nil, err
 	}
 
-	to, err := apiutil.ReadIntQuery(r, toKey, 0)
+	protocol, err := apiutil.ReadStringQuery(r, protocolKey, "")
+	if err != nil {
+		return nil, err
+	}
+
+	from, err := apiutil.ReadIntQuery(r, apiutil.FromKey, 0)
+	if err != nil {
+		return nil, err
+	}
+
+	to, err := apiutil.ReadIntQuery(r, apiutil.ToKey, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -378,11 +396,13 @@ func decodeDeleteSenMLMessages(_ context.Context, r *http.Request) (any, error) 
 	req := deleteSenMLMessagesReq{
 		token: apiutil.ExtractBearerToken(r),
 		pageMeta: readers.SenMLPageMetadata{
-			Publisher: publisher,
-			Subtopic:  subtopic,
-			Protocol:  protocol,
-			From:      from,
-			To:        to,
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID:  thingID,
+				Subtopic: subtopic,
+				Protocol: protocol,
+				From:     from,
+				To:       to,
+			},
 		},
 	}
 
@@ -390,7 +410,7 @@ func decodeDeleteSenMLMessages(_ context.Context, r *http.Request) (any, error) 
 }
 
 func decodeExportJSONMessages(_ context.Context, r *http.Request) (any, error) {
-	publisher, err := apiutil.ReadStringQuery(r, publisherKey, "")
+	thingID, err := apiutil.ReadStringQuery(r, thingIDKey, "")
 	if err != nil {
 		return nil, err
 	}
@@ -402,7 +422,7 @@ func decodeExportJSONMessages(_ context.Context, r *http.Request) (any, error) {
 
 	timeFormat, err := apiutil.ReadStringQuery(r, timeFormatKey, "")
 	if err != nil {
-		return readers.SenMLPageMetadata{}, err
+		return nil, err
 	}
 
 	pageMeta, err := BuildJSONPageMetadata(r)
@@ -410,7 +430,7 @@ func decodeExportJSONMessages(_ context.Context, r *http.Request) (any, error) {
 		return nil, err
 	}
 
-	pageMeta.Publisher = publisher
+	pageMeta.ThingID = thingID
 
 	return exportJSONMessagesReq{
 		token:         apiutil.ExtractBearerToken(r),
@@ -421,7 +441,7 @@ func decodeExportJSONMessages(_ context.Context, r *http.Request) (any, error) {
 }
 
 func decodeExportSenMLMessages(_ context.Context, r *http.Request) (any, error) {
-	publisher, err := apiutil.ReadStringQuery(r, publisherKey, "")
+	thingID, err := apiutil.ReadStringQuery(r, thingIDKey, "")
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +453,7 @@ func decodeExportSenMLMessages(_ context.Context, r *http.Request) (any, error) 
 
 	timeFormat, err := apiutil.ReadStringQuery(r, timeFormatKey, "")
 	if err != nil {
-		return readers.SenMLPageMetadata{}, err
+		return nil, err
 	}
 
 	pageMeta, err := BuildSenMLPageMetadata(r)
@@ -441,7 +461,7 @@ func decodeExportSenMLMessages(_ context.Context, r *http.Request) (any, error) 
 		return nil, err
 	}
 
-	pageMeta.Publisher = publisher
+	pageMeta.ThingID = thingID
 
 	return exportSenMLMessagesReq{
 		token:         apiutil.ExtractBearerToken(r),
@@ -502,53 +522,59 @@ func encodeError(_ context.Context, err error, w http.ResponseWriter) {
 	apiutil.WriteErrorResponse(err, w)
 }
 
-func BuildJSONPageMetadata(r *http.Request) (readers.JSONPageMetadata, error) {
+// buildMessagesPageMetadata reads the query parameters shared by all message formats.
+func buildMessagesPageMetadata(r *http.Request) (readers.MessagesPageMetadata, error) {
 	subtopic, err := apiutil.ReadStringQuery(r, subtopicKey, "")
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
 	protocol, err := apiutil.ReadStringQuery(r, protocolKey, "")
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
-	from, err := apiutil.ReadIntQuery(r, fromKey, 0)
+	from, err := apiutil.ReadIntQuery(r, apiutil.FromKey, 0)
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
-	to, err := apiutil.ReadIntQuery(r, toKey, 0)
+	to, err := apiutil.ReadIntQuery(r, apiutil.ToKey, 0)
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
 	ai, err := apiutil.ReadStringQuery(r, aggIntervalKey, "")
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
 	av, err := apiutil.ReadUintQuery(r, aggValueKey, 1)
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
 	at, err := apiutil.ReadStringQuery(r, aggTypeKey, "")
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
 	af, err := apiutil.ReadStringArrayQuery(r, aggFieldKey)
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
 	d, err := apiutil.ReadStringQuery(r, apiutil.DirKey, apiutil.DescDir)
 	if err != nil {
-		return readers.JSONPageMetadata{}, err
+		return readers.MessagesPageMetadata{}, err
 	}
 
-	pageMeta := readers.JSONPageMetadata{
+	nt, err := apiutil.ReadBoolQuery(r, noTotalKey, false)
+	if err != nil {
+		return readers.MessagesPageMetadata{}, err
+	}
+
+	return readers.MessagesPageMetadata{
 		Subtopic:    subtopic,
 		Protocol:    protocol,
 		From:        from,
@@ -558,28 +584,31 @@ func BuildJSONPageMetadata(r *http.Request) (readers.JSONPageMetadata, error) {
 		AggType:     at,
 		AggFields:   af,
 		Dir:         d,
+		NoTotal:     nt,
+	}, nil
+}
+
+func BuildJSONPageMetadata(r *http.Request) (readers.JSONPageMetadata, error) {
+	rm, err := buildMessagesPageMetadata(r)
+	if err != nil {
+		return readers.JSONPageMetadata{}, err
 	}
 
-	return pageMeta, nil
+	return readers.JSONPageMetadata{MessagesPageMetadata: rm}, nil
 }
 
 func BuildSenMLPageMetadata(r *http.Request) (readers.SenMLPageMetadata, error) {
+	rm, err := buildMessagesPageMetadata(r)
+	if err != nil {
+		return readers.SenMLPageMetadata{}, err
+	}
+
 	name, err := apiutil.ReadStringQuery(r, apiutil.NameKey, "")
 	if err != nil {
 		return readers.SenMLPageMetadata{}, err
 	}
 
-	subtopic, err := apiutil.ReadStringQuery(r, subtopicKey, "")
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	protocol, err := apiutil.ReadStringQuery(r, protocolKey, "")
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	v, err := apiutil.ReadFloatQuery(r, valueKey, 0)
+	v, err := apiutil.ReadFloatQuery(r, vKey, 0)
 	if err != nil {
 		return readers.SenMLPageMetadata{}, err
 	}
@@ -589,73 +618,28 @@ func BuildSenMLPageMetadata(r *http.Request) (readers.SenMLPageMetadata, error) 
 		return readers.SenMLPageMetadata{}, err
 	}
 
-	vs, err := apiutil.ReadStringQuery(r, stringValueKey, "")
+	vs, err := apiutil.ReadStringQuery(r, vsKey, "")
 	if err != nil {
 		return readers.SenMLPageMetadata{}, err
 	}
 
-	vd, err := apiutil.ReadStringQuery(r, dataValueKey, "")
+	vd, err := apiutil.ReadStringQuery(r, vdKey, "")
 	if err != nil {
 		return readers.SenMLPageMetadata{}, err
 	}
 
-	from, err := apiutil.ReadIntQuery(r, fromKey, 0)
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	to, err := apiutil.ReadIntQuery(r, toKey, 0)
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	vb, err := apiutil.ReadBoolQuery(r, boolValueKey, false)
+	vb, err := apiutil.ReadBoolQuery(r, vbKey, false)
 	if err != nil && err != apiutil.ErrNotFoundParam {
 		return readers.SenMLPageMetadata{}, err
 	}
 
-	ai, err := apiutil.ReadStringQuery(r, aggIntervalKey, "")
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	av, err := apiutil.ReadUintQuery(r, aggValueKey, 1)
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	at, err := apiutil.ReadStringQuery(r, aggTypeKey, "")
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	af, err := apiutil.ReadStringArrayQuery(r, aggFieldKey)
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	d, err := apiutil.ReadStringQuery(r, apiutil.DirKey, apiutil.DescDir)
-	if err != nil {
-		return readers.SenMLPageMetadata{}, err
-	}
-
-	pageMeta := readers.SenMLPageMetadata{
-		Name:        name,
-		Subtopic:    subtopic,
-		Protocol:    protocol,
-		Value:       v,
-		Comparator:  comparator,
-		StringValue: vs,
-		DataValue:   vd,
-		BoolValue:   vb,
-		From:        from,
-		To:          to,
-		AggInterval: ai,
-		AggValue:    av,
-		AggType:     at,
-		AggFields:   af,
-		Dir:         d,
-	}
-
-	return pageMeta, nil
+	return readers.SenMLPageMetadata{
+		MessagesPageMetadata: rm,
+		Name:                 name,
+		Value:                v,
+		Comparator:           comparator,
+		StringValue:          vs,
+		DataValue:            vd,
+		BoolValue:            vb,
+	}, nil
 }

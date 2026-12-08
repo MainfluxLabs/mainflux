@@ -10,6 +10,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/consumers/notifiers"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 )
@@ -38,7 +39,7 @@ func NewNotifierRepository() notifiers.NotifierRepository {
 	return &notifierRepositoryMock{notifiers: make(map[string]notifiers.Notifier)}
 }
 
-func (n notifier) Send(to []string, _ protomfx.Message) error {
+func (n notifier) Send(to []string, _ protomfx.Notification, _ domain.Group) error {
 	if len(to) < 1 {
 		return notifiers.ErrNotify
 	}
@@ -137,18 +138,21 @@ func (nrm *notifierRepositoryMock) Update(_ context.Context, nf notifiers.Notifi
 	return nil
 }
 
-func (nrm *notifierRepositoryMock) Remove(_ context.Context, ids ...string) error {
+func (nrm *notifierRepositoryMock) Remove(_ context.Context, ids ...string) ([]notifiers.Notifier, error) {
 	nrm.mu.Lock()
 	defer nrm.mu.Unlock()
 
+	var removed []notifiers.Notifier
 	for _, id := range ids {
-		if _, ok := nrm.notifiers[id]; !ok {
-			return dbutil.ErrNotFound
+		nf, ok := nrm.notifiers[id]
+		if !ok {
+			continue
 		}
 		delete(nrm.notifiers, id)
+		removed = append(removed, nf)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (nrm *notifierRepositoryMock) RemoveByGroup(_ context.Context, groupID string) error {

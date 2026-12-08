@@ -175,6 +175,59 @@ func TestListClientsByThing(t *testing.T) {
 	}
 }
 
+func TestReadRegister(t *testing.T) {
+	svc := newService()
+
+	req := modbus.ReadRequest{
+		ThingID:      thingID,
+		IPAddress:    client.IPAddress,
+		Port:         client.Port,
+		FunctionCode: modbus.ReadHoldingRegistersFunc,
+		Address:      0,
+		Type:         modbus.Float32Type,
+	}
+
+	cases := []struct {
+		desc  string
+		token string
+		err   error
+	}{
+		{
+			desc:  "read registers with invalid token",
+			token: wrongToken,
+			err:   errors.ErrAuthentication,
+		},
+	}
+
+	for _, tc := range cases {
+		_, err := svc.ReadRegister(context.Background(), tc.token, req)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+	}
+}
+
+func TestWriteRegister(t *testing.T) {
+	svc := newService()
+
+	req := modbus.WriteRequest{ThingID: thingID, IPAddress: client.IPAddress, Port: client.Port, Address: 100, Type: modbus.Uint16Type, Value: float64(42)}
+
+	cases := []struct {
+		desc  string
+		token string
+		err   error
+	}{
+		{
+			desc:  "write register with invalid token",
+			token: wrongToken,
+			err:   errors.ErrAuthentication,
+		},
+	}
+
+	for _, tc := range cases {
+		err := svc.WriteRegister(context.Background(), tc.token, req)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+	}
+}
+
 func TestListClientsByGroup(t *testing.T) {
 	svc := newService()
 
@@ -380,8 +433,11 @@ func TestRemoveClients(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		err := svc.RemoveClients(context.Background(), tc.token, tc.ids...)
+		removed, err := svc.RemoveClients(context.Background(), tc.token, tc.ids...)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+		if err == nil {
+			assert.Equal(t, cls, removed, fmt.Sprintf("%s: expected removed clients %v got %v", tc.desc, cls, removed))
+		}
 	}
 }
 

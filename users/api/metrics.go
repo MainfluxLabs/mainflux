@@ -58,13 +58,13 @@ func (ms *metricsMiddleware) RegisterByInvite(ctx context.Context, user users.Us
 	return ms.svc.RegisterByInvite(ctx, user, inviteID, orgInviteRedirectPath)
 }
 
-func (ms *metricsMiddleware) RegisterAdmin(ctx context.Context, user users.User) error {
+func (ms *metricsMiddleware) RegisterPlatformOwner(ctx context.Context, user users.User) error {
 	defer func(begin time.Time) {
-		ms.counter.With("method", "register_admin").Add(1)
-		ms.latency.With("method", "register_admin").Observe(time.Since(begin).Seconds())
+		ms.counter.With("method", "register_platform_owner").Add(1)
+		ms.latency.With("method", "register_platform_owner").Observe(time.Since(begin).Seconds())
 	}(time.Now())
 
-	return ms.svc.RegisterAdmin(ctx, user)
+	return ms.svc.RegisterPlatformOwner(ctx, user)
 }
 
 func (ms *metricsMiddleware) Register(ctx context.Context, token string, user users.User) (string, error) {
@@ -85,6 +85,15 @@ func (ms *metricsMiddleware) Login(ctx context.Context, user users.User) (string
 	return ms.svc.Login(ctx, user)
 }
 
+func (ms *metricsMiddleware) RefreshToken(ctx context.Context, token string) (string, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "refresh").Add(1)
+		ms.latency.With("method", "refresh").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.RefreshToken(ctx, token)
+}
+
 func (ms *metricsMiddleware) OAuthLogin(provider string) (data users.OAuthLoginData, err error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "oauth_login").Add(1)
@@ -94,7 +103,7 @@ func (ms *metricsMiddleware) OAuthLogin(provider string) (data users.OAuthLoginD
 	return ms.svc.OAuthLogin(provider)
 }
 
-func (ms *metricsMiddleware) OAuthCallback(ctx context.Context, data users.OAuthCallbackData) (string, error) {
+func (ms *metricsMiddleware) OAuthCallback(ctx context.Context, data users.OAuthCallbackData) (users.OAuthCallbackResult, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "oauth_callback").Add(1)
 		ms.latency.With("method", "oauth_callback").Observe(time.Since(begin).Seconds())
@@ -202,6 +211,15 @@ func (ms *metricsMiddleware) EnableUser(ctx context.Context, token string, id st
 	return ms.svc.EnableUser(ctx, token, id)
 }
 
+func (ms *metricsMiddleware) Impersonate(ctx context.Context, token string, id string) (string, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "impersonate").Add(1)
+		ms.latency.With("method", "impersonate").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.Impersonate(ctx, token, id)
+}
+
 func (ms *metricsMiddleware) DisableUser(ctx context.Context, token string, id string) (err error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "disable_user").Add(1)
@@ -209,6 +227,24 @@ func (ms *metricsMiddleware) DisableUser(ctx context.Context, token string, id s
 	}(time.Now())
 
 	return ms.svc.DisableUser(ctx, token, id)
+}
+
+func (ms *metricsMiddleware) AssignAdminRole(ctx context.Context, token string, id string) (err error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "assign_admin_role").Add(1)
+		ms.latency.With("method", "assign_admin_role").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.AssignAdminRole(ctx, token, id)
+}
+
+func (ms *metricsMiddleware) UnassignAdminRole(ctx context.Context, token string, id string) (err error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "unassign_admin_role").Add(1)
+		ms.latency.With("method", "unassign_admin_role").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.UnassignAdminRole(ctx, token, id)
 }
 
 func (ms *metricsMiddleware) Backup(ctx context.Context, token string) (users.User, []users.User, []users.Identity, error) {
@@ -220,13 +256,13 @@ func (ms *metricsMiddleware) Backup(ctx context.Context, token string) (users.Us
 	return ms.svc.Backup(ctx, token)
 }
 
-func (ms *metricsMiddleware) Restore(ctx context.Context, token string, admin users.User, users []users.User, identities []users.Identity) error {
+func (ms *metricsMiddleware) Restore(ctx context.Context, token string, platformOwner users.User, users []users.User, identities []users.Identity) error {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "restore").Add(1)
 		ms.latency.With("method", "restore").Observe(time.Since(begin).Seconds())
 	}(time.Now())
 
-	return ms.svc.Restore(ctx, token, admin, users, identities)
+	return ms.svc.Restore(ctx, token, platformOwner, users, identities)
 }
 
 func (ms *metricsMiddleware) CreatePlatformInvite(ctx context.Context, token, redirectPath, email string, orgInvite domain.OrgInvite) (users.PlatformInvite, error) {

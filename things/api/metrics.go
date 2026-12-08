@@ -210,6 +210,15 @@ func (ms *metricsMiddleware) CanUserAccessThing(ctx context.Context, req things.
 	return ms.svc.CanUserAccessThing(ctx, req)
 }
 
+func (ms *metricsMiddleware) CanUserAccessThings(ctx context.Context, req things.UserAccessThingsReq) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "can_user_access_things").Add(1)
+		ms.latency.With("method", "can_user_access_things").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.CanUserAccessThings(ctx, req)
+}
+
 func (ms *metricsMiddleware) CanUserAccessProfile(ctx context.Context, req things.UserAccessReq) error {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "can_user_access_profile").Add(1)
@@ -289,6 +298,15 @@ func (ms *metricsMiddleware) GetGroupIDByProfile(ctx context.Context, profileID 
 	}(time.Now())
 
 	return ms.svc.GetGroupIDByProfile(ctx, profileID)
+}
+
+func (ms *metricsMiddleware) GetOrgIDByGroup(ctx context.Context, groupID string) (string, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "get_org_id_by_group").Add(1)
+		ms.latency.With("method", "get_org_id_by_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.GetOrgIDByGroup(ctx, groupID)
 }
 
 func (ms *metricsMiddleware) GetGroupIDsByOrg(ctx context.Context, orgID string, token string) ([]string, error) {
@@ -469,6 +487,16 @@ func (ms *metricsMiddleware) RemoveGroupMemberships(ctx context.Context, token, 
 	}(time.Now())
 
 	return ms.svc.RemoveGroupMemberships(ctx, token, groupID, memberIDs...)
+}
+
+func (ms *metricsMiddleware) RemoveGroupMembershipsByOrg(ctx context.Context, orgID string, memberIDs ...string) error {
+	defer func(begin time.Time) {
+		method := "remove_group_memberships_by_org"
+		ms.counter.With("method", method).Add(1)
+		ms.latency.With("method", method).Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.RemoveGroupMembershipsByOrg(ctx, orgID, memberIDs...)
 }
 
 func (ms *metricsMiddleware) UpdateExternalKey(ctx context.Context, token, key, thingID string) error {

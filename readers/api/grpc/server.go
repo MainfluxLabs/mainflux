@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
@@ -60,26 +61,57 @@ func (gs *grpcServer) ListSenMLMessages(ctx context.Context, req *protomfx.ListS
 	return res.(*protomfx.ListSenMLMessagesRes), nil
 }
 
+type messagesPageMetadataReq interface {
+	GetOffset() uint64
+	GetLimit() uint64
+	GetSubtopic() string
+	GetThingId() string
+	GetProtocol() string
+	GetFrom() int64
+	GetTo() int64
+	GetAggInterval() string
+	GetAggValue() uint64
+	GetAggType() string
+	GetAggFields() []string
+	GetDir() string
+}
+
+func decodeMessagesPageMetadata(req messagesPageMetadataReq) domain.MessagesPageMetadata {
+	return domain.MessagesPageMetadata{
+		Offset:      req.GetOffset(),
+		Limit:       req.GetLimit(),
+		Subtopic:    req.GetSubtopic(),
+		ThingID:     req.GetThingId(),
+		Protocol:    req.GetProtocol(),
+		From:        req.GetFrom(),
+		To:          req.GetTo(),
+		AggInterval: req.GetAggInterval(),
+		AggValue:    req.GetAggValue(),
+		AggType:     req.GetAggType(),
+		AggFields:   req.GetAggFields(),
+		Dir:         req.GetDir(),
+	}
+}
+
 func decodeListJSONMessagesRequest(_ context.Context, grpcReq any) (any, error) {
 	req := grpcReq.(*protomfx.ListJSONMessagesReq)
 	return listJSONMessagesReq{
 		thingKey: domain.ThingKey{Value: req.GetThingKey().GetValue(), Type: req.GetThingKey().GetType()},
 		pm: domain.JSONPageMetadata{
-			Offset:      req.GetOffset(),
-			Limit:       req.GetLimit(),
-			Subtopic:    req.GetSubtopic(),
-			Publisher:   req.GetPublisher(),
-			Protocol:    req.GetProtocol(),
-			From:        req.GetFrom(),
-			To:          req.GetTo(),
-			Filter:      req.GetFilter(),
-			AggInterval: req.GetAggInterval(),
-			AggValue:    req.GetAggValue(),
-			AggType:     req.GetAggType(),
-			AggFields:   req.GetAggFields(),
-			Dir:         req.GetDir(),
+			MessagesPageMetadata: decodeMessagesPageMetadata(req),
+			KeyValues:            decodeKeyValues(req.GetKeyValues()),
+			Comparator:           req.GetComparator(),
 		},
 	}, nil
+}
+
+func decodeKeyValues(kvs []*protomfx.KeyValue) []domain.KeyValue {
+	var res []domain.KeyValue
+	for _, kv := range kvs {
+		res = append(res, domain.KeyValue{Key: kv.GetKey(), Value: kv.GetValue()})
+	}
+
+	return res
 }
 
 func decodeListSenMLMessagesRequest(_ context.Context, grpcReq any) (any, error) {
@@ -87,24 +119,13 @@ func decodeListSenMLMessagesRequest(_ context.Context, grpcReq any) (any, error)
 	return listSenMLMessagesReq{
 		thingKey: domain.ThingKey{Value: req.GetThingKey().GetValue(), Type: req.GetThingKey().GetType()},
 		pm: domain.SenMLPageMetadata{
-			Offset:      req.GetOffset(),
-			Limit:       req.GetLimit(),
-			Subtopic:    req.GetSubtopic(),
-			Publisher:   req.GetPublisher(),
-			Protocol:    req.GetProtocol(),
-			Name:        req.GetName(),
-			Value:       req.GetValue(),
-			Comparator:  req.GetComparator(),
-			BoolValue:   req.GetBoolValue(),
-			StringValue: req.GetStringValue(),
-			DataValue:   req.GetDataValue(),
-			From:        req.GetFrom(),
-			To:          req.GetTo(),
-			AggInterval: req.GetAggInterval(),
-			AggValue:    req.GetAggValue(),
-			AggType:     req.GetAggType(),
-			AggFields:   req.GetAggFields(),
-			Dir:         req.GetDir(),
+			MessagesPageMetadata: decodeMessagesPageMetadata(req),
+			Name:                 req.GetName(),
+			Value:                req.GetValue(),
+			Comparator:           req.GetComparator(),
+			BoolValue:            req.GetBoolValue(),
+			StringValue:          req.GetStringValue(),
+			DataValue:            req.GetDataValue(),
 		},
 	}, nil
 }
@@ -140,11 +161,16 @@ func encodeListSenMLMessagesResponse(_ context.Context, grpcRes any) (any, error
 			continue
 		}
 		msgs = append(msgs, &protomfx.Message{
-			Publisher:   sm.Publisher,
+			ThingId:     sm.ThingID,
 			Subtopic:    sm.Subtopic,
 			Protocol:    sm.Protocol,
-			Payload:     payload,
 			ContentType: "application/senml+json",
+			Records: []*protomfx.Record{
+				{
+					Payload: payload,
+					Time:    sm.Time,
+				},
+			},
 		})
 	}
 
@@ -162,6 +188,9 @@ func encodeError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case err == apiutil.ErrInvalidQueryParams,
+		err == apiutil.ErrInvalidComparator:
+		return status.Error(codes.InvalidArgument, err.Error())
 	case errors.Contains(err, errors.ErrAuthentication):
 		return status.Error(codes.Unauthenticated, err.Error())
 	case errors.Contains(err, errors.ErrAuthorization):

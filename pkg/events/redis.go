@@ -12,40 +12,26 @@ import (
 )
 
 const (
-	// Event prefixes
-	thingPrefix    = "thing."
-	profilePrefix  = "profile."
-	groupPrefix    = "group."
-	orgPrefix      = "org."
 	mainfluxPrefix = "mainflux."
 
-	// Event operation strings
-	ThingCreate                = thingPrefix + "create"
-	ThingUpdate                = thingPrefix + "update"
-	ThingUpdateGroupAndProfile = thingPrefix + "update_group_and_profile"
-	ThingRemove                = thingPrefix + "remove"
-
-	ProfileCreate = profilePrefix + "create"
-	ProfileUpdate = profilePrefix + "update"
-	ProfileRemove = profilePrefix + "remove"
-
-	GroupRemove = groupPrefix + "remove"
-
-	OrgCreate = orgPrefix + "create"
-	OrgRemove = orgPrefix + "remove"
+	// Operation verbs shared across entities
+	opCreate = "create"
+	opUpdate = "update"
+	opRemove = "remove"
+	opRevoke = "revoke"
+	opIssue  = "issue"
 
 	// General redis event map fields
 	jwtIdentityUserID    = "jwt_identity_user_id"
 	jwtIdentityUserEmail = "jwt_identity_user_email"
 
+	jwtIdentityImpersonatorID    = "jwt_identity_impersonator_id"
+	jwtIdentityImpersonatorEmail = "jwt_identity_impersonator_email"
+
 	occurredAt = "occurred_at"
 
 	evtOrgID   = "evt_org_id"
 	evtGroupID = "evt_group_id"
-
-	// Redis event streams
-	ThingsStream = mainfluxPrefix + "things"
-	AuthStream   = mainfluxPrefix + "auth"
 )
 
 // redisEvent is the raw payload delivered on a Redis stream.
@@ -62,6 +48,15 @@ func (e redisEvent) jwtUserIdentity() domain.Identity {
 
 	identity.ID, _ = e[jwtIdentityUserID].(string)
 	identity.Email, _ = e[jwtIdentityUserEmail].(string)
+
+	impersonatorID, _ := e[jwtIdentityImpersonatorID].(string)
+	if impersonatorID != "" {
+		impersonatorEmail, _ := e[jwtIdentityImpersonatorEmail].(string)
+		identity.Impersonator = &domain.Identity{
+			ID:    impersonatorID,
+			Email: impersonatorEmail,
+		}
+	}
 
 	return identity
 }

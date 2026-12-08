@@ -11,19 +11,13 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	mfjson "github.com/MainfluxLabs/mainflux/pkg/transformers/json"
 	"github.com/MainfluxLabs/mainflux/pkg/transformers/senml"
 	"github.com/MainfluxLabs/mainflux/readers"
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jmoiron/sqlx"
-)
-
-const (
-	jsonTable  = "json"
-	jsonOrder  = "created"
-	senmlTable = "senml"
-	senmlOrder = "time"
 )
 
 // queryParams holds parameters for building aggregation SQL queries.
@@ -58,22 +52,15 @@ type aggInput struct {
 	params     map[string]any
 	qp         queryParams
 	conditions []string
+	noTotal    bool
 }
 
 func (as *aggregationService) readAggregatedJSONMessages(ctx context.Context, rpm readers.JSONPageMetadata) ([]readers.Message, uint64, error) {
 	input := aggInput{
-		params: map[string]any{
-			"limit":     rpm.Limit,
-			"offset":    rpm.Offset,
-			"subtopic":  rpm.Subtopic,
-			"publisher": rpm.Publisher,
-			"protocol":  rpm.Protocol,
-			"from":      rpm.From,
-			"to":        rpm.To,
-		},
+		params: mfreaders.JSONQueryParams(rpm),
 		qp: queryParams{
-			table:       jsonTable,
-			timeColumn:  jsonOrder,
+			table:       mfreaders.JSONTable,
+			timeColumn:  mfreaders.JSONOrder,
 			aggFields:   rpm.AggFields,
 			aggInterval: rpm.AggInterval,
 			aggValue:    rpm.AggValue,
@@ -81,7 +68,8 @@ func (as *aggregationService) readAggregatedJSONMessages(ctx context.Context, rp
 			limit:       rpm.Limit,
 			dir:         rpm.Dir,
 		},
-		conditions: jsonConditions(rpm),
+		conditions: mfreaders.JSONConditions(rpm),
+		noTotal:    rpm.NoTotal,
 	}
 
 	return as.readAggregatedMessages(ctx, input)
@@ -93,7 +81,7 @@ func (as *aggregationService) readAggregatedSenMLMessages(ctx context.Context, r
 			"limit":        rpm.Limit,
 			"offset":       rpm.Offset,
 			"subtopic":     rpm.Subtopic,
-			"publisher":    rpm.Publisher,
+			"thing_id":     rpm.ThingID,
 			"name":         rpm.Name,
 			"protocol":     rpm.Protocol,
 			"value":        rpm.Value,
@@ -104,8 +92,8 @@ func (as *aggregationService) readAggregatedSenMLMessages(ctx context.Context, r
 			"to":           rpm.To,
 		},
 		qp: queryParams{
-			table:       senmlTable,
-			timeColumn:  senmlOrder,
+			table:       mfreaders.SenMLTable,
+			timeColumn:  mfreaders.SenMLOrder,
 			aggFields:   rpm.AggFields,
 			aggInterval: rpm.AggInterval,
 			aggValue:    rpm.AggValue,
@@ -113,7 +101,8 @@ func (as *aggregationService) readAggregatedSenMLMessages(ctx context.Context, r
 			limit:       rpm.Limit,
 			dir:         rpm.Dir,
 		},
-		conditions: senmlConditions(rpm),
+		conditions: mfreaders.SenMLConditions(rpm),
+		noTotal:    rpm.NoTotal,
 	}
 
 	return as.readAggregatedMessages(ctx, input)
@@ -149,6 +138,10 @@ func (as *aggregationService) readAggregatedMessages(ctx context.Context, input 
 		return []readers.Message{}, 0, err
 	}
 
+	if input.noTotal {
+		return messages, 0, nil
+	}
+
 	cq := buildAggCountQuery(qp)
 	total, err := dbutil.Total(ctx, as.db, cq, input.params)
 	if err != nil {
@@ -169,7 +162,7 @@ func buildAggQuery(qp queryParams, strategy aggStrategy) string {
 				{{.AggExpression}},
 				MAX(m.{{.TimeColumn}}) as max_time,
 				MAX(CAST(m.subtopic AS text)) as subtopic,
-				MAX(CAST(m.publisher AS text)) as publisher,
+				MAX(CAST(m.thing_id AS text)) as thing_id,
 				MAX(CAST(m.protocol AS text)) as protocol
 			FROM time_intervals ti
 			LEFT JOIN {{.Table}} m ON {{.TimeJoinCondition}}
@@ -248,7 +241,7 @@ type firstStrategy struct{}
 
 func (s firstStrategy) aggregateExpr(qp queryParams) string {
 	col := qp.timeColumn
-	if qp.table == senmlTable {
+	if qp.table == mfreaders.SenMLTable {
 		return buildSenMLFirstLastExpr(col, "ASC")
 	}
 	return fmt.Sprintf(`
@@ -267,7 +260,7 @@ type lastStrategy struct{}
 
 func (s lastStrategy) aggregateExpr(qp queryParams) string {
 	col := qp.timeColumn
-	if qp.table == senmlTable {
+	if qp.table == mfreaders.SenMLTable {
 		return buildSenMLFirstLastExpr(col, "DESC")
 	}
 	return fmt.Sprintf(`
@@ -281,17 +274,17 @@ func (s lastStrategy) selectedFields(qp queryParams) string {
 }
 
 func firstLastSelectedFields(qp queryParams) string {
-	if qp.table == senmlTable {
+	if qp.table == mfreaders.SenMLTable {
 		return senmlFirstLastSelected()
 	}
 	if len(qp.aggFields) == 0 {
-		return `ia.agg_time AS created, ia.subtopic, ia.publisher, ia.protocol, ia.agg_payload AS payload`
+		return `ia.agg_time AS created, ia.subtopic, ia.thing_id, ia.protocol, ia.agg_payload AS payload`
 	}
 	var pairs []string
 	for _, field := range qp.aggFields {
 		pairs = append(pairs, fmt.Sprintf("'%s', ia.agg_payload->>'%s'", field, field))
 	}
-	return fmt.Sprintf(`ia.agg_time AS created, ia.subtopic, ia.publisher, ia.protocol,
+	return fmt.Sprintf(`ia.agg_time AS created, ia.subtopic, ia.thing_id, ia.protocol,
 		jsonb_build_object(%s) AS payload`, strings.Join(pairs, ", "))
 }
 
@@ -307,7 +300,7 @@ func buildSenMLFirstLastExpr(col, dir string) string {
 }
 
 func senmlFirstLastSelected() string {
-	return `ia.agg_time AS time, ia.subtopic, ia.publisher, ia.protocol,
+	return `ia.agg_time AS time, ia.subtopic, ia.thing_id, ia.protocol,
 		ia.agg_name AS name, ia.agg_unit AS unit,
 		ia.agg_value AS value,
 		ia.agg_string_value AS string_value, ia.agg_bool_value AS bool_value,
@@ -316,8 +309,8 @@ func senmlFirstLastSelected() string {
 }
 
 func (f sqlAggFunc) selectedFields(qp queryParams) string {
-	if qp.table == senmlTable {
-		return `ia.max_time as time, ia.subtopic, ia.publisher, ia.protocol,
+	if qp.table == mfreaders.SenMLTable {
+		return `ia.max_time as time, ia.subtopic, ia.thing_id, ia.protocol,
 		'' as name, '' as unit,
 		ia.agg_value as value,
 		'' as string_value, false as bool_value, '' as data_value,
@@ -334,7 +327,7 @@ func (f sqlAggFunc) aggregateExpr(qp queryParams) string {
 	fn := string(f)
 	var exprs []string
 	switch qp.table {
-	case senmlTable:
+	case mfreaders.SenMLTable:
 		exprs = append(exprs, fmt.Sprintf("%s(m.value) as agg_value", fn))
 	default:
 		for i, field := range qp.aggFields {
@@ -392,7 +385,7 @@ func (as *aggregationService) scanAggregatedMessages(rows *sqlx.Rows, format str
 	var messages []readers.Message
 
 	switch format {
-	case senmlTable:
+	case mfreaders.SenMLTable:
 		for rows.Next() {
 			msg := senml.Message{}
 			if err := rows.StructScan(&msg); err != nil {
@@ -436,54 +429,9 @@ func buildJSONPath(field string) string {
 	return path.String()
 }
 
-func baseConditions(subtopic, publisher, protocol string, from, to int64, timeColumn string) []string {
-	var conds []string
-	if subtopic != "" {
-		conds = append(conds, "subtopic = :subtopic")
-	}
-	if publisher != "" {
-		conds = append(conds, "publisher = :publisher")
-	}
-	if protocol != "" {
-		conds = append(conds, "protocol = :protocol")
-	}
-	if from != 0 {
-		conds = append(conds, fmt.Sprintf("%s >= :from", timeColumn))
-	}
-	if to != 0 {
-		conds = append(conds, fmt.Sprintf("%s < :to", timeColumn))
-	}
-	return conds
-}
-
-func jsonConditions(pm readers.JSONPageMetadata) []string {
-	return baseConditions(pm.Subtopic, pm.Publisher, pm.Protocol, pm.From, pm.To, jsonOrder)
-}
-
-func senmlConditions(pm readers.SenMLPageMetadata) []string {
-	conds := baseConditions(pm.Subtopic, pm.Publisher, pm.Protocol, pm.From, pm.To, senmlOrder)
-
-	if pm.Name != "" {
-		conds = append(conds, "name = :name")
-	}
-	if pm.Value != 0 {
-		conds = append(conds, fmt.Sprintf("value %s :value", readers.ComparatorSymbol(pm.Comparator)))
-	}
-	if pm.BoolValue {
-		conds = append(conds, "bool_value = :bool_value")
-	}
-	if pm.StringValue != "" {
-		conds = append(conds, "string_value = :string_value")
-	}
-	if pm.DataValue != "" {
-		conds = append(conds, "data_value = :data_value")
-	}
-	return conds
-}
-
 func buildJSONSelect(aggFields []string) string {
 	if len(aggFields) == 0 {
-		return "ia.max_time as created, ia.subtopic, ia.publisher, ia.protocol, CAST('{}' AS jsonb) as payload"
+		return "ia.max_time as created, ia.subtopic, ia.thing_id, ia.protocol, CAST('{}' AS jsonb) as payload"
 	}
 
 	var pairs []string
@@ -491,6 +439,6 @@ func buildJSONSelect(aggFields []string) string {
 		pairs = append(pairs, fmt.Sprintf("'%s', ia.agg_value_%d", field, i))
 	}
 
-	return fmt.Sprintf(`ia.max_time as created, ia.subtopic, ia.publisher, ia.protocol,
+	return fmt.Sprintf(`ia.max_time as created, ia.subtopic, ia.thing_id, ia.protocol,
 		jsonb_build_object(%s) as payload`, strings.Join(pairs, ", "))
 }

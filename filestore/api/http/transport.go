@@ -6,10 +6,15 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/MainfluxLabs/mainflux"
 	"github.com/MainfluxLabs/mainflux/filestore"
@@ -28,55 +33,62 @@ import (
 )
 
 const (
-	contentType            = "application/json"
-	multiPartContentType   = "multipart/form-data"
-	octetStreamContentType = "application/octet-stream"
-	maxMemory              = 32 << 20
-	metadataKey            = "metadata"
-	fileKey                = "file"
-	nameKey                = "name"
-	imagesClass            = "images"
-	documentsClass         = "documents"
-	bimClass               = "BIM"
-	pointcloudsClass       = "pointclouds"
-	binariesClass          = "binaries"
-	jpgFormat              = "jpg"  // JPG image
-	jpegFormat             = "jpeg" // JPEG image
-	svgFormat              = "svg"  // Scalable Vector Graphics
-	pngFormat              = "png"  // Portable Network Graphics
-	pdfFormat              = "pdf"  // Portable Document Format
-	csvFormat              = "csv"  // Comma-separated values
-	txtFormat              = "txt"  // Text
-	docFormat              = "doc"  // Microsoft Word
-	docxFormat             = "docx" // Microsoft Word
-	xlsFormat              = "xls"  // Microsoft Excel
-	xlsxFormat             = "xlsx" // Microsoft Excel
-	pptFormat              = "ppt"  // Microsoft PowerPoint
-	pptxFormat             = "pptx" // Microsoft PowerPoint
-	odtFormat              = "odt"  // OpenDocument Text
-	odfFormat              = "odf"  // OpenDocument Formula
-	odpFormat              = "odp"  // OpenDocument Presentation
-	odsFormat              = "ods"  // OpenDocument Spreadsheet
-	xpsFormat              = "xps"  // XML Paper Specification
-	ifcFormat              = "ifc"  // Building Information Modeling
-	e57Format              = "e57"  // Point Clouds
-	binFormat              = "bin"  // Point Clouds
-	limitKey               = "limit"
-	formatKey              = "format"
-	offsetKey              = "offset"
-	classKey               = "class"
-	orderKey               = "order"
-	timeKey                = "time"
-	directionKey           = "dir"
-	idKey                  = "id"
-	defDirection           = "desc"
-	defOrder               = "time"
-	defOffset              = 0
-	defLimit               = 10
+	maxMemory            = 32 << 20
+	metadataKey          = "metadata"
+	fileKey              = "file"
+	nameKey              = "name"
+	imagesClass          = "images"
+	documentsClass       = "documents"
+	bimClass             = "BIM"
+	pointcloudsClass     = "pointclouds"
+	binariesClass        = "binaries"
+	archivesClass        = "archives"
+	jpgFormat            = "jpg"  // JPG image
+	jpegFormat           = "jpeg" // JPEG image
+	svgFormat            = "svg"  // Scalable Vector Graphics
+	pngFormat            = "png"  // Portable Network Graphics
+	pdfFormat            = "pdf"  // Portable Document Format
+	csvFormat            = "csv"  // Comma-separated values
+	txtFormat            = "txt"  // Text
+	docFormat            = "doc"  // Microsoft Word
+	docxFormat           = "docx" // Microsoft Word
+	xlsFormat            = "xls"  // Microsoft Excel
+	xlsxFormat           = "xlsx" // Microsoft Excel
+	pptFormat            = "ppt"  // Microsoft PowerPoint
+	pptxFormat           = "pptx" // Microsoft PowerPoint
+	odtFormat            = "odt"  // OpenDocument Text
+	odfFormat            = "odf"  // OpenDocument Formula
+	odpFormat            = "odp"  // OpenDocument Presentation
+	odsFormat            = "ods"  // OpenDocument Spreadsheet
+	xpsFormat            = "xps"  // XML Paper Specification
+	ifcFormat            = "ifc"  // Building Information Modeling
+	e57Format            = "e57"  // Point Clouds
+	binFormat            = "bin"  // Binary
+	hexFormat            = "hex"  // Intel HEX
+	zipFormat            = "zip"  // ZIP archive
+	limitKey             = "limit"
+	formatKey            = "format"
+	offsetKey            = "offset"
+	classKey             = "class"
+	orderKey             = "order"
+	timeKey              = "time"
+	directionKey         = "dir"
+	idKey                = "id"
+	defDirection         = "desc"
+	defOrder             = "time"
+	defOffset            = 0
+	defLimit             = 10
+	maxFileNameLen       = 255
+	textPrefix           = "text/"
+	imagePrefix          = "image/"
+	applicationPrefix    = "application/"
+	applicationPDFPrefix = "application/pdf"
+	applicationZIP       = "application/zip"
+	rangeHeader          = "Range"
+	contentTypeHeader    = "Content-Type"
 )
 
-// MakeHandler returns a HTTP handler for API endpoints.
-func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.AuthClient, logger logger.Logger) http.Handler {
+func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.AuthClient, uploadLimitMiB int, logger logger.Logger) http.Handler {
 	opts := []kithttp.ServerOption{
 		kithttp.ServerErrorEncoder(apiutil.LoggingErrorEncoder(logger, encodeError)),
 		kithttp.ServerBefore(authn.HTTPTokenToContext),
@@ -88,7 +100,7 @@ func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.Aut
 
 	r.Post("/files", kithttp.NewServer(
 		kitot.TraceServer(tracer, "save_file")(saveFileEndpoint(svc)),
-		decodeSaveFile,
+		decodeSaveFile(uploadLimitMiB),
 		encodeResponse,
 		opts...,
 	))
@@ -107,7 +119,7 @@ func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.Aut
 	r.Get("/files/:name", kithttp.NewServer(
 		kitot.TraceServer(tracer, "view_file")(viewFileEndpoint(svc)),
 		decodeFile,
-		encodeViewFileResponse,
+		encodeViewFileResponse(logger),
 		opts...,
 	))
 	r.Delete("/files/:name", kithttp.NewServer(
@@ -121,7 +133,7 @@ func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.Aut
 			kitot.TraceServer(tracer, "save_group_file"),
 			withIdentity,
 		)(saveGroupFileEndpoint(svc)),
-		decodeSaveGroupFile,
+		decodeSaveGroupFile(uploadLimitMiB),
 		encodeResponse,
 		opts...,
 	))
@@ -149,13 +161,13 @@ func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.Aut
 			withIdentity,
 		)(viewGroupFileEndpoint(svc)),
 		decodeGroupFile,
-		encodeViewFileResponse,
+		encodeViewFileResponse(logger),
 		opts...,
 	))
 	r.Get("/groupfiles/:name", kithttp.NewServer(
 		kitot.TraceServer(tracer, "view_group_file_by_thing")(viewGroupFileByKeyEndpoint(svc)),
 		decodeGroupFileByKey,
-		encodeViewFileResponse,
+		encodeViewFileResponse(logger),
 		opts...,
 	))
 	r.Delete("/groups/:id/files/:name", kithttp.NewServer(
@@ -168,33 +180,41 @@ func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.Aut
 		opts...,
 	))
 
-	r.GetFunc("/health", mainflux.Health("things"))
+	r.GetFunc("/health", mainflux.Health("filestore"))
 	r.Handle("/metrics", promhttp.Handler())
 
 	return r
 }
 
-func decodeSaveFile(_ context.Context, r *http.Request) (any, error) {
-	if !strings.Contains(r.Header.Get("Content-Type"), multiPartContentType) {
-		return nil, apiutil.ErrUnsupportedContentType
-	}
+func decodeSaveFile(uploadLimitMiB int) kithttp.DecodeRequestFunc {
+	return func(_ context.Context, r *http.Request) (any, error) {
+		if !strings.Contains(r.Header.Get(contentTypeHeader), apiutil.ContentTypeMultipart) {
+			return nil, apiutil.ErrUnsupportedContentType
+		}
 
-	fip, err := getFileInfoParams(r)
-	if err != nil {
-		return nil, err
-	}
+		uploadLimitBytes := int64(uploadLimitMiB) << 20
+		if err := validateUploadSize(r, uploadLimitBytes); err != nil {
+			return nil, err
+		}
+		r.Body = http.MaxBytesReader(nil, r.Body, uploadLimitBytes)
 
-	req := saveFileReq{
-		key:      apiutil.ExtractThingKey(r),
-		fileInfo: fip.fileInfo,
-		file:     fip.file,
-	}
+		fip, err := getFileInfoParams(r)
+		if err != nil {
+			return nil, err
+		}
 
-	return req, nil
+		req := saveFileReq{
+			key:      apiutil.ExtractThingKey(r),
+			fileInfo: fip.fileInfo,
+			file:     fip.file,
+		}
+
+		return req, nil
+	}
 }
 
 func decodeUpdateFile(_ context.Context, r *http.Request) (any, error) {
-	if !strings.Contains(r.Header.Get("Content-Type"), contentType) {
+	if !strings.Contains(r.Header.Get(contentTypeHeader), apiutil.ContentTypeJSON) {
 		return nil, apiutil.ErrUnsupportedContentType
 	}
 
@@ -248,8 +268,14 @@ func decodeFile(_ context.Context, r *http.Request) (any, error) {
 		return nil, err
 	}
 
+	byteRange, err := parseByteRange(r.Header.Get(rangeHeader))
+	if err != nil {
+		return nil, err
+	}
+
 	req := fileReq{
-		key: apiutil.ExtractThingKey(r),
+		key:       apiutil.ExtractThingKey(r),
+		byteRange: byteRange,
 		info: info{
 			name:   name,
 			format: format,
@@ -260,28 +286,36 @@ func decodeFile(_ context.Context, r *http.Request) (any, error) {
 	return req, nil
 }
 
-func decodeSaveGroupFile(_ context.Context, r *http.Request) (any, error) {
-	if !strings.Contains(r.Header.Get("Content-Type"), multiPartContentType) {
-		return nil, apiutil.ErrUnsupportedContentType
-	}
+func decodeSaveGroupFile(uploadLimitMiB int) kithttp.DecodeRequestFunc {
+	return func(_ context.Context, r *http.Request) (any, error) {
+		if !strings.Contains(r.Header.Get(contentTypeHeader), apiutil.ContentTypeMultipart) {
+			return nil, apiutil.ErrUnsupportedContentType
+		}
 
-	fip, err := getFileInfoParams(r)
-	if err != nil {
-		return nil, err
-	}
+		uploadLimitBytes := int64(uploadLimitMiB) << 20
+		if err := validateUploadSize(r, uploadLimitBytes); err != nil {
+			return nil, err
+		}
+		r.Body = http.MaxBytesReader(nil, r.Body, uploadLimitBytes)
 
-	req := saveGroupFileReq{
-		token:    apiutil.ExtractBearerToken(r),
-		groupID:  bone.GetValue(r, idKey),
-		fileInfo: fip.fileInfo,
-		file:     fip.file,
-	}
+		fip, err := getFileInfoParams(r)
+		if err != nil {
+			return nil, err
+		}
 
-	return req, nil
+		req := saveGroupFileReq{
+			token:    apiutil.ExtractBearerToken(r),
+			groupID:  bone.GetValue(r, idKey),
+			fileInfo: fip.fileInfo,
+			file:     fip.file,
+		}
+
+		return req, nil
+	}
 }
 
 func decodeUpdateGroupFile(_ context.Context, r *http.Request) (any, error) {
-	if !strings.Contains(r.Header.Get("Content-Type"), contentType) {
+	if !strings.Contains(r.Header.Get(contentTypeHeader), apiutil.ContentTypeJSON) {
 		return nil, apiutil.ErrUnsupportedContentType
 	}
 
@@ -337,9 +371,15 @@ func decodeGroupFile(_ context.Context, r *http.Request) (any, error) {
 		return nil, err
 	}
 
+	byteRange, err := parseByteRange(r.Header.Get(rangeHeader))
+	if err != nil {
+		return nil, err
+	}
+
 	req := groupFileReq{
-		token:   apiutil.ExtractBearerToken(r),
-		groupID: bone.GetValue(r, idKey),
+		token:     apiutil.ExtractBearerToken(r),
+		groupID:   bone.GetValue(r, idKey),
+		byteRange: byteRange,
 		info: info{
 			name:   name,
 			format: format,
@@ -358,8 +398,14 @@ func decodeGroupFileByKey(_ context.Context, r *http.Request) (any, error) {
 		return nil, err
 	}
 
+	byteRange, err := parseByteRange(r.Header.Get(rangeHeader))
+	if err != nil {
+		return nil, err
+	}
+
 	req := groupFileByKeyReq{
-		key: apiutil.ExtractThingKey(r),
+		key:       apiutil.ExtractThingKey(r),
+		byteRange: byteRange,
 		info: info{
 			name:   name,
 			format: format,
@@ -371,7 +417,7 @@ func decodeGroupFileByKey(_ context.Context, r *http.Request) (any, error) {
 }
 
 func encodeResponse(_ context.Context, w http.ResponseWriter, response any) error {
-	w.Header().Set("Content-Type", contentType)
+	w.Header().Set(contentTypeHeader, apiutil.ContentTypeJSON)
 
 	if ar, ok := response.(apiutil.Response); ok {
 		for k, v := range ar.Headers() {
@@ -388,29 +434,94 @@ func encodeResponse(_ context.Context, w http.ResponseWriter, response any) erro
 	return json.NewEncoder(w).Encode(response)
 }
 
-func encodeViewFileResponse(_ context.Context, w http.ResponseWriter, response any) (err error) {
-	w.Header().Set("Content-Type", octetStreamContentType)
+func encodeViewFileResponse(logger logger.Logger) kithttp.EncodeResponseFunc {
+	return func(_ context.Context, w http.ResponseWriter, response any) error {
+		w.Header().Set(contentTypeHeader, apiutil.ContentTypeOctetStream)
 
-	if fr, ok := response.(viewFileRes); ok {
+		fr, ok := response.(streamFileRes)
+		if !ok {
+			return fmt.Errorf("unsupported view response type: %T", response)
+		}
+
 		for k, v := range fr.Headers() {
 			w.Header().Set(k, v)
 		}
-
 		w.WriteHeader(fr.Code())
+		defer fr.file.Close()
 
-		if fr.Empty() {
-			return nil
+		if _, err := io.Copy(w, fr.file); err != nil {
+			// The 200 status and headers are already on the wire, so the
+			// response cannot be switched to an error code. Log the failure
+			// (e.g. a checksum mismatch surfaced by the store at EOF) and
+			// abort the connection so the client observes a truncated
+			// transfer rather than a clean, falsely-successful download.
+			logger.Error(fmt.Sprintf("streaming file %q failed mid-transfer: %s", fr.name, err))
+			panic(http.ErrAbortHandler)
 		}
 
-		w.Write(fr.file)
+		return nil
 	}
-
-	return nil
 }
 
 func encodeError(_ context.Context, err error, w http.ResponseWriter) {
-	apiutil.EncodeError(err, w)
+	switch {
+	case errors.Contains(err, filestore.ErrRangeNotSatisfiable):
+		w.Header().Set(contentTypeHeader, apiutil.ContentTypeJSON)
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+	default:
+		apiutil.EncodeError(err, w)
+	}
+
 	apiutil.WriteErrorResponse(err, w)
+}
+
+// parseByteRange parses a single-range Range header (RFC 9110). Headers it does
+// not support, such as multiple ranges, are ignored so the whole file is sent.
+func parseByteRange(header string) (*filestore.ByteRange, error) {
+	spec, ok := strings.CutPrefix(header, "bytes=")
+	if !ok || strings.Contains(spec, ",") {
+		return nil, nil
+	}
+
+	first, last, ok := strings.Cut(strings.TrimSpace(spec), "-")
+	if !ok {
+		return nil, nil
+	}
+
+	if first == "" {
+		n, err := strconv.ParseInt(last, 10, 64)
+		switch {
+		case err != nil:
+			return nil, nil
+		case n <= 0:
+			return nil, filestore.ErrRangeNotSatisfiable
+		}
+		return &filestore.ByteRange{Start: -n, End: -1}, nil
+	}
+
+	start, err := strconv.ParseInt(first, 10, 64)
+	if err != nil || start < 0 {
+		return nil, nil
+	}
+
+	if last == "" {
+		return &filestore.ByteRange{Start: start, End: -1}, nil
+	}
+
+	end, err := strconv.ParseInt(last, 10, 64)
+	if err != nil || end < start {
+		return nil, nil
+	}
+
+	return &filestore.ByteRange{Start: start, End: end}, nil
+}
+
+func validateUploadSize(r *http.Request, uploadLimitBytes int64) error {
+	if r.ContentLength > uploadLimitBytes {
+		return apiutil.ErrLimitSize
+	}
+
+	return nil
 }
 
 func getFileInfoParams(r *http.Request) (fileInfoParams, error) {
@@ -423,11 +534,22 @@ func getFileInfoParams(r *http.Request) (fileInfoParams, error) {
 	if err != nil {
 		return fileInfoParams{}, err
 	}
-	// TODO: Search why uploading large files bug if file is closed
-	// defer file.Close()
+
+	// f is handed to the caller only on success, where the endpoint closes it.
+	// Every error path below has to release it here instead.
+	ok := false
+	defer func() {
+		if !ok {
+			f.Close()
+		}
+	}()
 
 	class, format, err := parseFileName(h.Filename)
 	if err != nil {
+		return fileInfoParams{}, err
+	}
+
+	if err := verifyMagicBytes(f, class, format); err != nil {
 		return fileInfoParams{}, err
 	}
 
@@ -464,6 +586,8 @@ func getFileInfoParams(r *http.Request) (fileInfoParams, error) {
 		},
 		file: f,
 	}
+
+	ok = true
 
 	return res, nil
 }
@@ -504,6 +628,11 @@ func getListFilesParams(r *http.Request) (listFilesParams, error) {
 		return listFilesParams{}, apiutil.ErrInvalidQueryParams
 	}
 
+	m, err := apiutil.ReadMetadataQuery(r, apiutil.MetadataKey, nil)
+	if err != nil {
+		return listFilesParams{}, err
+	}
+
 	res := listFilesParams{
 		info: info{
 			name:   n,
@@ -511,25 +640,98 @@ func getListFilesParams(r *http.Request) (listFilesParams, error) {
 			class:  c,
 		},
 		pageMetadata: filestore.PageMetadata{
-			Limit:  l,
-			Offset: o,
-			Order:  or,
-			Dir:    d,
+			Limit:    l,
+			Offset:   o,
+			Order:    or,
+			Dir:      d,
+			Metadata: m,
 		},
 	}
 
 	return res, nil
 }
 
+// verifyMagicBytes sniffs the first 512 bytes of f and ensures the detected
+// MIME type is plausible for the declared class/format. Binaries (except Intel
+// HEX), point clouds and BIM files get no magic-byte enforcement (arbitrary payloads).
+func verifyMagicBytes(f multipart.File, class, format string) error {
+	buf := make([]byte, 512)
+	n, err := f.Read(buf)
+	if err != nil && err != io.EOF {
+		return err
+	}
+
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+
+	if n == 0 {
+		return nil
+	}
+
+	mime := http.DetectContentType(buf[:n])
+	if !mimeMatches(class, format, mime) {
+		return apiutil.ErrUnsupportedContentType
+	}
+	return nil
+}
+
+func mimeMatches(class, format, mime string) bool {
+	switch class {
+	case binariesClass:
+		// Intel HEX encodes a binary image as text; other binaries are arbitrary payloads.
+		if format == hexFormat {
+			return strings.HasPrefix(mime, textPrefix)
+		}
+		return true
+	case archivesClass:
+		return mime == applicationZIP
+	case pointcloudsClass, bimClass:
+		return true
+	case imagesClass:
+		// SVG is an XML document, not a binary image format, so
+		// http.DetectContentType never reports image/* for it: an XML prolog
+		// sniffs as text/xml and a bare <svg> root as text/plain.
+		if format == svgFormat {
+			return strings.HasPrefix(mime, textPrefix) || strings.HasPrefix(mime, imagePrefix)
+		}
+		return strings.HasPrefix(mime, imagePrefix)
+	case documentsClass:
+		switch format {
+		case pdfFormat:
+			return strings.HasPrefix(mime, applicationPDFPrefix)
+		case csvFormat, txtFormat:
+			return strings.HasPrefix(mime, textPrefix)
+		}
+		return strings.HasPrefix(mime, applicationPrefix) || strings.HasPrefix(mime, textPrefix)
+	}
+	return true
+}
+
 // ParseFileName returns file class and format based on file name.
+// Rejects names with path separators, traversal sequences, control
+// characters, invalid UTF-8, or lengths beyond maxFileNameLen so that
+// downstream URL building, header emission, and DB writes are safe.
 func parseFileName(name string) (string, string, error) {
-	// Find the last dot in the filename
+	if name == "" || len(name) > maxFileNameLen {
+		return "", "", apiutil.ErrInvalidQueryParams
+	}
+	if strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") || strings.HasPrefix(name, ".") {
+		return "", "", apiutil.ErrInvalidQueryParams
+	}
+	if !utf8.ValidString(name) {
+		return "", "", apiutil.ErrInvalidQueryParams
+	}
+
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return "", "", apiutil.ErrInvalidQueryParams
+	}
+
 	lastDotIndex := strings.LastIndex(name, ".")
 	if lastDotIndex == -1 || lastDotIndex == len(name)-1 {
 		return "", "", apiutil.ErrInvalidQueryParams
 	}
 
-	// The format is everything after the last dot
 	format := name[lastDotIndex+1:]
 
 	var class string
@@ -545,8 +747,10 @@ func parseFileName(name string) (string, string, error) {
 		class = bimClass
 	case e57Format:
 		class = pointcloudsClass
-	case binFormat:
+	case binFormat, hexFormat:
 		class = binariesClass
+	case zipFormat:
+		class = archivesClass
 	default:
 		return "", "", apiutil.ErrUnsupportedContentType
 	}

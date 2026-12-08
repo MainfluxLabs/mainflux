@@ -40,28 +40,31 @@ func (dr downlinkRepository) Save(ctx context.Context, dls ...downlinks.Downlink
           VALUES (:id, :group_id, :thing_id, :name, :url, :method, :payload, :headers, 
           :scheduler, :time_filter, :metadata);`
 
+	dbDls := make([]dbDownlink, 0, len(dls))
 	for _, downlink := range dls {
 		dbDl, err := toDBDownlink(downlink)
 		if err != nil {
 			return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 		}
 
-		if _, err := tx.NamedExecContext(ctx, q, dbDl); err != nil {
-			tx.Rollback()
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.UniqueViolation:
-					return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrConflict, err)
-				case pgerrcode.StringDataRightTruncationWarning:
-					return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				}
-			}
+		dbDls = append(dbDls, dbDl)
+	}
 
-			return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrCreateEntity, err)
+	if err := dbutil.NamedExecBatch(ctx, tx, q, dbDls); err != nil {
+		tx.Rollback()
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok {
+			switch pgErr.Code {
+			case pgerrcode.InvalidTextRepresentation:
+				return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			case pgerrcode.UniqueViolation:
+				return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrConflict, err)
+			case pgerrcode.StringDataRightTruncationWarning:
+				return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			}
 		}
+
+		return []downlinks.Downlink{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -75,7 +78,7 @@ func (dr downlinkRepository) RetrieveByThing(ctx context.Context, thingID string
 		return downlinks.DownlinksPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, downlinks.DownlinkOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	urlq, url := dbutil.GetLikeQuery("url", pm.URL)
@@ -120,7 +123,7 @@ func (dr downlinkRepository) RetrieveByGroup(ctx context.Context, groupID string
 		return downlinks.DownlinksPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, downlinks.DownlinkOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	urlq, url := dbutil.GetLikeQuery("url", pm.URL)
@@ -277,17 +280,40 @@ func (dr downlinkRepository) Update(ctx context.Context, w downlinks.Downlink) e
 	return nil
 }
 
-func (dr downlinkRepository) Remove(ctx context.Context, ids ...string) error {
-	for _, id := range ids {
-		dbDl := dbDownlink{ID: id}
-		q := `DELETE FROM downlinks WHERE id = :id;`
+func (dr downlinkRepository) Remove(ctx context.Context, ids ...string) ([]downlinks.Downlink, error) {
+	q := `DELETE FROM downlinks WHERE id = ANY(:ids)
+		RETURNING id, group_id, thing_id, name, url, method, payload, headers, scheduler, time_filter, metadata;`
 
-		if _, err := dr.db.NamedExecContext(ctx, q, dbDl); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	params := map[string]any{
+		"ids": ids,
 	}
 
-	return nil
+	rows, err := dr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var dls []downlinks.Downlink
+	for rows.Next() {
+		dbDl := dbDownlink{}
+		if err := rows.StructScan(&dbDl); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		dl, err := toDownlink(dbDl)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		dls = append(dls, dl)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return dls, nil
 }
 
 func (dr downlinkRepository) RemoveByThing(ctx context.Context, thingID string) error {

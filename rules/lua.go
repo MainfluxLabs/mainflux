@@ -3,6 +3,8 @@ package rules
 import (
 	"context"
 	"fmt"
+	"math"
+	"strconv"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
@@ -18,9 +20,19 @@ const (
 
 	maxLogLineLength = 2_048
 	maxLogLineCount  = 256
+
+	// maxResultSize bounds the converted size of a returned value, counting every table entry
+	// separately so that cyclic and repeatedly referenced tables are bounded as well.
+	maxResultSize = 65_536
 )
 
-var ErrScriptSize = errors.New("script size exceeds limit")
+var (
+	ErrScriptSize = errors.New("script size exceeds limit")
+
+	errResultSize  = errors.New("script return value exceeds size limit")
+	errResultKey   = errors.New("script return value contains an unsupported or duplicate table key")
+	errResultValue = errors.New("script return value cannot be represented in JSON")
+)
 
 // LuaScript represents a specific Lua script.
 type LuaScript struct {
@@ -41,6 +53,7 @@ type LuaScriptsPage struct {
 type ScriptRun struct {
 	ID         string
 	ScriptID   string
+	RuleID     string
 	ThingID    string
 	Logs       []string
 	StartedAt  time.Time
@@ -69,6 +82,8 @@ type luaEnv struct {
 
 	// The Lua script associated with the environment
 	script *LuaScript
+	// The ID of the Rule condition that triggered this execution
+	ruleID string
 
 	message protomfx.Message
 	payload map[string]any
@@ -117,14 +132,15 @@ type luaAPIFunc struct {
 
 // Initializes and returns a new script environment associated with a specific Lua script and Mainflux message.
 // The following is made available to the Lua environment as part of an "mfx" table in the global namespace:
-//  1. The associated Message payload, subtopic, creation timestamp, and publisher ID
+//  1. The associated Message payload, subtopic, creation timestamp, and thing ID
 //  2. API functions
-func NewLuaEnv(service *rulesService, script *LuaScript, message *protomfx.Message, payload map[string]any, functions ...luaAPIFunc) (*luaEnv, error) {
+func NewLuaEnv(service *rulesService, script *LuaScript, ruleID string, message *protomfx.Message, payload map[string]any, functions ...luaAPIFunc) (*luaEnv, error) {
 	state := lua.NewState()
 
 	env := &luaEnv{
 		service: service,
 		script:  script,
+		ruleID:  ruleID,
 		message: *message,
 		payload: payload,
 		ls:      state,
@@ -162,49 +178,199 @@ func NewLuaEnv(service *rulesService, script *LuaScript, message *protomfx.Messa
 	state.PushNil()
 	state.SetGlobal("print")
 
+	// dofile and loadfile read the service filesystem, and load compiles chunks outside the script.
+	for _, name := range []string{"dofile", "loadfile", "load"} {
+		state.PushNil()
+		state.SetGlobal(name)
+	}
+
 	return env, nil
 }
 
-// Run the environment's associated Lua script.
-func (env *luaEnv) execute() (ScriptRun, error) {
+// Run the environment's associated Lua script and return its last return value.
+func (env *luaEnv) execute() (ScriptRun, any, error) {
 	id, err := env.service.idProvider.ID()
 	if err != nil {
-		return ScriptRun{}, err
+		return ScriptRun{}, nil, err
 	}
 
 	run := ScriptRun{
 		ID:        id,
 		ScriptID:  env.script.ID,
-		ThingID:   env.message.Publisher,
+		ThingID:   env.message.ThingId,
+		RuleID:    env.ruleID,
 		StartedAt: time.Now(),
 		Status:    ScriptRunStatusSuccess,
 	}
 
-	err = lua.DoString(env.ls, env.script.Script)
+	runErr := lua.DoString(env.ls, env.script.Script)
 
 	run.FinishedAt = time.Now()
 	run.Logs = env.logs
-	run.err = err
+	run.err = runErr
 
-	if run.err != nil {
-		run.Error = run.err.Error()
+	if runErr != nil {
+		run.Error = runErr.Error()
 		run.Status = ScriptRunStatusFail
+		return run, nil, nil
 	}
 
-	return run, nil
+	if env.ls.Top() == 0 {
+		return run, nil, nil
+	}
+
+	c := resultConverter{ls: env.ls, size: maxResultSize}
+	value, err := c.value(-1)
+	if err != nil {
+		run.Error = err.Error()
+		run.Status = ScriptRunStatusFail
+		return run, nil, nil
+	}
+
+	return run, value, nil
+}
+
+// resultConverter converts a script return value to a Go value within the remaining size.
+type resultConverter struct {
+	ls   *lua.State
+	size int
+}
+
+// take deducts n from the remaining size and reports whether the size limit is respected.
+func (c *resultConverter) take(n int) bool {
+	c.size -= n
+	return c.size >= 0
+}
+
+// value converts the Lua value at idx to a Go value.
+func (c *resultConverter) value(idx int) (any, error) {
+	if !c.take(1) {
+		return nil, errResultSize
+	}
+
+	switch c.ls.TypeOf(idx) {
+	case lua.TypeNil:
+		return nil, nil
+	case lua.TypeBoolean:
+		return c.ls.ToBoolean(idx), nil
+	case lua.TypeNumber:
+		n, _ := c.ls.ToNumber(idx)
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return nil, errResultValue
+		}
+		return n, nil
+	case lua.TypeString:
+		s, _ := c.ls.ToString(idx)
+		if !c.take(len(s)) {
+			return nil, errResultSize
+		}
+		return s, nil
+	case lua.TypeTable:
+		return c.table(idx)
+	default:
+		return nil, errResultValue
+	}
+}
+
+// table converts the Lua table at idx to an array when its keys are the integers 1 to n,
+// and to an object otherwise. Errors leave the stack unbalanced because the Lua state is
+// discarded after the conversion.
+func (c *resultConverter) table(idx int) (any, error) {
+	if !c.ls.CheckStack(2) {
+		return nil, errResultSize
+	}
+	idx = c.ls.AbsIndex(idx)
+
+	obj := map[string]any{}
+	c.ls.PushNil()
+	for c.ls.Next(idx) {
+		var key string
+		switch c.ls.TypeOf(-2) {
+		case lua.TypeString:
+			key, _ = c.ls.ToString(-2)
+		case lua.TypeNumber:
+			n, _ := c.ls.ToNumber(-2)
+			key = strconv.FormatFloat(n, 'f', -1, 64)
+		default:
+			return nil, errResultKey
+		}
+		if _, ok := obj[key]; ok {
+			return nil, errResultKey
+		}
+		if !c.take(len(key)) {
+			return nil, errResultSize
+		}
+
+		value, err := c.value(-1)
+		if err != nil {
+			return nil, err
+		}
+		obj[key] = value
+		c.ls.Pop(1)
+	}
+
+	n := c.ls.RawLength(idx)
+	if n == 0 || n != len(obj) {
+		return obj, nil
+	}
+
+	arr := make([]any, n)
+	for i := range arr {
+		value, ok := obj[strconv.Itoa(i+1)]
+		if !ok {
+			return obj, nil
+		}
+		arr[i] = value
+	}
+
+	return arr, nil
+}
+
+// runScriptCondition runs the script identified by scriptID as a fail-closed condition.
+func (rs *rulesService) runScriptCondition(ctx context.Context, msg *protomfx.Message, payload map[string]any, ruleID, scriptID string) RuleRunCondition {
+	result := RuleRunCondition{Type: ConditionTypeScript, ScriptID: scriptID}
+
+	script, err := rs.rules.RetrieveScriptByID(ctx, scriptID)
+	if err != nil {
+		rs.logger.Error(fmt.Sprintf("retrieving script with id %s for condition evaluation failed with error: %v", scriptID, err))
+		result.Error = err.Error()
+		return result
+	}
+
+	env, err := NewLuaEnv(rs, &script, ruleID, msg, payload, luaLog)
+	if err != nil {
+		rs.logger.Error(fmt.Sprintf("creating lua environment for script with id %s failed with error: %v", scriptID, err))
+		result.Error = err.Error()
+		return result
+	}
+
+	run, value, err := env.execute()
+	if err != nil {
+		rs.logger.Error(fmt.Sprintf("executing script with id %s failed with error: %v", scriptID, err))
+		result.Error = err.Error()
+		return result
+	}
+
+	met, _ := value.(bool)
+	result.Met = met
+	result.Result = value
+	result.Logs = run.Logs
+	result.Error = run.Error
+
+	return result
 }
 
 // Create a table containing Mainflux Message data and push it to the Lua stack. The fields of the table are:
 //   - "payload": a table containing the Message payload
 //   - "subtopic": the subtopic the message was published to
 //   - "created": message creation time (unix timestamp)
-//   - "publisher_id": ID of thing the message was published by
+//   - "thing_id": ID of thing the message was published by
 func pushMfxMessageTable(ls *lua.State, message *protomfx.Message, payload map[string]any) {
 	msgTable := map[string]any{
-		"subtopic":     message.Subtopic,
-		"created":      message.Created,
-		"publisher_id": message.Publisher,
-		"payload":      payload,
+		"subtopic": message.Subtopic,
+		"created":  message.Created,
+		"thing_id": message.ThingId,
+		"payload":  payload,
 	}
 
 	luautil.DeepPush(ls, msgTable)
@@ -232,47 +398,4 @@ func toInvocationLimitedLuaFunc(luaFunc lua.Function, maxInvocations uint) lua.F
 	}
 
 	return limitedFunc
-}
-
-// For each passed Lua script, create a new Lua environment and execute the associated script which processes the `msg` Mainflux message.
-// msg.Payload is ignored. parsedPayload represents the entire parsed payload of the associated message.
-// For each of the passed Lua scripts:
-// - If parsedPayload represents a top-level JSON object, it is passed to the Lua script environment in its entirety.
-// - If parsedPayload represents a top-level JSON array, a separate Lua script environment is created for each of its children (which must be JSON objects).
-func (rs *rulesService) processLuaScripts(ctx context.Context, msg *protomfx.Message, parsedPayload any, scripts ...LuaScript) {
-	var payloads []map[string]any
-
-	switch payload := parsedPayload.(type) {
-	case map[string]any:
-		payloads = append(payloads, payload)
-	case []any:
-		for _, subPayload := range payload {
-			subObjPayload, ok := subPayload.(map[string]any)
-			if !ok {
-				rs.logger.Error("malformed payload array")
-				continue
-			}
-
-			payloads = append(payloads, subObjPayload)
-		}
-	}
-
-	for _, script := range scripts {
-		for _, subPayload := range payloads {
-			env, err := NewLuaEnv(rs, &script, msg, subPayload, luaAPISetStandard...)
-			if err != nil {
-				rs.logger.Error(fmt.Sprintf("creating lua environment for script with id %s failed with error: %v", script.ID, err))
-				continue
-			}
-
-			run, err := env.execute()
-			if err != nil {
-				rs.logger.Info(fmt.Sprintf("attempting to execute script with id %s failed with error %v", env.script.ID, err))
-			}
-
-			if _, err := rs.rules.SaveScriptRuns(ctx, run); err != nil {
-				rs.logger.Error(fmt.Sprintf("preserving script run to database failed with error: %v", err))
-			}
-		}
-	}
 }

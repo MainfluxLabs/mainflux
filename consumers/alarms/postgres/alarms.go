@@ -38,26 +38,29 @@ func (ar *alarmRepository) Save(ctx context.Context, alarms ...alarms.Alarm) err
 	q := `INSERT INTO alarms (id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created)
 	      VALUES (:id, :thing_id, :group_id, :rule_id, :script_id, :subtopic, :protocol, :rule, :level, :status, :created);`
 
+	dbAlarms := make([]dbAlarm, 0, len(alarms))
 	for _, alarm := range alarms {
 		dbAlarm, err := toDBAlarm(alarm)
 		if err != nil {
 			return errors.Wrap(dbutil.ErrCreateEntity, err)
 		}
 
-		if _, err := tx.NamedExecContext(ctx, q, dbAlarm); err != nil {
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.UniqueViolation:
-					return errors.Wrap(dbutil.ErrConflict, err)
-				case pgerrcode.StringDataRightTruncationWarning:
-					return errors.Wrap(dbutil.ErrMalformedEntity, err)
-				}
+		dbAlarms = append(dbAlarms, dbAlarm)
+	}
+
+	if err := dbutil.NamedExecBatch(ctx, tx, q, dbAlarms); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok {
+			switch pgErr.Code {
+			case pgerrcode.InvalidTextRepresentation:
+				return errors.Wrap(dbutil.ErrMalformedEntity, err)
+			case pgerrcode.UniqueViolation:
+				return errors.Wrap(dbutil.ErrConflict, err)
+			case pgerrcode.StringDataRightTruncationWarning:
+				return errors.Wrap(dbutil.ErrMalformedEntity, err)
 			}
-			return errors.Wrap(dbutil.ErrCreateEntity, err)
 		}
+		return errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -106,7 +109,7 @@ func (ar *alarmRepository) RetrieveByThing(ctx context.Context, thingID string, 
 		return alarms.AlarmsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, alarms.AlarmOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -137,7 +140,7 @@ func (ar *alarmRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 		return alarms.AlarmsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, alarms.AlarmOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -168,7 +171,7 @@ func (ar *alarmRepository) RetrieveByGroups(ctx context.Context, groupIDs []stri
 		return alarms.AlarmsPage{}, nil
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, alarms.AlarmOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -194,13 +197,14 @@ func (ar *alarmRepository) RetrieveByGroups(ctx context.Context, groupIDs []stri
 }
 
 func (ar *alarmRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM alarms WHERE id = :id;`
+	q := `DELETE FROM alarms WHERE id = ANY(:ids);`
 
-	for _, id := range ids {
-		dba := dbAlarm{ID: id}
-		if _, err := ar.db.NamedExecContext(ctx, q, dba); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	params := map[string]any{
+		"ids": ids,
+	}
+
+	if _, err := ar.db.NamedExecContext(ctx, q, params); err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
 	}
 
 	return nil
@@ -233,7 +237,7 @@ func (ar *alarmRepository) ExportByThing(ctx context.Context, thingID string, pm
 		return alarms.AlarmsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, alarms.AlarmOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	whereClause := dbutil.BuildWhereClause("thing_id = :thing_id")
 

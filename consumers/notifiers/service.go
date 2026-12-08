@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/MainfluxLabs/mainflux/consumers"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
@@ -45,14 +46,14 @@ type Service interface {
 	// UpdateNotifier updates the notifier identified by the provided ID.
 	UpdateNotifier(ctx context.Context, token string, notifier Notifier) error
 
-	// RemoveNotifiers removes notifiers identified with the provided IDs.
-	RemoveNotifiers(ctx context.Context, token string, id ...string) error
+	// RemoveNotifiers removes notifiers identified with the provided IDs and returns the removed notifiers.
+	RemoveNotifiers(ctx context.Context, token string, id ...string) ([]Notifier, error)
 
 	// RemoveNotifiersByGroup removes notifiers related to the specified group,
 	// identified by the provided group ID.
 	RemoveNotifiersByGroup(ctx context.Context, groupID string) error
 
-	consumers.MessageConsumer
+	consumers.NotificationConsumer
 }
 
 var _ Service = (*notifierService)(nil)
@@ -62,6 +63,7 @@ type notifierService struct {
 	sender       Sender
 	notifierRepo NotifierRepository
 	things       domain.ThingsClient
+	groups       sync.Map
 }
 
 // New instantiates the subscriptions service implementation.
@@ -74,7 +76,7 @@ func New(idp uuid.IDProvider, sender Sender, notifierRepo NotifierRepository, th
 	}
 }
 
-func (ns *notifierService) ConsumeMessage(subject string, msg protomfx.Message) error {
+func (ns *notifierService) ConsumeNotification(subject string, notification protomfx.Notification) error {
 	ctx := context.Background()
 
 	parts := strings.Split(subject, ".")
@@ -88,11 +90,29 @@ func (ns *notifierService) ConsumeMessage(subject string, msg protomfx.Message) 
 		return errors.Wrap(ErrNotify, err)
 	}
 
-	if err = ns.sender.Send(notifier.Contacts, msg); err != nil {
+	group := ns.getGroup(ctx, notifier.GroupID)
+	if err = ns.sender.Send(notifier.Contacts, notification, group); err != nil {
 		return errors.Wrap(ErrNotify, err)
 	}
 
 	return nil
+}
+
+// getGroup returns the cached group, fetching it on the first lookup.
+// On failure, it returns the group without an org ID.
+func (ns *notifierService) getGroup(ctx context.Context, groupID string) domain.Group {
+	if group, ok := ns.groups.Load(groupID); ok {
+		return group.(domain.Group)
+	}
+
+	group, err := ns.things.GetGroup(ctx, groupID)
+	if err != nil {
+		return domain.Group{ID: groupID}
+	}
+
+	ns.groups.Store(groupID, group)
+
+	return group
 }
 
 func (ns *notifierService) CreateNotifiers(ctx context.Context, token, groupID string, notifiers ...Notifier) ([]Notifier, error) {
@@ -157,7 +177,7 @@ func (ns *notifierService) UpdateNotifier(ctx context.Context, token string, not
 		return err
 	}
 
-	if err := ns.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: nf.GroupID, Action: domain.GroupViewer}); err != nil {
+	if err := ns.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: nf.GroupID, Action: domain.GroupEditor}); err != nil {
 		return err
 	}
 
@@ -168,24 +188,22 @@ func (ns *notifierService) UpdateNotifier(ctx context.Context, token string, not
 	return ns.notifierRepo.Update(ctx, notifier)
 }
 
-func (ns *notifierService) RemoveNotifiers(ctx context.Context, token string, ids ...string) error {
+func (ns *notifierService) RemoveNotifiers(ctx context.Context, token string, ids ...string) ([]Notifier, error) {
 	for _, id := range ids {
 		notifier, err := ns.notifierRepo.RetrieveByID(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := ns.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: notifier.GroupID, Action: domain.GroupEditor}); err != nil {
-			return errors.Wrap(errors.ErrAuthorization, err)
+			return nil, errors.Wrap(errors.ErrAuthorization, err)
 		}
 	}
 
-	if err := ns.notifierRepo.Remove(ctx, ids...); err != nil {
-		return err
-	}
-
-	return nil
+	return ns.notifierRepo.Remove(ctx, ids...)
 }
 
 func (ns *notifierService) RemoveNotifiersByGroup(ctx context.Context, groupID string) error {
+	ns.groups.Delete(groupID)
+
 	return ns.notifierRepo.RemoveByGroup(ctx, groupID)
 }

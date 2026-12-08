@@ -16,22 +16,22 @@ import (
 var _ rules.Repository = (*ruleRepositoryMock)(nil)
 
 type ruleRepositoryMock struct {
-	mu                sync.Mutex
-	rules             map[string]rules.Rule
-	ruleAssignments   map[string][]string // thingID -> []ruleID
-	scripts           map[string]rules.LuaScript
-	scriptAssignments map[string][]string // thingID -> []scriptID
-	scriptRuns        map[string]rules.ScriptRun
+	mu              sync.Mutex
+	rules           map[string]rules.Rule
+	ruleAssignments map[string][]string // thingID -> []ruleID
+	scripts         map[string]rules.LuaScript
+	scriptRuns      map[string]rules.ScriptRun
+	runs            map[string]rules.RuleRun
 }
 
 // NewRuleRepository creates in-memory rule repository used for testing.
 func NewRuleRepository() rules.Repository {
 	return &ruleRepositoryMock{
-		rules:             make(map[string]rules.Rule),
-		ruleAssignments:   make(map[string][]string),
-		scripts:           make(map[string]rules.LuaScript),
-		scriptAssignments: make(map[string][]string),
-		scriptRuns:        make(map[string]rules.ScriptRun),
+		rules:           make(map[string]rules.Rule),
+		ruleAssignments: make(map[string][]string),
+		scripts:         make(map[string]rules.LuaScript),
+		scriptRuns:      make(map[string]rules.ScriptRun),
+		runs:            make(map[string]rules.RuleRun),
 	}
 }
 
@@ -106,6 +106,25 @@ func (rrm *ruleRepositoryMock) RetrieveByThing(_ context.Context, thingID string
 	}, nil
 }
 
+func (rrm *ruleRepositoryMock) RetrieveByThingAndInputType(_ context.Context, thingID, inputType string) ([]rules.Rule, error) {
+	rrm.mu.Lock()
+	defer rrm.mu.Unlock()
+
+	var items []rules.Rule
+	for _, ruleID := range rrm.ruleAssignments[thingID] {
+		r, ok := rrm.rules[ruleID]
+		if !ok {
+			continue
+		}
+		if r.Input.Type != inputType {
+			continue
+		}
+		items = append(items, r)
+	}
+
+	return items, nil
+}
+
 func (rrm *ruleRepositoryMock) RetrieveByGroup(_ context.Context, groupID string, pm rules.PageMetadata) (rules.RulesPage, error) {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
@@ -162,11 +181,16 @@ func (rrm *ruleRepositoryMock) AssignThings(_ context.Context, ruleID string, th
 	return nil
 }
 
-func (rrm *ruleRepositoryMock) UnassignThings(_ context.Context, ruleID string, thingIDs ...string) error {
+func (rrm *ruleRepositoryMock) UnassignThings(_ context.Context, ruleID string, thingIDs ...string) ([]string, error) {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
 
+	var unassigned []string
 	for _, thingID := range thingIDs {
+		if !slices.Contains(rrm.ruleAssignments[thingID], ruleID) {
+			continue
+		}
+
 		var filtered []string
 		for _, id := range rrm.ruleAssignments[thingID] {
 			if id != ruleID {
@@ -174,24 +198,28 @@ func (rrm *ruleRepositoryMock) UnassignThings(_ context.Context, ruleID string, 
 			}
 		}
 		rrm.ruleAssignments[thingID] = filtered
+		unassigned = append(unassigned, thingID)
 	}
 
-	return nil
+	return unassigned, nil
 }
 
-func (rrm *ruleRepositoryMock) Remove(_ context.Context, ids ...string) error {
+func (rrm *ruleRepositoryMock) Remove(_ context.Context, ids ...string) ([]rules.Rule, error) {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
 
+	var removed []rules.Rule
 	for _, id := range ids {
-		if _, ok := rrm.rules[id]; !ok {
-			return dbutil.ErrNotFound
+		r, ok := rrm.rules[id]
+		if !ok {
+			continue
 		}
 		delete(rrm.rules, id)
 		rrm.unassignThingsFromRule(id)
+		removed = append(removed, r)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (rrm *ruleRepositoryMock) RemoveByGroup(_ context.Context, groupID string) error {

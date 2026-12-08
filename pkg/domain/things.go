@@ -87,6 +87,17 @@ type UserAccessReq struct {
 	Action string
 }
 
+// UserAccessThingsReq represents a user access request for multiple things.
+// GroupID is optional: when set, every thing must belong to that group and the
+// group is authorized once; when empty, the group of each thing is resolved and
+// every distinct group is authorized.
+type UserAccessThingsReq struct {
+	Token   string
+	IDs     []string
+	GroupID string
+	Action  string
+}
+
 // ThingAccessReq represents a thing access request.
 type ThingAccessReq struct {
 	ThingKey
@@ -99,22 +110,22 @@ type OrgAccessReq struct {
 	Token string
 }
 
-// PubConfigInfo represents publisher config from GetPubConfigByKey.
+// PubConfigInfo represents publish config from GetPubConfigByKey.
 type PubConfigInfo struct {
-	PublisherID   string
+	ThingID       string
 	ProfileConfig *ProfileConfig
 }
 
 // ThingCommandReq represents a request to authorize an inter-thing command.
 type ThingCommandReq struct {
-	PublisherID string
+	ThingID     string
 	RecipientID string
 }
 
 // ThingGroupCommandReq represents a request to authorize a thing group command.
 type ThingGroupCommandReq struct {
-	PublisherID string
-	GroupID     string
+	ThingID string
+	GroupID string
 }
 
 // ProfileConfig represents profile configuration.
@@ -153,6 +164,7 @@ type ThingsClient interface {
 	GetPubConfigByKey(ctx context.Context, key ThingKey) (PubConfigInfo, error)
 	GetConfigByThing(ctx context.Context, thingID string) (*ProfileConfig, error)
 	CanUserAccessThing(ctx context.Context, ar UserAccessReq) error
+	CanUserAccessThings(ctx context.Context, ar UserAccessThingsReq) error
 	CanUserAccessProfile(ctx context.Context, ar UserAccessReq) error
 	CanUserAccessGroup(ctx context.Context, ar UserAccessReq) error
 	CanThingAccessGroup(ctx context.Context, ar ThingAccessReq) error
@@ -164,6 +176,7 @@ type ThingsClient interface {
 	GetGroupIDsByOrg(ctx context.Context, ar OrgAccessReq) ([]string, error)
 	GetThingIDsByProfile(ctx context.Context, profileID string) ([]string, error)
 	CreateGroupMemberships(ctx context.Context, memberships ...GroupMembership) error
+	RemoveGroupMembershipsByOrg(ctx context.Context, orgID string, memberIDs ...string) error
 	GetGroup(ctx context.Context, groupID string) (Group, error)
 	GetKeyByThingID(ctx context.Context, thingID string) (ThingKey, error)
 }

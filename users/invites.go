@@ -18,6 +18,14 @@ type (
 	PlatformInvitesPage = domain.PlatformInvitesPage
 )
 
+// PlatformInviteOrderFields maps API-facing order keys to SQL column expressions for the platform_invites table.
+var PlatformInviteOrderFields = map[string]string{
+	"id":            "id",
+	"invitee_email": "LOWER(invitee_email)",
+	"state":         "state",
+	"created_at":    "created_at",
+}
+
 const (
 	UserTypeInvitee = "invitee"
 	UserTypeInviter = "inviter"
@@ -36,18 +44,20 @@ type PlatformInvites interface {
 	// temp:orgid, role, gis
 	CreatePlatformInvite(ctx context.Context, token, redirectPath, email string, orgInvite domain.OrgInvite) (PlatformInvite, error)
 
-	// RevokePlatformInvite revokes a specific pending PlatformInvite. Only usable by the platform Root Admin.
+	// RevokePlatformInvite revokes a specific pending PlatformInvite.
+	// Only usable by the Platform Owner or a Platform Admin.
 	RevokePlatformInvite(ctx context.Context, token, inviteID string) error
 
 	// ViewPlatformInvite retrieves a single PlatformInvite denoted by its ID.
 	// This endpoint is public - the invite UUID acts as the access secret.
 	ViewPlatformInvite(ctx context.Context, inviteID string) (PlatformInvite, error)
 
-	// ListPlatformInvites retrieves a list of platform invites. Only usable by the platform Root Admin.
+	// ListPlatformInvites retrieves a list of platform invites.
+	// Only usable by the Platform Owner or a Platform Admin.
 	ListPlatformInvites(ctx context.Context, token string, pm PageMetadata) (PlatformInvitesPage, error)
 
 	// ValidatePlatformInvite checks if there exists a valid, pending, non-expired platform invite in the database that matches
-	// the passed ID and user e-mail. If so, it marks that invite's state as 'accepted', and returns nil.
+	// the passed ID and user e-mail, and returns nil if so.
 	// If no such valid platform invite is found in the database, it instead returns errors.ErrAuthorization.
 	ValidatePlatformInvite(ctx context.Context, inviteID, email string) error
 
@@ -70,7 +80,7 @@ type PlatformInvitesRepository interface {
 }
 
 func (svc usersService) CreatePlatformInvite(ctx context.Context, token, redirectPath, email string, orgInvite domain.OrgInvite) (PlatformInvite, error) {
-	if err := svc.isAdmin(ctx, token); err != nil {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
 		return PlatformInvite{}, err
 	}
 
@@ -117,7 +127,7 @@ func (svc usersService) CreatePlatformInvite(ctx context.Context, token, redirec
 }
 
 func (svc usersService) RevokePlatformInvite(ctx context.Context, token, inviteID string) error {
-	if err := svc.isAdmin(ctx, token); err != nil {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
 		return err
 	}
 
@@ -155,7 +165,7 @@ func (svc usersService) ViewPlatformInvite(ctx context.Context, inviteID string)
 }
 
 func (svc usersService) ListPlatformInvites(ctx context.Context, token string, pm PageMetadata) (PlatformInvitesPage, error) {
-	if err := svc.isAdmin(ctx, token); err != nil {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
 		return PlatformInvitesPage{}, err
 	}
 
@@ -193,10 +203,6 @@ func (svc usersService) ValidatePlatformInvite(ctx context.Context, inviteID, em
 		}
 
 		return errors.Wrap(errors.ErrAuthorization, apiutil.ErrInvalidInviteState)
-	}
-
-	if err := svc.invites.UpdatePlatformInviteState(ctx, inviteID, InviteStateAccepted); err != nil {
-		return err
 	}
 
 	return nil

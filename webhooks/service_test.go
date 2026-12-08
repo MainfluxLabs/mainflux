@@ -467,15 +467,18 @@ func TestRemoveWebhooks(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		err := svc.RemoveWebhooks(context.Background(), tc.token, tc.id)
+		removed, err := svc.RemoveWebhooks(context.Background(), tc.token, tc.id)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		if err == nil {
+			assert.Equal(t, []webhooks.Webhook{wh}, removed, fmt.Sprintf("%s: expected removed webhooks %v got %v\n", tc.desc, wh, removed))
+		}
 	}
 }
 
 func TestConsume(t *testing.T) {
-	svc := newService()
-	whs, err := svc.CreateWebhooks(context.Background(), token, thingID, webhook)
-	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	invalidWebhook := webhook
+	invalidWebhook.Name = prefixName + "invalid"
+	invalidWebhook.Url = whmock.InvalidURL
 
 	pyd := map[string]any{
 		"key1": "val1",
@@ -484,25 +487,37 @@ func TestConsume(t *testing.T) {
 	payload, err := json.Marshal(pyd)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
-	msg := protomfx.Message{
-		Publisher: whs[0].ThingID,
-		Payload:   payload,
+	wh := protomfx.Webhook{
+		ThingId: thingID,
+		Payload: payload,
 	}
 
 	cases := []struct {
-		desc string
-		msg  protomfx.Message
-		err  error
+		desc     string
+		webhooks []webhooks.Webhook
+		wh       protomfx.Webhook
+		err      error
 	}{
 		{
-			desc: "forward message",
-			msg:  msg,
-			err:  nil,
+			desc:     "forward message",
+			webhooks: []webhooks.Webhook{webhook},
+			wh:       wh,
+			err:      nil,
+		},
+		{
+			desc:     "forward message with one failing webhook",
+			webhooks: []webhooks.Webhook{webhook, invalidWebhook},
+			wh:       wh,
+			err:      webhooks.ErrForwardWebhooks,
 		},
 	}
 
 	for _, tc := range cases {
-		err := svc.ConsumeMessage(subject, tc.msg)
+		svc := newService()
+		_, err := svc.CreateWebhooks(context.Background(), token, thingID, tc.webhooks...)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		err = svc.ConsumeWebhook(subject, tc.wh)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 	}
 }

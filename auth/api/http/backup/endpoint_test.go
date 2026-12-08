@@ -27,22 +27,23 @@ import (
 )
 
 const (
-	secret         = "secret"
-	contentType    = "application/json"
-	id             = "123e4567-e89b-12d3-a456-000000000022"
-	adminID        = "adminID"
-	editorID       = "editorID"
-	viewerID       = "viewerID"
-	email          = "user@example.com"
-	adminEmail     = "admin@example.com"
-	editorEmail    = "editor@example.com"
-	viewerEmail    = "viewer@example.com"
-	wrongValue     = "wrong_value"
-	name           = "testName"
-	description    = "testDesc"
-	n              = 10
-	loginDuration  = 30 * time.Minute
-	inviteDuration = 7 * 24 * time.Hour
+	secret             = "secret"
+	contentType        = "application/json"
+	id                 = "123e4567-e89b-12d3-a456-000000000022"
+	adminID            = "adminID"
+	editorID           = "editorID"
+	viewerID           = "viewerID"
+	email              = "user@example.com"
+	adminEmail         = "admin@example.com"
+	editorEmail        = "editor@example.com"
+	viewerEmail        = "viewer@example.com"
+	wrongValue         = "wrong_value"
+	name               = "testName"
+	description        = "testDesc"
+	n                  = 10
+	loginDuration      = 30 * time.Minute
+	maxSessionDuration = 168 * time.Hour
+	inviteDuration     = 7 * 24 * time.Hour
 )
 
 var (
@@ -97,7 +98,7 @@ func newService() auth.Service {
 	uc := mocks.NewUsersService(usersByIDs, usersByEmails)
 	tc := thmocks.NewThingsServiceClient(nil, nil, nil)
 
-	return auth.New(orgsRepo, tc, uc, nil, rolesRepo, membsRepo, invitesRepo, nil, idProvider, t, loginDuration, inviteDuration)
+	return auth.New(orgsRepo, tc, uc, nil, mocks.NewSessionRepository(), rolesRepo, membsRepo, invitesRepo, nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func newServer(svc auth.Service) *httptest.Server {
@@ -126,10 +127,10 @@ func TestBackup(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
 	memberships := []auth.OrgMembership{viewer, editor, admin}
-	err = svc.CreateOrgMemberships(context.Background(), adminToken, o.ID, memberships...)
+	_, err = svc.CreateOrgMemberships(context.Background(), adminToken, o.ID, memberships...)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
-	err = svc.AssignRole(context.Background(), id, auth.RoleAdmin)
+	err = svc.AssignRole(context.Background(), id, auth.PlatformAdmin)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 
 	or := []orgRes{
@@ -165,7 +166,18 @@ func TestBackup(t *testing.T) {
 		},
 	}
 
-	data := backup{or, m}
+	urs := []viewUserRole{
+		{
+			UserID: id,
+			Role:   auth.PlatformAdmin,
+		},
+	}
+
+	data := backup{
+		Orgs:           or,
+		OrgMemberships: m,
+		UserRoles:      urs,
+	}
 
 	cases := []struct {
 		desc   string
@@ -228,8 +240,18 @@ func TestRestore(t *testing.T) {
 	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
 	_, viewerToken, err := svc.Issue(context.Background(), "", auth.Key{Type: auth.LoginKey, IssuedAt: time.Now(), IssuerID: viewerID, Subject: viewerEmail})
 	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
+	platformAdminKey := auth.Key{
+		Type:     auth.LoginKey,
+		IssuedAt: time.Now(),
+		IssuerID: adminID,
+		Subject:  adminEmail,
+	}
+	_, platformAdminToken, err := svc.Issue(context.Background(), "", platformAdminKey)
+	assert.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
 
-	err = svc.AssignRole(context.Background(), id, auth.RoleAdmin)
+	err = svc.AssignRole(context.Background(), id, auth.PlatformOwner)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+	err = svc.AssignRole(context.Background(), adminID, auth.PlatformAdmin)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 	ts := newServer(svc)
 	defer ts.Close()
@@ -266,9 +288,47 @@ func TestRestore(t *testing.T) {
 		},
 	}
 
+	urs := []viewUserRole{
+		{
+			UserID: id,
+			Role:   auth.PlatformAdmin,
+		},
+		{
+			UserID: editorID,
+			Role:   auth.PlatformAdmin,
+		},
+		{
+			UserID: viewerID,
+			Role:   auth.PlatformOwner,
+		},
+	}
+
 	data := toJSON(backup{
 		Orgs:           or,
 		OrgMemberships: m,
+		UserRoles:      urs,
+	})
+
+	invalidRoleData := toJSON(backup{
+		Orgs:           or,
+		OrgMemberships: m,
+		UserRoles: []viewUserRole{
+			{
+				UserID: viewerID,
+				Role:   wrongValue,
+			},
+		},
+	})
+
+	missingUserIDData := toJSON(backup{
+		Orgs:           or,
+		OrgMemberships: m,
+		UserRoles: []viewUserRole{
+			{
+				UserID: "",
+				Role:   auth.PlatformAdmin,
+			},
+		},
 	})
 
 	cases := []struct {
@@ -277,6 +337,18 @@ func TestRestore(t *testing.T) {
 		req    string
 		status int
 	}{
+		{
+			desc:   "restore from backup with invalid user role",
+			token:  adminToken,
+			req:    invalidRoleData,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "restore from backup with user role without user id",
+			token:  adminToken,
+			req:    missingUserIDData,
+			status: http.StatusBadRequest,
+		},
 		{
 			desc:   "restore from backup",
 			token:  adminToken,
@@ -308,6 +380,12 @@ func TestRestore(t *testing.T) {
 			status: http.StatusForbidden,
 		},
 		{
+			desc:   "restore from backup as platform admin",
+			token:  platformAdminToken,
+			req:    data,
+			status: http.StatusForbidden,
+		},
+		{
 			desc:   "restore from backup without request body",
 			token:  adminToken,
 			req:    "",
@@ -328,6 +406,19 @@ func TestRestore(t *testing.T) {
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, tc.status, res.StatusCode))
 
 	}
+
+	roles := map[string]string{
+		id:       auth.PlatformOwner,
+		editorID: auth.PlatformAdmin,
+		viewerID: "",
+	}
+
+	for userID, expected := range roles {
+		role, err := svc.RetrieveRole(context.Background(), userID)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+		msg := fmt.Sprintf("%s: expected role %s got %s", userID, expected, role)
+		assert.Equal(t, expected, role, msg)
+	}
 }
 
 type orgRes struct {
@@ -343,7 +434,13 @@ type viewOrgMembership struct {
 	OrgID    string `json:"org_id"`
 	Role     string `json:"role"`
 }
+type viewUserRole struct {
+	UserID string `json:"user_id"`
+	Role   string `json:"role"`
+}
+
 type backup struct {
 	Orgs           []orgRes            `json:"orgs"`
 	OrgMemberships []viewOrgMembership `json:"org_memberships"`
+	UserRoles      []viewUserRole      `json:"user_roles"`
 }

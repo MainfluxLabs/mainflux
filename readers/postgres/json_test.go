@@ -12,6 +12,7 @@ import (
 
 	pwriter "github.com/MainfluxLabs/mainflux/consumers/writers/postgres"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
+	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/readers"
 	preader "github.com/MainfluxLabs/mainflux/readers/postgres"
 	"github.com/stretchr/testify/assert"
@@ -43,10 +44,9 @@ func TestListJSONMessages(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	m := protomfx.Message{
-		Publisher:   id1,
+		ThingId:     id1,
 		Subtopic:    subtopic,
 		Protocol:    coapProt,
-		Payload:     payload,
 		ContentType: jsonCT,
 	}
 
@@ -55,6 +55,12 @@ func TestListJSONMessages(t *testing.T) {
 	for i := 0; i < msgsNum; i++ {
 		msg := m
 		msg.Created = created + int64(i)
+		msg.Records = []*protomfx.Record{
+			{
+				Payload: payload,
+				Time:    msg.Created,
+			},
+		}
 		messages = append(messages, msg)
 	}
 
@@ -69,16 +75,21 @@ func TestListJSONMessages(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	m2 := protomfx.Message{
-		Publisher:   id2,
+		ThingId:     id2,
 		Subtopic:    subtopic,
 		Protocol:    udpProt,
-		Payload:     payload2,
 		ContentType: jsonCT,
 	}
 
 	for i := 0; i < msgsNum; i++ {
 		msg := m2
 		msg.Created = created + int64(i)
+		msg.Records = []*protomfx.Record{
+			{
+				Payload: payload2,
+				Time:    msg.Created,
+			},
+		}
 		if i%2 == 0 {
 			msg.Protocol = httpProt
 		}
@@ -106,7 +117,9 @@ func TestListJSONMessages(t *testing.T) {
 	}{
 		"read all messages": {
 			pageMeta: readers.JSONPageMetadata{
-				Limit: noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 			},
 			page: readers.JSONMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -117,8 +130,10 @@ func TestListJSONMessages(t *testing.T) {
 		},
 		"read messages with protocol": {
 			pageMeta: readers.JSONPageMetadata{
-				Limit:    noLimit,
-				Protocol: httpProt,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:    noLimit,
+					Protocol: httpProt,
+				},
 			},
 			page: readers.JSONMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -141,7 +156,7 @@ func TestJSONAggregation(t *testing.T) {
 	reader := preader.NewJSONRepository(db)
 	writer := pwriter.New(db)
 
-	pubID, err := idProvider.ID()
+	thingID, err := idProvider.ID()
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	pyd := map[string]any{
@@ -157,12 +172,17 @@ func TestJSONAggregation(t *testing.T) {
 	now := time.Now().Unix()
 	for i := 0; i < 10; i++ {
 		msg := protomfx.Message{
-			Publisher:   pubID,
+			ThingId:     thingID,
 			Subtopic:    subtopic,
 			Protocol:    mqttProt,
-			Payload:     payload,
 			ContentType: jsonCT,
 			Created:     now + int64(i),
+			Records: []*protomfx.Record{
+				{
+					Payload: payload,
+					Time:    now + int64(i),
+				},
+			},
 		}
 		err := writer.ConsumeMessage(subject, msg)
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
@@ -173,42 +193,50 @@ func TestJSONAggregation(t *testing.T) {
 	}{
 		"max aggregation": {
 			pageMeta: readers.JSONPageMetadata{
-				Limit:       noLimit,
-				Publisher:   pubID,
-				AggType:     maxAgg,
-				AggInterval: "hour",
-				AggValue:    1,
-				AggFields:   []string{"temperature"},
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:       noLimit,
+					ThingID:     thingID,
+					AggType:     maxAgg,
+					AggInterval: "hour",
+					AggValue:    1,
+					AggFields:   []string{"temperature"},
+				},
 			},
 		},
 		"avg aggregation": {
 			pageMeta: readers.JSONPageMetadata{
-				Limit:       noLimit,
-				Publisher:   pubID,
-				AggType:     avgAgg,
-				AggInterval: "hour",
-				AggValue:    1,
-				AggFields:   []string{"humidity"},
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:       noLimit,
+					ThingID:     thingID,
+					AggType:     avgAgg,
+					AggInterval: "hour",
+					AggValue:    1,
+					AggFields:   []string{"humidity"},
+				},
 			},
 		},
 		"count aggregation": {
 			pageMeta: readers.JSONPageMetadata{
-				Limit:       noLimit,
-				Publisher:   pubID,
-				AggType:     countAgg,
-				AggInterval: "hour",
-				AggValue:    1,
-				AggFields:   []string{"temperature"},
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:       noLimit,
+					ThingID:     thingID,
+					AggType:     countAgg,
+					AggInterval: "hour",
+					AggValue:    1,
+					AggFields:   []string{"temperature"},
+				},
 			},
 		},
 		"nested field aggregation": {
 			pageMeta: readers.JSONPageMetadata{
-				Limit:       noLimit,
-				Publisher:   pubID,
-				AggType:     maxAgg,
-				AggInterval: "hour",
-				AggValue:    1,
-				AggFields:   []string{"nested.value"},
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:       noLimit,
+					ThingID:     thingID,
+					AggType:     maxAgg,
+					AggInterval: "hour",
+					AggValue:    1,
+					AggFields:   []string{"nested.value"},
+				},
 			},
 		},
 	}
@@ -241,10 +269,9 @@ func TestDeleteJSONMessages(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	m := protomfx.Message{
-		Publisher:   id1,
+		ThingId:     id1,
 		Subtopic:    subtopic,
 		Protocol:    coapProt,
-		Payload:     payload,
 		ContentType: jsonCT,
 	}
 
@@ -253,6 +280,12 @@ func TestDeleteJSONMessages(t *testing.T) {
 	for i := 0; i < msgsNum; i++ {
 		msg := m
 		msg.Created = created + int64(i)
+		msg.Records = []*protomfx.Record{
+			{
+				Payload: payload,
+				Time:    msg.Created,
+			},
+		}
 		messages = append(messages, msg)
 	}
 
@@ -267,10 +300,9 @@ func TestDeleteJSONMessages(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	m2 := protomfx.Message{
-		Publisher:   id2,
+		ThingId:     id2,
 		Subtopic:    subtopic,
 		Protocol:    udpProt,
-		Payload:     payload2,
 		ContentType: jsonCT,
 	}
 
@@ -278,6 +310,12 @@ func TestDeleteJSONMessages(t *testing.T) {
 	for i := 0; i < msgsNum; i++ {
 		msg := m2
 		msg.Created = created + int64(i)
+		msg.Records = []*protomfx.Record{
+			{
+				Payload: payload2,
+				Time:    msg.Created,
+			},
+		}
 		if i%2 == 0 {
 			msg.Protocol = httpProt
 			httpMsgCount++
@@ -295,49 +333,59 @@ func TestDeleteJSONMessages(t *testing.T) {
 		expectedCount uint64
 		description   string
 	}{
-		"delete JSON messages with publisher id1": {
+		"delete JSON messages with thing ID id1": {
 			pageMeta: readers.JSONPageMetadata{
-				Publisher: id1,
-				From:      0,
-				To:        int64(created + int64(msgsNum)),
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID: id1,
+					From:    0,
+					To:      int64(created + int64(msgsNum)),
+				},
 			},
 			expectedCount: uint64(msgsNum),
-			description:   "should delete JSON messages from specific publisher id1",
+			description:   "should delete JSON messages from specific thing id1",
 		},
-		"delete JSON messages with publisher id2": {
+		"delete JSON messages with thing ID id2": {
 			pageMeta: readers.JSONPageMetadata{
-				Publisher: id2,
-				From:      0,
-				To:        int64(created + int64(msgsNum)),
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID: id2,
+					From:    0,
+					To:      int64(created + int64(msgsNum)),
+				},
 			},
 			expectedCount: uint64(msgsNum),
-			description:   "should delete JSON messages from specific publisher id2",
+			description:   "should delete JSON messages from specific thing id2",
 		},
 		"delete JSON messages with protocol": {
 			pageMeta: readers.JSONPageMetadata{
-				Publisher: id2,
-				Protocol:  httpProt,
-				From:      0,
-				To:        int64(created + int64(msgsNum)),
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID:  id2,
+					Protocol: httpProt,
+					From:     0,
+					To:       int64(created + int64(msgsNum)),
+				},
 			},
 			expectedCount: uint64(httpMsgCount),
 			description:   "should delete JSON messages with HTTP protocol",
 		},
 		"delete JSON messages with subtopic": {
 			pageMeta: readers.JSONPageMetadata{
-				Publisher: id1,
-				Subtopic:  subtopic,
-				From:      0,
-				To:        int64(created + int64(msgsNum)),
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID:  id1,
+					Subtopic: subtopic,
+					From:     0,
+					To:       int64(created + int64(msgsNum)),
+				},
 			},
 			expectedCount: uint64(msgsNum),
 			description:   "should delete JSON messages with specific subtopic",
 		},
 		"delete JSON messages with time range": {
 			pageMeta: readers.JSONPageMetadata{
-				Publisher: id1,
-				From:      int64(created + fromIndex),
-				To:        int64(created + toIndex + 1),
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID: id1,
+					From:    int64(created + fromIndex),
+					To:      int64(created + toIndex + 1),
+				},
 			},
 			expectedCount: uint64(toIndex - fromIndex + 1),
 			description:   "should delete JSON messages within time range",
@@ -346,15 +394,19 @@ func TestDeleteJSONMessages(t *testing.T) {
 
 	for desc, tc := range cases {
 		_ = reader.Remove(context.Background(), readers.JSONPageMetadata{
-			Publisher: id1,
-			From:      0,
-			To:        int64(created + int64(msgsNum)),
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID: id1,
+				From:    0,
+				To:      int64(created + int64(msgsNum)),
+			},
 		})
 
 		_ = reader.Remove(context.Background(), readers.JSONPageMetadata{
-			Publisher: id2,
-			From:      0,
-			To:        int64(created + int64(msgsNum)),
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID: id2,
+				From:    0,
+				To:      int64(created + int64(msgsNum)),
+			},
 		})
 
 		for _, m := range messages {
@@ -363,12 +415,14 @@ func TestDeleteJSONMessages(t *testing.T) {
 		}
 
 		beforePage, err := reader.Retrieve(context.Background(), readers.JSONPageMetadata{
-			Publisher: tc.pageMeta.Publisher,
-			Subtopic:  tc.pageMeta.Subtopic,
-			Protocol:  tc.pageMeta.Protocol,
-			From:      tc.pageMeta.From,
-			To:        tc.pageMeta.To,
-			Limit:     noLimit,
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID:  tc.pageMeta.ThingID,
+				Subtopic: tc.pageMeta.Subtopic,
+				Protocol: tc.pageMeta.Protocol,
+				From:     tc.pageMeta.From,
+				To:       tc.pageMeta.To,
+				Limit:    noLimit,
+			},
 		})
 		require.Nil(t, err)
 		beforeCount := beforePage.Total
@@ -377,18 +431,312 @@ func TestDeleteJSONMessages(t *testing.T) {
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
 
 		afterPage, err := reader.Retrieve(context.Background(), readers.JSONPageMetadata{
-			Publisher: tc.pageMeta.Publisher,
-			Subtopic:  tc.pageMeta.Subtopic,
-			Protocol:  tc.pageMeta.Protocol,
-			From:      tc.pageMeta.From,
-			To:        tc.pageMeta.To,
-			Limit:     noLimit,
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID:  tc.pageMeta.ThingID,
+				Subtopic: tc.pageMeta.Subtopic,
+				Protocol: tc.pageMeta.Protocol,
+				From:     tc.pageMeta.From,
+				To:       tc.pageMeta.To,
+				Limit:    noLimit,
+			},
 		})
 		require.Nil(t, err)
 		afterCount := afterPage.Total
 
 		actualDeleted := beforeCount - afterCount
 		assert.Equal(t, tc.expectedCount, actualDeleted, fmt.Sprintf("%s: %s - expected %d deleted, got %d", desc, tc.description, tc.expectedCount, actualDeleted))
+	}
+}
+
+func TestListJSONMessagesByKeyValue(t *testing.T) {
+	reader := preader.NewJSONRepository(db)
+	writer := pwriter.New(db)
+
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	pyd := map[string]any{
+		"field_1": 123.0,
+		"field_2": "value",
+		"field_3": false,
+		"field_4": 12.344,
+		"field_5": map[string]any{
+			"field_1": "value",
+			"field_2": 42.0,
+		},
+	}
+	pyd2 := map[string]any{
+		"field_1":     "other_value",
+		"false_value": false,
+		"field_pi":    3.14159265,
+		"field_array": []any{
+			map[string]any{
+				"field_1": "value_1",
+			},
+			map[string]any{
+				"field_1": "value_2",
+			},
+		},
+	}
+
+	var msgs []map[string]any
+	created := time.Now().Unix()
+	for i, p := range []map[string]any{pyd, pyd2} {
+		payload, err := json.Marshal(p)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		msg := protomfx.Message{
+			ThingId:     thingID,
+			Subtopic:    subtopic,
+			Protocol:    mqttProt,
+			ContentType: jsonCT,
+			Created:     created + int64(i),
+			Records: []*protomfx.Record{
+				{
+					Payload: payload,
+					Time:    created + int64(i),
+				},
+			},
+		}
+		err = writer.ConsumeMessage(subject, msg)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		mapped, err := toMap(msg)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+		msgs = append(msgs, mapped)
+	}
+
+	pageMeta := readers.MessagesPageMetadata{
+		Limit:   noLimit,
+		ThingID: thingID,
+	}
+
+	cases := map[string]struct {
+		pageMeta readers.JSONPageMetadata
+		page     readers.JSONMessagesPage
+	}{
+		"read messages with nested key": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_5.field_2"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key containing a quote": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "it's"}},
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with array index key": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_array[1].field_1", Value: "value_2"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key through array wildcard": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_array[*].field_1", Value: "value_2"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key through array without index": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_array.field_1", Value: "value_2"}},
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with key and exact value": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_5.field_1", Value: "value"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key and value in different case": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_5.field_1", Value: "VALUE"}},
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with key and value prefix": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_1", Value: "OTHER"}},
+				Comparator:           mfreaders.StartsWithKey,
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key and value substring": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_1", Value: "her_va"}},
+				Comparator:           mfreaders.ContainsKey,
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key and underscore not used as wildcard": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_1", Value: "othe_"}},
+				Comparator:           mfreaders.StartsWithKey,
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with key and number value": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_1", Value: "123"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key and number value in different format": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_4", Value: "12.3440"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key and value at object": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_5", Value: "value"}},
+				Comparator:           mfreaders.ContainsKey,
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with value in nested fields": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Value: "42"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with value in array element": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Value: "value_2"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key-value pairs": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues: []readers.KeyValue{
+					{Key: "field_2", Value: "value"},
+					{Key: "field_5.field_2", Value: "42"},
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key-value pair and key without value": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues: []readers.KeyValue{
+					{Key: "field_1", Value: "other_value"},
+					{Key: "field_array[*].field_1"},
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key-value pairs matching different messages": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues: []readers.KeyValue{
+					{Key: "field_2", Value: "value"},
+					{Key: "false_value"},
+				},
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with key-value pairs and value prefix": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues: []readers.KeyValue{
+					{Key: "field_1", Value: "oth"},
+					{Key: "field_array[0].field_1", Value: "value_"},
+				},
+				Comparator: mfreaders.StartsWithKey,
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+	}
+
+	for desc, tc := range cases {
+		result, err := reader.Retrieve(context.Background(), tc.pageMeta)
+		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
+		assert.ElementsMatch(t, tc.page.Messages, result.Messages, fmt.Sprintf("%s: expected %v got %v", desc, tc.page.Messages, result.Messages))
+		assert.Equal(t, tc.page.Total, result.Total, fmt.Sprintf("%s: expected %v got %v", desc, tc.page.Total, result.Total))
 	}
 }
 
@@ -402,15 +750,15 @@ func fromJSON(msg []map[string]any) []readers.Message {
 
 func toMap(msg protomfx.Message) (map[string]any, error) {
 	var payload map[string]any
-	if err := json.Unmarshal(msg.Payload, &payload); err != nil {
+	if err := json.Unmarshal(msg.Records[0].Payload, &payload); err != nil {
 		return nil, err
 	}
 
 	return map[string]any{
-		"created":   msg.Created,
-		"subtopic":  msg.Subtopic,
-		"publisher": msg.Publisher,
-		"protocol":  msg.Protocol,
-		"payload":   payload,
+		"created":  msg.Created,
+		"subtopic": msg.Subtopic,
+		"thing_id": msg.ThingId,
+		"protocol": msg.Protocol,
+		"payload":  payload,
 	}, nil
 }

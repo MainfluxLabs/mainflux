@@ -125,18 +125,21 @@ func (drm *downlinkRepositoryMock) Update(_ context.Context, dl downlinks.Downli
 	return nil
 }
 
-func (drm *downlinkRepositoryMock) Remove(_ context.Context, ids ...string) error {
+func (drm *downlinkRepositoryMock) Remove(_ context.Context, ids ...string) ([]downlinks.Downlink, error) {
 	drm.mu.Lock()
 	defer drm.mu.Unlock()
 
+	var removed []downlinks.Downlink
 	for _, id := range ids {
-		if _, ok := drm.downlinks[id]; !ok {
-			return dbutil.ErrNotFound
+		dl, ok := drm.downlinks[id]
+		if !ok {
+			continue
 		}
 		delete(drm.downlinks, id)
+		removed = append(removed, dl)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (drm *downlinkRepositoryMock) RemoveByThing(_ context.Context, thingID string) error {

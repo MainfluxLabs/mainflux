@@ -48,6 +48,9 @@ var (
 	// ErrMissingScriptRunID indicates missing script run ID.
 	ErrMissingScriptRunID = errors.New("missing script run id")
 
+	// ErrMissingRuleRunID indicates missing rule run ID.
+	ErrMissingRuleRunID = errors.New("missing rule run id")
+
 	// ErrMissingUserID indicates missing user ID.
 	ErrMissingUserID = errors.New("missing user id")
 
@@ -84,6 +87,9 @@ var (
 	// ErrNameSize indicates that name size exceeds the max.
 	ErrNameSize = errors.New("invalid name size")
 
+	// ErrExternalKeySize indicates that the external thing key size is out of the allowed range.
+	ErrExternalKeySize = errors.New("invalid external key size")
+
 	// ErrEmailSize indicates that email size exceeds the max.
 	ErrEmailSize = errors.New("invalid email size")
 
@@ -107,9 +113,6 @@ var (
 
 	// ErrEmptyState indicates that the provided state object is empty.
 	ErrEmptyState = errors.New("empty state provided")
-
-	// ErrMissingPublisherID indicates missing publisher ID.
-	ErrMissingPublisherID = errors.New("missing publisher ID")
 
 	// ErrMissingRecipientID indicates missing recipient ID.
 	ErrMissingRecipientID = errors.New("missing recipient ID")
@@ -146,6 +149,9 @@ var (
 
 	// ErrInvalidAPIKey indicates an invalid API key type.
 	ErrInvalidAPIKey = errors.New("invalid api key type")
+
+	// ErrMissingKeyDuration indicates a missing API key duration.
+	ErrMissingKeyDuration = errors.New("missing api key duration")
 
 	// ErrUnsupportedContentType indicates unacceptable or lack of Content-Type
 	ErrUnsupportedContentType = errors.New("unsupported content type")
@@ -192,6 +198,9 @@ var (
 	// ErrInvalidInputType indicates an invalid rule input type
 	ErrInvalidInputType = errors.New("missing or invalid input type")
 
+	// ErrInvalidConditionType indicates an invalid condition type
+	ErrInvalidConditionType = errors.New("missing or invalid condition type")
+
 	// ErrInviteExpired indicates that an invite has expired
 	ErrInviteExpired = errors.New("invite expired")
 
@@ -206,6 +215,9 @@ var (
 
 	// ErrInvalidThingType indicates an invalid or missing thing type
 	ErrInvalidThingType = errors.New("missing or invalid thing type")
+
+	// ErrInvalidContentType indicates an invalid profile configuration content type.
+	ErrInvalidContentType = errors.New("invalid profile content type")
 
 	// ErrMissingAuth indicates that neither a thing key nor a user token was provided.
 	ErrMissingAuth = errors.New("missing thing key or bearer token")

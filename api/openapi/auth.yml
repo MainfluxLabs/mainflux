@@ -4,6 +4,50 @@ info:
   description: HTTP API for managing platform API keys.
   version: "1.0.0"
 paths:
+  /sessions/logout:
+    post:
+      summary: End the current session
+      description: |
+        Revokes the session the presented token belongs to, along with every
+        token that descends from the same login. The user's other sessions,
+        on other browsers or devices, are unaffected.
+      tags:
+        - auth
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Session ended.
+        '401':
+          description: Missing, malformed, or already revoked token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+  /sessions/logout-all:
+    post:
+      summary: End every session for the user
+      description: |
+        Revokes every session belonging to the owner of the presented token,
+        across all of their browsers and devices, and every session they
+        impersonate. From an impersonated session it revokes only that session.
+      tags:
+        - auth
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: All sessions ended.
+        '401':
+          description: Missing, malformed, or already revoked token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/ServiceError'
   /keys:
     get:
       summary: List API keys
@@ -36,7 +80,9 @@ paths:
         '201':
           description: Issued new key.
         '400':
-          description: Failed due to malformed JSON.
+          description: Failed due to malformed JSON, a key type other than API key, or a missing duration.
+        '403':
+          description: API keys cannot be issued from an impersonated session.
         '409':
           description: Failed due to using already existing ID.
         '415':
@@ -74,6 +120,8 @@ paths:
           description: Key revoked.
         '401':
           description: Missing or invalid access token provided.
+        '404':
+          description: Key does not exist.
         '500':
           $ref: "#/components/responses/ServiceError"
   /orgs:
@@ -396,6 +444,8 @@ paths:
           description: Failed to perform authorization over the entity.
         '404':
           description: Failed due to non existing Invite.
+        '409':
+          description: Failed due to the Invite not being in the pending state.
         '500':
           $ref: "#/components/responses/ServiceError"
   /invites/{inviteId}/accept:
@@ -415,6 +465,8 @@ paths:
           description: Failed to perform authorization over the entity.
         '404':
           description: Failed due to non existing Invite.
+        '409':
+          description: Failed due to the Invite not being in the pending state.
         '500':
           $ref: "#/components/responses/ServiceError"
   /invites/{inviteId}/decline:
@@ -436,6 +488,8 @@ paths:
           description: Failed to perform authorization over the entity.
         '404':
           description: Failed due to non existing Invite.
+        '409':
+          description: Failed due to the Invite not being in the pending state.
         '500':
           $ref: "#/components/responses/ServiceError"
   /users/{userId}/invites/received:
@@ -490,7 +544,7 @@ paths:
       summary: Retrieves backup of orgs service.
       description: |
         Retrieves backup of the orgs service. Backup is a JSON file that contains
-        all orgs, org memberships and org groups.
+        all orgs, org memberships and platform user roles.
       tags:
         - auth
       responses:
@@ -505,7 +559,8 @@ paths:
       summary: Restores org service from backup.
       description: |
         Restores org service from backup. Backup is a JSON file that contains
-        all orgs, org memberships and org groups.
+        all orgs, org memberships and platform user roles. User roles are skipped for
+        users that already have a role. Only accessible by the platform owner.
       tags:
         - auth
       requestBody:
@@ -514,9 +569,11 @@ paths:
         '201':
           description: Backup restored.
         '400':
-          description: Failed due to malformed JSON.
+          description: Failed due to malformed JSON or an invalid user role.
         '401':
           description: Missing or invalid access token provided.
+        '403':
+          description: This endpoint is available only for the platform owner.
         '500':
           $ref: "#/components/responses/ServiceError"
   /health:
@@ -759,6 +816,22 @@ components:
         - role
         - created_at
         - updated_at
+    UserRoleSchema:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: Unique user identifier.
+          example: "2e3f8a1c-6b4d-4f2a-9c7e-5d1b0a8f3e21"
+        role:
+          type: string
+          enum: [platform_owner, platform_admin]
+          description: Platform role of the user.
+          example: "platform_admin"
+      required:
+        - user_id
+        - role
     GroupResSchema:
       type: object
       properties:
@@ -836,6 +909,11 @@ components:
           uniqueItems: true
           items:
             $ref: "#/components/schemas/OrgMembershipsResSchema"
+        user_roles:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/UserRoleSchema"
       required:
         - orgs
         - org_memberships
@@ -920,7 +998,7 @@ components:
           description: The user's proposed role in the organization.
         group_invites:
           type: array
-          description: Optional list of Groups and roles within those groups. If present, upon accepting the invite, the recipient is also assigned as a member of the groups.
+          description: Optional list of Groups and roles within those groups. If present, upon accepting the invite, the recipient is also assigned as a member of the groups. Not allowed for the admin role, which grants access to every group of the organization.
           items:
             $ref: '#/components/schemas/GroupInvite'
 
@@ -1029,7 +1107,7 @@ components:
                 type: number
                 format: integer
                 example: 23456
-                description: Number of seconds issued token is valid for.
+                description: Number of seconds issued token is valid for. Required and must be positive for API keys.
     OrgReq:
       description: JSON-formatted document describing a request to create and update organizations.
       required: true

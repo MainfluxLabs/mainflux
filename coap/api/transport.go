@@ -21,9 +21,9 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/go-zoo/bone"
-	"github.com/plgd-dev/go-coap/v2/message"
-	"github.com/plgd-dev/go-coap/v2/message/codes"
-	"github.com/plgd-dev/go-coap/v2/mux"
+	"github.com/plgd-dev/go-coap/v3/message"
+	"github.com/plgd-dev/go-coap/v3/message/codes"
+	"github.com/plgd-dev/go-coap/v3/mux"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
@@ -62,21 +62,29 @@ func MakeCoAPHandler(svc coap.Service, l log.Logger) mux.HandlerFunc {
 	return handler
 }
 
+// sendResp sets the response piggybacked on the ACK of a confirmable request,
+// rather than sending it as a separate message that the client must ACK.
 func sendResp(w mux.ResponseWriter, resp *message.Message) {
-	if err := w.Client().WriteMessage(resp); err != nil {
+	if err := w.SetResponse(resp.Code, message.TextPlain, nil, resp.Options...); err != nil {
 		logger.Warn(fmt.Sprintf("Can't set response: %s", err))
 	}
 }
 
 func handler(w mux.ResponseWriter, m *mux.Message) {
+	// Empty messages (RST, and empty ACK/CON pings) are not requests. Answering
+	// them with an error makes a client that resets unknown messages reset the
+	// answer too, and the two sides exchange messages in an endless loop.
+	if m.Code() == codes.Empty {
+		return
+	}
+
 	resp := message.Message{
 		Code:    codes.Content,
-		Token:   m.Token,
-		Context: m.Context,
+		Token:   m.Token(),
 		Options: make(message.Options, 0, 16),
 	}
 
-	key, err := parseKey(m)
+	key, err := readKey(m)
 	if err != nil {
 		logger.Warn(fmt.Sprintf("Error parsing auth: %s", err))
 		resp.Code = codes.Unauthorized
@@ -84,18 +92,20 @@ func handler(w mux.ResponseWriter, m *mux.Message) {
 		return
 	}
 
-	switch m.Code {
+	var registered bool
+
+	switch m.Code() {
 	case codes.GET:
-		err = handleGet(m, w.Client(), key)
+		registered, err = handleGet(m, w.Conn(), key)
 	case codes.POST:
-		msg, decErr := decodeMessage(m)
+		payload, decErr := readPayload(m)
 		if decErr != nil {
 			logger.Warn(fmt.Sprintf("Error decoding message: %s", decErr))
 			resp.Code = codes.BadRequest
 			sendResp(w, &resp)
 			return
 		}
-		err = handlePost(m, msg, key)
+		err = handlePost(m, payload, key)
 	default:
 		err = dbutil.ErrNotFound
 	}
@@ -112,11 +122,27 @@ func handler(w mux.ResponseWriter, m *mux.Message) {
 			resp.Code = codes.InternalServerError
 		}
 		sendResp(w, &resp)
+		return
 	}
+
+	// Always answer a successful request. Without a response, the library only
+	// sends an empty ACK, which promises a separate response that never comes:
+	// standard clients then time out and, for Observe, cancel the observation.
+	switch m.Code() {
+	case codes.POST:
+		resp.Code = codes.Changed
+	case codes.GET:
+		if registered {
+			// RFC 7641: the response to a registration carries the Observe
+			// option, confirming that the observation was established.
+			resp.Options = resp.Options.Add(message.Option{ID: message.Observe, Value: []byte{}})
+		}
+	}
+	sendResp(w, &resp)
 }
 
-func handlePost(m *mux.Message, msg protomfx.Message, key domain.ThingKey) error {
-	path, err := m.Options.Path()
+func handlePost(m *mux.Message, payload []byte, key domain.ThingKey) error {
+	path, err := m.Options().Path()
 	if err != nil {
 		return errBadOptions
 	}
@@ -125,76 +151,107 @@ func handlePost(m *mux.Message, msg protomfx.Message, key domain.ThingKey) error
 	parts := strings.SplitN(path, "/", 4)
 	if len(parts) >= 3 {
 		prefix, id, suffix := parts[0], parts[1], parts[2]
+		var subtopic string
 		if len(parts) == 4 {
-			if msg.Subtopic, err = messaging.NormalizeSubtopic(parts[3]); err != nil {
+			if subtopic, err = messaging.NormalizeSubtopic(parts[3]); err != nil {
 				return err
 			}
 		}
 		switch {
 		case prefix == topicPrefixThings && suffix == topicSuffixCommands:
-			return service.SendCommandToThing(context.Background(), key, id, msg)
+			return service.SendCommandToThing(context.Background(), key, id, buildCommand(subtopic, payload))
 		case prefix == topicPrefixGroups && suffix == topicSuffixCommands:
-			return service.SendCommandToGroup(context.Background(), key, id, msg)
+			return service.SendCommandToGroup(context.Background(), key, id, buildCommand(subtopic, payload))
 		case prefix == topicPrefixThings && suffix == topicSuffixMessages:
-			return service.Publish(context.Background(), key, msg)
+			return service.Publish(context.Background(), key, buildMessage(subtopic, payload))
 		}
 	}
 
 	// Path is used as subtopic directly (e.g. "home/room/temperature").
-	if msg.Subtopic, err = messaging.NormalizeSubtopic(path); err != nil {
+	subtopic, err := messaging.NormalizeSubtopic(path)
+	if err != nil {
 		return err
 	}
-	return service.Publish(context.Background(), key, msg)
+	return service.Publish(context.Background(), key, buildMessage(subtopic, payload))
 }
 
-func handleGet(m *mux.Message, c mux.Client, key domain.ThingKey) error {
+// handleGet registers or cancels an observation. It reports whether an
+// observation was registered.
+func handleGet(m *mux.Message, c mux.Conn, key domain.ThingKey) (bool, error) {
 	var obs uint32
-	obs, err := m.Options.Observe()
+	obs, err := m.Options().Observe()
 	if err != nil {
 		logger.Warn(fmt.Sprintf("Error reading observe option: %s", err))
-		return errBadOptions
+		return false, errBadOptions
 	}
 
-	path, err := m.Options.Path()
+	path, err := m.Options().Path()
 	if err != nil {
-		return errBadOptions
+		return false, errBadOptions
 	}
 	subtopic, err := messaging.NormalizeSubtopic(strings.TrimPrefix(path, "/"))
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if obs == startObserve {
-		c := coap.NewClient(c, m.Token, logger)
-		return service.Subscribe(context.Background(), key, subtopic, c)
+		observer := coap.NewClient(c, m.Token(), logger)
+		if err := service.Subscribe(context.Background(), key, subtopic, observer); err != nil {
+			return false, err
+		}
+		observersOf(c).add(subtopic, observer)
+		// The connection may have closed during Subscribe, after its close callbacks ran.
+		if c.Context().Err() != nil {
+			_ = service.RemoveObserver(subtopic, observer)
+			return false, nil
+		}
+		return true, nil
 	}
-	return service.Unsubscribe(context.Background(), key, subtopic, m.Token.String())
+
+	token := m.Token().String()
+	if err := service.Unsubscribe(context.Background(), key, subtopic, token); err != nil {
+		return false, err
+	}
+	observersOf(c).remove(subtopic, token)
+	return false, nil
 }
 
-func decodeMessage(msg *mux.Message) (protomfx.Message, error) {
-	ret := protomfx.Message{
+func buildMessage(subtopic string, payload []byte) protomfx.Message {
+	return protomfx.Message{
 		Protocol: protocol,
-		Payload:  []byte{},
+		Subtopic: subtopic,
+		Created:  time.Now().UnixNano(),
+		Records:  []*protomfx.Record{{Payload: payload}},
+	}
+}
+
+func buildCommand(subtopic string, payload []byte) protomfx.Command {
+	return protomfx.Command{
+		Protocol: protocol,
+		Subtopic: subtopic,
+		Payload:  payload,
 		Created:  time.Now().UnixNano(),
 	}
+}
 
-	if msg.Body != nil {
-		buff, err := io.ReadAll(msg.Body)
-		if err != nil {
-			return ret, err
-		}
-		ret.Payload = buff
+func readPayload(msg *mux.Message) ([]byte, error) {
+	if msg.Body() == nil {
+		return []byte{}, nil
+	}
+	return io.ReadAll(msg.Body())
+}
+
+// readKey returns the key of the DTLS session, or the one from the auth query on plain CoAP.
+func readKey(msg *mux.Message) (domain.ThingKey, error) {
+	if key, ok := sessionKey(msg.Context()); ok {
+		return key, nil
 	}
 
-	return ret, nil
+	return parseKey(msg)
 }
 
 func parseKey(msg *mux.Message) (domain.ThingKey, error) {
-	if obs, _ := msg.Options.Observe(); obs != 0 && msg.Code == codes.GET {
-		return domain.ThingKey{}, nil
-	}
-
-	queries, err := msg.Options.Queries()
+	queries, err := msg.Options().Queries()
 	if err != nil {
 		return domain.ThingKey{}, err
 	}

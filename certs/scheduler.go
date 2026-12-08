@@ -14,6 +14,7 @@ import (
 	mfcron "github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	"github.com/MainfluxLabs/mainflux/pkg/events"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
@@ -39,25 +40,27 @@ type CertEvent struct {
 // CertScheduler periodically renews certificates approaching expiration
 // and notifies Things of their new credentials via the message bus.
 type CertScheduler struct {
-	repo      Repository
-	pki       pki.Agent
-	things    domain.ThingsClient
-	publisher messaging.CommandPublisher
-	logger    logger.Logger
-	crlPath   string
-	sm        *mfcron.ScheduleManager
+	repo           Repository
+	pki            pki.Agent
+	things         domain.ThingsClient
+	publisher      messaging.CommandPublisher
+	eventPublisher events.Publisher
+	logger         logger.Logger
+	crlPath        string
+	sm             *mfcron.ScheduleManager
 }
 
 // NewCertScheduler creates a new certificate rotation scheduler.
-func NewCertScheduler(repo Repository, pkiAgent pki.Agent, things domain.ThingsClient, pub messaging.CommandPublisher, crlPath string, logger logger.Logger) *CertScheduler {
+func NewCertScheduler(repo Repository, pkiAgent pki.Agent, things domain.ThingsClient, pub messaging.CommandPublisher, eventPub events.Publisher, crlPath string, logger logger.Logger) *CertScheduler {
 	return &CertScheduler{
-		repo:      repo,
-		pki:       pkiAgent,
-		things:    things,
-		publisher: pub,
-		logger:    logger,
-		crlPath:   crlPath,
-		sm:        mfcron.NewScheduleManager(),
+		repo:           repo,
+		pki:            pkiAgent,
+		things:         things,
+		publisher:      pub,
+		eventPublisher: eventPub,
+		logger:         logger,
+		crlPath:        crlPath,
+		sm:             mfcron.NewScheduleManager(),
 	}
 }
 
@@ -67,6 +70,7 @@ func (cs *CertScheduler) Start(ctx context.Context, schedule mfcron.Scheduler) e
 
 	task := func() {
 		cs.rotateCerts(ctx)
+		cs.refreshCRL(ctx)
 	}
 
 	// Run once immediately on startup.
@@ -83,6 +87,18 @@ func (cs *CertScheduler) Start(ctx context.Context, schedule mfcron.Scheduler) e
 	cs.sm.Stop()
 	cs.logger.Info("Certificate rotation scheduler stopped")
 	return nil
+}
+
+// refreshCRL reissues the CRL before it expires, because the proxy rejects every client
+// certificate once the CRL expires.
+func (cs *CertScheduler) refreshCRL(ctx context.Context) {
+	if cs.crlPath == "" || cs.pki == nil {
+		return
+	}
+
+	if err := GenerateCRLFile(ctx, cs.repo, cs.pki, cs.crlPath); err != nil {
+		cs.logger.Error(fmt.Sprintf("Failed to refresh CRL: %s", err.Error()))
+	}
 }
 
 func (cs *CertScheduler) rotateCerts(ctx context.Context) {
@@ -157,6 +173,18 @@ func (cs *CertScheduler) renewAndNotify(ctx context.Context, oldCert Cert) error
 
 	cs.logger.Info(fmt.Sprintf("Certificate rotated for thing %s: old serial %s -> new serial %s", oldCert.ThingID, oldCert.Serial, newCert.Serial))
 
+	// Published without an actor, as no user started the renewal.
+	groupID, orgID := GetGroupAndOrgIDsByThing(ctx, cs.things, oldCert.ThingID)
+	cs.eventPublisher.Publish(ctx, events.Event{
+		Action: events.CertRenewed{
+			Serial:        newCert.Serial,
+			RevokedSerial: oldCert.Serial,
+			ThingID:       oldCert.ThingID,
+		},
+		GroupID: groupID,
+		OrgID:   orgID,
+	})
+
 	return cs.publishCertEvent(newCert)
 }
 
@@ -177,10 +205,11 @@ func (cs *CertScheduler) publishCertEvent(cert Cert) error {
 	}
 
 	cmd := protomfx.Command{
-		Publisher: cert.ThingID,
-		Protocol:  "certs",
-		Payload:   payload,
-		Created:   time.Now().UnixNano(),
+		RecipientId: cert.ThingID,
+		Subtopic:    certRotationTopic,
+		Protocol:    "certs",
+		Payload:     payload,
+		Created:     time.Now().UnixNano(),
 	}
 
 	subject := nats.GetThingCommandsSubject(cert.ThingID, certRotationTopic)

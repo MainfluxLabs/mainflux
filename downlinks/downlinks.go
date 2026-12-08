@@ -39,6 +39,12 @@ type DownlinksPage struct {
 	Downlinks []Downlink
 }
 
+// DownlinkOrderFields maps API-facing order keys to SQL column expressions for the downlinks table.
+var DownlinkOrderFields = map[string]string{
+	"id":   "id",
+	"name": "LOWER(name)",
+}
+
 type DownlinkRepository interface {
 	// Save persists multiple downlinks. Downlinks are saved using a transaction.
 	// If one downlink fails then none will be saved.
@@ -63,8 +69,8 @@ type DownlinkRepository interface {
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, d Downlink) error
 
-	// Remove removes downlinks having the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes downlinks having the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Downlink, error)
 
 	// RemoveByThing removes downlinks related to a certain thing,
 	// identified by a given thing ID.

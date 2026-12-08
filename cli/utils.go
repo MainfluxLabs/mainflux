@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	mfxsdk "github.com/MainfluxLabs/mainflux/pkg/sdk/go"
 	"github.com/fatih/color"
 	prettyjson "github.com/hokaccha/go-prettyjson"
@@ -30,8 +31,12 @@ var (
 	Subtopic string = ""
 	// RawOutput raw output mode
 	RawOutput bool = false
-	// Publisher query parameter
-	Publisher string = ""
+	// HTTPAdapterURL HTTP adapter base URL
+	HTTPAdapterURL string = ""
+	// TLSVerification TLS certificate verification mode
+	TLSVerification bool = false
+	// ThingID query parameter
+	ThingID string = ""
 	// Protocol query parameter
 	Protocol string = ""
 	// From timestamp query parameter (milliseconds)
@@ -40,8 +45,8 @@ var (
 	To int64 = 0
 	// Dir sort direction query parameter (asc/desc)
 	Dir string = ""
-	// Filter query parameter (JSON messages)
-	Filter string = ""
+	// KeyVal JSON payload key-value pairs in the key:value, key or :value form, where the first colon separates the key from the value
+	KeyVal []string
 	// AggInterval aggregation interval (microsecond, millisecond, second, minute, hour, day, week, month, year)
 	AggInterval string = ""
 	// AggValue aggregation value
@@ -54,7 +59,7 @@ var (
 	SenMLName string = ""
 	// SenMLValue SenML numeric value filter
 	SenMLValue float64 = 0
-	// Comparator comparison operator (eq, lt, le, gt, ge)
+	// Comparator comparison operator (SenML: eq, lt, le, gt, ge; JSON: eq, starts_with, contains)
 	Comparator string = ""
 	// BoolValue SenML boolean value filter
 	BoolValue bool = false
@@ -126,15 +131,22 @@ func buildJSONPageMetadata() mfxsdk.JSONPageMetadata {
 		aggFields = strings.Split(AggField, ",")
 	}
 
+	var keyValues []domain.KeyValue
+	for _, entry := range KeyVal {
+		key, value, _ := strings.Cut(entry, domain.KeyValueSeparator)
+		keyValues = append(keyValues, domain.KeyValue{Key: key, Value: value})
+	}
+
 	return mfxsdk.JSONPageMetadata{
 		Offset:      uint64(Offset),
 		Limit:       uint64(Limit),
 		Subtopic:    Subtopic,
-		Publisher:   Publisher,
+		ThingID:     ThingID,
 		Protocol:    Protocol,
 		From:        From,
 		To:          To,
-		Filter:      Filter,
+		KeyValues:   keyValues,
+		Comparator:  Comparator,
 		AggInterval: AggInterval,
 		AggValue:    uint64(AggValue),
 		AggType:     AggType,
@@ -153,7 +165,7 @@ func buildSenMLPageMetadata() mfxsdk.SenMLPageMetadata {
 		Offset:      uint64(Offset),
 		Limit:       uint64(Limit),
 		Subtopic:    Subtopic,
-		Publisher:   Publisher,
+		ThingID:     ThingID,
 		Protocol:    Protocol,
 		Name:        SenMLName,
 		Value:       SenMLValue,

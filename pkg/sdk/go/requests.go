@@ -38,3 +38,13 @@ type removeMembershipsReq struct {
 type deleteWebhooksReq struct {
 	WebhookIDs []string `json:"webhook_ids"`
 }
+
+// createRulesReq contains rules to be created
+type createRulesReq struct {
+	Rules []Rule `json:"rules"`
+}
+
+// createScriptsReq contains Lua scripts to be created
+type createScriptsReq struct {
+	Scripts []Script `json:"scripts"`
+}

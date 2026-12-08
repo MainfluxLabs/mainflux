@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"sync"
 
+	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/pkg/transformers/senml"
 	"github.com/MainfluxLabs/mainflux/readers"
 )
@@ -55,7 +56,7 @@ func (repo *senmlRepositoryMock) RemoveByThing(ctx context.Context, thingID stri
 	for profileID, messages := range repo.messages {
 		var remaining []readers.Message
 		for _, m := range messages {
-			if senmlMsg, ok := m.(senml.Message); ok && senmlMsg.Publisher == thingID {
+			if senmlMsg, ok := m.(senml.Message); ok && senmlMsg.ThingID == thingID {
 				continue
 			}
 			remaining = append(remaining, m)
@@ -142,7 +143,7 @@ func (repo *senmlRepositoryMock) checkSenMLMessageFilter(senmlMsg senml.Message,
 	if rpm.Subtopic != "" && rpm.Subtopic != senmlMsg.Subtopic {
 		return false
 	}
-	if rpm.Publisher != "" && rpm.Publisher != senmlMsg.Publisher {
+	if rpm.ThingID != "" && rpm.ThingID != senmlMsg.ThingID {
 		return false
 	}
 	if rpm.Protocol != "" && rpm.Protocol != senmlMsg.Protocol {
@@ -173,15 +174,15 @@ func (repo *senmlRepositoryMock) checkSenMLValueFilters(senmlMsg senml.Message, 
 		}
 
 		switch comparator.(string) {
-		case readers.LowerThanKey:
+		case mfreaders.LowerThanKey:
 			return *senmlMsg.Value < rpm.Value
-		case readers.LowerThanEqualKey:
+		case mfreaders.LowerThanEqualKey:
 			return *senmlMsg.Value <= rpm.Value
-		case readers.GreaterThanKey:
+		case mfreaders.GreaterThanKey:
 			return *senmlMsg.Value > rpm.Value
-		case readers.GreaterThanEqualKey:
+		case mfreaders.GreaterThanEqualKey:
 			return *senmlMsg.Value >= rpm.Value
-		case readers.EqualKey:
+		case mfreaders.EqualKey:
 			return *senmlMsg.Value == rpm.Value
 		default:
 			return *senmlMsg.Value == rpm.Value

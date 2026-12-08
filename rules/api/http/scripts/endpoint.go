@@ -40,22 +40,6 @@ func createScriptsEndpoint(svc rules.Service) endpoint.Endpoint {
 	}
 }
 
-func listScriptsByThingEndpoint(svc rules.Service) endpoint.Endpoint {
-	return func(ctx context.Context, request any) (any, error) {
-		req := request.(listScriptsByThingReq)
-		if err := req.validate(); err != nil {
-			return nil, err
-		}
-
-		page, err := svc.ListScriptsByThing(ctx, req.token, req.thingID, req.pageMetadata)
-		if err != nil {
-			return nil, err
-		}
-
-		return buildScriptsPageResponse(page, req.pageMetadata), nil
-	}
-}
-
 func listScriptsByGroupEndpoint(svc rules.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(listScriptsByGroupReq)
@@ -69,23 +53,6 @@ func listScriptsByGroupEndpoint(svc rules.Service) endpoint.Endpoint {
 		}
 
 		return buildScriptsPageResponse(page, req.pageMetadata), nil
-	}
-}
-
-func listThingIDsByScriptEndpoint(svc rules.Service) endpoint.Endpoint {
-	return func(ctx context.Context, request any) (any, error) {
-		req := request.(scriptReq)
-		if err := req.validate(); err != nil {
-			return nil, err
-		}
-
-		ids, err := svc.ListThingIDsByScript(ctx, req.token, req.id)
-		if err != nil {
-			return nil, err
-		}
-
-		res := thingIDsRes{ThingIDs: ids}
-		return res, nil
 	}
 }
 
@@ -134,68 +101,7 @@ func removeScriptsEndpoint(svc rules.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		if err := svc.RemoveScripts(ctx, req.token, req.ScriptIDs...); err != nil {
-			return nil, err
-		}
-
-		return apiutil.EmptyRes{StatusCode: http.StatusNoContent}, nil
-	}
-}
-
-func assignScriptsEndpoint(svc rules.Service) endpoint.Endpoint {
-	return func(ctx context.Context, request any) (any, error) {
-		req := request.(thingScriptsReq)
-		if err := req.validate(); err != nil {
-			return nil, err
-		}
-
-		if err := svc.AssignScripts(ctx, req.token, req.thingID, req.ScriptIDs...); err != nil {
-			return nil, err
-		}
-
-		return apiutil.EmptyRes{StatusCode: http.StatusOK}, nil
-	}
-}
-
-func unassignScriptsEndpoint(svc rules.Service) endpoint.Endpoint {
-	return func(ctx context.Context, request any) (any, error) {
-		req := request.(thingScriptsReq)
-		if err := req.validate(); err != nil {
-			return nil, err
-		}
-
-		if err := svc.UnassignScripts(ctx, req.token, req.thingID, req.ScriptIDs...); err != nil {
-			return nil, err
-		}
-
-		return apiutil.EmptyRes{StatusCode: http.StatusOK}, nil
-	}
-}
-
-func listScriptRunsByThingEndpoint(svc rules.Service) endpoint.Endpoint {
-	return func(ctx context.Context, request any) (any, error) {
-		req := request.(listScriptRunsByThingReq)
-		if err := req.validate(); err != nil {
-			return nil, err
-		}
-
-		page, err := svc.ListScriptRunsByThing(ctx, req.token, req.thingID, req.pageMetadata)
-		if err != nil {
-			return nil, err
-		}
-
-		return buildScriptRunsPageResponse(page, req.pageMetadata), nil
-	}
-}
-
-func removeScriptRunsEndpoint(svc rules.Service) endpoint.Endpoint {
-	return func(ctx context.Context, request any) (any, error) {
-		req := request.(removeScriptRunsReq)
-		if err := req.validate(); err != nil {
-			return nil, err
-		}
-
-		if err := svc.RemoveScriptRuns(ctx, req.token, req.ScriptRunIDs...); err != nil {
+		if _, err := svc.RemoveScripts(ctx, req.token, req.ScriptIDs...); err != nil {
 			return nil, err
 		}
 
@@ -256,34 +162,4 @@ func buildScriptResponse(s rules.LuaScript, updated bool) scriptRes {
 		Description: s.Description,
 		updated:     updated,
 	}
-}
-
-func buildScriptRunsPageResponse(page rules.ScriptRunsPage, pm rules.PageMetadata) scriptRunsPageRes {
-	res := scriptRunsPageRes{
-		pageRes: pageRes{
-			Total:  page.Total,
-			Offset: pm.Offset,
-			Limit:  pm.Limit,
-			Ord:    pm.Order,
-			Dir:    pm.Dir,
-			Name:   pm.Name,
-		},
-		Runs: []scriptRunRes{},
-	}
-
-	for _, run := range page.Runs {
-		sr := scriptRunRes{
-			ID:         run.ID,
-			ScriptID:   run.ScriptID,
-			ThingID:    run.ThingID,
-			Logs:       run.Logs,
-			StartedAt:  run.StartedAt,
-			FinishedAt: run.FinishedAt,
-			Status:     run.Status,
-			Error:      run.Error,
-		}
-		res.Runs = append(res.Runs, sr)
-	}
-
-	return res
 }

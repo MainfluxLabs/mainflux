@@ -120,23 +120,28 @@ func (crm *clientRepositoryMock) Update(_ context.Context, c modbus.Client) erro
 	if _, ok := crm.clients[c.ID]; !ok {
 		return dbutil.ErrNotFound
 	}
+	c.ThingID = crm.clients[c.ID].ThingID
+	c.GroupID = crm.clients[c.ID].GroupID
 
 	crm.clients[c.ID] = c
 	return nil
 }
 
-func (crm *clientRepositoryMock) Remove(_ context.Context, ids ...string) error {
+func (crm *clientRepositoryMock) Remove(_ context.Context, ids ...string) ([]modbus.Client, error) {
 	crm.mu.Lock()
 	defer crm.mu.Unlock()
 
+	var removed []modbus.Client
 	for _, id := range ids {
-		if _, ok := crm.clients[id]; !ok {
-			return dbutil.ErrNotFound
+		cl, ok := crm.clients[id]
+		if !ok {
+			continue
 		}
 		delete(crm.clients, id)
+		removed = append(removed, cl)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (crm *clientRepositoryMock) RemoveByThing(_ context.Context, thingID string) error {

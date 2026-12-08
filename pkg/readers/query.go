@@ -1,0 +1,321 @@
+// Copyright (c) Mainflux
+// SPDX-License-Identifier: Apache-2.0
+
+package readers
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
+	"github.com/MainfluxLabs/mainflux/pkg/errors"
+)
+
+const (
+	JSONTable  = "json"
+	JSONOrder  = "created"
+	SenMLTable = "senml"
+	SenMLOrder = "time"
+
+	// EqualKey represents the equal comparison operator key.
+	EqualKey = "eq"
+	// LowerThanKey represents the lower-than comparison operator key.
+	LowerThanKey = "lt"
+	// LowerThanEqualKey represents the lower-than-or-equal comparison operator key.
+	LowerThanEqualKey = "le"
+	// GreaterThanKey represents the greater-than-or-equal comparison operator key.
+	GreaterThanKey = "gt"
+	// GreaterThanEqualKey represents the greater-than-or-equal comparison operator key.
+	GreaterThanEqualKey = "ge"
+	// StartsWithKey represents the case-insensitive starts-with comparison operator key.
+	StartsWithKey = "starts_with"
+	// ContainsKey represents the case-insensitive contains comparison operator key.
+	ContainsKey = "contains"
+
+	// MicrosecondInterval represents the microsecond aggregation interval unit.
+	MicrosecondInterval = "microsecond"
+	// MillisecondInterval represents the millisecond aggregation interval unit.
+	MillisecondInterval = "millisecond"
+	// SecondInterval represents the second aggregation interval unit.
+	SecondInterval = "second"
+	// MinuteInterval represents the minute aggregation interval unit.
+	MinuteInterval = "minute"
+	// HourInterval represents the hour aggregation interval unit.
+	HourInterval = "hour"
+	// DayInterval represents the day aggregation interval unit.
+	DayInterval = "day"
+	// WeekInterval represents the week aggregation interval unit.
+	WeekInterval = "week"
+	// MonthInterval represents the month aggregation interval unit.
+	MonthInterval = "month"
+	// YearInterval represents the year aggregation interval unit.
+	YearInterval = "year"
+)
+
+const (
+	anyPayloadPath  = "'strict $.**'"
+	jsonScalarTypes = "('string', 'number', 'boolean')"
+	nonNullNodeCond = "jsonb_typeof(node) <> 'null'"
+
+	keyValuesKeyParam   = "key_val_key_%d"
+	keyValuesValueParam = "key_val_value_%d"
+	keyValuesKeyPath    = "CAST(:" + keyValuesKeyParam + " AS jsonpath)"
+	keyValuesValueBind  = ":" + keyValuesValueParam
+
+	// MaxKeyValues is the maximum number of key-value pairs in one JSON messages query.
+	MaxKeyValues = 10
+)
+
+var (
+	// ErrInvalidKey indicates a malformed JSON payload key.
+	ErrInvalidKey = errors.New("invalid key")
+
+	likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+)
+
+func BaseConditions(pm domain.MessagesPageMetadata, timeColumn string) []string {
+	var conds []string
+	if pm.Subtopic != "" {
+		conds = append(conds, "subtopic = :subtopic")
+	}
+	if pm.ThingID != "" {
+		conds = append(conds, "thing_id = :thing_id")
+	}
+	if pm.Protocol != "" {
+		conds = append(conds, "protocol = :protocol")
+	}
+	if pm.From != 0 {
+		conds = append(conds, fmt.Sprintf("%s >= :from", timeColumn))
+	}
+	if pm.To != 0 {
+		conds = append(conds, fmt.Sprintf("%s < :to", timeColumn))
+	}
+
+	return conds
+}
+
+func BaseQueryParams(pm domain.MessagesPageMetadata) map[string]any {
+	return map[string]any{
+		"limit":    pm.Limit,
+		"offset":   pm.Offset,
+		"subtopic": pm.Subtopic,
+		"thing_id": pm.ThingID,
+		"protocol": pm.Protocol,
+		"from":     pm.From,
+		"to":       pm.To,
+	}
+}
+
+// JSONConditions returns the SQL predicates common to every json read.
+func JSONConditions(pm domain.JSONPageMetadata) []string {
+	conds := BaseConditions(pm.MessagesPageMetadata, JSONOrder)
+	return append(conds, keyValuesConditions(pm)...)
+}
+
+// JSONQueryParams returns the named parameters referenced by JSONConditions.
+func JSONQueryParams(pm domain.JSONPageMetadata) map[string]any {
+	params := BaseQueryParams(pm.MessagesPageMetadata)
+
+	for i, kv := range pm.KeyValues {
+		params[fmt.Sprintf(keyValuesKeyParam, i)] = keyParam(kv.Key)
+		if kv.Value != "" {
+			params[fmt.Sprintf(keyValuesValueParam, i)] = valueParam(kv.Value, pm.Comparator)
+		}
+	}
+
+	return params
+}
+
+// keyValuesConditions returns one predicate per key-value pair, so that every pair must match.
+// A pair without a key matches its value against every payload node.
+func keyValuesConditions(pm domain.JSONPageMetadata) []string {
+	var conds []string
+	for i, kv := range pm.KeyValues {
+		path := fmt.Sprintf(keyValuesKeyPath, i)
+		if kv.Key == "" {
+			path = anyPayloadPath
+		}
+
+		nodeCond := nonNullNodeCond
+		if kv.Value != "" {
+			bind := fmt.Sprintf(keyValuesValueBind, i)
+			nodeCond = valueCondition(pm.Comparator, kv.Value, bind)
+		}
+
+		conds = append(conds, anyPayloadNodeCondition(path, nodeCond))
+	}
+
+	return conds
+}
+
+// ParseKey converts a dot-separated JSON payload key into a strict JSON path.
+// Arrays are only entered through an index: [n] for one item or [*] for any item.
+func ParseKey(key string) (string, error) {
+	var path strings.Builder
+	path.WriteString("strict $")
+
+	for _, part := range strings.Split(key, ".") {
+		name, indexes, err := parseKeyPart(part)
+		if err != nil {
+			return "", err
+		}
+
+		quotedName, _ := json.Marshal(name)
+
+		path.WriteString(".")
+		path.Write(quotedName)
+		path.WriteString(indexes)
+	}
+
+	return path.String(), nil
+}
+
+// parseKeyPart splits one dot-separated key part, into its field name
+// and its JSON path index steps.
+func parseKeyPart(part string) (string, string, error) {
+	name, indexes, hasIndexes := strings.Cut(part, "[")
+	if name == "" || strings.ContainsAny(name, "]\x00") {
+		return "", "", ErrInvalidKey
+	}
+
+	if !hasIndexes {
+		return name, "", nil
+	}
+
+	steps := "[" + indexes
+	rest := steps
+	for rest != "" {
+		if !strings.HasPrefix(rest, "[") {
+			return "", "", ErrInvalidKey
+		}
+
+		index, after, found := strings.Cut(rest[1:], "]")
+		if !found {
+			return "", "", ErrInvalidKey
+		}
+
+		if index != "*" && !isIndex(index) {
+			return "", "", ErrInvalidKey
+		}
+
+		rest = after
+	}
+
+	return name, steps, nil
+}
+
+// isIndex reports whether index is a non-negative array position.
+func isIndex(index string) bool {
+	_, err := strconv.ParseUint(index, 10, 64)
+	return err == nil
+}
+
+// keyParam returns the JSON path bound to a key parameter.
+func keyParam(key string) any {
+	path, err := ParseKey(key)
+	if err != nil {
+		return nil
+	}
+
+	return path
+}
+
+// anyPayloadNodeCondition matches messages where any jsonb node returned by
+// the path satisfies nodeCond.
+func anyPayloadNodeCondition(path, nodeCond string) string {
+	return fmt.Sprintf("EXISTS (SELECT 1 FROM jsonb_path_query(payload, %s, '{}', true) AS node WHERE %s)", path, nodeCond)
+}
+
+// valueCondition matches node against the bind parameter when node is a scalar. For an
+// exact match on a numeric value, number nodes are also compared numerically.
+func valueCondition(comparator, value, bind string) string {
+	scalarCond := fmt.Sprintf("jsonb_typeof(node) IN %s", jsonScalarTypes)
+
+	textEqualCond := fmt.Sprintf("node #>> '{}' = %s", bind)
+	numberEqualCond := fmt.Sprintf(
+		"jsonb_typeof(node) = 'number' AND CAST(node #>> '{}' AS numeric) = CAST(%s AS numeric)",
+		bind,
+	)
+
+	var valueCond string
+	switch {
+	case comparator == StartsWithKey || comparator == ContainsKey:
+		valueCond = fmt.Sprintf("node #>> '{}' ILIKE %s", bind)
+	case isNumber(value):
+		valueCond = fmt.Sprintf("(%s OR (%s))", textEqualCond, numberEqualCond)
+	default:
+		valueCond = textEqualCond
+	}
+
+	return fmt.Sprintf("%s AND %s", scalarCond, valueCond)
+}
+
+// isNumber reports whether value is a plain decimal number that PostgreSQL can
+// cast to numeric. Hex, Inf and NaN pass strconv.ParseFloat but not this check.
+func isNumber(value string) bool {
+	hasOnlyNumberChars := strings.Trim(value, "0123456789+-.eE") == ""
+	if !hasOnlyNumberChars {
+		return false
+	}
+
+	_, err := strconv.ParseFloat(value, 64)
+	return err == nil
+}
+
+func valueParam(value, comparator string) string {
+	if comparator != StartsWithKey && comparator != ContainsKey {
+		return value
+	}
+
+	pattern := likeEscaper.Replace(value)
+
+	if comparator == StartsWithKey {
+		return pattern + "%"
+	}
+
+	return "%" + pattern + "%"
+}
+
+// senmlConditions returns the SQL predicates common to every senml read,
+// including the aggregated ones.
+func SenMLConditions(pm domain.SenMLPageMetadata) []string {
+	conds := BaseConditions(pm.MessagesPageMetadata, SenMLOrder)
+
+	if pm.Name != "" {
+		conds = append(conds, "name = :name")
+	}
+	if pm.Value != 0 {
+		conds = append(conds, fmt.Sprintf("value %s :value", ComparatorSymbol(pm.Comparator)))
+	}
+	if pm.BoolValue {
+		conds = append(conds, "bool_value = :bool_value")
+	}
+	if pm.StringValue != "" {
+		conds = append(conds, "string_value = :string_value")
+	}
+	if pm.DataValue != "" {
+		conds = append(conds, "data_value = :data_value")
+	}
+
+	return conds
+}
+
+// ComparatorSymbol converts a comparison operator key into its SQL symbol.
+func ComparatorSymbol(key string) string {
+	switch key {
+	case EqualKey:
+		return "="
+	case LowerThanKey:
+		return "<"
+	case LowerThanEqualKey:
+		return "<="
+	case GreaterThanKey:
+		return ">"
+	case GreaterThanEqualKey:
+		return ">="
+	default:
+		return "="
+	}
+}

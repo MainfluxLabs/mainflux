@@ -5,12 +5,11 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	mfjson "github.com/MainfluxLabs/mainflux/pkg/transformers/json"
 	"github.com/MainfluxLabs/mainflux/readers"
 	"github.com/jackc/pgerrcode"
@@ -62,6 +61,10 @@ func (jr *jsonRepository) readAll(ctx context.Context, rpm readers.JSONPageMetad
 	}
 	page.Messages = messages
 
+	if rpm.NoTotal {
+		return page, nil
+	}
+
 	condition := jr.fmtCondition(rpm)
 	query := fmt.Sprintf(`SELECT COUNT(*) FROM json %s;`, condition)
 	total, err := dbutil.Total(ctx, jr.db, query, params)
@@ -78,7 +81,7 @@ func (jr *jsonRepository) readMessages(ctx context.Context, rpm readers.JSONPage
 	dq := dbutil.GetDirQuery(rpm.Dir)
 	condition := jr.fmtCondition(rpm)
 
-	query := fmt.Sprintf(`SELECT * FROM json %s ORDER BY created %s %s;`, condition, dq, olq)
+	query := fmt.Sprintf(`SELECT created, subtopic, thing_id, protocol, payload FROM json %s ORDER BY created %s %s;`, condition, dq, olq)
 	rows, err := jr.db.NamedQueryContext(ctx, query, params)
 	if err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == pgerrcode.UndefinedTable {
@@ -115,67 +118,11 @@ func (jr *jsonRepository) scanMessages(rows *sqlx.Rows) ([]readers.Message, erro
 }
 
 func (jr *jsonRepository) fmtCondition(rpm readers.JSONPageMetadata) string {
-	var query map[string]any
-	meta, err := json.Marshal(rpm)
-	if err != nil {
-		return ""
-	}
-	json.Unmarshal(meta, &query)
-
-	condition := ""
-	op := "WHERE"
-
-	for name := range query {
-		switch name {
-		case "subtopic", "publisher", "protocol":
-			condition = fmt.Sprintf(`%s %s %s = :%s`, condition, op, name, name)
-			op = "AND"
-		case "from":
-			condition = fmt.Sprintf(`%s %s created >= :from`, condition, op)
-			op = "AND"
-		case "to":
-			condition = fmt.Sprintf(`%s %s created < :to`, condition, op)
-			op = "AND"
-		case "filter":
-			filterPath := buildPayloadFilterPath(rpm.Filter)
-			condition = fmt.Sprintf(`%s %s %s IS NOT NULL`, condition, op, filterPath)
-			op = "AND"
-		}
-	}
-	return condition
-}
-
-func buildPayloadFilterPath(field string) string {
-	parts := strings.Split(field, ".")
-	if len(parts) == 1 {
-		return fmt.Sprintf("payload->>'%s'", parts[0])
-	}
-
-	var path strings.Builder
-	path.WriteString("payload")
-
-	for i, part := range parts {
-		if i == len(parts)-1 {
-			path.WriteString(fmt.Sprintf("->>'%s'", part))
-		} else {
-			path.WriteString(fmt.Sprintf("->'%s'", part))
-		}
-	}
-
-	return path.String()
+	return dbutil.BuildWhereClause(mfreaders.JSONConditions(rpm)...)
 }
 
 func (jr *jsonRepository) buildQueryParams(rpm readers.JSONPageMetadata) map[string]any {
-	return map[string]any{
-		"limit":     rpm.Limit,
-		"offset":    rpm.Offset,
-		"subtopic":  rpm.Subtopic,
-		"publisher": rpm.Publisher,
-		"protocol":  rpm.Protocol,
-		"filter":    rpm.Filter,
-		"from":      rpm.From,
-		"to":        rpm.To,
-	}
+	return mfreaders.JSONQueryParams(rpm)
 }
 
 func (jr *jsonRepository) Backup(ctx context.Context, rpm readers.JSONPageMetadata) (readers.JSONMessagesPage, error) {
@@ -183,8 +130,8 @@ func (jr *jsonRepository) Backup(ctx context.Context, rpm readers.JSONPageMetada
 }
 
 func (jr *jsonRepository) RemoveByThing(ctx context.Context, thingID string) error {
-	q := `DELETE FROM json WHERE publisher = :publisher;`
-	params := map[string]any{"publisher": thingID}
+	q := `DELETE FROM json WHERE thing_id = :thing_id;`
+	params := map[string]any{"thing_id": thingID}
 
 	if _, err := jr.db.NamedExecContext(ctx, q, params); err != nil {
 		return jr.handlePgError(err, errors.ErrDeleteMessages)
@@ -197,11 +144,11 @@ func (jr *jsonRepository) Remove(ctx context.Context, rpm readers.JSONPageMetada
 	condition := jr.fmtCondition(rpm)
 	q := fmt.Sprintf("DELETE FROM json %s", condition)
 	params := map[string]any{
-		"subtopic":  rpm.Subtopic,
-		"publisher": rpm.Publisher,
-		"protocol":  rpm.Protocol,
-		"from":      rpm.From,
-		"to":        rpm.To,
+		"subtopic": rpm.Subtopic,
+		"thing_id": rpm.ThingID,
+		"protocol": rpm.Protocol,
+		"from":     rpm.From,
+		"to":       rpm.To,
 	}
 
 	if _, err := jr.db.NamedExecContext(ctx, q, params); err != nil {
@@ -227,26 +174,29 @@ func (jr *jsonRepository) handlePgError(err error, wrapErr error) error {
 }
 
 func (jr *jsonRepository) Restore(ctx context.Context, messages ...readers.Message) error {
-	tx, err := jr.db.BeginTxx(ctx, nil)
-	if err != nil {
-		return errors.Wrap(errors.ErrSaveMessages, err)
-	}
+	q := `INSERT INTO json (subtopic, thing_id, protocol, payload, created)
+          VALUES (:subtopic, :thing_id, :protocol, :payload, :created);`
 
-	q := `INSERT INTO json (subtopic, publisher, protocol, payload, created)
-          VALUES (:subtopic, :publisher, :protocol, :payload, :created);`
-
+	jsonMsgs := make([]mfjson.Message, 0, len(messages))
 	for _, msg := range messages {
 		jsonMsg, ok := msg.(mfjson.Message)
 		if !ok {
 			return errors.Wrap(errors.ErrSaveMessages, errors.ErrInvalidMessage)
 		}
 
-		if _, err := tx.NamedExecContext(ctx, q, jsonMsg); err != nil {
-			if rbErr := tx.Rollback(); rbErr != nil {
-				return errors.Wrap(errors.ErrSaveMessages, err)
-			}
-			return jr.handlePgError(err, errors.ErrSaveMessages)
+		jsonMsgs = append(jsonMsgs, jsonMsg)
+	}
+
+	tx, err := jr.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return errors.Wrap(errors.ErrSaveMessages, err)
+	}
+
+	if err := dbutil.NamedExecBatch(ctx, tx, q, jsonMsgs); err != nil {
+		if rbErr := tx.Rollback(); rbErr != nil {
+			return errors.Wrap(errors.ErrSaveMessages, err)
 		}
+		return jr.handlePgError(err, errors.ErrSaveMessages)
 	}
 
 	if err := tx.Commit(); err != nil {

@@ -6,6 +6,7 @@ package timescale
 import (
 	"fmt"
 
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	_ "github.com/jackc/pgx/v5/stdlib" // required for SQL access
 	"github.com/jmoiron/sqlx"
 	migrate "github.com/rubenv/sql-migrate"
@@ -46,7 +47,7 @@ func migrateDB(db *sqlx.DB) error {
 	migrations := &migrate.MemoryMigrationSource{
 		Migrations: []*migrate.Migration{
 			{
-				Id: "messages_1",
+				Id: "messages_01",
 				Up: []string{
 					`CREATE TABLE IF NOT EXISTS senml (
 						time          BIGINT NOT NULL,
@@ -82,7 +83,38 @@ func migrateDB(db *sqlx.DB) error {
 					"DROP TABLE json",
 				},
 			},
+			{
+				Id: "messages_02",
+				Up: []string{
+					`ALTER TABLE json DROP CONSTRAINT IF EXISTS json_pkey`,
+					`ALTER TABLE json ADD COLUMN IF NOT EXISTS payload_hash INTEGER`,
+					`CREATE UNIQUE INDEX IF NOT EXISTS idx_json_dedup ON json(created, publisher, subtopic, payload_hash)`,
+				},
+				Down: []string{
+					"DROP INDEX IF EXISTS idx_json_dedup",
+					"ALTER TABLE json DROP COLUMN IF EXISTS payload_hash",
+				},
+			},
+			{
+				Id: "messages_03",
+				Up: []string{
+					`ALTER TABLE json RENAME COLUMN publisher TO thing_id`,
+					`ALTER TABLE senml RENAME COLUMN publisher TO thing_id`,
+					`ALTER INDEX IF EXISTS idx_json_publisher_created RENAME TO idx_json_thing_id_created`,
+					`ALTER INDEX IF EXISTS idx_senml_publisher_time RENAME TO idx_senml_thing_id_time`,
+				},
+				Down: []string{
+					`ALTER INDEX IF EXISTS idx_senml_thing_id_time RENAME TO idx_senml_publisher_time`,
+					`ALTER INDEX IF EXISTS idx_json_thing_id_created RENAME TO idx_json_publisher_created`,
+					`ALTER TABLE senml RENAME COLUMN thing_id TO publisher`,
+					`ALTER TABLE json RENAME COLUMN thing_id TO publisher`,
+				},
+			},
 		},
+	}
+
+	if err := dbutil.PadMigrationIDs(db.DB, migrations.Migrations); err != nil {
+		return err
 	}
 
 	_, err := migrate.Exec(db.DB, "postgres", migrations, migrate.Up)

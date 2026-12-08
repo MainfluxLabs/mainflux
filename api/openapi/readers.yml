@@ -19,16 +19,19 @@ paths:
       tags:
         - json messages
       parameters:
-        - $ref: "#/components/parameters/Publisher"
+        - $ref: "#/components/parameters/ThingID"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
         - $ref: "#/components/parameters/Subtopic"
         - $ref: "#/components/parameters/Protocol"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/KeyVal"
+        - $ref: "#/components/parameters/Comparator"
         - $ref: "#/components/parameters/AggInterval"
         - $ref: "#/components/parameters/AggType"
         - $ref: "#/components/parameters/AggField"
+        - $ref: "#/components/parameters/NoTotal"
       responses:
         '200':
           $ref: "#/components/responses/JSONMessagesPageRes"
@@ -44,12 +47,12 @@ paths:
         - bearerAuth: []
         - thingAuth: []
       description: |
-        Deletes JSON messages for a publisher within the specified time range and optional filters.
+        Deletes JSON messages for a thing within the specified time range and optional filters.
       tags:
         - json messages
       parameters:
         - $ref: "#/components/parameters/Subtopic"
-        - $ref: "#/components/parameters/Publisher"
+        - $ref: "#/components/parameters/ThingID"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
       responses:
@@ -62,20 +65,20 @@ paths:
         '500':
           $ref: "#/components/responses/ServiceError"
 
-  /json/{publisherId}:
+  /json/{thingId}:
     delete:
-      summary: Delete JSON messages by publisher ID
+      summary: Delete JSON messages by thing ID
       security:
         - bearerAuth: []
       description: |
-        Deletes JSON messages for a specific publisher ID within the specified time range and optional filters.
+        Deletes JSON messages for a specific thing ID within the specified time range and optional filters.
       tags:
         - json messages
       parameters:
-        - name: publisherId
+        - name: thingId
           in: path
           required: true
-          description: Publisher's unique identifier.
+          description: Thing's unique identifier.
           schema:
             type: string
         - $ref: "#/components/parameters/Subtopic"
@@ -94,7 +97,7 @@ paths:
 
   /json/search:
     post:
-      summary: Search JSON messages across multiple publishers
+      summary: Search JSON messages across multiple things
       security:
         - bearerAuth: []
       description: |
@@ -113,15 +116,21 @@ paths:
                 $ref: "#/components/schemas/JSONSearchRequest"
               minItems: 1
             example:
-              - publisher: "f9b2815c-8d8f-44f0-a1fe-6d72f15f5021"
+              - thing_id: "f9b2815c-8d8f-44f0-a1fe-6d72f15f5021"
                 limit: 10
                 offset: 0
-              - publisher: "a1b2c3d4-0000-1111-2222-333344445555"
+              - thing_id: "a1b2c3d4-0000-1111-2222-333344445555"
                 agg_type: "max"
                 agg_interval: "day"
                 agg_value: 1
                 agg_fields: ["humidity", "temperature"]
                 limit: 5
+              - thing_id: "b2c3d4e5-1111-2222-3333-444455556666"
+                key_values:
+                  - key: "temperature"
+                    value: "20"
+                  - key: "humidity"
+                limit: 10
 
       responses:
         '200':
@@ -167,22 +176,23 @@ paths:
       tags:
         - senml messages
       parameters:
-        - $ref: "#/components/parameters/Publisher"
+        - $ref: "#/components/parameters/ThingID"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
         - $ref: "#/components/parameters/Name"
         - $ref: "#/components/parameters/Subtopic"
         - $ref: "#/components/parameters/Protocol"
-        - $ref: "#/components/parameters/Value"
-        - $ref: "#/components/parameters/BoolValue"
-        - $ref: "#/components/parameters/StringValue"
-        - $ref: "#/components/parameters/DataValue"
+        - $ref: "#/components/parameters/V"
+        - $ref: "#/components/parameters/VB"
+        - $ref: "#/components/parameters/VS"
+        - $ref: "#/components/parameters/VD"
         - $ref: "#/components/parameters/Comparator"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
         - $ref: "#/components/parameters/AggInterval"
         - $ref: "#/components/parameters/AggType"
         - $ref: "#/components/parameters/AggField"
+        - $ref: "#/components/parameters/NoTotal"
       responses:
         '200':
           $ref: "#/components/responses/SenMLMessagesPageRes"
@@ -198,11 +208,11 @@ paths:
         - thingAuth: []
       summary: Delete SenML messages
       description: |
-        Deletes SenML messages for a publisher within the specified time range.
+        Deletes SenML messages for a thing within the specified time range.
       tags:
         - senml messages
       parameters:
-        - $ref: "#/components/parameters/Publisher"
+        - $ref: "#/components/parameters/ThingID"
         - $ref: "#/components/parameters/Subtopic"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
@@ -216,20 +226,20 @@ paths:
         '500':
           $ref: "#/components/responses/ServiceError"
 
-  /senml/{publisherId}:
+  /senml/{thingId}:
     delete:
-      summary: Delete SenML messages by publisher ID
+      summary: Delete SenML messages by thing ID
       security:
         - bearerAuth: []
       description: |
-        Deletes SenML messages for a specific publisher ID within the specified time range.
+        Deletes SenML messages for a specific thing ID within the specified time range.
       tags:
         - senml messages
       parameters:
-        - name: publisherId
+        - name: thingId
           in: path
           required: true
-          description: Publisher's unique identifier.
+          description: Thing's unique identifier.
           schema:
             type: string
         - $ref: "#/components/parameters/Subtopic"
@@ -248,7 +258,7 @@ paths:
 
   /senml/search:
     post:
-      summary: Search SenML messages across multiple publishers
+      summary: Search SenML messages across multiple things
       security:
         - bearerAuth: []
       description: |
@@ -267,10 +277,10 @@ paths:
                 $ref: "#/components/schemas/SenMLSearchRequest"
               minItems: 1
             example:
-              - publisher: "4f611fd7-15d5-4575-b5d5-8c1075beb6e2"
+              - thing_id: "4f611fd7-15d5-4575-b5d5-8c1075beb6e2"
                 name: "temperature"
                 limit: 5
-              - publisher: "4f611fd7-15d5-4575-b5d5-8c1075beb6e2"
+              - thing_id: "4f611fd7-15d5-4575-b5d5-8c1075beb6e2"
                 name: "humidity"
                 comparator: "gt"
                 v: 60
@@ -316,7 +326,7 @@ paths:
       tags:
         - json messages
       parameters:
-        - $ref: "#/components/parameters/Publisher"
+        - $ref: "#/components/parameters/ThingID"
         - $ref: "#/components/parameters/ConvertFormat"
         - $ref: "#/components/parameters/Subtopic"
         - $ref: "#/components/parameters/Protocol"
@@ -325,6 +335,7 @@ paths:
         - $ref: "#/components/parameters/AggInterval"
         - $ref: "#/components/parameters/AggType"
         - $ref: "#/components/parameters/AggField"
+        - $ref: "#/components/parameters/NoTotal"
       responses:
         '200':
           description: Export file created successfully.
@@ -350,21 +361,22 @@ paths:
       tags:
         - senml messages
       parameters:
-        - $ref: "#/components/parameters/Publisher"
+        - $ref: "#/components/parameters/ThingID"
         - $ref: "#/components/parameters/ConvertFormat"
         - $ref: "#/components/parameters/Name"
         - $ref: "#/components/parameters/Subtopic"
         - $ref: "#/components/parameters/Protocol"
-        - $ref: "#/components/parameters/Value"
-        - $ref: "#/components/parameters/BoolValue"
-        - $ref: "#/components/parameters/StringValue"
-        - $ref: "#/components/parameters/DataValue"
+        - $ref: "#/components/parameters/V"
+        - $ref: "#/components/parameters/VB"
+        - $ref: "#/components/parameters/VS"
+        - $ref: "#/components/parameters/VD"
         - $ref: "#/components/parameters/Comparator"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
         - $ref: "#/components/parameters/AggInterval"
         - $ref: "#/components/parameters/AggType"
         - $ref: "#/components/parameters/AggField"
+        - $ref: "#/components/parameters/NoTotal"
       responses:
         '200':
           description: Export file created successfully.
@@ -479,9 +491,9 @@ components:
     SenMLMessage:
       type: object
       properties:
-        publisher:
+        thing_id:
           type: string
-          description: Publisher's unique identifier.
+          description: Thing's unique identifier.
         protocol:
           type: string
           description: Protocol name.
@@ -521,9 +533,9 @@ components:
     JSONMessage:
       type: object
       properties:
-        publisher:
+        thing_id:
           type: string
-          description: Publisher's unique identifier.
+          description: Thing's unique identifier.
         protocol:
           type: string
           description: Protocol name.
@@ -545,7 +557,7 @@ components:
       properties:
         total:
           type: number
-          description: Total number of items that are present on the system.
+          description: Total number of items that are present on the system. Omitted if the `no_total` parameter was set.
         offset:
           type: number
           description: Number of items that were skipped during retrieval.
@@ -564,7 +576,7 @@ components:
       properties:
         total:
           type: number
-          description: Total number of items that are present on the system.
+          description: Total number of items that are present on the system. Omitted if the `no_total` parameter was set.
         offset:
           type: number
           description: Number of items that were skipped during retrieval.
@@ -581,9 +593,9 @@ components:
     JSONSearchRequest:
       type: object
       properties:
-        publisher:
+        thing_id:
           type: string
-          description: Publisher's unique identifier.
+          description: Thing's unique identifier.
         offset:
           type: integer
           default: 0
@@ -603,8 +615,27 @@ components:
           type: integer
           format: int64
           description: End time in nanoseconds.
-        filter:
+        key_values:
+          type: array
+          maxItems: 10
+          description: JSON payload key-value pairs that every returned message matches.
+          items:
+            type: object
+            anyOf:
+              - required:
+                  - key
+              - required:
+                  - value
+            properties:
+              key:
+                type: string
+                description: Dot-separated JSON payload key; use [n] for one array item or [*] for any item.
+              value:
+                type: string
+                description: JSON payload value that the key holds. Without key, every field of every message in range is checked, which can be slow on large ranges.
+        comparator:
           type: string
+          enum: [eq, starts_with, contains]
         agg_interval:
           type: string
           enum: [microsecond, millisecond, second, minute, hour, day, week, month, year]
@@ -622,13 +653,19 @@ components:
           type: string
           enum: [asc, desc]
           default: desc
+        no_total:
+          type: boolean
+          default: false
+          description: |
+            Skip computing the total count of matching messages. The result
+            item's `total` field will be omitted.
 
     SenMLSearchRequest:
       type: object
       properties:
-        publisher:
+        thing_id:
           type: string
-          description: Publisher's unique identifier.
+          description: Thing's unique identifier.
         offset:
           type: integer
           default: 0
@@ -678,13 +715,19 @@ components:
           type: string
           enum: [asc, desc]
           default: desc
+        no_total:
+          type: boolean
+          default: false
+          description: |
+            Skip computing the total count of matching messages. The result
+            item's `total` field will be omitted.
 
     JSONSearchResultItem:
       type: object
       properties:
         total:
           type: integer
-          description: Total number of messages matching the query.
+          description: Total number of messages matching the query. Omitted if `no_total` was set on the request.
         messages:
           type: array
           items:
@@ -698,7 +741,7 @@ components:
       properties:
         total:
           type: integer
-          description: Total number of messages matching the query.
+          description: Total number of messages matching the query. Omitted if `no_total` was set on the request.
         messages:
           type: array
           items:
@@ -708,9 +751,9 @@ components:
           description: Error message if this particular query failed.
 
   parameters:
-    Publisher:
-      name: publisher
-      description: Publisher's unique identifier.
+    ThingID:
+      name: thing_id
+      description: Thing's unique identifier.
       in: query
       schema:
         type: string
@@ -741,6 +784,23 @@ components:
       schema:
         type: string
       required: false
+    KeyVal:
+      name: key_val
+      description: |
+        JSON payload key-value pair in the `key:value`, `key` or `:value` form that every returned message matches.
+        The first colon separates the key from the value, so a value without a key starts with a colon.
+        The key is dot-separated; use [n] for one array item or [*] for any item.
+        A pair without a key checks every field of every message in range, which can be slow on large ranges.
+      in: query
+      schema:
+        type: array
+        maxItems: 10
+        items:
+          type: string
+      style: form
+      explode: true
+      required: false
+      example: ["temperature:20", "humidity"]
     Subtopic:
       name: subtopic
       description: Message subtopic.
@@ -755,28 +815,28 @@ components:
       schema:
         type: string
       required: false
-    Value:
+    V:
       name: v
       description: SenML message value (numeric).
       in: query
       schema:
         type: number
       required: false
-    BoolValue:
+    VB:
       name: vb
       description: SenML message bool value.
       in: query
       schema:
         type: boolean
       required: false
-    StringValue:
+    VS:
       name: vs
       description: SenML message string value.
       in: query
       schema:
         type: string
       required: false
-    DataValue:
+    VD:
       name: vd
       description: SenML message data value.
       in: query
@@ -785,7 +845,9 @@ components:
       required: false
     Comparator:
       name: comparator
-      description: Value comparison operator.
+      description: |
+        Value comparison operator. SenML messages support `eq`, `lt`, `le`, `gt` and `ge`.
+        JSON messages support `eq`, `starts_with` and `contains`.
       in: query
       schema:
         type: string
@@ -796,6 +858,8 @@ components:
           - le
           - gt
           - ge
+          - starts_with
+          - contains
       required: false
     From:
       name: from
@@ -844,6 +908,16 @@ components:
       in: query
       schema:
         type: string
+      required: false
+    NoTotal:
+      name: no_total
+      description: |
+        Skip computing the total count of matching messages. The response's
+        `total` field will be omitted.
+      in: query
+      schema:
+        type: boolean
+        default: false
       required: false
 
   responses:

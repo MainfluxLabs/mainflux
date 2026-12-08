@@ -34,15 +34,22 @@ const (
 	EmailKey               = "email"
 	PayloadKey             = "payload"
 	InputTypeKey           = "input_type"
+	StatusKey              = "status"
+	FromKey                = "from"
+	ToKey                  = "to"
 	IDOrder                = "id"
 	AscDir                 = "asc"
 	DescDir                = "desc"
 	ContentTypeJSON        = "application/json"
 	ContentTypeOctetStream = "application/octet-stream"
+	ContentTypeMultipart   = "multipart/form-data"
 	DefOffset              = 0
 	DefLimit               = 10
 	ConcurrencyLimit       = 10
 )
+
+// UTF8BOM is the byte-order mark some uploaded files start with.
+var UTF8BOM = []byte{0xef, 0xbb, 0xbf}
 
 // PageMetadata contains page metadata that helps navigation.
 type PageMetadata struct {
@@ -72,12 +79,14 @@ func LoggingErrorEncoder(logger logger.Logger, enc kithttp.ErrorEncoder) kithttp
 			errors.Contains(err, ErrMissingKeyID),
 			errors.Contains(err, ErrMissingInviteID),
 			errors.Contains(err, ErrMissingScriptRunID),
+			errors.Contains(err, ErrMissingRuleRunID),
 			errors.Contains(err, ErrInvalidAction),
 			errors.Contains(err, ErrBearerKey),
 			errors.Contains(err, ErrMissingThingKey),
 			errors.Contains(err, ErrInvalidAuthKey),
 			errors.Contains(err, ErrInvalidIDFormat),
 			errors.Contains(err, ErrNameSize),
+			errors.Contains(err, ErrExternalKeySize),
 			errors.Contains(err, ErrLimitSize),
 			errors.Contains(err, ErrOffsetSize),
 			errors.Contains(err, ErrInvalidOrder),
@@ -94,6 +103,7 @@ func LoggingErrorEncoder(logger logger.Logger, enc kithttp.ErrorEncoder) kithttp
 			errors.Contains(err, ErrInvalidResetPass),
 			errors.Contains(err, ErrInvalidComparator),
 			errors.Contains(err, ErrInvalidAPIKey),
+			errors.Contains(err, ErrMissingKeyDuration),
 			errors.Contains(err, ErrUnsupportedContentType),
 			errors.Contains(err, errors.ErrMalformedEntity),
 			errors.Contains(err, ErrInvalidRole),
@@ -107,9 +117,13 @@ func LoggingErrorEncoder(logger logger.Logger, enc kithttp.ErrorEncoder) kithttp
 			errors.Contains(err, ErrInvalidAlarmStatus),
 			errors.Contains(err, ErrInvalidOperator),
 			errors.Contains(err, ErrInvalidInputType),
+			errors.Contains(err, ErrInvalidConditionType),
 			errors.Contains(err, ErrThingIDsSize),
 			errors.Contains(err, ErrInvalidThingType),
-			errors.Contains(err, ErrMissingAuth):
+			errors.Contains(err, ErrInvalidContentType),
+			errors.Contains(err, ErrMissingAuth),
+			errors.Contains(err, ErrMissingProviderCode),
+			errors.Contains(err, ErrInvalidState):
 			logger.Error(err.Error())
 		}
 
@@ -180,6 +194,7 @@ func EncodeError(err error, w http.ResponseWriter) {
 		errors.Contains(err, ErrMissingRuleID),
 		errors.Contains(err, ErrMissingScriptID),
 		errors.Contains(err, ErrMissingScriptRunID),
+		errors.Contains(err, ErrMissingRuleRunID),
 		errors.Contains(err, ErrMissingUserID),
 		errors.Contains(err, ErrMissingRole),
 		errors.Contains(err, ErrMissingObject),
@@ -187,6 +202,7 @@ func EncodeError(err error, w http.ResponseWriter) {
 		errors.Contains(err, ErrMissingInviteID),
 		errors.Contains(err, ErrInvalidIDFormat),
 		errors.Contains(err, ErrNameSize),
+		errors.Contains(err, ErrExternalKeySize),
 		errors.Contains(err, ErrEmailSize),
 		errors.Contains(err, ErrInvalidStatus),
 		errors.Contains(err, ErrLimitSize),
@@ -206,6 +222,7 @@ func EncodeError(err error, w http.ResponseWriter) {
 		errors.Contains(err, ErrInvalidResetPass),
 		errors.Contains(err, ErrInvalidComparator),
 		errors.Contains(err, ErrInvalidAPIKey),
+		errors.Contains(err, ErrMissingKeyDuration),
 		errors.Contains(err, ErrInvalidQueryParams),
 		errors.Contains(err, ErrInvalidAggType),
 		errors.Contains(err, ErrNotFoundParam),
@@ -220,19 +237,21 @@ func EncodeError(err error, w http.ResponseWriter) {
 		errors.Contains(err, ErrMissingProviderCode),
 		errors.Contains(err, ErrInvalidState),
 		errors.Contains(err, ErrInvalidThingType),
+		errors.Contains(err, ErrInvalidContentType),
 		errors.Contains(err, ErrInvalidAlarmLevel),
 		errors.Contains(err, ErrInvalidAlarmStatus),
 		errors.Contains(err, ErrInvalidInputType),
+		errors.Contains(err, ErrInvalidConditionType),
 		errors.Contains(err, ErrThingIDsSize):
 		w.WriteHeader(http.StatusBadRequest)
 	case errors.Contains(err, errors.ErrAuthorization),
-		errors.Contains(err, ErrInviteExpired),
-		errors.Contains(err, ErrInvalidInviteState):
+		errors.Contains(err, ErrInviteExpired):
 		w.WriteHeader(http.StatusForbidden)
 	case errors.Contains(err, dbutil.ErrNotFound):
 		w.WriteHeader(http.StatusNotFound)
 	case errors.Contains(err, dbutil.ErrConflict),
-		errors.Contains(err, ErrUserAlreadyInvited):
+		errors.Contains(err, ErrUserAlreadyInvited),
+		errors.Contains(err, ErrInvalidInviteState):
 		w.WriteHeader(http.StatusConflict)
 	case errors.Contains(err, ErrUnsupportedContentType):
 		w.WriteHeader(http.StatusUnsupportedMediaType)

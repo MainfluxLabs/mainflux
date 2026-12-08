@@ -28,6 +28,7 @@ const (
 	topicPrefixGroups   = "groups"
 	topicSuffixCommands = "commands"
 	topicSuffixMessages = "messages"
+	topicSuffixOTA      = "ota"
 )
 
 var (
@@ -39,6 +40,7 @@ var (
 
 	ErrFailedConnect     = errors.New("failed to connect")
 	ErrFailedDisconnect  = errors.New("failed to disconnect")
+	ErrFailedPublish     = errors.New("failed to publish")
 	ErrFailedSubscribe   = errors.New("failed to subscribe")
 	ErrFailedUnsubscribe = errors.New("failed to unsubscribe")
 
@@ -47,9 +49,16 @@ var (
 	errFailedCacheDisconnection = errors.New("failed to remove connection from cache")
 )
 
+// Publisher specifies the minimal publishing capability the MQTT handler needs.
+type Publisher interface {
+	messaging.Publisher
+	messaging.CommandPublisher
+	messaging.MessageDispatcher
+}
+
 // handler implements session.Handler interface
 type handler struct {
-	publisher messaging.Publisher
+	publisher Publisher
 	things    domain.ThingsClient
 	service   Service
 	cache     cache.ConnectionCache
@@ -57,7 +66,7 @@ type handler struct {
 }
 
 // NewHandler creates new Handler entity
-func NewHandler(publisher messaging.Publisher, things domain.ThingsClient,
+func NewHandler(publisher Publisher, things domain.ThingsClient,
 	svc Service, cache cache.ConnectionCache, logger logger.Logger) session.Handler {
 	return &handler{
 		publisher: publisher,
@@ -97,15 +106,15 @@ func (h *handler) AuthPublish(c *session.Client, topic *string, _ *[]byte) error
 		return ErrMissingTopic
 	}
 
-	publisherID, err := h.identify(c)
+	thingID, err := h.identify(c)
 	if err != nil {
 		return err
 	}
 
-	return h.authorizePublish(publisherID, *topic)
+	return h.authorizePublish(thingID, *topic)
 }
 
-func (h *handler) authorizePublish(publisherID, topic string) error {
+func (h *handler) authorizePublish(thingID, topic string) error {
 	// Reject leading-slash variants of the custom topic patterns.
 	if strings.HasPrefix(topic, "/"+topicPrefixThings+"/") || strings.HasPrefix(topic, "/"+topicPrefixGroups+"/") {
 		return errors.Wrap(ErrUnauthorizedPublishTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
@@ -126,20 +135,30 @@ func (h *handler) authorizePublish(publisherID, topic string) error {
 	var err error
 	switch {
 	case prefix == topicPrefixThings && suffix == topicSuffixCommands:
-		err = h.authorizeThingCommand(publisherID, id)
+		err = h.authorizeThingCommand(thingID, id)
 	case prefix == topicPrefixGroups && suffix == topicSuffixCommands:
-		err = h.authorizeGroupCommand(publisherID, id)
+		err = h.authorizeGroupCommand(thingID, id)
+	case prefix == topicPrefixThings && suffix == topicSuffixOTA:
+		err = authorizeOTAStatus(thingID, id, parts)
 	}
 
 	if err != nil {
-		return errors.Wrap(ErrUnauthorizedPublishTopic, fmt.Errorf("%s for publisher %s", topic, publisherID))
+		return errors.Wrap(ErrUnauthorizedPublishTopic, fmt.Errorf("%s for thing %s", topic, thingID))
 	}
 	return nil
 }
 
-func (h *handler) authorizeThingCommand(publisherID, recipientID string) error {
+// authorizeOTAStatus allows a thing only its own OTA status; only the OTA service sends updates.
+func authorizeOTAStatus(thingID, id string, parts []string) error {
+	if id != thingID || len(parts) != 4 || parts[3] != nats.OTAStatusSubtopic {
+		return errors.ErrAuthorization
+	}
+	return nil
+}
+
+func (h *handler) authorizeThingCommand(thingID, recipientID string) error {
 	if err := h.things.CanThingCommand(context.Background(), domain.ThingCommandReq{
-		PublisherID: publisherID,
+		ThingID:     thingID,
 		RecipientID: recipientID,
 	}); err != nil {
 		return errors.ErrAuthorization
@@ -147,10 +166,10 @@ func (h *handler) authorizeThingCommand(publisherID, recipientID string) error {
 	return nil
 }
 
-func (h *handler) authorizeGroupCommand(publisherID, groupID string) error {
+func (h *handler) authorizeGroupCommand(thingID, groupID string) error {
 	if err := h.things.CanThingGroupCommand(context.Background(), domain.ThingGroupCommandReq{
-		PublisherID: publisherID,
-		GroupID:     groupID,
+		ThingID: thingID,
+		GroupID: groupID,
 	}); err != nil {
 		return errors.ErrAuthorization
 	}
@@ -202,7 +221,7 @@ func (h *handler) Connect(c *session.Client) {
 // Publish - after client successfully published
 func (h *handler) Publish(c *session.Client, topic *string, payload *[]byte) {
 	if c == nil {
-		h.logger.Error(errors.Wrap(messaging.ErrPublishMessage, ErrClientNotInitialized).Error())
+		h.logger.Error(errors.Wrap(ErrFailedPublish, ErrClientNotInitialized).Error())
 		return
 	}
 
@@ -225,57 +244,70 @@ func (h *handler) publishToBus(c *session.Client, topic string, payload []byte) 
 		return err
 	}
 
-	subject, subtopic, err := parseTopic(topic, pc.PublisherID)
+	subject, subtopic, err := parseTopic(topic, pc.ThingID)
 	if err != nil {
 		return errors.Wrap(errFailedParseSubtopic, err)
 	}
 
 	msg := protomfx.Message{
+		ThingId:  pc.ThingID,
 		Protocol: protocol,
 		Subtopic: subtopic,
-		Payload:  payload,
+		Records:  []*protomfx.Record{{Payload: payload}},
+		Created:  time.Now().UnixNano(),
 	}
 
-	if err := messaging.FormatMessage(pc, &msg); err != nil {
-		return err
-	}
-
-	if isCommandSubject(subject) {
-		if err := h.publishCommand(subject, msg); err != nil {
+	switch {
+	case nats.IsOTASubject(subject, nats.OTAStatusSubtopic):
+		return h.publisher.Publish(subject, msg)
+	case nats.IsCommandsSubject(subject):
+		return h.publishCommand(subject, msg)
+	default:
+		// Profile transformations apply only to messages.
+		if err := messaging.FormatMessage(pc, &msg); err != nil {
 			return err
 		}
-		return nil
+		return h.publisher.Dispatch(msg, pc.ProfileConfig)
 	}
-
-	if err := h.publishMessage(pc, msg); err != nil {
-		return err
-	}
-
-	return nil
 }
 
 func (h *handler) publishCommand(subject string, msg protomfx.Message) error {
-	return h.publisher.Publish(subject, msg)
-}
-
-func (h *handler) publishMessage(pc domain.PubConfigInfo, msg protomfx.Message) error {
-	for _, s := range nats.GetPublishSubjects(msg.Publisher, msg.Subtopic, pc.ProfileConfig) {
-		if err := h.publisher.Publish(s, msg); err != nil {
-			return err
-		}
+	payload, err := messaging.ToPayload(msg)
+	if err != nil {
+		return err
 	}
-	return nil
+
+	cmd := protomfx.Command{
+		ThingId:     msg.ThingId,
+		Subtopic:    msg.Subtopic,
+		Payload:     payload,
+		RecipientId: extractRecipient(subject),
+		Protocol:    msg.Protocol,
+		Created:     msg.Created,
+	}
+	return h.publisher.PublishCommand(subject, cmd)
 }
 
-func parseTopic(topic, publisherID string) (subject, subtopic string, err error) {
+// extractRecipient extracts the recipient thing ID from a
+// "things.<id>.commands[.subtopic]" subject. Group-targeted commands
+// ("groups.<id>.commands[.subtopic]") have no single recipient thing.
+func extractRecipient(subject string) string {
+	parts := strings.SplitN(subject, ".", 3)
+	if len(parts) < 2 || parts[0] != topicPrefixThings {
+		return ""
+	}
+	return parts[1]
+}
+
+func parseTopic(topic, thingID string) (subject, subtopic string, err error) {
 	parts := strings.SplitN(topic, "/", 4)
 	if len(parts) < 3 {
-		return defaultTopicRoute(topic, publisherID)
+		return defaultTopicRoute(topic, thingID)
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
 	if id == "" {
-		return defaultTopicRoute(topic, publisherID)
+		return defaultTopicRoute(topic, thingID)
 	}
 
 	if len(parts) > 3 {
@@ -291,28 +323,22 @@ func parseTopic(topic, publisherID string) (subject, subtopic string, err error)
 		return nats.GetGroupCommandsSubject(id, subtopic), subtopic, nil
 	case prefix == topicPrefixThings && suffix == topicSuffixMessages:
 		return nats.GetMessagesSubject(id, subtopic), subtopic, nil
+	case prefix == topicPrefixThings && suffix == topicSuffixOTA &&
+		subtopic == nats.OTAStatusSubtopic:
+		return nats.GetOTASubject(id, subtopic), subtopic, nil
 	}
 
-	return defaultTopicRoute(topic, publisherID)
+	return defaultTopicRoute(topic, thingID)
 }
 
 // defaultTopicRoute normalizes the full topic as the subtopic and routes it
-// to the publisher's own messages subject.
-func defaultTopicRoute(topic, publisherID string) (string, string, error) {
+// to the thing's own messages subject.
+func defaultTopicRoute(topic, thingID string) (string, string, error) {
 	subtopic, err := messaging.NormalizeSubtopic(topic)
 	if err != nil {
 		return "", "", err
 	}
-	return nats.GetMessagesSubject(publisherID, subtopic), subtopic, nil
-}
-
-func isCommandSubject(subject string) bool {
-	parts := strings.SplitN(subject, ".", 4)
-	if len(parts) < 3 {
-		return false
-	}
-	suffix := parts[2]
-	return suffix == topicSuffixCommands
+	return nats.GetMessagesSubject(thingID, subtopic), subtopic, nil
 }
 
 // Subscribe - after client successfully subscribed
@@ -433,8 +459,9 @@ func (h *handler) getSubscriptions(c *session.Client, topics *[]string) ([]Subsc
 	return subs, nil
 }
 
-// validateCustomTopic enforces authorization only for topics that match
-// custom patterns (things/thingID/commands, groups/groupID/commands, things/thingID/messages).
+// validateCustomTopic enforces authorization only for topics that match custom patterns
+// (things/thingID/commands, groups/groupID/commands, things/thingID/messages,
+// things/thingID/ota).
 func validateCustomTopic(topic, thingID, groupID string) error {
 	// Reject leading-slash variants of the custom topic patterns.
 	if strings.HasPrefix(topic, "/"+topicPrefixThings+"/") || strings.HasPrefix(topic, "/"+topicPrefixGroups+"/") {
@@ -470,7 +497,7 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 		if prefix == topicPrefixGroups && id != groupID {
 			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
 		}
-	case topicSuffixMessages:
+	case topicSuffixMessages, topicSuffixOTA:
 		if prefix == topicPrefixThings && id != thingID {
 			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
 		}

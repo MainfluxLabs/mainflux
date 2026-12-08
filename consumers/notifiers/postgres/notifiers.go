@@ -37,27 +37,30 @@ func (nr notifierRepository) Save(ctx context.Context, nfs ...notifiers.Notifier
 
 	q := `INSERT INTO notifiers (id, group_id, name, contacts, metadata) VALUES (:id, :group_id, :name, :contacts, :metadata);`
 
+	dbNfs := make([]dbNotifier, 0, len(nfs))
 	for _, notifier := range nfs {
 		dbNf, err := toDBNotifier(notifier)
 		if err != nil {
 			return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 		}
 
-		if _, err := tx.NamedExecContext(ctx, q, dbNf); err != nil {
-			pgErr, ok := err.(*pgconn.PgError)
-			if ok {
-				switch pgErr.Code {
-				case pgerrcode.InvalidTextRepresentation:
-					return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				case pgerrcode.UniqueViolation:
-					return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrConflict, err)
-				case pgerrcode.StringDataRightTruncationWarning:
-					return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
-				}
-			}
+		dbNfs = append(dbNfs, dbNf)
+	}
 
-			return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrCreateEntity, err)
+	if err := dbutil.NamedExecBatch(ctx, tx, q, dbNfs); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok {
+			switch pgErr.Code {
+			case pgerrcode.InvalidTextRepresentation:
+				return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			case pgerrcode.UniqueViolation:
+				return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrConflict, err)
+			case pgerrcode.StringDataRightTruncationWarning:
+				return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
+			}
 		}
+
+		return []notifiers.Notifier{}, errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
 	if err = tx.Commit(); err != nil {
@@ -71,7 +74,7 @@ func (nr notifierRepository) RetrieveByGroup(ctx context.Context, groupID string
 		return notifiers.NotifiersPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order)
+	oq := dbutil.GetOrderQuery(pm.Order, notifiers.NotifierOrderFields)
 	dq := dbutil.GetDirQuery(pm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
@@ -178,17 +181,39 @@ func (nr notifierRepository) Update(ctx context.Context, n notifiers.Notifier) e
 	return nil
 }
 
-func (nr notifierRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM notifiers WHERE id = :id;`
+func (nr notifierRepository) Remove(ctx context.Context, ids ...string) ([]notifiers.Notifier, error) {
+	q := `DELETE FROM notifiers WHERE id = ANY(:ids) RETURNING id, group_id, name, contacts, metadata;`
 
-	for _, id := range ids {
-		dbNf := dbNotifier{ID: id}
-		if _, err := nr.db.NamedExecContext(ctx, q, dbNf); err != nil {
-			return errors.Wrap(dbutil.ErrRemoveEntity, err)
-		}
+	params := map[string]any{
+		"ids": ids,
 	}
 
-	return nil
+	rows, err := nr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var nfs []notifiers.Notifier
+	for rows.Next() {
+		dbNf := dbNotifier{}
+		if err := rows.StructScan(&dbNf); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		nf, err := toNotifier(dbNf)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		nfs = append(nfs, nf)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return nfs, nil
 }
 
 func (nr notifierRepository) RemoveByGroup(ctx context.Context, groupID string) error {

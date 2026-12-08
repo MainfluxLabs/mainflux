@@ -18,11 +18,14 @@ const (
 	retrieveGroupByID               = "retrieve_group_by_id"
 	retrieveGroupByIDs              = "retrieve_group_by_ids"
 	retrieveGroupIDsByOrg           = "retrieve_group_ids_by_org"
+	retrieveGroupIDsByOrgs          = "retrieve_group_ids_by_orgs"
 	saveGroupMembership             = "save_group_membership"
 	retrieveRole                    = "retrieve_role"
 	removeGroupMembership           = "remove_group_membership"
 	retrieveGroupIDsByMember        = "retrieve_group_ids_by_member"
 	retrieveGroupIDsByOrgMembership = "retrieve_group_ids_by_org_membership"
+	saveOrgIDByGroupID              = "save_org_id_by_group_id"
+	retrieveOrgIDByGroupID          = "retrieve_org_id_by_group_id"
 )
 
 var _ things.GroupRepository = (*groupRepositoryMiddleware)(nil)
@@ -111,6 +114,14 @@ func (grm groupRepositoryMiddleware) RetrieveIDsByOrg(ctx context.Context, orgID
 	return grm.repo.RetrieveIDsByOrg(ctx, orgID)
 }
 
+func (grm groupRepositoryMiddleware) RetrieveIDsByOrgs(ctx context.Context, orgIDs []string) ([]string, error) {
+	span := dbutil.CreateSpan(ctx, grm.tracer, retrieveGroupIDsByOrgs)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return grm.repo.RetrieveIDsByOrgs(ctx, orgIDs)
+}
+
 func (grm groupRepositoryMiddleware) RetrieveIDsByOrgMembership(ctx context.Context, orgID, memberID string) ([]string, error) {
 	span := dbutil.CreateSpan(ctx, grm.tracer, retrieveGroupIDsByOrgMembership)
 	defer span.Finish()
@@ -171,4 +182,20 @@ func (gcm groupCacheMiddleware) RetrieveGroupIDsByMember(ctx context.Context, me
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return gcm.cache.RetrieveGroupIDsByMember(ctx, memberID)
+}
+
+func (gcm groupCacheMiddleware) SaveOrg(ctx context.Context, groupID, orgID string) error {
+	span := dbutil.CreateSpan(ctx, gcm.tracer, saveOrgIDByGroupID)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return gcm.cache.SaveOrg(ctx, groupID, orgID)
+}
+
+func (gcm groupCacheMiddleware) ViewOrg(ctx context.Context, groupID string) (string, error) {
+	span := dbutil.CreateSpan(ctx, gcm.tracer, retrieveOrgIDByGroupID)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return gcm.cache.ViewOrg(ctx, groupID)
 }

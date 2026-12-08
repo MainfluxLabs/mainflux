@@ -67,6 +67,26 @@ func (req userAccessThingReq) validate() error {
 	return req.accessReq.validate()
 }
 
+type userAccessThingsReq struct {
+	accessReq
+	ids     []string
+	groupID string
+}
+
+func (req userAccessThingsReq) validate() error {
+	if len(req.ids) == 0 {
+		return apiutil.ErrEmptyList
+	}
+
+	for _, id := range req.ids {
+		if id == "" {
+			return apiutil.ErrMissingThingID
+		}
+	}
+
+	return req.accessReq.validate()
+}
+
 type userAccessProfileReq struct {
 	accessReq
 	id string
@@ -111,13 +131,13 @@ func (req thingAccessGroupReq) validate() error {
 }
 
 type thingCommandReq struct {
-	publisherID string
+	thingID     string
 	recipientID string
 }
 
 func (req thingCommandReq) validate() error {
-	if req.publisherID == "" {
-		return apiutil.ErrMissingPublisherID
+	if req.thingID == "" {
+		return apiutil.ErrMissingThingID
 	}
 
 	if req.recipientID == "" {
@@ -128,13 +148,13 @@ func (req thingCommandReq) validate() error {
 }
 
 type thingGroupCommandReq struct {
-	publisherID string
-	groupID     string
+	thingID string
+	groupID string
 }
 
 func (req thingGroupCommandReq) validate() error {
-	if req.publisherID == "" {
-		return apiutil.ErrMissingPublisherID
+	if req.thingID == "" {
+		return apiutil.ErrMissingThingID
 	}
 
 	if req.groupID == "" {
@@ -193,6 +213,29 @@ func (req createGroupMembershipsReq) validate() error {
 
 		if memb.role == "" {
 			return apiutil.ErrMissingRole
+		}
+	}
+
+	return nil
+}
+
+type removeGroupMembershipsByOrgReq struct {
+	orgID     string
+	memberIDs []string
+}
+
+func (req removeGroupMembershipsByOrgReq) validate() error {
+	if req.orgID == "" {
+		return apiutil.ErrMissingOrgID
+	}
+
+	if len(req.memberIDs) == 0 {
+		return apiutil.ErrEmptyList
+	}
+
+	for _, memberID := range req.memberIDs {
+		if memberID == "" {
+			return apiutil.ErrMissingMemberID
 		}
 	}
 

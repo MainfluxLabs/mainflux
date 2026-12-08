@@ -14,6 +14,9 @@ const (
 	ReadHoldingRegistersFunc = "ReadHoldingRegisters" // 0x03
 	ReadInputRegistersFunc   = "ReadInputRegisters"   // 0x04
 
+	WriteCoilsFunc            = "WriteCoils"            // 0x05, 0x0F
+	WriteHoldingRegistersFunc = "WriteHoldingRegisters" // 0x06, 0x10
+
 	ByteOrderABCD = "ABCD" // Big-endian (standard network order)
 	ByteOrderDCBA = "DCBA" // Little-endian (x86, ARM in little-endian mode)
 	ByteOrderCDAB = "CDAB" // Middle-endian (PDP-style)
@@ -42,11 +45,53 @@ type DataField struct {
 	ByteOrder string  `json:"byte_order"`
 	Address   uint16  `json:"address"`
 	Length    uint16  `json:"length"`
+	Value     any     `json:"value,omitempty"`
+}
+
+// ReadRequest describes an immediate Modbus read made on behalf of a thing, with no persisted
+// client. Type, ByteOrder, Scale and Length apply to register function codes only.
+// The value read is published as a message of the thing under Name, or under the address when Name is empty.
+type ReadRequest struct {
+	ThingID      string
+	Name         string
+	Unit         string
+	IPAddress    string
+	Port         string
+	SlaveID      uint8
+	FunctionCode string
+	Address      uint16
+	Type         string
+	ByteOrder    string
+	Scale        float64
+	Length       uint16
+}
+
+// WriteRequest describes an immediate Modbus write made on behalf of a thing, with no persisted
+// client. The write function code is derived from Type, not from any FunctionCode.
+// The value read back after the write is published as a message of the thing under Name, or under the address when Name is empty.
+type WriteRequest struct {
+	ThingID   string
+	Name      string
+	Unit      string
+	IPAddress string
+	Port      string
+	SlaveID   uint8
+	Address   uint16
+	Type      string
+	ByteOrder string
+	Scale     float64
+	Value     any
 }
 
 type ClientsPage struct {
 	PageMetadata
 	Clients []Client
+}
+
+// ClientOrderFields maps API-facing order keys to SQL column expressions for the modbus clients table.
+var ClientOrderFields = map[string]string{
+	"id":   "id",
+	"name": "LOWER(name)",
 }
 
 type ClientRepository interface {
@@ -74,8 +119,8 @@ type ClientRepository interface {
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, w Client) error
 
-	// Remove removes Modbus clients having the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes Modbus clients having the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Client, error)
 
 	// RemoveByThing removes Modbus clients related to
 	// a certain thing identified by a given thing ID.

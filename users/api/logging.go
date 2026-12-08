@@ -70,9 +70,9 @@ func (lm *loggingMiddleware) RegisterByInvite(ctx context.Context, user users.Us
 	return lm.svc.RegisterByInvite(ctx, user, inviteID, orgInviteRedirectPath)
 }
 
-func (lm *loggingMiddleware) RegisterAdmin(ctx context.Context, user users.User) (err error) {
+func (lm *loggingMiddleware) RegisterPlatformOwner(ctx context.Context, user users.User) (err error) {
 	defer func(begin time.Time) {
-		message := fmt.Sprintf("Method register_admin for user %s took %s to complete", user.Email, time.Since(begin))
+		message := fmt.Sprintf("Method register_platform_owner for user %s took %s to complete", user.Email, time.Since(begin))
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
@@ -81,7 +81,7 @@ func (lm *loggingMiddleware) RegisterAdmin(ctx context.Context, user users.User)
 
 	}(time.Now())
 
-	return lm.svc.RegisterAdmin(ctx, user)
+	return lm.svc.RegisterPlatformOwner(ctx, user)
 }
 
 func (lm *loggingMiddleware) Register(ctx context.Context, token string, user users.User) (_ string, err error) {
@@ -112,6 +112,20 @@ func (lm *loggingMiddleware) Login(ctx context.Context, user users.User) (token 
 	return lm.svc.Login(ctx, user)
 }
 
+func (lm *loggingMiddleware) RefreshToken(ctx context.Context, token string) (_ string, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf("Method refresh for user %s took %s to complete", email, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.RefreshToken(ctx, token)
+}
+
 func (lm *loggingMiddleware) OAuthLogin(provider string) (data users.OAuthLoginData, err error) {
 	defer func(begin time.Time) {
 		message := fmt.Sprintf("Method oauth_login for provider %s took %s to complete", provider, time.Since(begin))
@@ -125,7 +139,7 @@ func (lm *loggingMiddleware) OAuthLogin(provider string) (data users.OAuthLoginD
 	return lm.svc.OAuthLogin(provider)
 }
 
-func (lm *loggingMiddleware) OAuthCallback(ctx context.Context, data users.OAuthCallbackData) (token string, err error) {
+func (lm *loggingMiddleware) OAuthCallback(ctx context.Context, data users.OAuthCallbackData) (res users.OAuthCallbackResult, err error) {
 	defer func(begin time.Time) {
 		message := fmt.Sprintf("Method oauth_callback for provider %s took %s to complete", data.Provider, time.Since(begin))
 		if err != nil {
@@ -288,6 +302,20 @@ func (lm *loggingMiddleware) EnableUser(ctx context.Context, token string, id st
 	return lm.svc.EnableUser(ctx, token, id)
 }
 
+func (lm *loggingMiddleware) Impersonate(ctx context.Context, token string, id string) (impersonationToken string, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf("Method impersonate by user %s, for user id %s took %s to complete", email, id, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.Impersonate(ctx, token, id)
+}
+
 func (lm *loggingMiddleware) DisableUser(ctx context.Context, token string, id string) (err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
@@ -302,6 +330,44 @@ func (lm *loggingMiddleware) DisableUser(ctx context.Context, token string, id s
 	return lm.svc.DisableUser(ctx, token, id)
 }
 
+func (lm *loggingMiddleware) AssignAdminRole(ctx context.Context, token string, id string) (err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf(
+			"Method assign_admin_role by user %s, for user id %s took %s to complete",
+			email,
+			id,
+			time.Since(begin),
+		)
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.AssignAdminRole(ctx, token, id)
+}
+
+func (lm *loggingMiddleware) UnassignAdminRole(ctx context.Context, token string, id string) (err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf(
+			"Method unassign_admin_role by user %s, for user id %s took %s to complete",
+			email,
+			id,
+			time.Since(begin),
+		)
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.UnassignAdminRole(ctx, token, id)
+}
+
 func (lm *loggingMiddleware) Backup(ctx context.Context, token string) (users.User, []users.User, []users.Identity, error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
@@ -312,14 +378,14 @@ func (lm *loggingMiddleware) Backup(ctx context.Context, token string) (users.Us
 	return lm.svc.Backup(ctx, token)
 }
 
-func (lm *loggingMiddleware) Restore(ctx context.Context, token string, admin users.User, users []users.User, identities []users.Identity) error {
+func (lm *loggingMiddleware) Restore(ctx context.Context, token string, platformOwner users.User, users []users.User, identities []users.Identity) error {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method restore by user %s took %s to complete", email, time.Since(begin))
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.Restore(ctx, token, admin, users, identities)
+	return lm.svc.Restore(ctx, token, platformOwner, users, identities)
 }
 
 func (lm *loggingMiddleware) CreatePlatformInvite(ctx context.Context, token, redirectPath, email string, orgInvite domain.OrgInvite) (_ users.PlatformInvite, err error) {

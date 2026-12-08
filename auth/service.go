@@ -5,8 +5,10 @@ package auth
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
@@ -16,12 +18,12 @@ const (
 	recoveryDuration = 5 * time.Minute
 
 	// Re-export role constants from domain for backward compatibility.
-	Admin   = domain.OrgAdmin
-	Owner   = domain.OrgOwner
-	Editor  = domain.OrgEditor
-	Viewer  = domain.OrgViewer
-	RootSub = domain.RootSub
-	OrgSub  = domain.OrgSub
+	Admin       = domain.OrgAdmin
+	Owner       = domain.OrgOwner
+	Editor      = domain.OrgEditor
+	Viewer      = domain.OrgViewer
+	PlatformSub = domain.PlatformSub
+	OrgSub      = domain.OrgSub
 )
 
 // Domain type aliases
@@ -36,11 +38,21 @@ var (
 	// ErrRetrieveOrgsByMembership indicates that retrieving orgs by membership failed.
 	ErrRetrieveOrgsByMembership = errors.New("failed to retrieve orgs by membership")
 
-	errIssueUser      = errors.New("failed to issue new login key")
-	errIssueTmp       = errors.New("failed to issue new temporary key")
-	errRevoke         = errors.New("failed to remove key")
-	errRetrieve       = errors.New("failed to retrieve key data")
-	errIdentify       = errors.New("failed to validate token")
+	errIssueUser = errors.New("failed to issue new login key")
+	errIssueTmp  = errors.New("failed to issue new temporary key")
+	errRevoke    = errors.New("failed to remove key")
+	errRetrieve  = errors.New("failed to retrieve key data")
+	errIdentify  = errors.New("failed to validate token")
+	errRefresh   = errors.New("failed to refresh login key")
+	errLogout    = errors.New("failed to end session")
+
+	// ErrSessionReuse indicates that an already rotated token was presented
+	// again, which is treated as theft: the whole session is killed.
+	ErrSessionReuse = errors.New("refresh token reuse detected, session revoked")
+
+	// ErrSessionExpired indicates the session outlived its maximum age and
+	// cannot be extended any further.
+	ErrSessionExpired = errors.New("session has reached its maximum lifetime")
 	errUnknownSubject = errors.New("unknown subject")
 )
 
@@ -86,48 +98,55 @@ type Service interface {
 	OrgMemberships
 	Invites
 	Keys
+	Sessions
 }
 
 var _ Service = (*service)(nil)
 
 type service struct {
-	orgs           OrgRepository
-	users          domain.UsersClient
-	things         domain.ThingsClient
-	keys           KeyRepository
-	roles          RolesRepository
-	memberships    OrgMembershipsRepository
-	invites        OrgInvitesRepository
-	email          Emailer
-	idProvider     uuid.IDProvider
-	tokenizer      Tokenizer
-	loginDuration  time.Duration
-	inviteDuration time.Duration
+	orgs               OrgRepository
+	users              domain.UsersClient
+	things             domain.ThingsClient
+	keys               KeyRepository
+	sessions           SessionRepository
+	roles              RolesRepository
+	memberships        OrgMembershipsRepository
+	invites            OrgInvitesRepository
+	email              Emailer
+	idProvider         uuid.IDProvider
+	tokenizer          Tokenizer
+	loginDuration      time.Duration
+	maxSessionDuration time.Duration
+	inviteDuration     time.Duration
+	lastPurge          *atomic.Int64
 }
 
 // New instantiates the auth service implementation.
-func New(orgs OrgRepository, tc domain.ThingsClient, uc domain.UsersClient, keys KeyRepository, roles RolesRepository,
-	memberships OrgMembershipsRepository, invites OrgInvitesRepository, emailer Emailer, idp uuid.IDProvider, tokenizer Tokenizer, loginDuration time.Duration, inviteDuration time.Duration) Service {
+func New(orgs OrgRepository, tc domain.ThingsClient, uc domain.UsersClient, keys KeyRepository, sessions SessionRepository, roles RolesRepository,
+	memberships OrgMembershipsRepository, invites OrgInvitesRepository, emailer Emailer, idp uuid.IDProvider, tokenizer Tokenizer, loginDuration time.Duration, maxSessionDuration time.Duration, inviteDuration time.Duration) Service {
 	return &service{
-		tokenizer:      tokenizer,
-		things:         tc,
-		orgs:           orgs,
-		users:          uc,
-		keys:           keys,
-		roles:          roles,
-		memberships:    memberships,
-		invites:        invites,
-		email:          emailer,
-		idProvider:     idp,
-		loginDuration:  loginDuration,
-		inviteDuration: inviteDuration,
+		tokenizer:          tokenizer,
+		things:             tc,
+		orgs:               orgs,
+		users:              uc,
+		keys:               keys,
+		sessions:           sessions,
+		roles:              roles,
+		memberships:        memberships,
+		invites:            invites,
+		email:              emailer,
+		idProvider:         idp,
+		loginDuration:      loginDuration,
+		maxSessionDuration: maxSessionDuration,
+		inviteDuration:     inviteDuration,
+		lastPurge:          &atomic.Int64{},
 	}
 }
 
 func (svc service) Authorize(ctx context.Context, ar AuthzReq) error {
 	switch ar.Subject {
-	case RootSub:
-		return svc.isAdmin(ctx, ar.Token)
+	case PlatformSub:
+		return svc.canAccessPlatform(ctx, ar.Token)
 	case OrgSub:
 		return svc.canAccessOrg(ctx, ar.Token, ar.Object, ar.Action)
 	default:
@@ -141,17 +160,30 @@ func (svc service) Identify(ctx context.Context, token string) (Identity, error)
 
 func (svc service) identify(ctx context.Context, token string) (Identity, error) {
 	key, err := svc.tokenizer.Parse(token)
-	if err == ErrAPIKeyExpired {
-		err = svc.keys.Remove(ctx, key.IssuerID, key.ID)
-		return Identity{}, errors.Wrap(ErrAPIKeyExpired, err)
+	if errors.Contains(err, ErrAPIKeyExpired) {
+		if err := svc.keys.Remove(ctx, key.IssuerID, key.ID); err != nil && !errors.Contains(err, dbutil.ErrNotFound) {
+			return Identity{}, errors.Wrap(ErrAPIKeyExpired, err)
+		}
+
+		return Identity{}, err
 	}
 	if err != nil {
 		return Identity{}, errors.Wrap(errIdentify, err)
 	}
 
 	switch key.Type {
-	case RecoveryKey, LoginKey:
-		return Identity{ID: key.IssuerID, Email: key.Subject}, nil
+	case LoginKey:
+		if _, err := svc.checkSession(ctx, key); err != nil {
+			return Identity{}, errors.Wrap(errIdentify, err)
+		}
+
+		identity := Identity{
+			ID:           key.IssuerID,
+			Email:        key.Subject,
+			Impersonator: key.Impersonator,
+		}
+
+		return identity, nil
 	case APIKey:
 		_, err := svc.keys.Retrieve(context.TODO(), key.IssuerID, key.ID)
 		if err != nil {
@@ -161,6 +193,20 @@ func (svc service) identify(ctx context.Context, token string) (Identity, error)
 	default:
 		return Identity{}, errors.ErrAuthentication
 	}
+}
+
+func (svc service) IdentifyRecovery(ctx context.Context, token string) (Identity, error) {
+	key, err := svc.tokenizer.Parse(token)
+	if err != nil {
+		return Identity{}, errors.Wrap(errIdentify, err)
+	}
+
+	// Recovery keys are only valid for resetting a password.
+	if key.Type != RecoveryKey || key.IssuerID == "" {
+		return Identity{}, errors.Wrap(errIdentify, errors.ErrAuthentication)
+	}
+
+	return Identity{ID: key.IssuerID, Email: key.Subject}, nil
 }
 
 func (svc service) tmpKey(duration time.Duration, key Key) (Key, string, error) {
@@ -173,14 +219,18 @@ func (svc service) tmpKey(duration time.Duration, key Key) (Key, string, error) 
 	return key, secret, nil
 }
 
-func (svc service) login(token string) (string, string, error) {
+func (svc service) login(ctx context.Context, token string) (string, string, error) {
 	key, err := svc.tokenizer.Parse(token)
 	if err != nil {
 		return "", "", err
 	}
 	// Only login key token is valid for login.
-	if key.Type != LoginKey || key.IssuerID == "" {
+	if key.Type != LoginKey {
 		return "", "", errors.ErrAuthentication
+	}
+
+	if _, err := svc.checkSession(ctx, key); err != nil {
+		return "", "", err
 	}
 
 	return key.IssuerID, key.Subject, nil
@@ -191,7 +241,7 @@ func getTimestamp() time.Time {
 }
 
 func (svc service) Backup(ctx context.Context, token string) (Backup, error) {
-	if err := svc.isAdmin(ctx, token); err != nil {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
 		return Backup{}, err
 	}
 
@@ -205,16 +255,23 @@ func (svc service) Backup(ctx context.Context, token string) (Backup, error) {
 		return Backup{}, err
 	}
 
+	urs, err := svc.roles.BackupAll(ctx)
+	if err != nil {
+		return Backup{}, err
+	}
+
 	backup := Backup{
 		Orgs:           orgs,
 		OrgMemberships: mrs,
+		UserRoles:      urs,
 	}
 
 	return backup, nil
 }
 
 func (svc service) Restore(ctx context.Context, token string, backup Backup) error {
-	if err := svc.isAdmin(ctx, token); err != nil {
+	// Restoring platform roles is restricted to the platform owner to prevent privilege escalation.
+	if err := svc.canAccessAsPlatformOwner(ctx, token); err != nil {
 		return err
 	}
 
@@ -226,23 +283,52 @@ func (svc service) Restore(ctx context.Context, token string, backup Backup) err
 		return err
 	}
 
+	// The platform owner role belongs only to the configured platform owner.
+	var urs []UserRole
+	for _, ur := range backup.UserRoles {
+		if ur.Role != PlatformOwner {
+			urs = append(urs, ur)
+		}
+	}
+
+	if err := svc.roles.RestoreAll(ctx, urs...); err != nil {
+		return err
+	}
+
 	return nil
 }
 
-func (svc service) isAdmin(ctx context.Context, token string) error {
-	user, err := svc.identify(ctx, token)
+func (svc service) canAccessPlatform(ctx context.Context, token string) error {
+	role, err := svc.retrieveCallerRole(ctx, token)
 	if err != nil {
 		return err
 	}
 
-	role, err := svc.roles.RetrieveRole(ctx, user.ID)
-	if err != nil {
-		return err
-	}
-
-	if role != RoleAdmin && role != RoleRootAdmin {
+	if role != PlatformAdmin && role != PlatformOwner {
 		return errors.ErrAuthorization
 	}
 
 	return nil
+}
+
+func (svc service) canAccessAsPlatformOwner(ctx context.Context, token string) error {
+	role, err := svc.retrieveCallerRole(ctx, token)
+	if err != nil {
+		return err
+	}
+
+	if role != PlatformOwner {
+		return errors.ErrAuthorization
+	}
+
+	return nil
+}
+
+func (svc service) retrieveCallerRole(ctx context.Context, token string) (string, error) {
+	user, err := svc.identify(ctx, token)
+	if err != nil {
+		return "", err
+	}
+
+	return svc.roles.RetrieveRole(ctx, user.ID)
 }

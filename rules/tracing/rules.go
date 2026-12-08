@@ -9,16 +9,17 @@ import (
 )
 
 const (
-	saveRule               = "save_rule"
-	retrieveRuleByID       = "retrieve_rule_by_id"
-	retrieveRulesByThing   = "retrieve_rules_by_thing"
-	retrieveRulesByGroup   = "retrieve_rules_by_group"
-	updateRule             = "update_rule"
-	assignThings           = "assign_things"
-	unassignThings         = "unassign_things"
-	removeRules            = "remove_rules"
-	removeRulesByGroup     = "remove_rules_by_group"
-	unassignRulesFromThing = "unassign_rules_from_thing"
+	saveRule                         = "save_rule"
+	retrieveRuleByID                 = "retrieve_rule_by_id"
+	retrieveRulesByThing             = "retrieve_rules_by_thing"
+	retrieveRulesByThingAndInputType = "retrieve_rules_by_thing_and_input_type"
+	retrieveRulesByGroup             = "retrieve_rules_by_group"
+	updateRule                       = "update_rule"
+	assignThings                     = "assign_things"
+	unassignThings                   = "unassign_things"
+	removeRules                      = "remove_rules"
+	removeRulesByGroup               = "remove_rules_by_group"
+	unassignRulesFromThing           = "unassign_rules_from_thing"
 )
 
 var (
@@ -62,6 +63,14 @@ func (rpm ruleRepositoryMiddleware) RetrieveByThing(ctx context.Context, thingID
 	return rpm.repo.RetrieveByThing(ctx, thingID, pm)
 }
 
+func (rpm ruleRepositoryMiddleware) RetrieveByThingAndInputType(ctx context.Context, thingID, inputType string) ([]rules.Rule, error) {
+	span := dbutil.CreateSpan(ctx, rpm.tracer, retrieveRulesByThingAndInputType)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return rpm.repo.RetrieveByThingAndInputType(ctx, thingID, inputType)
+}
+
 func (rpm ruleRepositoryMiddleware) RetrieveByGroup(ctx context.Context, groupID string, pm rules.PageMetadata) (rules.RulesPage, error) {
 	span := dbutil.CreateSpan(ctx, rpm.tracer, retrieveRulesByGroup)
 	defer span.Finish()
@@ -86,7 +95,7 @@ func (rpm ruleRepositoryMiddleware) AssignThings(ctx context.Context, ruleID str
 	return rpm.repo.AssignThings(ctx, ruleID, thingIDs...)
 }
 
-func (rpm ruleRepositoryMiddleware) UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) error {
+func (rpm ruleRepositoryMiddleware) UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) ([]string, error) {
 	span := dbutil.CreateSpan(ctx, rpm.tracer, unassignThings)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
@@ -94,7 +103,7 @@ func (rpm ruleRepositoryMiddleware) UnassignThings(ctx context.Context, ruleID s
 	return rpm.repo.UnassignThings(ctx, ruleID, thingIDs...)
 }
 
-func (rpm ruleRepositoryMiddleware) Remove(ctx context.Context, ids ...string) error {
+func (rpm ruleRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]rules.Rule, error) {
 	span := dbutil.CreateSpan(ctx, rpm.tracer, removeRules)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)

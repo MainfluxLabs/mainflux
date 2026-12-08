@@ -5,6 +5,7 @@ package mocks
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,20 +104,6 @@ func (grm *groupRepositoryMock) BackupAll(_ context.Context) ([]things.Group, er
 	return items, nil
 }
 
-func (grm *groupRepositoryMock) BackupByOrg(_ context.Context, orgID string) ([]things.Group, error) {
-	grm.mu.Lock()
-	defer grm.mu.Unlock()
-
-	var items []things.Group
-	for _, g := range grm.groups {
-		if g.OrgID == orgID {
-			items = append(items, g)
-		}
-	}
-
-	return items, nil
-}
-
 func (grm *groupRepositoryMock) RetrieveIDsByOrgMembership(ctx context.Context, orgID, memberID string) ([]string, error) {
 	grm.mu.Lock()
 	defer grm.mu.Unlock()
@@ -145,6 +132,20 @@ func (grm *groupRepositoryMock) RetrieveIDsByOrg(_ context.Context, orgID string
 			continue
 		}
 
+	}
+
+	return grIDs, nil
+}
+
+func (grm *groupRepositoryMock) RetrieveIDsByOrgs(_ context.Context, orgIDs []string) ([]string, error) {
+	grm.mu.Lock()
+	defer grm.mu.Unlock()
+
+	var grIDs []string
+	for _, gr := range grm.groups {
+		if slices.Contains(orgIDs, gr.OrgID) {
+			grIDs = append(grIDs, gr.ID)
+		}
 	}
 
 	return grIDs, nil

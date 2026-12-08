@@ -4,9 +4,12 @@
 package shadows
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux/consumers"
@@ -114,21 +117,21 @@ func (ss *shadowsService) ConsumeMessage(_ string, msg protomfx.Message) error {
 	}
 
 	ctx := context.Background()
-	current, err := ss.shadows.RetrieveByThing(ctx, msg.Publisher)
+	current, err := ss.shadows.RetrieveByThing(ctx, msg.ThingId)
 	if err != nil {
 		return err
 	}
 
 	merged, changed := mergeState(current.Reported, patch)
 	if changed {
-		if err := ss.shadows.UpsertReportedState(ctx, msg.Publisher, merged, time.Now().Unix()); err != nil {
+		if err := ss.shadows.UpsertReportedState(ctx, msg.ThingId, merged, time.Now().Unix()); err != nil {
 			return err
 		}
 	}
 
 	if delta := computeDelta(current.Desired, merged); len(delta) > 0 {
-		if err := ss.publish(msg.Publisher, delta); err != nil {
-			ss.logger.Warn(fmt.Sprintf("failed to push delta to thing %s: %s", msg.Publisher, err))
+		if err := ss.publish(msg.ThingId, delta); err != nil {
+			ss.logger.Warn(fmt.Sprintf("failed to push delta to thing %s: %s", msg.ThingId, err))
 		}
 	}
 
@@ -148,11 +151,11 @@ func (ss *shadowsService) publish(thingID string, delta State) error {
 	}
 
 	cmd := protomfx.Command{
-		Publisher: thingID,
-		Subtopic:  shadowSubtopic,
-		Protocol:  "shadows",
-		Payload:   payload,
-		Created:   time.Now().UnixNano(),
+		RecipientId: thingID,
+		Subtopic:    shadowSubtopic,
+		Protocol:    "shadows",
+		Payload:     payload,
+		Created:     time.Now().UnixNano(),
 	}
 
 	subject := nats.GetThingCommandsSubject(thingID, shadowSubtopic)
@@ -161,32 +164,42 @@ func (ss *shadowsService) publish(thingID string, delta State) error {
 
 // decodeState interprets a message payload as a flat state patch. SenML
 // payloads are flattened to one key per record (keyed by record name); JSON
-// object payloads are used as-is. Payloads that match neither shape are skipped.
+// object records are merged into one patch. Records that match neither shape are skipped.
 func decodeState(msg protomfx.Message) (State, bool) {
 	if msg.ContentType == messaging.SenMLContentType {
 		return decodeSenML(msg)
 	}
 
-	var s State
-	if err := json.Unmarshal(msg.Payload, &s); err != nil {
-		return nil, false
+	return decodeJSON(msg.Records)
+}
+
+func decodeJSON(records []*protomfx.Record) (State, bool) {
+	// Oldest first, so the latest value of a repeated key wins.
+	records = slices.Clone(records)
+	slices.SortStableFunc(records, func(a, b *protomfx.Record) int {
+		return cmp.Compare(a.Time, b.Time)
+	})
+
+	s := State{}
+	for _, record := range records {
+		var recordState State
+		if err := json.Unmarshal(record.Payload, &recordState); err != nil {
+			continue
+		}
+		maps.Copy(s, recordState)
 	}
-	return s, true
+
+	return s, len(s) > 0
 }
 
 func decodeSenML(msg protomfx.Message) (State, bool) {
-	records, err := messaging.SplitMessage(msg)
+	msgs, err := messaging.ToSenMLMessages(msg)
 	if err != nil {
 		return nil, false
 	}
 
 	s := State{}
-	for _, r := range records {
-		sm, err := messaging.ToSenMLMessage(r)
-		if err != nil {
-			continue
-		}
-
+	for _, sm := range msgs {
 		switch {
 		case sm.Value != nil:
 			s[sm.Name] = *sm.Value

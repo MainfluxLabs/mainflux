@@ -250,98 +250,6 @@ paths:
           description: Database can't process request.
         '500':
           $ref: "#/components/responses/ServiceError"
-  /things/{thingId}/scripts:
-    get:
-      summary: Retrieve Scripts assigned to a Thing.
-      description: Retrieves a list of Lua scripts assigned to a specific Thing identified by the provided ID.
-      tags:
-        - scripts
-      parameters:
-        - $ref: "#/components/parameters/ThingId"
-      responses:
-        '200':
-          $ref: "#/components/responses/ListScriptsRes"
-        '400':
-          description: Failed due to malformed query parameters.
-        '401':
-          description: Missing or invalid access token provided.
-        '403':
-          description: Failed to perform authorization over the entity.
-        '422':
-          description: Database can't process request.
-        '500':
-          $ref: "#/components/responses/ServiceError"
-    post:
-      summary: Assign Scripts to a Thing.
-      description: Assigns one or more Lua scripts to a specific thing identified by the provided ID.
-      tags:
-        - scripts
-      parameters:
-        - $ref: "#/components/parameters/ThingId"
-      requestBody:
-        $ref: "#/components/requestBodies/ThingScriptsReq"
-      responses:
-        '200':
-          description: Scripts assigned successfully.
-        '400':
-          description: Failed due to malformed JSON.
-        '401':
-          description: Missing or invalid access token provided.
-        '403':
-          description: Failed to perform authorization over the entity.
-        '404':
-          description: Thing or one of the scripts does not exist.
-        '415':
-          description: Missing or invalid content type.
-        '500':
-          $ref: "#/components/responses/ServiceError"
-    patch:
-      summary: Unassign Scripts from Thing.
-      description: Unassigns Lua scripts from a specific thing identified by the provided ID.
-      tags:
-        - scripts
-      parameters:
-        - $ref: "#/components/parameters/ThingId"
-      requestBody:
-        $ref: "#/components/requestBodies/ThingScriptsReq"
-      responses:
-        '200':
-          description: Scripts unassigned successfully.
-        '400':
-          description: Failed due to malformed JSON.
-        '401':
-          description: Missing or invalid access token provided.
-        '403':
-          description: Failed to perform authorization over the entity.
-        '404':
-          description: Thing or one of the scripts does not exist.
-        '415':
-          description: Missing or invalid content type.
-        '500':
-          $ref: "#/components/responses/ServiceError"
-  /scripts/{scriptId}/things:
-    get:
-      summary: Retrieve list of IDs of Things assigned a specific Script identified by the provided ID.
-      description: Retrieve list of IDs of Things assigned a specific Script identified by the provided ID.
-      tags:
-        - scripts
-      parameters:
-        - $ref: "#/components/parameters/ScriptId"
-      responses:
-        '200':
-          $ref: "#/components/responses/ListThingIDsRes"
-        '400':
-          description: Failed due to malformed query parameters.
-        '401':
-          description: Missing or invalid access token provided.
-        '403':
-          description: Failed to perform authorization over the entity.
-        '404':
-          description: Script does not exist.
-        '422':
-          description: Database can't process request.
-        '500':
-          $ref: "#/components/responses/ServiceError"
   /scripts/{scriptId}:
     get:
       summary: Retrieve a specific Script.
@@ -401,15 +309,22 @@ paths:
           $ref: "#/components/responses/ServiceError"
   /things/{thingId}/runs:
     get:
-      summary: Retrieve Script runs for a Thing.
-      description: Retrieve a list of script run history for a specific Thing identified by the provided ID.
+      summary: Retrieve rule runs for a Thing.
+      description: Retrieves the runs of rules that evaluated messages or alarms of the Thing identified by the provided ID.
       tags:
-        - script-runs
+        - rule-runs
       parameters:
         - $ref: "#/components/parameters/ThingId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/RunOrder"
+        - $ref: "#/components/parameters/Dir"
+        - $ref: "#/components/parameters/RunStatus"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
       responses:
         '200':
-          $ref: "#/components/responses/ListScriptRunsRes"
+          $ref: "#/components/responses/ListRunsRes"
         '400':
           description: Failed due to malformed query parameters.
         '401':
@@ -420,21 +335,55 @@ paths:
           description: Database can't process request.
         '500':
           $ref: "#/components/responses/ServiceError"
+  /rules/{ruleId}/runs:
+    get:
+      summary: Retrieve rule runs for a Rule.
+      description: Retrieves the runs of the Rule identified by the provided ID.
+      tags:
+        - rule-runs
+      parameters:
+        - $ref: "#/components/parameters/RuleId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/RunOrder"
+        - $ref: "#/components/parameters/Dir"
+        - $ref: "#/components/parameters/RunStatus"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        '200':
+          $ref: "#/components/responses/ListRunsRes"
+        '400':
+          description: Failed due to malformed query parameters.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '404':
+          description: Rule does not exist.
+        '422':
+          description: Database can't process request.
+        '500':
+          $ref: "#/components/responses/ServiceError"
   /runs:
     patch:
-      summary: Removes script runs
-      description: Remove script run records with provided IDs.
+      summary: Removes rule runs
+      description: Removes the rule runs identified by the provided IDs.
       tags:
-        - script-runs
+        - rule-runs
       requestBody:
-        $ref: "#/components/requestBodies/RemoveScriptRunsReq"
+        $ref: "#/components/requestBodies/RemoveRunsReq"
       responses:
         '204':
-          description: Script runs removed.
+          description: Rule runs removed.
         '400':
           description: Failed due to malformed JSON.
         '401':
           description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '404':
+          description: One or more rule runs belong to a thing that does not exist.
         '500':
           $ref: "#/components/responses/ServiceError"
 
@@ -479,7 +428,16 @@ components:
       required: [type]
     Condition:
       type: object
+      description: |
+        `type` selects how the condition is evaluated. "threshold": `field`, `comparator`,
+        and `threshold` are required. "script": `script_id` is required instead, referencing
+        a script whose boolean return value is the condition's result. Script conditions
+        are only supported on message-input rules.
       properties:
+        type:
+          type: string
+          enum: [threshold, script]
+          example: "threshold"
         field:
           type: string
           example: "temperature"
@@ -489,7 +447,11 @@ components:
         threshold:
           type: number
           example: 45
-      required: [field, comparator, threshold]
+        script_id:
+          type: string
+          format: uuid
+          example: "456e4567-e89b-12d3-a456-426614174abc"
+      required: [type]
     Action:
       type: object
       properties:
@@ -505,7 +467,7 @@ components:
           type: integer
           minimum: 1
           maximum: 5
-          description: "Alarm severity level. Required for alarm actions: 1=info, 2=warning, 3=minor, 4=major, 5=critical."
+          description: "Alarm severity level. Required for alarm actions: 1=info, 2=low, 3=medium, 4=high, 5=critical."
           example: 3
       required:
         - type
@@ -629,26 +591,67 @@ components:
         script:
           $ref: "#/components/schemas/ExampleScript"
       required: [id, group_id, name, script]
-    ScriptRunResSchema:
+    RunConditionResSchema:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [threshold, script]
+          example: "script"
+        script_id:
+          type: string
+          format: uuid
+          description: ID of the evaluated script. Present only for script conditions.
+          example: "456e4567-e89b-12d3-a456-426614174abc"
+        met:
+          type: boolean
+          example: true
+        result:
+          description: Value returned by the script. Present only for script conditions that return a value.
+          example: true
+        logs:
+          type: array
+          description: Messages logged by the script. Present only for script conditions that log messages.
+          items:
+            type: string
+          example: ["Processing message", "temp = 10.7"]
+        error:
+          type: string
+          description: Error that occurred during the condition evaluation.
+          example: "runtime error: [string \"error('failure')\"]:1: failure"
+      required: [type, met]
+    RunActionResSchema:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [smtp, smpp, alarm, webhook]
+          example: "smtp"
+        id:
+          type: string
+          format: uuid
+          description: ID of the notifier used by an smtp or smpp action.
+          example: "654e4567-e89b-12d3-a456-426614174fed"
+        error:
+          type: string
+          description: Error that occurred during the action execution.
+          example: "nats: connection closed"
+      required: [type]
+    RunResSchema:
       type: object
       properties:
         id:
           type: string
           format: uuid
           example: "789e4567-e89b-12d3-a456-426614174xyz"
-        script_id:
+        rule_id:
           type: string
           format: uuid
-          example: "456e4567-e89b-12d3-a456-426614174abc"
+          example: "789e4567-e89b-12d3-a456-426614174abc"
         thing_id:
           type: string
           format: uuid
           example: "123e4567-e89b-12d3-a456-426614174000"
-        logs:
-          type: array
-          items:
-            type: string
-          example: ["Processing message", "Temperature converted successfully"]
         started_at:
           type: string
           format: date-time
@@ -659,12 +662,22 @@ components:
           example: "2024-01-15T10:30:01Z"
         status:
           type: string
+          description: Fail when the rule run, a condition or an action reports an error.
           enum: [success, fail]
           example: "success"
         error:
           type: string
-          example: ""
-      required: [id, script_id, thing_id, logs, started_at, finished_at, status]
+          description: Error that belongs to no single condition or action.
+          example: "invalid payload"
+        conditions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunConditionResSchema"
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunActionResSchema"
+      required: [id, rule_id, thing_id, started_at, finished_at, status]
     ExampleScript:
       type: string
       example: |
@@ -685,6 +698,9 @@ components:
 
           mfx.log(string.format("temp=%.1f  hum=%.1f%%  dew_point=%.1f  spread=%.1f",
             temp, hum, dew_point, spread))
+
+          -- condensation risk if the surface is within 2°C of the dew point
+          return spread <= 2.0
 
           -- Condensation risk: surface is near or below dew point
           if spread <= 2.0 then
@@ -757,6 +773,39 @@ components:
         type: string
         enum: [name]
       example: "name"
+    RunOrder:
+      name: order
+      description: Field to sort rule runs by.
+      in: query
+      schema:
+        type: string
+        enum: [id, started_at, finished_at, status]
+        default: started_at
+      example: "started_at"
+    RunStatus:
+      name: status
+      description: Filter rule runs by status.
+      in: query
+      schema:
+        type: string
+        enum: [success, fail]
+      example: "fail"
+    From:
+      name: from
+      description: Start of the rule run start time range in Unix milliseconds, inclusive.
+      in: query
+      schema:
+        type: integer
+        format: int64
+      example: 1705314600000
+    To:
+      name: to
+      description: End of the rule run start time range in Unix milliseconds, exclusive.
+      in: query
+      schema:
+        type: integer
+        format: int64
+      example: 1705401000000
     Dir:
       name: dir
       description: Sort direction. Required when order is specified.
@@ -805,16 +854,30 @@ components:
                   thing_ids:
                     - "123e4567-e89b-12d3-a456-426614174000"
                 conditions:
-                  - field: "temperature"
+                  - type: "threshold"
+                    field: "temperature"
                     comparator: ">"
                     threshold: 45
-                  - field: "humidity"
+                  - type: "threshold"
+                    field: "humidity"
                     comparator: "<"
                     threshold: 20
                 operator: "AND"
                 actions:
                   - type: "smtp"
                     id: "513e2557-e09b-42d3-s456-425614175403"
+                  - type: "alarm"
+                    level: 3
+              - name: "Condensation Risk Alert"
+                description: "Runs a script condition to flag condensation risk from temperature and humidity"
+                input:
+                  type: "message"
+                  thing_ids:
+                    - "123e4567-e89b-12d3-a456-426614174000"
+                conditions:
+                  - type: "script"
+                    script_id: "456e4567-e89b-12d3-a456-426614174abc"
+                actions:
                   - type: "alarm"
                     level: 3
     UpdateRuleReq:
@@ -830,7 +893,8 @@ components:
             input:
               type: "message"
             conditions:
-              - field: "temperature"
+              - type: "threshold"
+                field: "temperature"
                 comparator: ">"
                 threshold: 50
             actions:
@@ -925,42 +989,23 @@ components:
             script_ids:
               - "456e4567-e89b-12d3-a456-426614174abc"
               - "789e4567-e89b-12d3-a456-426614174def"
-    ThingScriptsReq:
-      description: JSON-formatted document describing the script IDs to assign/unassign.
+    RemoveRunsReq:
+      description: JSON-formatted document describing the IDs of rule runs to delete.
       required: true
       content:
         application/json:
           schema:
             type: object
             properties:
-              script_ids:
+              run_ids:
                 type: array
                 items:
                   type: string
                   format: uuid
             required:
-              - script_ids
+              - run_ids
           example:
-            script_ids:
-              - "456e4567-e89b-12d3-a456-426614174abc"
-              - "789e4567-e89b-12d3-a456-426614174def"
-    RemoveScriptRunsReq:
-      description: JSON-formatted document describing the IDs of script runs to delete.
-      required: true
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              script_run_ids:
-                type: array
-                items:
-                  type: string
-                  format: uuid
-            required:
-              - script_run_ids
-          example:
-            script_run_ids:
+            run_ids:
               - "789e4567-e89b-12d3-a456-426614174xyz"
               - "123e4567-e89b-12d3-a456-426614174qrs"
 
@@ -989,10 +1034,12 @@ components:
                   thing_ids:
                     - "123e4567-e89b-12d3-a456-426614174000"
                 conditions:
-                  - field: "temperature"
+                  - type: "threshold"
+                    field: "temperature"
                     comparator: ">"
                     threshold: 45
-                  - field: "humidity"
+                  - type: "threshold"
+                    field: "humidity"
                     comparator: "<"
                     threshold: 20
                 operator: "AND"
@@ -1017,7 +1064,8 @@ components:
               thing_ids:
                 - "123e4567-e89b-12d3-a456-426614174000"
             conditions:
-              - field: "temperature"
+              - type: "threshold"
+                field: "temperature"
                 comparator: ">"
                 threshold: 45
             actions:
@@ -1059,7 +1107,8 @@ components:
                   thing_ids:
                     - "123e4567-e89b-12d3-a456-426614174000"
                 conditions:
-                  - field: "temperature"
+                  - type: "threshold"
+                    field: "temperature"
                     comparator: ">"
                     threshold: 45
                 actions:
@@ -1142,8 +1191,8 @@ components:
                 description: "Create alarm and send SMTP notifier on low temperature value"
                 script:
                   $ref: "#/components/schemas/ExampleScript"
-    ListScriptRunsRes:
-      description: Script runs retrieved.
+    ListRunsRes:
+      description: Rule runs retrieved.
       content:
         application/json:
           schema:
@@ -1152,7 +1201,7 @@ components:
               runs:
                 type: array
                 items:
-                  $ref: "#/components/schemas/ScriptRunResSchema"
+                  $ref: "#/components/schemas/RunResSchema"
               total:
                 type: integer
                 example: 5
@@ -1170,15 +1219,23 @@ components:
             limit: 10
             runs:
               - id: "789e4567-e89b-12d3-a456-426614174xyz"
-                script_id: "456e4567-e89b-12d3-a456-426614174abc"
+                rule_id: "789e4567-e89b-12d3-a456-426614174abc"
                 thing_id: "123e4567-e89b-12d3-a456-426614174000"
-                logs:
-                  - "Processing message"
-                  - "temp = 10.7"
                 started_at: "2024-01-15T10:30:00Z"
                 finished_at: "2024-01-15T10:30:01Z"
                 status: "success"
-                error: ""
+                conditions:
+                  - type: "threshold"
+                    met: false
+                  - type: "script"
+                    script_id: "456e4567-e89b-12d3-a456-426614174abc"
+                    met: true
+                    result: true
+                    logs:
+                      - "Processing message"
+                      - "temp = 10.7"
+                actions:
+                  - type: "alarm"
     ServiceError:
       description: Unexpected server-side error occurred.
       content:

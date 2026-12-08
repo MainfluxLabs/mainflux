@@ -32,6 +32,7 @@ const (
 	adminID            = "adminID"
 	editorID           = "editorID"
 	viewerID           = "viewerID"
+	groupID            = "groupID"
 	email              = "user@example.com"
 	adminEmail         = "admin@example.com"
 	editorEmail        = "editor@example.com"
@@ -44,8 +45,9 @@ const (
 	responseDecline = "decline"
 	invalidResponse = "wrong"
 
-	loginDuration  = 30 * time.Minute
-	inviteDuration = 7 * 24 * time.Hour
+	loginDuration      = 30 * time.Minute
+	maxSessionDuration = 168 * time.Hour
+	inviteDuration     = 7 * 24 * time.Hour
 )
 
 var (
@@ -73,9 +75,10 @@ type testRequest struct {
 }
 
 type invitesReq struct {
-	Email        string `json:"email,omitempty"`
-	Role         string `json:"role,omitempty"`
-	RedirectPath string `json:"redirect_path,omitempty"`
+	Email        string             `json:"email,omitempty"`
+	Role         string             `json:"role,omitempty"`
+	GroupInvites []auth.GroupInvite `json:"group_invites,omitempty"`
+	RedirectPath string             `json:"redirect_path,omitempty"`
 }
 
 func (tr testRequest) make() (*http.Response, error) {
@@ -108,7 +111,7 @@ func newService() auth.Service {
 	tc := thmocks.NewThingsServiceClient(nil, nil, nil)
 	emailerMock := mocks.NewEmailer()
 
-	return auth.New(orgsRepo, tc, uc, nil, rolesRepo, membsRepo, invitesRepo, emailerMock, idProvider, t, loginDuration, inviteDuration)
+	return auth.New(orgsRepo, tc, uc, nil, mocks.NewSessionRepository(), rolesRepo, membsRepo, invitesRepo, emailerMock, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func newServer(svc auth.Service) *httptest.Server {
@@ -149,6 +152,23 @@ func TestCreateOrgInvite(t *testing.T) {
 			ct:     contentType,
 			token:  ownerToken,
 			status: http.StatusCreated,
+		},
+		{
+			desc: "create org invite with admin role and group invites",
+			req: toJSON(invitesReq{
+				Email: admin.Email,
+				Role:  admin.Role,
+				GroupInvites: []auth.GroupInvite{
+					{
+						GroupID:    groupID,
+						MemberRole: auth.Viewer,
+					},
+				},
+				RedirectPath: redirectPathInvite,
+			}),
+			ct:     contentType,
+			token:  ownerToken,
+			status: http.StatusBadRequest,
 		},
 		{
 			desc:   "create org invite with invalid auth token",
@@ -405,11 +425,32 @@ func TestRespondInvite(t *testing.T) {
 			status:   http.StatusCreated,
 		},
 		{
+			desc:     "accept already accepted invite",
+			inviteID: invites[0].ID,
+			response: responseAccept,
+			token:    viewerToken,
+			status:   http.StatusConflict,
+		},
+		{
+			desc:     "accept already accepted invite as non-invitee",
+			inviteID: invites[0].ID,
+			response: responseAccept,
+			token:    adminToken,
+			status:   http.StatusForbidden,
+		},
+		{
 			desc:     "decline invite",
 			inviteID: invites[1].ID,
 			response: responseDecline,
 			token:    editorToken,
 			status:   http.StatusNoContent,
+		},
+		{
+			desc:     "decline already declined invite",
+			inviteID: invites[1].ID,
+			response: responseDecline,
+			token:    editorToken,
+			status:   http.StatusConflict,
 		},
 		{
 			desc:     "respond to invite with invalid response action",

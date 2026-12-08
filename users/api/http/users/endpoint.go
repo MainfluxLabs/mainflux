@@ -116,6 +116,7 @@ func viewUserEndpoint(svc users.Service) endpoint.Endpoint {
 			ID:       u.ID,
 			Email:    u.Email,
 			Metadata: u.Metadata,
+			Role:     u.Role,
 		}, nil
 	}
 }
@@ -202,6 +203,22 @@ func loginEndpoint(svc users.Service) endpoint.Endpoint {
 	}
 }
 
+func refreshEndpoint(svc users.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(refreshReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		token, err := svc.RefreshToken(ctx, req.token)
+		if err != nil {
+			return nil, err
+		}
+
+		return tokenRes{token}, nil
+	}
+}
+
 func oauthLoginEndpoint(svc users.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(oauthLoginReq)
@@ -231,7 +248,7 @@ func oauthCallbackEndpoint(svc users.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		redirectURL, err := svc.OAuthCallback(ctx, users.OAuthCallbackData{
+		res, err := svc.OAuthCallback(ctx, users.OAuthCallbackData{
 			Provider:     req.provider,
 			Code:         req.code,
 			Verifier:     req.verifier,
@@ -242,7 +259,7 @@ func oauthCallbackEndpoint(svc users.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		return redirectURLRes{redirectURL}, nil
+		return redirectURLRes{res.RedirectURL}, nil
 	}
 }
 
@@ -272,6 +289,48 @@ func disableUserEndpoint(svc users.Service) endpoint.Endpoint {
 	}
 }
 
+func assignAdminRoleEndpoint(svc users.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(adminRoleReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+		if err := svc.AssignAdminRole(ctx, req.token, req.id); err != nil {
+			return nil, err
+		}
+		return apiutil.EmptyRes{StatusCode: http.StatusNoContent}, nil
+	}
+}
+
+func unassignAdminRoleEndpoint(svc users.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(adminRoleReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+		if err := svc.UnassignAdminRole(ctx, req.token, req.id); err != nil {
+			return nil, err
+		}
+		return apiutil.EmptyRes{StatusCode: http.StatusNoContent}, nil
+	}
+}
+
+func impersonateEndpoint(svc users.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(impersonateReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		token, err := svc.Impersonate(ctx, req.token, req.id)
+		if err != nil {
+			return nil, err
+		}
+
+		return tokenRes{token}, nil
+	}
+}
+
 func buildUsersResponse(up users.UsersPage, pm users.PageMetadata) userPageRes {
 	res := userPageRes{
 		pageRes: pageRes{
@@ -290,6 +349,7 @@ func buildUsersResponse(up users.UsersPage, pm users.PageMetadata) userPageRes {
 			ID:       user.ID,
 			Email:    user.Email,
 			Metadata: user.Metadata,
+			Role:     user.Role,
 		}
 		res.Users = append(res.Users, view)
 	}

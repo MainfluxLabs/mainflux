@@ -15,6 +15,7 @@ import (
 
 	"github.com/MainfluxLabs/mainflux"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 )
 
@@ -90,19 +91,20 @@ type PageMetadata struct {
 
 // JSONPageMetadata represents query parameters for JSON message endpoints.
 type JSONPageMetadata struct {
-	Offset      uint64   `json:"offset"`
-	Limit       uint64   `json:"limit"`
-	Subtopic    string   `json:"subtopic,omitempty"`
-	Publisher   string   `json:"publisher,omitempty"`
-	Protocol    string   `json:"protocol,omitempty"`
-	From        int64    `json:"from,omitempty"`
-	To          int64    `json:"to,omitempty"`
-	Filter      string   `json:"filter,omitempty"`
-	AggInterval string   `json:"agg_interval,omitempty"`
-	AggValue    uint64   `json:"agg_value,omitempty"`
-	AggType     string   `json:"agg_type,omitempty"`
-	AggFields   []string `json:"agg_fields,omitempty"`
-	Dir         string   `json:"dir,omitempty"`
+	Offset      uint64            `json:"offset"`
+	Limit       uint64            `json:"limit"`
+	Subtopic    string            `json:"subtopic,omitempty"`
+	ThingID     string            `json:"thing_id,omitempty"`
+	Protocol    string            `json:"protocol,omitempty"`
+	From        int64             `json:"from,omitempty"`
+	To          int64             `json:"to,omitempty"`
+	KeyValues   []domain.KeyValue `json:"key_values,omitempty"`
+	Comparator  string            `json:"comparator,omitempty"`
+	AggInterval string            `json:"agg_interval,omitempty"`
+	AggValue    uint64            `json:"agg_value,omitempty"`
+	AggType     string            `json:"agg_type,omitempty"`
+	AggFields   []string          `json:"agg_fields,omitempty"`
+	Dir         string            `json:"dir,omitempty"`
 }
 
 // SenMLPageMetadata represents query parameters for SenML message endpoints.
@@ -110,7 +112,7 @@ type SenMLPageMetadata struct {
 	Offset      uint64   `json:"offset"`
 	Limit       uint64   `json:"limit"`
 	Subtopic    string   `json:"subtopic,omitempty"`
-	Publisher   string   `json:"publisher,omitempty"`
+	ThingID     string   `json:"thing_id,omitempty"`
 	Protocol    string   `json:"protocol,omitempty"`
 	Name        string   `json:"name,omitempty"`
 	Value       float64  `json:"v,omitempty"`
@@ -141,13 +143,14 @@ type Group struct {
 
 // Thing represents mainflux thing.
 type Thing struct {
-	ID        string         `json:"id,omitempty"`
-	GroupID   string         `json:"group_id,omitempty"`
-	ProfileID string         `json:"profile_id,omitempty"`
-	Name      string         `json:"name,omitempty"`
-	Type      string         `json:"type,omitempty"`
-	Key       string         `json:"key,omitempty"`
-	Metadata  map[string]any `json:"metadata,omitempty"`
+	ID          string         `json:"id,omitempty"`
+	GroupID     string         `json:"group_id,omitempty"`
+	ProfileID   string         `json:"profile_id,omitempty"`
+	Name        string         `json:"name,omitempty"`
+	Type        string         `json:"type,omitempty"`
+	Key         string         `json:"key,omitempty"`
+	ExternalKey string         `json:"external_key,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
 // Profile represents mainflux profile.
@@ -215,6 +218,93 @@ type Webhook struct {
 	Headers map[string]string `json:"headers"`
 }
 
+// RuleInput represents the input of a rule.
+type RuleInput struct {
+	Type     string         `json:"type"`
+	ThingIDs []string       `json:"thing_ids"`
+	Config   map[string]any `json:"config,omitempty"`
+}
+
+// RuleAction represents an action that a rule runs when its conditions are met.
+type RuleAction struct {
+	ID    string `json:"id,omitempty"`
+	Type  string `json:"type"`
+	Level int32  `json:"level,omitempty"`
+}
+
+// Rule represents mainflux rule.
+type Rule struct {
+	ID          string             `json:"id,omitempty"`
+	GroupID     string             `json:"group_id,omitempty"`
+	Name        string             `json:"name"`
+	Description string             `json:"description,omitempty"`
+	Input       RuleInput          `json:"input"`
+	Conditions  []domain.Condition `json:"conditions"`
+	Operator    string             `json:"operator,omitempty"`
+	Actions     []RuleAction       `json:"actions"`
+}
+
+// Script represents mainflux Lua script.
+type Script struct {
+	ID          string `json:"id,omitempty"`
+	GroupID     string `json:"group_id,omitempty"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Script      string `json:"script"`
+}
+
+// TimeFilter represents the time range that a downlink adds to its URL query.
+type TimeFilter struct {
+	StartParam string `json:"start_param"`
+	EndParam   string `json:"end_param"`
+	Format     string `json:"format"`
+	Forecast   bool   `json:"forecast"`
+	Interval   string `json:"interval"`
+	Value      uint   `json:"value"`
+}
+
+// Downlink represents mainflux downlink.
+type Downlink struct {
+	ID         string            `json:"id,omitempty"`
+	GroupID    string            `json:"group_id,omitempty"`
+	ThingID    string            `json:"thing_id,omitempty"`
+	Name       string            `json:"name"`
+	Url        string            `json:"url"`
+	Method     string            `json:"method"`
+	Payload    string            `json:"payload,omitempty"`
+	Headers    map[string]string `json:"headers,omitempty"`
+	Scheduler  cron.Scheduler    `json:"scheduler"`
+	TimeFilter TimeFilter        `json:"time_filter"`
+	Metadata   map[string]any    `json:"metadata,omitempty"`
+}
+
+// ModbusField represents a Modbus data field that a Modbus client reads or writes.
+type ModbusField struct {
+	Name      string  `json:"name"`
+	Type      string  `json:"type"`
+	Unit      string  `json:"unit,omitempty"`
+	Scale     float64 `json:"scale,omitempty"`
+	ByteOrder string  `json:"byte_order,omitempty"`
+	Address   uint16  `json:"address"`
+	Length    uint16  `json:"length,omitempty"`
+	Value     any     `json:"value,omitempty"`
+}
+
+// ModbusClient represents mainflux Modbus client.
+type ModbusClient struct {
+	ID           string         `json:"id,omitempty"`
+	GroupID      string         `json:"group_id,omitempty"`
+	ThingID      string         `json:"thing_id,omitempty"`
+	Name         string         `json:"name"`
+	IPAddress    string         `json:"ip_address"`
+	Port         string         `json:"port"`
+	SlaveID      uint8          `json:"slave_id,omitempty"`
+	FunctionCode string         `json:"function_code"`
+	Scheduler    cron.Scheduler `json:"scheduler"`
+	DataFields   []ModbusField  `json:"data_fields"`
+	Metadata     map[string]any `json:"metadata,omitempty"`
+}
+
 type Metadata map[string]any
 
 // SDK contains Mainflux API.
@@ -275,6 +365,9 @@ type SDK interface {
 
 	// CreateGroup creates new group and returns its id.
 	CreateGroup(group Group, orgID, token string) (string, error)
+
+	// CreateGroups creates new groups and returns them.
+	CreateGroups(groups []Group, orgID, token string) ([]Group, error)
 
 	// DeleteGroup deletes users group.
 	DeleteGroup(id, token string) error
@@ -384,11 +477,11 @@ type SDK interface {
 	// ListSenMLMessages lists SenML messages with filtering.
 	ListSenMLMessages(pm SenMLPageMetadata, token string, key domain.ThingKey) (map[string]any, error)
 
-	// DeleteJSONMessages deletes JSON messages by publisher.
-	DeleteJSONMessages(publisherID, token string, pm JSONPageMetadata) error
+	// DeleteJSONMessages deletes JSON messages by thing ID.
+	DeleteJSONMessages(thingID, token string, pm JSONPageMetadata) error
 
-	// DeleteSenMLMessages deletes SenML messages by publisher.
-	DeleteSenMLMessages(publisherID, token string, pm SenMLPageMetadata) error
+	// DeleteSenMLMessages deletes SenML messages by thing ID.
+	DeleteSenMLMessages(thingID, token string, pm SenMLPageMetadata) error
 
 	// DeleteAllJSONMessages deletes all JSON messages (admin only).
 	DeleteAllJSONMessages(token string, pm JSONPageMetadata) error
@@ -474,13 +567,28 @@ type SDK interface {
 
 	// DeleteWebhooks removes existing webhooks.
 	DeleteWebhooks(ids []string, token string) error
+
+	// CreateRules creates new rules in the specified group.
+	CreateRules(rules []Rule, groupID, token string) ([]Rule, error)
+
+	// CreateScripts creates new Lua scripts in the specified group.
+	CreateScripts(scripts []Script, groupID, token string) ([]Script, error)
+
+	// CreateDownlinks creates new downlinks for the specified thing.
+	CreateDownlinks(dls []Downlink, thingID, token string) ([]Downlink, error)
+
+	// CreateModbusClients creates new Modbus clients for the specified thing.
+	CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
 }
 
 type mfSDK struct {
 	authURL        string
 	certsURL       string
+	downlinksURL   string
 	httpAdapterURL string
+	modbusURL      string
 	readerURL      string
+	rulesURL       string
 	thingsURL      string
 	usersURL       string
 	webhooksURL    string
@@ -493,8 +601,11 @@ type mfSDK struct {
 type Config struct {
 	AuthURL        string
 	CertsURL       string
+	DownlinksURL   string
 	HTTPAdapterURL string
+	ModbusURL      string
 	ReaderURL      string
+	RulesURL       string
 	ThingsURL      string
 	UsersURL       string
 	WebhooksURL    string
@@ -508,8 +619,11 @@ func NewSDK(conf Config) SDK {
 	return &mfSDK{
 		authURL:        conf.AuthURL,
 		certsURL:       conf.CertsURL,
+		downlinksURL:   conf.DownlinksURL,
 		httpAdapterURL: conf.HTTPAdapterURL,
+		modbusURL:      conf.ModbusURL,
 		readerURL:      conf.ReaderURL,
+		rulesURL:       conf.RulesURL,
 		thingsURL:      conf.ThingsURL,
 		usersURL:       conf.UsersURL,
 		webhooksURL:    conf.WebhooksURL,

@@ -10,8 +10,8 @@ paths:
       summary: List all audit events
       description: >-
         Retrieves a list of audit events across all organizations, including
-        events that are not tied to any organization. Restricted to platform
-        (root) administrators.
+        events that are not tied to any organization. Restricted to the platform
+        owner and platform admins.
       tags:
         - audit
       parameters:
@@ -32,7 +32,7 @@ paths:
         '401':
           description: Missing or invalid access token provided.
         '403':
-          description: Caller is not a platform administrator.
+          description: Caller is neither the platform owner nor a platform admin.
         '422':
           description: Database can't process request.
         '500':
@@ -124,6 +124,18 @@ components:
           type: string
           format: email
           description: Email address of the acting user.
+        impersonator:
+          type: object
+          description: Platform admin who acted as the user. Absent for events not raised in an impersonated session.
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: Unique identifier of the platform admin.
+            email:
+              type: string
+              format: email
+              description: Email address of the platform admin.
 
     Event:
       type: object

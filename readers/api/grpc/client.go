@@ -85,17 +85,27 @@ func encodeListJSONMessagesRequest(_ context.Context, grpcReq any) (any, error) 
 		Offset:      req.pm.Offset,
 		Limit:       req.pm.Limit,
 		Subtopic:    req.pm.Subtopic,
-		Publisher:   req.pm.Publisher,
+		ThingId:     req.pm.ThingID,
 		Protocol:    req.pm.Protocol,
 		From:        req.pm.From,
 		To:          req.pm.To,
-		Filter:      req.pm.Filter,
 		AggInterval: req.pm.AggInterval,
 		AggValue:    req.pm.AggValue,
 		AggType:     req.pm.AggType,
 		AggFields:   req.pm.AggFields,
 		Dir:         req.pm.Dir,
+		Comparator:  req.pm.Comparator,
+		KeyValues:   encodeKeyValues(req.pm.KeyValues),
 	}, nil
+}
+
+func encodeKeyValues(kvs []domain.KeyValue) []*protomfx.KeyValue {
+	var res []*protomfx.KeyValue
+	for _, kv := range kvs {
+		res = append(res, &protomfx.KeyValue{Key: kv.Key, Value: kv.Value})
+	}
+
+	return res
 }
 
 func encodeListSenMLMessagesRequest(_ context.Context, grpcReq any) (any, error) {
@@ -105,7 +115,7 @@ func encodeListSenMLMessagesRequest(_ context.Context, grpcReq any) (any, error)
 		Offset:      req.pm.Offset,
 		Limit:       req.pm.Limit,
 		Subtopic:    req.pm.Subtopic,
-		Publisher:   req.pm.Publisher,
+		ThingId:     req.pm.ThingID,
 		Protocol:    req.pm.Protocol,
 		Name:        req.pm.Name,
 		Value:       req.pm.Value,
@@ -150,11 +160,13 @@ func decodeListSenMLMessagesResponse(_ context.Context, grpcRes any) (any, error
 
 	msgs := make([]domain.Message, 0, len(res.GetMessages()))
 	for _, pm := range res.GetMessages() {
-		var sm senmlmsg.Message
-		if err := json.Unmarshal(pm.GetPayload(), &sm); err != nil {
-			continue
+		for _, record := range pm.GetRecords() {
+			var sm senmlmsg.Message
+			if err := json.Unmarshal(record.GetPayload(), &sm); err != nil {
+				continue
+			}
+			msgs = append(msgs, sm)
 		}
-		msgs = append(msgs, sm)
 	}
 
 	return listSenMLMessagesRes{

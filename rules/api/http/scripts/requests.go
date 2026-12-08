@@ -59,24 +59,6 @@ func (req createScriptsReq) validate() error {
 	return nil
 }
 
-type listScriptsByThingReq struct {
-	token        string
-	thingID      string
-	pageMetadata rules.PageMetadata
-}
-
-func (req listScriptsByThingReq) validate() error {
-	if req.token == "" {
-		return apiutil.ErrBearerToken
-	}
-
-	if req.thingID == "" {
-		return apiutil.ErrMissingThingID
-	}
-
-	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize)
-}
-
 type listScriptsByGroupReq struct {
 	token        string
 	groupID      string
@@ -92,7 +74,7 @@ func (req listScriptsByGroupReq) validate() error {
 		return apiutil.ErrMissingGroupID
 	}
 
-	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize)
+	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize, rules.RuleOrderFields)
 }
 
 type scriptReq struct {
@@ -159,75 +141,6 @@ func (req removeScriptsReq) validate() error {
 	for _, id := range req.ScriptIDs {
 		if id == "" {
 			return apiutil.ErrMissingScriptID
-		}
-	}
-
-	return nil
-}
-
-type thingScriptsReq struct {
-	token     string
-	thingID   string
-	ScriptIDs []string `json:"script_ids"`
-}
-
-func (req thingScriptsReq) validate() error {
-	if req.token == "" {
-		return apiutil.ErrBearerToken
-	}
-
-	if req.thingID == "" {
-		return apiutil.ErrMissingThingID
-	}
-
-	if len(req.ScriptIDs) < minLen {
-		return apiutil.ErrEmptyList
-	}
-
-	for _, id := range req.ScriptIDs {
-		if id == "" {
-			return apiutil.ErrMissingScriptID
-		}
-	}
-
-	return nil
-}
-
-type listScriptRunsByThingReq struct {
-	token        string
-	thingID      string
-	pageMetadata rules.PageMetadata
-}
-
-func (req listScriptRunsByThingReq) validate() error {
-	if req.token == "" {
-		return apiutil.ErrBearerToken
-	}
-
-	if req.thingID == "" {
-		return apiutil.ErrMissingThingID
-	}
-
-	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize)
-}
-
-type removeScriptRunsReq struct {
-	token        string
-	ScriptRunIDs []string `json:"script_run_ids"`
-}
-
-func (req removeScriptRunsReq) validate() error {
-	if req.token == "" {
-		return apiutil.ErrBearerToken
-	}
-
-	if len(req.ScriptRunIDs) < minLen {
-		return apiutil.ErrEmptyList
-	}
-
-	for _, id := range req.ScriptRunIDs {
-		if id == "" {
-			return apiutil.ErrMissingScriptRunID
 		}
 	}
 

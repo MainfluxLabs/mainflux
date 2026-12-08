@@ -4,10 +4,12 @@
 package http_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -38,19 +40,24 @@ const (
 	testIP       = "192.168.1.1"
 	testPort     = "502"
 	testFuncCode = "ReadHoldingRegisters"
+
+	missingPart  = "__missing__"
+	csvFileName  = "registers.csv"
+	jsonFileName = "registers.json"
 )
 
 var (
 	validScheduler   = `"scheduler":{"frequency":"minutely","minute":5,"time_zone":"UTC"}`
 	invalidScheduler = `"scheduler":{"frequency":"invalid"}`
-	validDataField   = `"data_fields":[{"name":"temperature","type":"float32","byte_order":"ABCD","address":0}]`
+
+	dataField       = `{"name":"temperature","type":"float32","byte_order":"ABCD","address":0}`
+	validDataFields = fmt.Sprintf(`"data_fields":[%s]`, dataField)
 
 	// baseClientJSON holds the fixed name/IP/port/function_code fields shared by most test bodies.
-	baseClientJSON = fmt.Sprintf(`"name":"test-client","ip_address":"%s","port":"%s","function_code":"%s"`, testIP, testPort, testFuncCode)
-
-	validCreateBody = fmt.Sprintf(`[{%s,%s,%s}]`, baseClientJSON, validScheduler, validDataField)
+	baseClientJSON  = fmt.Sprintf(`"name":"test-client","ip_address":"%s","port":"%s","function_code":"%s"`, testIP, testPort, testFuncCode)
+	validCreateBody = fmt.Sprintf(`[{%s,%s,%s}]`, baseClientJSON, validScheduler, validDataFields)
 	validUpdateBody = fmt.Sprintf(`{"name":"updated-client","ip_address":"%s","port":"%s","function_code":"%s",%s,%s}`,
-		testIP, testPort, testFuncCode, validScheduler, validDataField)
+		testIP, testPort, testFuncCode, validScheduler, validDataFields)
 
 	testClient = modbus.Client{
 		Name:         "test-client",
@@ -111,6 +118,24 @@ type clientRes struct {
 	Scheduler    cron.Scheduler `json:"scheduler"`
 }
 
+type fieldReq struct {
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+	ByteOrder string `json:"byte_order,omitempty"`
+	Address   uint16 `json:"address"`
+	Length    uint16 `json:"length,omitempty"`
+	Value     any    `json:"value,omitempty"`
+}
+
+type clientReq struct {
+	Name         string         `json:"name"`
+	IPAddress    string         `json:"ip_address"`
+	Port         string         `json:"port"`
+	FunctionCode string         `json:"function_code"`
+	Scheduler    cron.Scheduler `json:"scheduler"`
+	DataFields   []fieldReq     `json:"data_fields"`
+}
+
 type clientsPageRes struct {
 	Clients []clientRes `json:"clients"`
 	Total   uint64      `json:"total"`
@@ -157,6 +182,40 @@ func TestCreateClients(t *testing.T) {
 		return fmt.Sprintf(`[{%s,%s,"data_fields":[%s]}]`, baseClientJSON, validScheduler, field)
 	}
 
+	writeCoilsClient := clientReq{
+		Name:         "write-coils-client",
+		IPAddress:    testIP,
+		Port:         testPort,
+		FunctionCode: modbus.WriteCoilsFunc,
+		Scheduler:    testClient.Scheduler,
+		DataFields:   []fieldReq{{Name: "pump", Type: modbus.BoolType, Value: true}},
+	}
+
+	writeRegistersClient := writeCoilsClient
+	writeRegistersClient.Name = "write-registers-client"
+	writeRegistersClient.FunctionCode = modbus.WriteHoldingRegistersFunc
+	writeRegistersClient.DataFields = []fieldReq{{Name: "setpoint", Type: modbus.Float32Type, ByteOrder: modbus.ByteOrderABCD, Value: 21.5}}
+
+	missingValueClient := writeRegistersClient
+	missingValueClient.DataFields = []fieldReq{{Name: "setpoint", Type: modbus.Float32Type}}
+
+	outOfRangeValueClient := writeRegistersClient
+	outOfRangeValueClient.DataFields = []fieldReq{{Name: "mode", Type: modbus.Int16Type, Value: 100000}}
+
+	addressOutOfRangeClient := writeRegistersClient
+	addressOutOfRangeClient.DataFields = []fieldReq{
+		{Name: "setpoint", Type: modbus.Float32Type, Address: 65535, Value: 21.5},
+	}
+
+	invalidValueClient := writeRegistersClient
+	invalidValueClient.DataFields = []fieldReq{{Name: "setpoint", Type: modbus.Float32Type, Value: true}}
+
+	nonBoolCoilClient := writeCoilsClient
+	nonBoolCoilClient.DataFields = []fieldReq{{Name: "pump", Type: modbus.Uint16Type, Value: 1}}
+
+	stringWriteClient := writeRegistersClient
+	stringWriteClient.DataFields = []fieldReq{{Name: "label", Type: modbus.StringType, Length: 2, Value: "ab"}}
+
 	cases := []struct {
 		desc        string
 		body        string
@@ -199,7 +258,7 @@ func TestCreateClients(t *testing.T) {
 		},
 		{
 			desc:        "create clients with empty name",
-			body:        fmt.Sprintf(`[{"name":"","ip_address":"%s","port":"%s","function_code":"%s",%s,%s}]`, testIP, testPort, testFuncCode, validScheduler, validDataField),
+			body:        fmt.Sprintf(`[{"name":"","ip_address":"%s","port":"%s","function_code":"%s",%s,%s}]`, testIP, testPort, testFuncCode, validScheduler, validDataFields),
 			thingID:     thingID,
 			contentType: contentType,
 			token:       token,
@@ -207,7 +266,7 @@ func TestCreateClients(t *testing.T) {
 		},
 		{
 			desc:        "create clients with name too long",
-			body:        fmt.Sprintf(`[{"name":"%s","ip_address":"%s","port":"%s","function_code":"%s",%s,%s}]`, longName, testIP, testPort, testFuncCode, validScheduler, validDataField),
+			body:        fmt.Sprintf(`[{"name":"%s","ip_address":"%s","port":"%s","function_code":"%s",%s,%s}]`, longName, testIP, testPort, testFuncCode, validScheduler, validDataFields),
 			thingID:     thingID,
 			contentType: contentType,
 			token:       token,
@@ -215,7 +274,7 @@ func TestCreateClients(t *testing.T) {
 		},
 		{
 			desc:        "create clients with missing IP address",
-			body:        fmt.Sprintf(`[{"name":"test-client","ip_address":"","port":"%s","function_code":"%s",%s,%s}]`, testPort, testFuncCode, validScheduler, validDataField),
+			body:        fmt.Sprintf(`[{"name":"test-client","ip_address":"","port":"%s","function_code":"%s",%s,%s}]`, testPort, testFuncCode, validScheduler, validDataFields),
 			thingID:     thingID,
 			contentType: contentType,
 			token:       token,
@@ -223,7 +282,7 @@ func TestCreateClients(t *testing.T) {
 		},
 		{
 			desc:        "create clients with missing port",
-			body:        fmt.Sprintf(`[{"name":"test-client","ip_address":"%s","port":"","function_code":"%s",%s,%s}]`, testIP, testFuncCode, validScheduler, validDataField),
+			body:        fmt.Sprintf(`[{"name":"test-client","ip_address":"%s","port":"","function_code":"%s",%s,%s}]`, testIP, testFuncCode, validScheduler, validDataFields),
 			thingID:     thingID,
 			contentType: contentType,
 			token:       token,
@@ -231,7 +290,7 @@ func TestCreateClients(t *testing.T) {
 		},
 		{
 			desc:        "create clients with invalid scheduler",
-			body:        fmt.Sprintf(`[{%s,%s,%s}]`, baseClientJSON, invalidScheduler, validDataField),
+			body:        fmt.Sprintf(`[{%s,%s,%s}]`, baseClientJSON, invalidScheduler, validDataFields),
 			thingID:     thingID,
 			contentType: contentType,
 			token:       token,
@@ -239,7 +298,7 @@ func TestCreateClients(t *testing.T) {
 		},
 		{
 			desc:        "create clients with invalid function code",
-			body:        fmt.Sprintf(`[{"name":"test-client","ip_address":"%s","port":"%s","function_code":"invalid",%s,%s}]`, testIP, testPort, validScheduler, validDataField),
+			body:        fmt.Sprintf(`[{"name":"test-client","ip_address":"%s","port":"%s","function_code":"invalid",%s,%s}]`, testIP, testPort, validScheduler, validDataFields),
 			thingID:     thingID,
 			contentType: contentType,
 			token:       token,
@@ -280,6 +339,70 @@ func TestCreateClients(t *testing.T) {
 		{
 			desc:        "create clients with string field missing length",
 			body:        withField(`{"name":"label","type":"string","byte_order":"ABCD","address":0,"length":0}`),
+			thingID:     thingID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create write coils client with valid request",
+			body:        toJSON([]clientReq{writeCoilsClient}),
+			thingID:     thingID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusCreated,
+		},
+		{
+			desc:        "create write holding registers client with valid request",
+			body:        toJSON([]clientReq{writeRegistersClient}),
+			thingID:     thingID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusCreated,
+		},
+		{
+			desc:        "create write client with missing value",
+			body:        toJSON([]clientReq{missingValueClient}),
+			thingID:     thingID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create write client with value not matching type",
+			body:        toJSON([]clientReq{invalidValueClient}),
+			thingID:     thingID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create write client with value out of range",
+			body:        toJSON([]clientReq{outOfRangeValueClient}),
+			thingID:     thingID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create write client with field past the last address",
+			body:        toJSON([]clientReq{addressOutOfRangeClient}),
+			thingID:     thingID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create write coils client with non-bool type",
+			body:        toJSON([]clientReq{nonBoolCoilClient}),
+			thingID:     thingID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create write client with string type",
+			body:        toJSON([]clientReq{stringWriteClient}),
 			thingID:     thingID,
 			contentType: contentType,
 			token:       token,
@@ -547,6 +670,224 @@ func TestViewClient(t *testing.T) {
 	}
 }
 
+func TestReadRegister(t *testing.T) {
+	svc := newService()
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	validBody := fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","function_code":"%s","address":100,"type":"uint16"}`, thingID, testIP, testPort, testFuncCode)
+	outOfRangeBody := fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","function_code":"%s","address":65535,"type":"uint32"}`, thingID, testIP, testPort, testFuncCode)
+
+	cases := []struct {
+		desc        string
+		token       string
+		body        string
+		contentType string
+		status      int
+	}{
+		{
+			desc:        "read register missing thing ID",
+			token:       token,
+			body:        fmt.Sprintf(`{"ip_address":"%s","port":"%s","function_code":"%s","address":100,"type":"uint16"}`, testIP, testPort, testFuncCode),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "read register without content type",
+			token:       token,
+			body:        validBody,
+			contentType: emptyValue,
+			status:      http.StatusUnsupportedMediaType,
+		},
+		{
+			desc:        "read register with invalid JSON",
+			token:       token,
+			body:        `}{`,
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "read register missing IP address",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","port":"%s","function_code":"%s","address":100,"type":"uint16"}`, thingID, testPort, testFuncCode),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "read register with invalid function code",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","function_code":"unknown","address":100,"type":"uint16"}`, thingID, testIP, testPort),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "read register missing address",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","function_code":"%s","type":"uint16"}`, thingID, testIP, testPort, testFuncCode),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "read register with invalid type",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","function_code":"%s","address":100,"type":"unknown"}`, thingID, testIP, testPort, testFuncCode),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "read register with string type missing length",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","function_code":"%s","address":100,"type":"string"}`, thingID, testIP, testPort, testFuncCode),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "read register past the last address",
+			token:       token,
+			body:        outOfRangeBody,
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "read register with wrong token",
+			token:       wrongToken,
+			body:        validBody,
+			contentType: contentType,
+			status:      http.StatusUnauthorized,
+		},
+		{
+			desc:        "read register with empty token",
+			token:       emptyValue,
+			body:        validBody,
+			contentType: contentType,
+			status:      http.StatusUnauthorized,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client:      ts.Client(),
+			method:      http.MethodPost,
+			url:         fmt.Sprintf("%s/read", ts.URL),
+			token:       tc.token,
+			contentType: tc.contentType,
+			body:        strings.NewReader(tc.body),
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d", tc.desc, tc.status, res.StatusCode))
+	}
+}
+
+func TestWriteRegister(t *testing.T) {
+	svc := newService()
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	validBody := fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","address":100,"type":"uint16","value":42}`, thingID, testIP, testPort)
+	outOfRangeBody := fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","address":65535,"type":"uint32","value":42}`, thingID, testIP, testPort)
+
+	cases := []struct {
+		desc        string
+		token       string
+		body        string
+		contentType string
+		status      int
+	}{
+		{
+			desc:        "write register missing thing ID",
+			token:       token,
+			body:        fmt.Sprintf(`{"ip_address":"%s","port":"%s","address":100,"type":"uint16","value":42}`, testIP, testPort),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "write register without content type",
+			token:       token,
+			body:        validBody,
+			contentType: emptyValue,
+			status:      http.StatusUnsupportedMediaType,
+		},
+		{
+			desc:        "write register with invalid JSON",
+			token:       token,
+			body:        `}{`,
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "write register missing IP address",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","port":"%s","address":100,"type":"uint16","value":42}`, thingID, testPort),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "write register missing address",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","type":"uint16","value":42}`, thingID, testIP, testPort),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "write register missing value",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","address":100,"type":"uint16"}`, thingID, testIP, testPort),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "write register with invalid type",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","address":100,"type":"unknown","value":42}`, thingID, testIP, testPort),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "write register with invalid byte order",
+			token:       token,
+			body:        fmt.Sprintf(`{"thing_id":"%s","ip_address":"%s","port":"%s","address":100,"type":"int32","byte_order":"ZZZZ","value":42}`, thingID, testIP, testPort),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "write register past the last address",
+			token:       token,
+			body:        outOfRangeBody,
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "write register with wrong token",
+			token:       wrongToken,
+			body:        validBody,
+			contentType: contentType,
+			status:      http.StatusUnauthorized,
+		},
+		{
+			desc:        "write register with empty token",
+			token:       emptyValue,
+			body:        validBody,
+			contentType: contentType,
+			status:      http.StatusUnauthorized,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client:      ts.Client(),
+			method:      http.MethodPost,
+			url:         fmt.Sprintf("%s/write", ts.URL),
+			token:       tc.token,
+			contentType: tc.contentType,
+			body:        strings.NewReader(tc.body),
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d", tc.desc, tc.status, res.StatusCode))
+	}
+}
+
 func TestUpdateClient(t *testing.T) {
 	svc := newService()
 	ts := newHTTPServer(svc)
@@ -616,7 +957,7 @@ func TestUpdateClient(t *testing.T) {
 			desc:        "update client with invalid scheduler",
 			token:       token,
 			id:          clID,
-			body:        fmt.Sprintf(`{%s,%s,%s}`, baseClientJSON, invalidScheduler, validDataField),
+			body:        fmt.Sprintf(`{%s,%s,%s}`, baseClientJSON, invalidScheduler, validDataFields),
 			contentType: contentType,
 			status:      http.StatusBadRequest,
 		},
@@ -624,7 +965,15 @@ func TestUpdateClient(t *testing.T) {
 			desc:        "update client with invalid function code",
 			token:       token,
 			id:          clID,
-			body:        fmt.Sprintf(`{"name":"test-client","ip_address":"%s","port":"%s","function_code":"invalid",%s,%s}`, testIP, testPort, validScheduler, validDataField),
+			body:        fmt.Sprintf(`{"name":"test-client","ip_address":"%s","port":"%s","function_code":"invalid",%s,%s}`, testIP, testPort, validScheduler, validDataFields),
+			contentType: contentType,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "update client with field past the last address",
+			token:       token,
+			id:          clID,
+			body:        fmt.Sprintf(`{%s,%s,"data_fields":[{"name":"temperature","type":"float32","byte_order":"ABCD","address":65535}]}`, baseClientJSON, validScheduler),
 			contentType: contentType,
 			status:      http.StatusBadRequest,
 		},
@@ -726,5 +1075,268 @@ func TestRemoveClients(t *testing.T) {
 		res, err := req.make()
 		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d", tc.desc, tc.status, res.StatusCode))
+	}
+}
+
+func multipartBody(t *testing.T, clientJSON, fileName, fileContent string) (*bytes.Buffer, string) {
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+
+	if clientJSON != missingPart {
+		require.NoError(t, w.WriteField("client", clientJSON))
+	}
+
+	if fileName != missingPart {
+		fw, err := w.CreateFormFile("file", fileName)
+		require.NoError(t, err)
+		_, err = fw.Write([]byte(fileContent))
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, w.Close())
+
+	return &buf, w.FormDataContentType()
+}
+
+func TestCreateClientFromCSV(t *testing.T) {
+	svc := newService()
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	validClientJSON := fmt.Sprintf(`{%s,%s}`, baseClientJSON, validScheduler)
+	validFieldsCSV := "name,type,unit,scale,byte_order,address,length\ntemperature,float32,,,ABCD,0,\nhumidity,float32,,,ABCD,2,\n"
+
+	validBody, validContentType := multipartBody(t, validClientJSON, csvFileName, validFieldsCSV)
+	badRowBody, badRowContentType := multipartBody(t, validClientJSON, csvFileName,
+		"name,type,unit,scale,byte_order,address,length\ntemperature,float32,,,ABCD,not-a-number,\n")
+	emptyFileBody, emptyFileContentType := multipartBody(t, validClientJSON, csvFileName, "")
+	badClientJSONBody, badClientJSONContentType := multipartBody(t, `}{`, csvFileName, validFieldsCSV)
+	noClientPartBody, noClientPartContentType := multipartBody(t, missingPart, csvFileName, validFieldsCSV)
+	noFilePartBody, noFilePartContentType := multipartBody(t, validClientJSON, missingPart, "")
+	wrongTokenBody, wrongTokenContentType := multipartBody(t, validClientJSON, csvFileName, validFieldsCSV)
+	wrongThingBody, wrongThingContentType := multipartBody(t, validClientJSON, csvFileName, validFieldsCSV)
+
+	cases := []struct {
+		desc        string
+		body        *bytes.Buffer
+		thingID     string
+		contentType string
+		token       string
+		status      int
+	}{
+		{
+			desc:        "create client with valid csv file",
+			body:        validBody,
+			thingID:     thingID,
+			contentType: validContentType,
+			token:       token,
+			status:      http.StatusCreated,
+		},
+		{
+			desc:        "create client with unsupported content type",
+			body:        validBody,
+			thingID:     thingID,
+			contentType: "text/plain",
+			token:       token,
+			status:      http.StatusUnsupportedMediaType,
+		},
+		{
+			desc:        "create client with malformed csv row",
+			body:        badRowBody,
+			thingID:     thingID,
+			contentType: badRowContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with empty file",
+			body:        emptyFileBody,
+			thingID:     thingID,
+			contentType: emptyFileContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with invalid client JSON",
+			body:        badClientJSONBody,
+			thingID:     thingID,
+			contentType: badClientJSONContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with missing client part",
+			body:        noClientPartBody,
+			thingID:     thingID,
+			contentType: noClientPartContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with missing file part",
+			body:        noFilePartBody,
+			thingID:     thingID,
+			contentType: noFilePartContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with wrong token",
+			body:        wrongTokenBody,
+			thingID:     thingID,
+			contentType: wrongTokenContentType,
+			token:       wrongToken,
+			status:      http.StatusUnauthorized,
+		},
+		{
+			desc:        "create client with wrong thing ID",
+			body:        wrongThingBody,
+			thingID:     wrongID,
+			contentType: wrongThingContentType,
+			token:       token,
+			status:      http.StatusForbidden,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client:      ts.Client(),
+			method:      http.MethodPost,
+			url:         fmt.Sprintf("%s/things/%s/clients/csv", ts.URL, tc.thingID),
+			contentType: tc.contentType,
+			token:       tc.token,
+			body:        tc.body,
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d", tc.desc, tc.status, res.StatusCode))
+
+		if tc.status == http.StatusCreated {
+			var body clientRes
+			err = json.NewDecoder(res.Body).Decode(&body)
+			assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+			assert.NotEmpty(t, body.ID, fmt.Sprintf("%s: expected a single client object with an id", tc.desc))
+		}
+	}
+}
+
+func TestCreateClientFromJSON(t *testing.T) {
+	svc := newService()
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	validClientJSON := fmt.Sprintf(`{%s,%s}`, baseClientJSON, validScheduler)
+	validFieldsJSON := fmt.Sprintf(`[%s]`, dataField)
+
+	validBody, validContentType := multipartBody(t, validClientJSON, jsonFileName, validFieldsJSON)
+	badFieldsBody, badFieldsContentType := multipartBody(t, validClientJSON, jsonFileName, `not valid json`)
+	emptyFileBody, emptyFileContentType := multipartBody(t, validClientJSON, jsonFileName, "")
+	badClientJSONBody, badClientJSONContentType := multipartBody(t, `}{`, jsonFileName, validFieldsJSON)
+	noClientPartBody, noClientPartContentType := multipartBody(t, missingPart, jsonFileName, validFieldsJSON)
+	noFilePartBody, noFilePartContentType := multipartBody(t, validClientJSON, missingPart, "")
+	wrongTokenBody, wrongTokenContentType := multipartBody(t, validClientJSON, jsonFileName, validFieldsJSON)
+	wrongThingBody, wrongThingContentType := multipartBody(t, validClientJSON, jsonFileName, validFieldsJSON)
+
+	cases := []struct {
+		desc        string
+		body        *bytes.Buffer
+		thingID     string
+		contentType string
+		token       string
+		status      int
+	}{
+		{
+			desc:        "create client with valid json file",
+			body:        validBody,
+			thingID:     thingID,
+			contentType: validContentType,
+			token:       token,
+			status:      http.StatusCreated,
+		},
+		{
+			desc:        "create client with unsupported content type",
+			body:        validBody,
+			thingID:     thingID,
+			contentType: "text/plain",
+			token:       token,
+			status:      http.StatusUnsupportedMediaType,
+		},
+		{
+			desc:        "create client with malformed json fields",
+			body:        badFieldsBody,
+			thingID:     thingID,
+			contentType: badFieldsContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with empty file",
+			body:        emptyFileBody,
+			thingID:     thingID,
+			contentType: emptyFileContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with invalid client JSON",
+			body:        badClientJSONBody,
+			thingID:     thingID,
+			contentType: badClientJSONContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with missing client part",
+			body:        noClientPartBody,
+			thingID:     thingID,
+			contentType: noClientPartContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with missing file part",
+			body:        noFilePartBody,
+			thingID:     thingID,
+			contentType: noFilePartContentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "create client with wrong token",
+			body:        wrongTokenBody,
+			thingID:     thingID,
+			contentType: wrongTokenContentType,
+			token:       wrongToken,
+			status:      http.StatusUnauthorized,
+		},
+		{
+			desc:        "create client with wrong thing ID",
+			body:        wrongThingBody,
+			thingID:     wrongID,
+			contentType: wrongThingContentType,
+			token:       token,
+			status:      http.StatusForbidden,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client:      ts.Client(),
+			method:      http.MethodPost,
+			url:         fmt.Sprintf("%s/things/%s/clients/json", ts.URL, tc.thingID),
+			contentType: tc.contentType,
+			token:       tc.token,
+			body:        tc.body,
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d", tc.desc, tc.status, res.StatusCode))
+
+		if tc.status == http.StatusCreated {
+			var body clientRes
+			err = json.NewDecoder(res.Body).Decode(&body)
+			assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+			assert.NotEmpty(t, body.ID, fmt.Sprintf("%s: expected a single client object with an id", tc.desc))
+		}
 	}
 }

@@ -30,7 +30,6 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	mfevents "github.com/MainfluxLabs/mainflux/pkg/events"
 	"github.com/MainfluxLabs/mainflux/pkg/jaeger"
-	"github.com/MainfluxLabs/mainflux/pkg/messaging/brokers"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	"github.com/MainfluxLabs/mainflux/pkg/servers"
 	servershttp "github.com/MainfluxLabs/mainflux/pkg/servers/http"
@@ -70,6 +69,8 @@ const (
 	defAuthGRPCURL       = "localhost:8181"
 	defAuthGRPCTimeout   = "1s"
 	defESURL             = "redis://localhost:6379/0"
+	defESStreamMaxLen    = "100000"
+	defESBufferSize      = "10000"
 
 	defEmailHost         = "localhost"
 	defEmailPort         = "25"
@@ -78,6 +79,10 @@ const (
 	defEmailFromAddress  = ""
 	defEmailFromName     = ""
 	defEmailTemplatesDir = "."
+
+	defHost      = "http://localhost"
+	defThingPath = ""
+	defRulePath  = ""
 
 	envLogLevel          = "MF_SMTP_NOTIFIER_LOG_LEVEL"
 	envFrom              = "MF_SMTP_NOTIFIER_FROM_ADDR"
@@ -102,6 +107,8 @@ const (
 	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL             = "MF_SMTP_NOTIFIER_ES_URL"
+	envESStreamMaxLen    = "MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN"
+	envESBufferSize      = "MF_SMTP_NOTIFIER_ES_BUFFER_SIZE"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -110,6 +117,10 @@ const (
 	envEmailFromAddress  = "MF_EMAIL_FROM_ADDRESS"
 	envEmailFromName     = "MF_EMAIL_FROM_NAME"
 	envEmailTemplatesDir = "MF_EMAIL_TEMPLATES_DIR"
+
+	envHost      = "MF_HOST"
+	envThingPath = "MF_SMTP_NOTIFIER_THING_PATH"
+	envRulePath  = "MF_SMTP_NOTIFIER_RULE_PATH"
 )
 
 type config struct {
@@ -125,6 +136,9 @@ type config struct {
 	thingsGRPCTimeout time.Duration
 	authGRPCTimeout   time.Duration
 	esURL             string
+	esStreamMaxLen    int64
+	esBufferSize      int
+	linksConfig       smtp.LinksConfig
 }
 
 func main() {
@@ -137,7 +151,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	pubSub, err := brokers.NewPubSub(cfg.brokerURL, svcName, logger)
+	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -169,9 +183,28 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("smtp_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(cfg, logger, dbTracer, db, tc)
+	eventPub, err := mfevents.NewPublisher(mfevents.PublisherConfig{
+		URL:                  cfg.esURL,
+		Stream:               mfevents.SMTPNotifierStream,
+		MaxLen:               cfg.esStreamMaxLen,
+		BufferSize:           cfg.esBufferSize,
+		DrainInitialInterval: mfevents.DefDrainInitialInterval,
+		DrainMaxBackoff:      mfevents.DefDrainMaxBackoff,
+		ShutdownDrainTimeout: mfevents.DefShutdownDrainTimeout,
+	}, logger)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to initialise event publisher: %s", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := eventPub.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close event publisher: %s", err))
+		}
+	}()
 
-	if err = consumers.Messages(svcName, pubSub, svc, nats.SubjectSmtp); err != nil {
+	svc := newService(cfg, logger, dbTracer, db, tc, eventPub)
+
+	if err = consumers.Notifications(svcName, pubSub, svc, nats.SubjectSmtp); err != nil {
 		logger.Error(fmt.Sprintf("Failed to create SMTP notifier: %s", err))
 	}
 
@@ -257,6 +290,24 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
+	linksConfig := smtp.LinksConfig{
+		Host:      mainflux.Env(envHost, defHost),
+		ThingPath: mainflux.Env(envThingPath, defThingPath),
+		RulePath:  mainflux.Env(envRulePath, defRulePath),
+	}
+
+	esStreamMaxLen, err := strconv.ParseInt(
+		mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64,
+	)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESStreamMaxLen, err.Error())
+	}
+
+	esBufferSize, err := strconv.Atoi(mainflux.Env(envESBufferSize, defESBufferSize))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
+	}
+
 	return config{
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
@@ -270,6 +321,9 @@ func loadConfig() config {
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
 		esURL:             mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:    esStreamMaxLen,
+		esBufferSize:      esBufferSize,
+		linksConfig:       linksConfig,
 	}
 
 }
@@ -304,7 +358,7 @@ func subscribeToThingsES(ctx context.Context, svc notifiers.Service, cfg config,
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(c config, logger logger.Logger, dbTracer opentracing.Tracer, db *sqlx.DB, tc domain.ThingsClient) notifiers.Service {
+func newService(c config, logger logger.Logger, dbTracer opentracing.Tracer, db *sqlx.DB, tc domain.ThingsClient, eventPub mfevents.Publisher) notifiers.Service {
 	idp := uuid.New()
 	database := dbutil.NewDatabase(db)
 
@@ -314,10 +368,11 @@ func newService(c config, logger logger.Logger, dbTracer opentracing.Tracer, db 
 		os.Exit(1)
 	}
 
-	notifier := smtp.New(agent, c.from)
+	notifier := smtp.New(agent, c.from, c.linksConfig)
 	notifierRepo := postgres.NewNotifierRepository(database)
 	notifierRepo = tracing.NotifierRepositoryMiddleware(dbTracer, notifierRepo)
 	svc := notifiers.New(idp, notifier, notifierRepo, tc)
+	svc = events.NewEventStoreMiddleware(svc, tc, eventPub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
 		svc,

@@ -85,7 +85,7 @@ func (lm *loggingMiddleware) UpdateNotifier(ctx context.Context, token string, n
 	return lm.svc.UpdateNotifier(ctx, token, notifier)
 }
 
-func (lm *loggingMiddleware) RemoveNotifiers(ctx context.Context, token string, id ...string) (err error) {
+func (lm *loggingMiddleware) RemoveNotifiers(ctx context.Context, token string, id ...string) (response []notifiers.Notifier, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method remove_notifiers by user %s, notifier ids %v took %s to complete", email, id, time.Since(begin))
@@ -112,9 +112,9 @@ func (lm *loggingMiddleware) RemoveNotifiersByGroup(ctx context.Context, groupID
 	return lm.svc.RemoveNotifiersByGroup(ctx, groupID)
 }
 
-func (lm *loggingMiddleware) ConsumeMessage(subject string, msg protomfx.Message) (err error) {
+func (lm *loggingMiddleware) ConsumeNotification(subject string, notification protomfx.Notification) (err error) {
 	defer func(begin time.Time) {
-		message := fmt.Sprintf("Method consume_message took %s to complete", time.Since(begin))
+		message := fmt.Sprintf("Method consume_notification took %s to complete", time.Since(begin))
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
@@ -122,5 +122,5 @@ func (lm *loggingMiddleware) ConsumeMessage(subject string, msg protomfx.Message
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.ConsumeMessage(subject, msg)
+	return lm.svc.ConsumeNotification(subject, notification)
 }

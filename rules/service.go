@@ -14,7 +14,6 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
-	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 )
@@ -33,7 +32,6 @@ type PageMetadata struct {
 	To        time.Time `json:"to,omitempty"`
 }
 
-
 // Service specifies an API that must be fullfiled by the domain service
 // implementation, and all of its decorators (e.g. logging & metrics).
 // All methods that accept a token parameter use it to identify and authorize
@@ -46,18 +44,14 @@ type Service interface {
 	consumers.AlarmConsumer
 }
 
+// ServiceScripts manages Lua scripts as a group-scoped resource. Scripts are not
+// currently invoked anywhere; a follow-up wires them into rule conditions.
 type ServiceScripts interface {
 	// CreateScripts persists multiple Lua scripts.
 	CreateScripts(ctx context.Context, token, groupID string, scripts ...LuaScript) ([]LuaScript, error)
 
-	// ListScriptsByThing retrieves a list of Scripts associated with a specific Thing.
-	ListScriptsByThing(ctx context.Context, token, thingID string, pm PageMetadata) (LuaScriptsPage, error)
-
 	// ListScriptsByGroup retrieves a list of scripts belonging to a specific Group.
 	ListScriptsByGroup(ctx context.Context, token, groupID string, pm PageMetadata) (LuaScriptsPage, error)
-
-	// ListThingIDsByScript retrieves a list of IDs of Things associated with a specific Script.
-	ListThingIDsByScript(ctx context.Context, token, scriptID string) ([]string, error)
 
 	// ViewScript retrieves a specific Script by its ID.
 	ViewScript(ctx context.Context, token, id string) (LuaScript, error)
@@ -65,26 +59,11 @@ type ServiceScripts interface {
 	// UpdateScript updates the Script identified by the provided ID.
 	UpdateScript(ctx context.Context, token string, script LuaScript) error
 
-	// RemoveScripts removes the Scripts identified by the provided IDs.
-	RemoveScripts(ctx context.Context, token string, ids ...string) error
+	// RemoveScripts removes the Scripts identified by the provided IDs and returns the removed ones.
+	RemoveScripts(ctx context.Context, token string, ids ...string) ([]LuaScript, error)
 
 	// RemoveScriptsByGroup removes all Scripts belonging to a specific Group.
 	RemoveScriptsByGroup(ctx context.Context, groupID string) error
-
-	// AssignScripts assigns one or more Scripts to a specific Thing.
-	AssignScripts(ctx context.Context, token, thingID string, scriptIDs ...string) error
-
-	// UnassignScripts unassigns one or more scripts from a specific Thing.
-	UnassignScripts(ctx context.Context, token, thingID string, scriptIDs ...string) error
-
-	// UnassignScriptsFromThing unassigns all scripts from a specific Thing.
-	UnassignScriptsFromThing(ctx context.Context, thingID string) error
-
-	// ListScriptRunsByThing retrieves a list of Script Runs associated with a specific Thing.
-	ListScriptRunsByThing(ctx context.Context, token, thingID string, pm PageMetadata) (ScriptRunsPage, error)
-
-	// RemoveScriptRuns removes the Runs identified by the provided IDs.
-	RemoveScriptRuns(ctx context.Context, token string, ids ...string) error
 }
 
 type ServiceRules interface {
@@ -109,17 +88,26 @@ type ServiceRules interface {
 	// AssignThings assigns one or more things to a specific rule.
 	AssignThings(ctx context.Context, token, ruleID string, thingIDs ...string) error
 
-	// UnassignThings unassigns one or more things from a specific rule.
-	UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) error
+	// UnassignThings unassigns one or more things from a specific rule and returns the IDs of the unassigned ones.
+	UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) ([]string, error)
 
-	// RemoveRules removes the rules identified with the provided IDs.
-	RemoveRules(ctx context.Context, token string, ids ...string) error
+	// RemoveRules removes the rules identified with the provided IDs and returns the removed ones.
+	RemoveRules(ctx context.Context, token string, ids ...string) ([]Rule, error)
 
 	// RemoveRulesByGroup removes the rules identified with the provided IDs.
 	RemoveRulesByGroup(ctx context.Context, groupID string) error
 
 	// UnassignRulesFromThing unassigns all rules from the given thing.
 	UnassignRulesFromThing(ctx context.Context, thingID string) error
+
+	// ListRunsByThing retrieves a list of Rule Runs associated with a specific Thing.
+	ListRunsByThing(ctx context.Context, token, thingID string, pm PageMetadata) (RuleRunsPage, error)
+
+	// ListRunsByRule retrieves a list of Rule Runs associated with a specific Rule.
+	ListRunsByRule(ctx context.Context, token, ruleID string, pm PageMetadata) (RuleRunsPage, error)
+
+	// RemoveRuns removes the Rule Runs identified by the provided IDs and returns the removed ones.
+	RemoveRuns(ctx context.Context, token string, ids ...string) ([]RuleRun, error)
 }
 
 const (
@@ -131,27 +119,31 @@ const (
 	subjectWebhooks = "webhooks"
 )
 
+// Publisher specifies the minimal publishing capability the rules service needs.
+type Publisher interface {
+	messaging.AlarmPublisher
+	messaging.NotificationPublisher
+	messaging.WebhookPublisher
+}
+
 type rulesService struct {
-	rules          Repository
-	things         domain.ThingsClient
-	readers        domain.ReadersClient
-	pub            nats.Publisher
-	idProvider     uuid.IDProvider
-	logger         logger.Logger
-	scriptsEnabled bool
+	rules      Repository
+	things     domain.ThingsClient
+	pub        Publisher
+	idProvider uuid.IDProvider
+	logger     logger.Logger
 }
 
 var _ Service = (*rulesService)(nil)
 
 // New instantiates the rules service implementation.
-func New(rules Repository, things domain.ThingsClient, readers domain.ReadersClient, pub nats.Publisher, idp uuid.IDProvider, logger logger.Logger, scriptsEnabled bool) Service {
+func New(rules Repository, things domain.ThingsClient, pub Publisher, idp uuid.IDProvider, logger logger.Logger) Service {
 	return &rulesService{
-		rules:          rules,
-		things:         things,
-		pub:            pub,
-		idProvider:     idp,
-		logger:         logger,
-		scriptsEnabled: scriptsEnabled,
+		rules:      rules,
+		things:     things,
+		pub:        pub,
+		idProvider: idp,
+		logger:     logger,
 	}
 }
 
@@ -161,8 +153,29 @@ func (rs *rulesService) CreateRules(ctx context.Context, token, groupID string, 
 		return []Rule{}, err
 	}
 
+	var thingIDs []string
+	for _, rule := range rules {
+		thingIDs = append(thingIDs, rule.Input.ThingIDs...)
+	}
+
+	if len(thingIDs) > 0 {
+		ar := domain.UserAccessThingsReq{
+			Token:   token,
+			IDs:     thingIDs,
+			GroupID: groupID,
+			Action:  domain.GroupEditor,
+		}
+		if err := rs.things.CanUserAccessThings(ctx, ar); err != nil {
+			return []Rule{}, err
+		}
+	}
+
 	for i := range rules {
 		rules[i].GroupID = groupID
+
+		if err := rs.authorizeScripts(ctx, groupID, rules[i].Conditions); err != nil {
+			return []Rule{}, err
+		}
 
 		id, err := rs.idProvider.ID()
 		if err != nil {
@@ -172,6 +185,27 @@ func (rs *rulesService) CreateRules(ctx context.Context, token, groupID string, 
 	}
 
 	return rs.rules.Save(ctx, rules...)
+}
+
+// authorizeScripts checks that every script condition references a script that
+// exists and belongs to groupID (the rule's group).
+func (rs *rulesService) authorizeScripts(ctx context.Context, groupID string, conditions []Condition) error {
+	for _, c := range conditions {
+		if c.Type != ConditionTypeScript {
+			continue
+		}
+
+		script, err := rs.rules.RetrieveScriptByID(ctx, c.ScriptID)
+		if err != nil {
+			return err
+		}
+
+		if script.GroupID != groupID {
+			return errors.ErrAuthorization
+		}
+	}
+
+	return nil
 }
 
 func (rs *rulesService) ListRulesByThing(ctx context.Context, token, thingID string, pm PageMetadata) (RulesPage, error) {
@@ -238,6 +272,10 @@ func (rs *rulesService) UpdateRule(ctx context.Context, token string, rule Rule)
 		return err
 	}
 
+	if err := rs.authorizeScripts(ctx, r.GroupID, rule.Conditions); err != nil {
+		return err
+	}
+
 	return rs.rules.Update(ctx, rule)
 }
 
@@ -247,45 +285,41 @@ func (rs *rulesService) AssignThings(ctx context.Context, token, ruleID string, 
 		return err
 	}
 
-	if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: rule.GroupID, Action: domain.GroupEditor}); err != nil {
-		return err
+	ar := domain.UserAccessThingsReq{
+		Token:   token,
+		IDs:     thingIDs,
+		GroupID: rule.GroupID,
+		Action:  domain.GroupEditor,
 	}
-
-	for _, thingID := range thingIDs {
-		grID, err := rs.things.GetGroupIDByThing(ctx, thingID)
-		if err != nil {
-			return err
-		}
-		if grID != rule.GroupID {
-			return errors.ErrAuthorization
-		}
+	if err := rs.things.CanUserAccessThings(ctx, ar); err != nil {
+		return err
 	}
 
 	return rs.rules.AssignThings(ctx, ruleID, thingIDs...)
 }
 
-func (rs *rulesService) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) error {
+func (rs *rulesService) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) ([]string, error) {
 	rule, err := rs.rules.RetrieveByID(ctx, ruleID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: rule.GroupID, Action: domain.GroupEditor}); err != nil {
-		return err
+		return nil, err
 	}
 
 	return rs.rules.UnassignThings(ctx, ruleID, thingIDs...)
 }
 
-func (rs *rulesService) RemoveRules(ctx context.Context, token string, ids ...string) error {
+func (rs *rulesService) RemoveRules(ctx context.Context, token string, ids ...string) ([]Rule, error) {
 	for _, id := range ids {
 		rule, err := rs.rules.RetrieveByID(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: rule.GroupID, Action: domain.GroupEditor}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -319,15 +353,6 @@ func (rs *rulesService) CreateScripts(ctx context.Context, token, groupID string
 	return rs.rules.SaveScripts(ctx, scripts...)
 }
 
-func (rs *rulesService) ListScriptsByThing(ctx context.Context, token, thingID string, pm PageMetadata) (LuaScriptsPage, error) {
-	err := rs.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: thingID, Action: domain.GroupViewer})
-	if err != nil {
-		return LuaScriptsPage{}, err
-	}
-
-	return rs.rules.RetrieveScriptsByThing(ctx, thingID, pm)
-}
-
 func (rs *rulesService) ListScriptsByGroup(ctx context.Context, token, groupID string, pm PageMetadata) (LuaScriptsPage, error) {
 	err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: groupID, Action: domain.GroupViewer})
 	if err != nil {
@@ -335,19 +360,6 @@ func (rs *rulesService) ListScriptsByGroup(ctx context.Context, token, groupID s
 	}
 
 	return rs.rules.RetrieveScriptsByGroup(ctx, groupID, pm)
-}
-
-func (rs *rulesService) ListThingIDsByScript(ctx context.Context, token, scriptID string) ([]string, error) {
-	script, err := rs.rules.RetrieveScriptByID(ctx, scriptID)
-	if err != nil {
-		return []string{}, err
-	}
-
-	if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: script.GroupID, Action: domain.GroupViewer}); err != nil {
-		return []string{}, err
-	}
-
-	return rs.rules.RetrieveThingIDsByScript(ctx, scriptID)
 }
 
 func (rs *rulesService) ViewScript(ctx context.Context, token, id string) (LuaScript, error) {
@@ -376,15 +388,15 @@ func (rs *rulesService) UpdateScript(ctx context.Context, token string, script L
 	return rs.rules.UpdateScript(ctx, script)
 }
 
-func (rs *rulesService) RemoveScripts(ctx context.Context, token string, ids ...string) error {
+func (rs *rulesService) RemoveScripts(ctx context.Context, token string, ids ...string) ([]LuaScript, error) {
 	for _, id := range ids {
 		script, err := rs.rules.RetrieveScriptByID(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: script.GroupID, Action: domain.GroupEditor}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -395,105 +407,77 @@ func (rs *rulesService) RemoveScriptsByGroup(ctx context.Context, groupID string
 	return rs.rules.RemoveScriptsByGroup(ctx, groupID)
 }
 
-func (rs *rulesService) AssignScripts(ctx context.Context, token, thingID string, scriptIDs ...string) error {
-	if err := rs.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: thingID, Action: domain.GroupEditor}); err != nil {
-		return err
-	}
-
-	grID, err := rs.things.GetGroupIDByThing(ctx, thingID)
-	if err != nil {
-		return err
-	}
-
-	for _, id := range scriptIDs {
-		script, err := rs.rules.RetrieveScriptByID(ctx, id)
-		if err != nil {
-			return err
-		}
-
-		if script.GroupID != grID {
-			return errors.ErrAuthorization
-		}
-	}
-
-	if err := rs.rules.AssignScripts(ctx, thingID, scriptIDs...); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (rs *rulesService) UnassignScripts(ctx context.Context, token, thingID string, scriptIDs ...string) error {
-	if err := rs.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: thingID, Action: domain.GroupEditor}); err != nil {
-		return err
-	}
-
-	if err := rs.rules.UnassignScripts(ctx, thingID, scriptIDs...); err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (rs *rulesService) UnassignScriptsFromThing(ctx context.Context, thingID string) error {
-	return rs.rules.UnassignScriptsFromThing(ctx, thingID)
-}
-
-func (rs *rulesService) ListScriptRunsByThing(ctx context.Context, token, thingID string, pm PageMetadata) (ScriptRunsPage, error) {
+func (rs *rulesService) ListRunsByThing(ctx context.Context, token, thingID string, pm PageMetadata) (RuleRunsPage, error) {
 	if err := rs.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: thingID, Action: domain.GroupViewer}); err != nil {
-		return ScriptRunsPage{}, err
+		return RuleRunsPage{}, err
 	}
 
-	return rs.rules.RetrieveScriptRunsByThing(ctx, thingID, pm)
+	return rs.rules.RetrieveRunsByThing(ctx, thingID, pm)
 }
 
-func (rs *rulesService) RemoveScriptRuns(ctx context.Context, token string, ids ...string) error {
-	for _, id := range ids {
-		run, err := rs.rules.RetrieveScriptRunByID(ctx, id)
-		if err != nil {
-			return err
-		}
-
-		if err := rs.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: run.ThingID, Action: domain.GroupEditor}); err != nil {
-			return err
-		}
+func (rs *rulesService) ListRunsByRule(ctx context.Context, token, ruleID string, pm PageMetadata) (RuleRunsPage, error) {
+	rule, err := rs.rules.RetrieveByID(ctx, ruleID)
+	if err != nil {
+		return RuleRunsPage{}, err
 	}
 
-	return rs.rules.RemoveScriptRuns(ctx, ids...)
+	if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: rule.GroupID, Action: domain.GroupViewer}); err != nil {
+		return RuleRunsPage{}, err
+	}
+
+	return rs.rules.RetrieveRunsByRule(ctx, ruleID, pm)
+}
+
+func (rs *rulesService) RemoveRuns(ctx context.Context, token string, ids ...string) ([]RuleRun, error) {
+	runs, err := rs.rules.RetrieveRunsByIDs(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+
+	thingIDs := make([]string, 0, len(runs))
+	for _, run := range runs {
+		thingIDs = append(thingIDs, run.ThingID)
+	}
+
+	if err := rs.things.CanUserAccessThings(ctx, domain.UserAccessThingsReq{Token: token, IDs: thingIDs, Action: domain.GroupEditor}); err != nil {
+		return nil, err
+	}
+
+	return rs.rules.RemoveRuns(ctx, ids...)
 }
 
 func (rs *rulesService) ConsumeMessage(_ string, msg protomfx.Message) error {
 	ctx := context.Background()
 
-	var payload any
-	if err := json.Unmarshal(msg.Payload, &payload); err != nil {
-		return err
-	}
-
-	page, err := rs.rules.RetrieveByThing(ctx, msg.Publisher, PageMetadata{InputType: InputTypeMessage})
+	body, err := messaging.ToPayload(msg)
 	if err != nil {
 		return err
 	}
 
-	for _, rule := range page.Rules {
+	var payload any
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return err
+	}
+
+	rls, err := rs.rules.RetrieveByThingAndInputType(ctx, msg.ThingId, InputTypeMessage)
+	if err != nil {
+		return err
+	}
+
+	for _, rule := range rls {
 		if sub := rule.Input.Config.Subtopic(); sub != "" && sub != msg.Subtopic {
 			continue
 		}
-		if err := rs.processRule(&msg, payload, rule); err != nil {
+
+		startedAt := time.Now()
+		details, fired, err := rs.runRule(ctx, &msg, body, payload, rule)
+		if err != nil {
 			rs.logger.Error(fmt.Sprintf("processing rule with id %s failed with error: %v", rule.ID, err))
 		}
+		if fired || details.failed() {
+			rs.saveRun(ctx, rule.ID, msg.ThingId, startedAt, details)
+		}
 	}
-
-	if !rs.scriptsEnabled {
-		return nil
-	}
-
-	scriptsPage, err := rs.rules.RetrieveScriptsByThing(ctx, msg.Publisher, PageMetadata{})
-	if err != nil {
-		return err
-	}
-
-	rs.processLuaScripts(ctx, &msg, payload, scriptsPage.Scripts...)
 
 	return nil
 }
@@ -501,7 +485,7 @@ func (rs *rulesService) ConsumeMessage(_ string, msg protomfx.Message) error {
 func (rs *rulesService) ConsumeAlarm(_ string, alarm protomfx.Alarm) error {
 	ctx := context.Background()
 
-	page, err := rs.rules.RetrieveByThing(ctx, alarm.ThingId, PageMetadata{InputType: InputTypeAlarm})
+	rls, err := rs.rules.RetrieveByThingAndInputType(ctx, alarm.ThingId, InputTypeAlarm)
 	if err != nil {
 		return err
 	}
@@ -521,21 +505,27 @@ func (rs *rulesService) ConsumeAlarm(_ string, alarm protomfx.Alarm) error {
 	}
 
 	msg := protomfx.Message{
-		Publisher: alarm.ThingId,
-		Subtopic:  alarm.Subtopic,
-		Protocol:  alarm.Protocol,
-		Created:   alarm.Created,
-		Payload:   payload,
+		ThingId:  alarm.ThingId,
+		Subtopic: alarm.Subtopic,
+		Protocol: alarm.Protocol,
+		Created:  alarm.Created,
 	}
 
-	for _, rule := range page.Rules {
+	for _, rule := range rls {
 		if sub := rule.Input.Config.Subtopic(); sub != "" && sub != alarm.Subtopic {
 			continue
 		}
 
-		triggered, err := processPayload(body, rule.Conditions, rule.Operator, messaging.JSONContentType)
+		startedAt := time.Now()
+		conditions, triggered, err := evaluateAlarmPayload(body, rule.Conditions, rule.Operator, messaging.JSONContentType)
+		details := RuleRunDetails{Conditions: conditions}
 		if err != nil {
 			rs.logger.Error(fmt.Sprintf("evaluating alarm rule with id %s failed with error: %v", rule.ID, err))
+			// An error without a failed condition belongs to the payload.
+			if !details.failed() {
+				details.Error = err.Error()
+			}
+			rs.saveRun(ctx, rule.ID, alarm.ThingId, startedAt, details)
 			continue
 		}
 		if !triggered {
@@ -543,19 +533,36 @@ func (rs *rulesService) ConsumeAlarm(_ string, alarm protomfx.Alarm) error {
 		}
 
 		for _, action := range rule.Actions {
-			var subject string
+			var err error
 			switch action.Type {
 			case ActionTypeSMTP, ActionTypeSMPP:
-				subject = fmt.Sprintf("%s.%s", action.Type, action.ID)
+				subject := fmt.Sprintf("%s.%s", action.Type, action.ID)
+				notification := protomfx.Notification{
+					Source: &protomfx.Notification_Alarm{
+						Alarm: &alarm,
+					},
+				}
+				err = rs.pub.PublishNotification(subject, notification)
 			case ActionTypeWebhook:
-				subject = subjectWebhooks
+				webhook := protomfx.Webhook{
+					ThingId: msg.ThingId,
+					Payload: payload,
+					Created: msg.Created,
+				}
+				err = rs.pub.PublishWebhook(subjectWebhooks, webhook)
 			default:
 				continue
 			}
-			if err := rs.pub.Publish(subject, msg); err != nil {
+
+			result := RuleRunAction{Type: action.Type, ID: action.ID}
+			if err != nil {
 				rs.logger.Error(fmt.Sprintf("processing alarm rule with id %s failed with error: %v", rule.ID, err))
+				result.Error = err.Error()
 			}
+			details.Actions = append(details.Actions, result)
 		}
+
+		rs.saveRun(ctx, rule.ID, alarm.ThingId, startedAt, details)
 	}
 
 	return nil
@@ -564,6 +571,42 @@ func (rs *rulesService) ConsumeAlarm(_ string, alarm protomfx.Alarm) error {
 type Repository interface {
 	RepositoryRules
 	RepositoryScripts
+	RepositoryRuns
+}
+
+type RepositoryScripts interface {
+	// SaveScripts persists multiple Lua scripts.
+	SaveScripts(ctx context.Context, scripts ...LuaScript) ([]LuaScript, error)
+
+	// RetrieveScriptByID retrieves a single Lua script denoted by ID.
+	RetrieveScriptByID(ctx context.Context, id string) (LuaScript, error)
+
+	// RetrieveScriptsByGroup retrieves a list of Lua scripts belonging to a specific Group.
+	RetrieveScriptsByGroup(ctx context.Context, groupID string, pm PageMetadata) (LuaScriptsPage, error)
+
+	// UpdateScript updates the script denoted by script.ID.
+	UpdateScript(ctx context.Context, script LuaScript) error
+
+	// RemoveScripts removes Lua scripts with the provided ids and returns the removed ones.
+	RemoveScripts(ctx context.Context, ids ...string) ([]LuaScript, error)
+
+	// RemoveScriptsByGroup removes all Lua scripts belonging to a specific Group.
+	RemoveScriptsByGroup(ctx context.Context, groupID string) error
+
+	// SaveScriptRuns preserves multiple ScriptRuns.
+	SaveScriptRuns(ctx context.Context, runs ...ScriptRun) ([]ScriptRun, error)
+
+	// RetrieveScriptRunByID retrieves a single ScriptRun based on its ID.
+	RetrieveScriptRunByID(ctx context.Context, id string) (ScriptRun, error)
+
+	// RetrieveScriptRunsByThing retrieves a list of Script runs by Thing ID.
+	RetrieveScriptRunsByThing(ctx context.Context, thingID string, pm PageMetadata) (ScriptRunsPage, error)
+
+	// RetrieveScriptRunsByRule retrieves a list of Script runs by Rule ID.
+	RetrieveScriptRunsByRule(ctx context.Context, ruleID string, pm PageMetadata) (ScriptRunsPage, error)
+
+	// RemoveScriptRuns removes one or more Script runs by IDs.
+	RemoveScriptRuns(ctx context.Context, ids ...string) error
 }
 
 type RepositoryRules interface {
@@ -579,6 +622,10 @@ type RepositoryRules interface {
 	// identified by a given thing ID.
 	RetrieveByThing(ctx context.Context, thingID string, pm PageMetadata) (RulesPage, error)
 
+	// RetrieveByThingAndInputType retrieves all rules of the given input type assigned to
+	// the given thing.
+	RetrieveByThingAndInputType(ctx context.Context, thingID, inputType string) ([]Rule, error)
+
 	// RetrieveByGroup retrieves rules related to a certain group,
 	// identified by a given group ID.
 	RetrieveByGroup(ctx context.Context, groupID string, pm PageMetadata) (RulesPage, error)
@@ -590,11 +637,11 @@ type RepositoryRules interface {
 	// AssignThings assigns one or more things to a specific rule.
 	AssignThings(ctx context.Context, ruleID string, thingIDs ...string) error
 
-	// UnassignThings unassigns one or more things from a specific rule.
-	UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) error
+	// UnassignThings unassigns one or more things from a specific rule and returns the IDs of the unassigned ones.
+	UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) ([]string, error)
 
-	// Remove removes rules having the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes rules having the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Rule, error)
 
 	// RemoveByGroup removes rules related to a certain group,
 	// identified by a given group ID.
@@ -604,49 +651,19 @@ type RepositoryRules interface {
 	UnassignRulesFromThing(ctx context.Context, thingID string) error
 }
 
-type RepositoryScripts interface {
-	// SaveScripts persists multiple Lua scripts.
-	SaveScripts(ctx context.Context, scripts ...LuaScript) ([]LuaScript, error)
+type RepositoryRuns interface {
+	// SaveRuns persists multiple rule runs.
+	SaveRuns(ctx context.Context, runs ...RuleRun) ([]RuleRun, error)
 
-	// RetrieveScriptByID retrieves a single Lua script denoted by ID.
-	RetrieveScriptByID(ctx context.Context, id string) (LuaScript, error)
+	// RetrieveRunsByIDs retrieves the rule runs identified by the provided IDs.
+	RetrieveRunsByIDs(ctx context.Context, ids ...string) ([]RuleRun, error)
 
-	// RetrieveScriptsByThing retrieves a list of Lua scripts assigned to a specific Thing.
-	RetrieveScriptsByThing(ctx context.Context, thingID string, pm PageMetadata) (LuaScriptsPage, error)
+	// RetrieveRunsByThing retrieves a list of rule runs by Thing ID.
+	RetrieveRunsByThing(ctx context.Context, thingID string, pm PageMetadata) (RuleRunsPage, error)
 
-	// RetrieveScriptsByGroup retrieves a list of Lua scripts belonging to a specific Group.
-	RetrieveScriptsByGroup(ctx context.Context, groupID string, pm PageMetadata) (LuaScriptsPage, error)
+	// RetrieveRunsByRule retrieves a list of rule runs by Rule ID.
+	RetrieveRunsByRule(ctx context.Context, ruleID string, pm PageMetadata) (RuleRunsPage, error)
 
-	// RetrieveThingIDsByScript retrieves a list of Thing IDs to which the specific Lua script is assigned.
-	RetrieveThingIDsByScript(ctx context.Context, scriptID string) ([]string, error)
-
-	// UpdateScript updates the script denoted by script.ID.
-	UpdateScript(ctx context.Context, script LuaScript) error
-
-	// RemoveScripts removes Lua scripts with the provided ids.
-	RemoveScripts(ctx context.Context, ids ...string) error
-
-	// RemoveScriptsByGroup removes all Lua scripts belonging to a specific Group.
-	RemoveScriptsByGroup(ctx context.Context, groupID string) error
-
-	// AssignScripts assigns one or more Lua scripts to a specific Thing.
-	AssignScripts(ctx context.Context, thingID string, scriptIDs ...string) error
-
-	// Unassign unassgins one or more Lua scripts from a specific Thing.
-	UnassignScripts(ctx context.Context, thingID string, scriptIDs ...string) error
-
-	// UnassignScriptsFromThing unassigns all scripts from a specific Thing.
-	UnassignScriptsFromThing(ctx context.Context, thingID string) error
-
-	// SaveScriptRuns preserves multiple ScriptRuns.
-	SaveScriptRuns(ctx context.Context, runs ...ScriptRun) ([]ScriptRun, error)
-
-	// RetrieveScriptRunByID retrieves a single ScriptRun based on its ID.
-	RetrieveScriptRunByID(ctx context.Context, id string) (ScriptRun, error)
-
-	// RetrieveScriptRunsByThing retrieves a list of Script runs by Thing ID.
-	RetrieveScriptRunsByThing(ctx context.Context, thingID string, pm PageMetadata) (ScriptRunsPage, error)
-
-	// RemoveScriptRuns removes one or more Script runs by IDs.
-	RemoveScriptRuns(ctx context.Context, ids ...string) error
+	// RemoveRuns removes one or more rule runs by IDs and returns the removed ones.
+	RemoveRuns(ctx context.Context, ids ...string) ([]RuleRun, error)
 }

@@ -21,23 +21,25 @@ import (
 var _ domain.ThingsClient = (*grpcClient)(nil)
 
 type grpcClient struct {
-	timeout                time.Duration
-	getPubConfigByKey      endpoint.Endpoint
-	getConfigByThing       endpoint.Endpoint
-	canUserAccessThing     endpoint.Endpoint
-	canUserAccessProfile   endpoint.Endpoint
-	canUserAccessGroup     endpoint.Endpoint
-	canThingAccessGroup    endpoint.Endpoint
-	canThingCommand        endpoint.Endpoint
-	canThingGroupCommand   endpoint.Endpoint
-	identify               endpoint.Endpoint
-	getGroupIDByThing      endpoint.Endpoint
-	getGroupIDByProfile    endpoint.Endpoint
-	getGroupIDsByOrg       endpoint.Endpoint
-	getThingIDsByProfile   endpoint.Endpoint
-	createGroupMemberships endpoint.Endpoint
-	getGroup               endpoint.Endpoint
-	getKeyByThingID        endpoint.Endpoint
+	timeout                     time.Duration
+	getPubConfigByKey           endpoint.Endpoint
+	getConfigByThing            endpoint.Endpoint
+	canUserAccessThing          endpoint.Endpoint
+	canUserAccessThings         endpoint.Endpoint
+	canUserAccessProfile        endpoint.Endpoint
+	canUserAccessGroup          endpoint.Endpoint
+	canThingAccessGroup         endpoint.Endpoint
+	canThingCommand             endpoint.Endpoint
+	canThingGroupCommand        endpoint.Endpoint
+	identify                    endpoint.Endpoint
+	getGroupIDByThing           endpoint.Endpoint
+	getGroupIDByProfile         endpoint.Endpoint
+	getGroupIDsByOrg            endpoint.Endpoint
+	getThingIDsByProfile        endpoint.Endpoint
+	createGroupMemberships      endpoint.Endpoint
+	removeGroupMembershipsByOrg endpoint.Endpoint
+	getGroup                    endpoint.Endpoint
+	getKeyByThingID             endpoint.Endpoint
 }
 
 // NewClient returns new gRPC client instance implementing domain.Client.
@@ -67,6 +69,14 @@ func NewClient(conn *grpc.ClientConn, tracer opentracing.Tracer, timeout time.Du
 			svcName,
 			"CanUserAccessThing",
 			encodeUserAccessThingRequest,
+			decodeEmptyResponse,
+			emptypb.Empty{},
+		).Endpoint()),
+		canUserAccessThings: kitot.TraceClient(tracer, "can_user_access_things")(kitgrpc.NewClient(
+			conn,
+			svcName,
+			"CanUserAccessThings",
+			encodeUserAccessThingsRequest,
 			decodeEmptyResponse,
 			emptypb.Empty{},
 		).Endpoint()),
@@ -158,6 +168,15 @@ func NewClient(conn *grpc.ClientConn, tracer opentracing.Tracer, timeout time.Du
 			decodeEmptyResponse,
 			emptypb.Empty{},
 		).Endpoint()),
+		removeGroupMembershipsByOrg: kitot.TraceClient(tracer, "remove_group_memberships_by_org")(
+			kitgrpc.NewClient(
+				conn,
+				svcName,
+				"RemoveGroupMembershipsByOrg",
+				encodeRemoveGroupMembershipsByOrgRequest,
+				decodeEmptyResponse,
+				emptypb.Empty{},
+			).Endpoint()),
 		getGroup: kitot.TraceClient(tracer, "get_group")(kitgrpc.NewClient(
 			conn,
 			svcName,
@@ -191,7 +210,7 @@ func (client grpcClient) GetPubConfigByKey(ctx context.Context, key domain.Thing
 	pc := res.(pubConfigByKeyRes)
 
 	return domain.PubConfigInfo{
-		PublisherID:   pc.PublisherID,
+		ThingID:       pc.ThingID,
 		ProfileConfig: pc.ProfileConfig,
 	}, nil
 }
@@ -212,6 +231,13 @@ func (client grpcClient) GetConfigByThing(ctx context.Context, thingID string) (
 func (client grpcClient) CanUserAccessThing(ctx context.Context, ar domain.UserAccessReq) error {
 	r := userAccessThingReq{accessReq: accessReq{token: ar.Token, action: ar.Action}, id: ar.ID}
 	_, err := client.canUserAccessThing(ctx, r)
+
+	return err
+}
+
+func (client grpcClient) CanUserAccessThings(ctx context.Context, ar domain.UserAccessThingsReq) error {
+	r := userAccessThingsReq{accessReq: accessReq{token: ar.Token, action: ar.Action}, ids: ar.IDs, groupID: ar.GroupID}
+	_, err := client.canUserAccessThings(ctx, r)
 
 	return err
 }
@@ -238,13 +264,13 @@ func (client grpcClient) CanThingAccessGroup(ctx context.Context, ar domain.Thin
 }
 
 func (client grpcClient) CanThingCommand(ctx context.Context, req domain.ThingCommandReq) error {
-	r := thingCommandReq{publisherID: req.PublisherID, recipientID: req.RecipientID}
+	r := thingCommandReq{thingID: req.ThingID, recipientID: req.RecipientID}
 	_, err := client.canThingCommand(ctx, r)
 	return err
 }
 
 func (client grpcClient) CanThingGroupCommand(ctx context.Context, req domain.ThingGroupCommandReq) error {
-	r := thingGroupCommandReq{publisherID: req.PublisherID, groupID: req.GroupID}
+	r := thingGroupCommandReq{thingID: req.ThingID, groupID: req.GroupID}
 	_, err := client.canThingGroupCommand(ctx, r)
 	return err
 }
@@ -334,6 +360,19 @@ func (client grpcClient) CreateGroupMemberships(ctx context.Context, memberships
 	return err
 }
 
+func (client grpcClient) RemoveGroupMembershipsByOrg(ctx context.Context, orgID string, memberIDs ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, client.timeout)
+	defer cancel()
+
+	req := removeGroupMembershipsByOrgReq{
+		orgID:     orgID,
+		memberIDs: memberIDs,
+	}
+	_, err := client.removeGroupMembershipsByOrg(ctx, req)
+
+	return err
+}
+
 func (client grpcClient) GetKeyByThingID(ctx context.Context, thingID string) (domain.ThingKey, error) {
 	ctx, cancel := context.WithTimeout(ctx, client.timeout)
 	defer cancel()
@@ -377,6 +416,11 @@ func encodeUserAccessThingRequest(_ context.Context, grpcReq any) (any, error) {
 	return &protomfx.UserAccessReq{Token: req.token, Id: req.id, Action: req.action}, nil
 }
 
+func encodeUserAccessThingsRequest(_ context.Context, grpcReq any) (any, error) {
+	req := grpcReq.(userAccessThingsReq)
+	return &protomfx.UserAccessThingsReq{Token: req.token, Ids: req.ids, GroupId: req.groupID, Action: req.action}, nil
+}
+
 func encodeUserAccessProfileRequest(_ context.Context, grpcReq any) (any, error) {
 	req := grpcReq.(userAccessProfileReq)
 	return &protomfx.UserAccessReq{Token: req.token, Id: req.id, Action: req.action}, nil
@@ -394,12 +438,12 @@ func encodeThingAccessGroupRequest(_ context.Context, grpcReq any) (any, error) 
 
 func encodeThingCommandRequest(_ context.Context, grpcReq any) (any, error) {
 	req := grpcReq.(thingCommandReq)
-	return &protomfx.ThingCommandReq{PublisherID: req.publisherID, RecipientID: req.recipientID}, nil
+	return &protomfx.ThingCommandReq{ThingId: req.thingID, RecipientId: req.recipientID}, nil
 }
 
 func encodeThingGroupCommandRequest(_ context.Context, grpcReq any) (any, error) {
 	req := grpcReq.(thingGroupCommandReq)
-	return &protomfx.ThingGroupCommandReq{PublisherID: req.publisherID, GroupID: req.groupID}, nil
+	return &protomfx.ThingGroupCommandReq{ThingId: req.thingID, GroupId: req.groupID}, nil
 }
 
 func encodeIdentifyRequest(_ context.Context, grpcReq any) (any, error) {
@@ -441,8 +485,8 @@ func encodeCreateGroupMembershipsRequest(_ context.Context, grpcReq any) (any, e
 
 	for _, memb := range req.memberships {
 		protoReq.Memberships = append(protoReq.Memberships, &protomfx.GroupMembership{
-			UserID:  memb.userID,
-			GroupID: memb.groupID,
+			UserId:  memb.userID,
+			GroupId: memb.groupID,
 			Role:    memb.role,
 		})
 	}
@@ -450,9 +494,17 @@ func encodeCreateGroupMembershipsRequest(_ context.Context, grpcReq any) (any, e
 	return protoReq, nil
 }
 
+func encodeRemoveGroupMembershipsByOrgRequest(_ context.Context, grpcReq any) (any, error) {
+	req := grpcReq.(removeGroupMembershipsByOrgReq)
+	return &protomfx.RemoveGroupMembershipsByOrgReq{
+		OrgId:     req.orgID,
+		MemberIds: req.memberIDs,
+	}, nil
+}
+
 func encodeGetGroupRequest(_ context.Context, grpcReq any) (any, error) {
 	req := grpcReq.(getGroupReq)
-	return &protomfx.GetGroupReq{GroupID: req.groupID}, nil
+	return &protomfx.GetGroupReq{GroupId: req.groupID}, nil
 }
 
 func decodeIdentityResponse(_ context.Context, grpcRes any) (any, error) {
@@ -465,7 +517,7 @@ func decodeGetPubConfigByKeyResponse(_ context.Context, grpcRes any) (any, error
 
 	return pubConfigByKeyRes{
 		PubConfigInfo: domain.PubConfigInfo{
-			PublisherID:   res.GetPublisherID(),
+			ThingID:       res.GetThingId(),
 			ProfileConfig: protoutil.ProtoConfigToDomain(res.GetProfileConfig()),
 		},
 	}, nil
@@ -502,7 +554,7 @@ func decodeGetGroupResponse(_ context.Context, grpcRes any) (any, error) {
 	res := grpcRes.(*protomfx.Group)
 	return groupRes{
 		id:    res.GetId(),
-		orgID: res.GetOrgID(),
+		orgID: res.GetOrgId(),
 		name:  res.GetName(),
 	}, nil
 }

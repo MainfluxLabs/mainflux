@@ -12,6 +12,7 @@ import (
 
 	twriter "github.com/MainfluxLabs/mainflux/consumers/writers/timescale"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
+	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/readers"
 	treader "github.com/MainfluxLabs/mainflux/readers/timescale"
 	"github.com/stretchr/testify/assert"
@@ -38,10 +39,9 @@ func TestListAllMessagesJSON(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	m := protomfx.Message{
-		Publisher:   id1,
+		ThingId:     id1,
 		Subtopic:    subtopic,
 		Protocol:    coapProt,
-		Payload:     payload,
 		ContentType: jsonCT,
 	}
 
@@ -50,6 +50,12 @@ func TestListAllMessagesJSON(t *testing.T) {
 	for i := 0; i < msgsNum; i++ {
 		msg := m
 		msg.Created = created + int64(i)
+		msg.Records = []*protomfx.Record{
+			{
+				Payload: payload,
+				Time:    msg.Created,
+			},
+		}
 		messages = append(messages, msg)
 	}
 
@@ -64,16 +70,21 @@ func TestListAllMessagesJSON(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	m2 := protomfx.Message{
-		Publisher:   id2,
+		ThingId:     id2,
 		Subtopic:    subtopic,
 		Protocol:    udpProt,
-		Payload:     payload2,
 		ContentType: jsonCT,
 	}
 
 	for i := 0; i < msgsNum; i++ {
 		msg := m2
 		msg.Created = created + int64(i)
+		msg.Records = []*protomfx.Record{
+			{
+				Payload: payload2,
+				Time:    msg.Created,
+			},
+		}
 		if i%2 == 0 {
 			msg.Protocol = httpProt
 		}
@@ -101,7 +112,9 @@ func TestListAllMessagesJSON(t *testing.T) {
 	}{
 		"read all json messages": {
 			pageMeta: readers.JSONPageMetadata{
-				Limit: noLimit,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+				},
 			},
 			page: readers.JSONMessagesPage{
 				MessagesPage: readers.MessagesPage{
@@ -112,13 +125,307 @@ func TestListAllMessagesJSON(t *testing.T) {
 		},
 		"read json messages with protocol": {
 			pageMeta: readers.JSONPageMetadata{
-				Limit:    noLimit,
-				Protocol: httpProt,
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:    noLimit,
+					Protocol: httpProt,
+				},
 			},
 			page: readers.JSONMessagesPage{
 				MessagesPage: readers.MessagesPage{
 					Total:    uint64(len(httpMsgs)),
 					Messages: fromJSON(httpMsgs),
+				},
+			},
+		},
+	}
+
+	for desc, tc := range cases {
+		result, err := reader.Retrieve(context.Background(), tc.pageMeta)
+		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
+		assert.ElementsMatch(t, tc.page.Messages, result.Messages, fmt.Sprintf("%s: expected %v got %v", desc, tc.page.Messages, result.Messages))
+		assert.Equal(t, tc.page.Total, result.Total, fmt.Sprintf("%s: expected %v got %v", desc, tc.page.Total, result.Total))
+	}
+}
+
+func TestListJSONMessagesByKeyValue(t *testing.T) {
+	reader := treader.NewJSONRepository(db)
+	writer := twriter.New(db)
+
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	pyd := map[string]any{
+		"field_1": 123.0,
+		"field_2": "value",
+		"field_3": false,
+		"field_4": 12.344,
+		"field_5": map[string]any{
+			"field_1": "value",
+			"field_2": 42.0,
+		},
+	}
+	pyd2 := map[string]any{
+		"field_1":     "other_value",
+		"false_value": false,
+		"field_pi":    3.14159265,
+		"field_array": []any{
+			map[string]any{
+				"field_1": "value_1",
+			},
+			map[string]any{
+				"field_1": "value_2",
+			},
+		},
+	}
+
+	var msgs []map[string]any
+	created := time.Now().Unix()
+	for i, p := range []map[string]any{pyd, pyd2} {
+		payload, err := json.Marshal(p)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		msg := protomfx.Message{
+			ThingId:     thingID,
+			Subtopic:    subtopic,
+			Protocol:    mqttProt,
+			ContentType: jsonCT,
+			Created:     created + int64(i),
+			Records: []*protomfx.Record{
+				{
+					Payload: payload,
+					Time:    created + int64(i),
+				},
+			},
+		}
+		err = writer.ConsumeMessage(subject, msg)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		mapped, err := toMap(msg)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+		msgs = append(msgs, mapped)
+	}
+
+	pageMeta := readers.MessagesPageMetadata{
+		Limit:   noLimit,
+		ThingID: thingID,
+	}
+
+	cases := map[string]struct {
+		pageMeta readers.JSONPageMetadata
+		page     readers.JSONMessagesPage
+	}{
+		"read messages with nested key": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_5.field_2"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key containing a quote": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "it's"}},
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with array index key": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_array[1].field_1", Value: "value_2"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key through array wildcard": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_array[*].field_1", Value: "value_2"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key through array without index": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_array.field_1", Value: "value_2"}},
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with key and exact value": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_5.field_1", Value: "value"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key and value in different case": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_5.field_1", Value: "VALUE"}},
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with key and value prefix": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_1", Value: "OTHER"}},
+				Comparator:           mfreaders.StartsWithKey,
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key and value substring": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_1", Value: "her_va"}},
+				Comparator:           mfreaders.ContainsKey,
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key and underscore not used as wildcard": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_1", Value: "othe_"}},
+				Comparator:           mfreaders.StartsWithKey,
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with key and number value": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_1", Value: "123"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key and number value in different format": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_4", Value: "12.3440"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key and value at object": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Key: "field_5", Value: "value"}},
+				Comparator:           mfreaders.ContainsKey,
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with value in nested fields": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Value: "42"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with value in array element": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues:            []readers.KeyValue{{Value: "value_2"}},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key-value pairs": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues: []readers.KeyValue{
+					{Key: "field_2", Value: "value"},
+					{Key: "field_5.field_2", Value: "42"},
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[0:1])),
+					Messages: fromJSON(msgs[0:1]),
+				},
+			},
+		},
+		"read messages with key-value pair and key without value": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues: []readers.KeyValue{
+					{Key: "field_1", Value: "other_value"},
+					{Key: "field_array[*].field_1"},
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
+				},
+			},
+		},
+		"read messages with key-value pairs matching different messages": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues: []readers.KeyValue{
+					{Key: "field_2", Value: "value"},
+					{Key: "false_value"},
+				},
+			},
+			page: readers.JSONMessagesPage{},
+		},
+		"read messages with key-value pairs and value prefix": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: pageMeta,
+				KeyValues: []readers.KeyValue{
+					{Key: "field_1", Value: "oth"},
+					{Key: "field_array[0].field_1", Value: "value_"},
+				},
+				Comparator: mfreaders.StartsWithKey,
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(msgs[1:2])),
+					Messages: fromJSON(msgs[1:2]),
 				},
 			},
 		},
@@ -142,15 +449,15 @@ func fromJSON(msg []map[string]any) []readers.Message {
 
 func toMap(msg protomfx.Message) (map[string]any, error) {
 	var payload map[string]any
-	if err := json.Unmarshal(msg.Payload, &payload); err != nil {
+	if err := json.Unmarshal(msg.Records[0].Payload, &payload); err != nil {
 		return nil, err
 	}
 
 	return map[string]any{
-		"created":   msg.Created,
-		"subtopic":  msg.Subtopic,
-		"publisher": msg.Publisher,
-		"protocol":  msg.Protocol,
-		"payload":   payload,
+		"created":  msg.Created,
+		"subtopic": msg.Subtopic,
+		"thing_id": msg.ThingId,
+		"protocol": msg.Protocol,
+		"payload":  payload,
 	}, nil
 }

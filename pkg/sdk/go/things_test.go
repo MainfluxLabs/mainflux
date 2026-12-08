@@ -11,6 +11,7 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/auth"
 	"github.com/MainfluxLabs/mainflux/logger"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/mocks"
 	sdk "github.com/MainfluxLabs/mainflux/pkg/sdk/go"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
@@ -23,19 +24,19 @@ import (
 )
 
 const (
-	contentType     = "application/senml+json"
-	email           = "user@example.com"
-	adminEmail      = "admin@example.com"
-	otherEmail      = "other_user@example.com"
-	token           = email
-	wrongValue      = "wrong_value"
-	orgID           = "374106f7-030e-4881-8ab0-151195c29f92"
-	thingKey        = "1d7c83ea-f47c-4326-820b-55d5d4930b62"
-	wrongID         = "999"
-	badKey          = "999"
-	emptyValue      = ""
-	thingTypeDevice = "device"
-	thingTypeSensor = "sensor"
+	contentType        = "application/senml+json"
+	email              = "user@example.com"
+	platformOwnerEmail = "admin@example.com"
+	otherEmail         = "other_user@example.com"
+	token              = email
+	wrongValue         = "wrong_value"
+	orgID              = "374106f7-030e-4881-8ab0-151195c29f92"
+	thingKey           = "1d7c83ea-f47c-4326-820b-55d5d4930b62"
+	wrongID            = "999"
+	badKey             = "999"
+	emptyValue         = ""
+	thingTypeDevice    = "device"
+	thingTypeSensor    = "sensor"
 )
 
 var (
@@ -228,6 +229,38 @@ func TestCreateThings(t *testing.T) {
 			assert.Equal(t, tc.res[idx].ID, res[idx].ID, fmt.Sprintf("%s: expected response ID %s got %s", tc.desc, tc.res[idx].ID, res[idx].ID))
 		}
 	}
+}
+
+func TestCreateThingsWithExternalKey(t *testing.T) {
+	svc := newThingsService()
+	ts := newThingsServer(svc)
+	defer ts.Close()
+
+	sdkConf := sdk.Config{
+		ThingsURL:       ts.URL,
+		MsgContentType:  contentType,
+		TLSVerification: false,
+	}
+
+	mainfluxSDK := sdk.NewSDK(sdkConf)
+
+	grID, err := mainfluxSDK.CreateGroup(group, orgID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	prID, err := mainfluxSDK.CreateProfile(profile, grID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	thing := sdk.Thing{Name: "test", Type: thingTypeDevice, ExternalKey: "external-key"}
+	res, err := mainfluxSDK.CreateThings([]sdk.Thing{thing}, prID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	require.Len(t, res, 1)
+	assert.Equal(t, thing.ExternalKey, res[0].ExternalKey,
+		fmt.Sprintf("expected external key %s got %s\n", thing.ExternalKey, res[0].ExternalKey))
+
+	key := domain.ThingKey{Type: domain.KeyTypeExternal, Value: thing.ExternalKey}
+	id, err := mainfluxSDK.IdentifyThing(key)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	assert.Equal(t, res[0].ID, id, fmt.Sprintf("expected thing ID %s got %s\n", res[0].ID, id))
 }
 
 func TestThing(t *testing.T) {
@@ -876,7 +909,7 @@ func TestIdentifyThing(t *testing.T) {
 	thing, err := mainfluxSDK.GetThing(th.ID, token)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
-	externalKey := "abc123"
+	externalKey := "abc12345"
 
 	err = mainfluxSDK.UpdateExternalThingKey(externalKey, thing.ID, token)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))

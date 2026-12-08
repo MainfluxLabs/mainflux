@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 )
@@ -40,35 +41,48 @@ type OrgMembershipsRepository interface {
 	// RetrieveByOrg retrieves org memberships identified by orgID.
 	RetrieveByOrg(ctx context.Context, orgID string, pm PageMetadata) (OrgMembershipsPage, error)
 
+	// RetrieveAdminsByOrg retrieves memberships with the owner or admin role in the org.
+	RetrieveAdminsByOrg(ctx context.Context, orgID string) ([]OrgMembership, error)
+
+	// RetrieveOrgIDsByAdmin retrieves IDs of orgs where the member has the owner or admin role.
+	RetrieveOrgIDsByAdmin(ctx context.Context, memberID string) ([]string, error)
+
 	// BackupAll retrieves all memberships.
 	BackupAll(ctx context.Context) ([]OrgMembership, error)
-
-	// BackupByOrg retrieves all memberships by org ID.
-	BackupByOrg(ctx context.Context, orgID string) ([]OrgMembership, error)
 }
 
 // OrgMemberships specify an API that must be fulfilled by the domain service
 // implementation, and all of its decorators (e.g. logging & metrics).
 type OrgMemberships interface {
-	// CreateOrgMemberships adds memberships with member emails into the org identified by orgID.
-	CreateOrgMemberships(ctx context.Context, token, orgID string, oms ...OrgMembership) error
+	// CreateOrgMemberships adds memberships with member emails into the org identified by orgID,
+	// and returns the saved memberships.
+	CreateOrgMemberships(ctx context.Context, token, orgID string, oms ...OrgMembership) ([]OrgMembership, error)
 
 	// RemoveOrgMemberships removes memberships with member ids from org identified by orgID.
 	RemoveOrgMemberships(ctx context.Context, token string, orgID string, memberIDs ...string) error
 
-	// UpdateOrgMemberships updates membership roles in an org.
-	UpdateOrgMemberships(ctx context.Context, token, orgID string, oms ...OrgMembership) error
+	// UpdateOrgMemberships updates membership roles in an org, and returns the updated memberships.
+	UpdateOrgMemberships(ctx context.Context, token, orgID string, oms ...OrgMembership) ([]OrgMembership, error)
 
 	// ListOrgMemberships retrieves memberships created for an org identified by orgID.
 	ListOrgMemberships(ctx context.Context, token, orgID string, pm PageMetadata) (OrgMembershipsPage, error)
 
 	// ViewOrgMembership retrieves membership identified by memberID and orgID.
 	ViewOrgMembership(ctx context.Context, token, orgID, memberID string) (OrgMembership, error)
+
+	// GetAdminsByOrg returns memberships with the owner or admin role in the org.
+	GetAdminsByOrg(ctx context.Context, orgID string) ([]OrgMembership, error)
+
+	// GetOrgIDsByAdmin returns IDs of orgs where the member has the owner or admin role.
+	GetOrgIDsByAdmin(ctx context.Context, memberID string) ([]string, error)
+
+	// GetOrgMembership returns the membership of the member in the org identified by orgID.
+	GetOrgMembership(ctx context.Context, orgID, memberID string) (OrgMembership, error)
 }
 
-func (svc service) CreateOrgMemberships(ctx context.Context, token, orgID string, oms ...OrgMembership) error {
+func (svc service) CreateOrgMemberships(ctx context.Context, token, orgID string, oms ...OrgMembership) ([]OrgMembership, error) {
 	if err := svc.canAccessOrg(ctx, token, orgID, Admin); err != nil {
-		return err
+		return nil, err
 	}
 
 	var memberEmails []string
@@ -80,7 +94,7 @@ func (svc service) CreateOrgMemberships(ctx context.Context, token, orgID string
 
 	usr, err := svc.users.GetUsersByEmails(ctx, memberEmails)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	timestamp := getTimestamp()
@@ -98,10 +112,30 @@ func (svc service) CreateOrgMemberships(ctx context.Context, token, orgID string
 	}
 
 	if err := svc.memberships.Save(ctx, memberships...); err != nil {
-		return err
+		return nil, err
 	}
 
-	return nil
+	return memberships, nil
+}
+
+func (svc service) GetAdminsByOrg(ctx context.Context, orgID string) ([]OrgMembership, error) {
+	return svc.memberships.RetrieveAdminsByOrg(ctx, orgID)
+}
+
+func (svc service) GetOrgIDsByAdmin(ctx context.Context, memberID string) ([]string, error) {
+	return svc.memberships.RetrieveOrgIDsByAdmin(ctx, memberID)
+}
+
+func (svc service) GetOrgMembership(ctx context.Context, orgID, memberID string) (OrgMembership, error) {
+	role, err := svc.memberships.RetrieveRole(ctx, memberID, orgID)
+	if err != nil {
+		if errors.Contains(err, dbutil.ErrNotFound) {
+			return OrgMembership{OrgID: orgID, MemberID: memberID}, nil
+		}
+		return OrgMembership{}, err
+	}
+
+	return OrgMembership{OrgID: orgID, MemberID: memberID, Role: role}, nil
 }
 
 func (svc service) ViewOrgMembership(ctx context.Context, token, orgID, memberID string) (OrgMembership, error) {
@@ -133,68 +167,57 @@ func (svc service) ListOrgMemberships(ctx context.Context, token string, orgID s
 		return OrgMembershipsPage{}, err
 	}
 
-	memberships, err := svc.memberships.BackupByOrg(ctx, orgID)
+	mp, err := svc.memberships.RetrieveByOrg(ctx, orgID, PageMetadata{Role: pm.Role})
 	if err != nil {
 		return OrgMembershipsPage{}, errors.Wrap(ErrRetrieveMembershipsByOrg, err)
 	}
+	memberships := mp.OrgMemberships
+	if len(memberships) == 0 {
+		return OrgMembershipsPage{OrgMemberships: []OrgMembership{}}, nil
+	}
 
-	if pm.Role != "" {
-		var filtered []OrgMembership
-		for _, m := range memberships {
-			if m.Role == pm.Role {
-				filtered = append(filtered, m)
-			}
-		}
-		memberships = filtered
+	memberIDs := make([]string, 0, len(memberships))
+	membershipByMemberID := make(map[string]OrgMembership, len(memberships))
+	for _, m := range memberships {
+		memberIDs = append(memberIDs, m.MemberID)
+		membershipByMemberID[m.MemberID] = m
+	}
+
+	userPM := domain.UsersPageMetadata{
+		Email:  pm.Email,
+		Order:  pm.Order,
+		Dir:    pm.Dir,
+		Limit:  pm.Limit,
+		Offset: pm.Offset,
+	}
+
+	page, err := svc.users.GetUsersByIDs(ctx, memberIDs, userPM)
+	if err != nil {
+		return OrgMembershipsPage{}, err
 	}
 
 	oms := []OrgMembership{}
-	total := uint64(0)
-
-	if len(memberships) > 0 {
-		memberIDs := make([]string, 0, len(memberships))
-		membershipByMemberID := make(map[string]OrgMembership, len(memberships))
-		for _, m := range memberships {
-			memberIDs = append(memberIDs, m.MemberID)
-			membershipByMemberID[m.MemberID] = m
+	for _, u := range page.Users {
+		if m, ok := membershipByMemberID[u.ID]; ok {
+			m.Email = u.Email
+			oms = append(oms, m)
 		}
-
-		userPM := domain.UsersPageMetadata{
-			Email:  pm.Email,
-			Order:  pm.Order,
-			Dir:    pm.Dir,
-			Limit:  pm.Limit,
-			Offset: pm.Offset,
-		}
-
-		page, err := svc.users.GetUsersByIDs(ctx, memberIDs, userPM)
-		if err != nil {
-			return OrgMembershipsPage{}, err
-		}
-
-		for _, u := range page.Users {
-			if m, ok := membershipByMemberID[u.ID]; ok {
-				m.Email = u.Email
-				oms = append(oms, m)
-			}
-		}
-		total = page.Total
 	}
 
 	return OrgMembershipsPage{
 		OrgMemberships: oms,
-		Total:          total,
+		Total:          page.Total,
 	}, nil
 }
 
-func (svc service) UpdateOrgMemberships(ctx context.Context, token, orgID string, members ...OrgMembership) error {
+func (svc service) UpdateOrgMemberships(ctx context.Context, token, orgID string, members ...OrgMembership) ([]OrgMembership, error) {
 	if err := svc.canAccessOrg(ctx, token, orgID, Admin); err != nil {
-		return err
+		return nil, err
 	}
 
 	org, err := svc.orgs.RetrieveByID(ctx, orgID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var memberEmails []string
@@ -206,13 +229,13 @@ func (svc service) UpdateOrgMemberships(ctx context.Context, token, orgID string
 
 	usr, err := svc.users.GetUsersByEmails(ctx, memberEmails)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var oms []OrgMembership
 	for _, user := range usr {
 		if user.ID == org.OwnerID {
-			return errors.ErrAuthorization
+			return nil, errors.ErrAuthorization
 		}
 
 		om := OrgMembership{
@@ -226,14 +249,19 @@ func (svc service) UpdateOrgMemberships(ctx context.Context, token, orgID string
 	}
 
 	if err := svc.memberships.Update(ctx, oms...); err != nil {
-		return err
+		return nil, err
 	}
 
-	return nil
+	return oms, nil
 }
 
 func (svc service) RemoveOrgMemberships(ctx context.Context, token string, orgID string, memberIDs ...string) error {
 	if err := svc.canRemoveMemberships(ctx, token, orgID, memberIDs...); err != nil {
+		return err
+	}
+
+	// Group memberships are removed first, so a failure leaves the members without group access.
+	if err := svc.things.RemoveGroupMembershipsByOrg(ctx, orgID, memberIDs...); err != nil {
 		return err
 	}
 

@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	maxLimitSize = 200
-	maxNameSize  = 1024
+	maxLimitSize       = 200
+	maxNameSize        = 1024
+	minExternalKeySize = 8
 )
 
 type createThingReq struct {
@@ -193,7 +194,7 @@ func (req *listReq) validate() error {
 		return apiutil.ErrBearerToken
 	}
 
-	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize)
+	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize, things.ThingOrderFields)
 }
 
 type listByProfileReq struct {
@@ -211,7 +212,7 @@ func (req listByProfileReq) validate() error {
 		return apiutil.ErrBearerToken
 	}
 
-	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize)
+	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize, things.ThingOrderFields)
 }
 
 type listByGroupReq struct {
@@ -229,7 +230,7 @@ func (req listByGroupReq) validate() error {
 		return apiutil.ErrBearerToken
 	}
 
-	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize)
+	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize, things.ThingOrderFields)
 }
 
 type listByOrgReq struct {
@@ -247,7 +248,7 @@ func (req listByOrgReq) validate() error {
 		return apiutil.ErrBearerToken
 	}
 
-	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize)
+	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize, things.ThingOrderFields)
 }
 
 type removeThingsReq struct {
@@ -298,6 +299,10 @@ func (req updateExternalKeyReq) validate() error {
 
 	if req.Key == "" {
 		return apiutil.ErrMissingExternalThingKey
+	}
+
+	if len(req.Key) < minExternalKeySize || len(req.Key) > maxNameSize {
+		return apiutil.ErrExternalKeySize
 	}
 
 	return nil

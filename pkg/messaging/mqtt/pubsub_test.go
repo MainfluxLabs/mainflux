@@ -27,7 +27,7 @@ var (
 	// ErrFailedHandleMessage indicates that the message couldn't be handled.
 	errFailedHandleMessage = errors.New("failed to handle mainflux message")
 
-	pubID                                      = "pid"
+	thingID                                    = "tid"
 	clientID1, clientID2, clientID3, clientID4 = "cid1", "cid2", "cid3", "cid4"
 	data                                       = []byte(`{"test":"payload"}`)
 )
@@ -36,7 +36,7 @@ func TestPublisher(t *testing.T) {
 	msgChan := make(chan []byte)
 
 	// Subscribing with topic, and with subtopic, so that we can publish messages.
-	client, err := newClient(address, pubID, brokerTimeout)
+	client, err := newClient(address, thingID, brokerTimeout)
 	assert.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	token := client.Subscribe(topic, qos, func(c mqtt.Client, m mqtt.Message) {
@@ -86,14 +86,17 @@ func TestPublisher(t *testing.T) {
 	}
 	for _, tc := range cases {
 		msg := protomfx.Message{
-			Publisher: pubID,
-			Payload:   tc.payload,
+			ThingId: thingID,
+			Records: []*protomfx.Record{{Payload: tc.payload}},
 		}
 
 		err := pubsub.Publish(tc.subject, msg)
 		assert.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s\n", tc.desc, err))
 
-		expectedMsg, err := json.Marshal(messaging.ToJSONMessage(msg))
+		jsonMsg, err := messaging.ToJSONMessage(msg)
+		assert.Nil(t, err, fmt.Sprintf("failed to convert message: %s", err))
+
+		expectedMsg, err := json.Marshal(jsonMsg)
 		assert.Nil(t, err, fmt.Sprintf("failed to marshal message: %s", err))
 
 		receivedMsg := <-msgChan
@@ -176,11 +179,12 @@ func TestSubscribe(t *testing.T) {
 
 		if tc.err == nil {
 			msg := protomfx.Message{
-				Publisher: pubID,
-				Subtopic:  subtopic,
-				Payload:   data,
+				ThingId:  thingID,
+				Subtopic: subtopic,
+				Records:  []*protomfx.Record{{Payload: data}},
 			}
-			expectedJSON := messaging.ToJSONMessage(msg)
+			expectedJSON, err := messaging.ToJSONMessage(msg)
+			assert.Nil(t, err, fmt.Sprintf("failed to convert message: %s", err))
 			payload, err := json.Marshal(expectedJSON)
 			if err != nil {
 				t.Errorf("failed to marshal message: %v", err)
@@ -251,14 +255,15 @@ func TestPubSub(t *testing.T) {
 		if tc.err == nil {
 			// Use pubsub to subscribe to a topic, and then publish messages to that topic.
 			msg := protomfx.Message{
-				Publisher: pubID,
-				Subtopic:  subtopic,
-				Payload:   data,
+				ThingId:  thingID,
+				Subtopic: subtopic,
+				Records:  []*protomfx.Record{{Payload: data}},
 			}
 
 			err := pubsub.Publish(topic, msg)
 			assert.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s\n", tc.desc, err))
-			expectedJSON := messaging.ToJSONMessage(msg)
+			expectedJSON, err := messaging.ToJSONMessage(msg)
+			assert.Nil(t, err, fmt.Sprintf("failed to convert message: %s", err))
 
 			receivedMsg := <-msgChan
 			expectedMsg := expectedJSON.ToProtoMessage()
@@ -416,13 +421,13 @@ func TestUnsubscribe(t *testing.T) {
 }
 
 type handler struct {
-	fail      bool
-	publisher string
-	msgChan   chan protomfx.Message
+	fail    bool
+	thingID string
+	msgChan chan protomfx.Message
 }
 
 func (h handler) Handle(_ string, msg protomfx.Message) error {
-	if msg.Publisher != h.publisher {
+	if msg.ThingId != h.thingID {
 		h.msgChan <- msg
 	}
 	return nil

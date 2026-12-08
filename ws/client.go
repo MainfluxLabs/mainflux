@@ -4,6 +4,7 @@
 package ws
 
 import (
+	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/gorilla/websocket"
 )
@@ -32,9 +33,14 @@ func (c *Client) Cancel() error {
 
 // Handle handles the sending and receiving of messages via the broker
 func (c *Client) Handle(_ string, msg protomfx.Message) error {
-	// To prevent publisher from receiving its own published message
-	if msg.GetPublisher() == c.id {
+	// To prevent a thing from receiving its own published message
+	if msg.GetThingId() == c.id {
 		return nil
 	}
-	return c.conn.WriteMessage(websocket.TextMessage, msg.Payload)
+	payload, err := messaging.ToPayload(msg)
+	if err != nil {
+		return err
+	}
+
+	return c.conn.WriteMessage(websocket.TextMessage, payload)
 }

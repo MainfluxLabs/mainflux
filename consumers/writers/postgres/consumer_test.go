@@ -38,7 +38,7 @@ var (
 func TestSaveSenML(t *testing.T) {
 	repo := postgres.New(db)
 
-	pubid, err := uuid.NewV4()
+	thingID, err := uuid.NewV4()
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	now := time.Now().Unix()
@@ -64,12 +64,17 @@ func TestSaveSenML(t *testing.T) {
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 		pm := protomfx.Message{
-			Publisher:   pubid.String(),
+			ThingId:     thingID.String(),
 			Subtopic:    subtopic,
 			Protocol:    mqttProt,
-			Payload:     payload,
 			ContentType: senml.JSON,
 			Created:     now + int64(i),
+			Records: []*protomfx.Record{
+				{
+					Payload: payload,
+					Time:    now + int64(i),
+				},
+			},
 		}
 
 		err = repo.ConsumeMessage(subject, pm)
@@ -80,7 +85,7 @@ func TestSaveSenML(t *testing.T) {
 func TestSaveJSON(t *testing.T) {
 	repo := postgres.New(db)
 
-	pubid, err := uuid.NewV4()
+	thingID, err := uuid.NewV4()
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	payload := map[string]any{
@@ -97,12 +102,17 @@ func TestSaveJSON(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	pm := protomfx.Message{
-		Publisher:   pubid.String(),
+		ThingId:     thingID.String(),
 		Created:     time.Now().Unix(),
 		Subtopic:    subtopic,
 		Protocol:    mqttProt,
-		Payload:     payloadBytes,
 		ContentType: messaging.JSONContentType,
+		Records: []*protomfx.Record{
+			{
+				Payload: payloadBytes,
+				Time:    time.Now().Unix(),
+			},
+		},
 	}
 
 	err = repo.ConsumeMessage(subject, pm)

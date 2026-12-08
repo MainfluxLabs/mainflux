@@ -41,8 +41,8 @@ const (
 
 var (
 	threshold1, threshold2 = 30.0, 80.0
-	condTemp               = rules.Condition{Field: "temperature", Comparator: ">", Threshold: &threshold1}
-	condHum                = rules.Condition{Field: "humidity", Comparator: "<", Threshold: &threshold2}
+	condTemp               = rules.Condition{Type: rules.ConditionTypeThreshold, Field: "temperature", Comparator: ">", Threshold: &threshold1}
+	condHum                = rules.Condition{Type: rules.ConditionTypeThreshold, Field: "humidity", Comparator: "<", Threshold: &threshold2}
 	action                 = rules.Action{Type: rules.ActionTypeAlarm, Level: 1}
 )
 
@@ -72,7 +72,25 @@ type thingIDsRes struct {
 	ThingIDs []string `json:"thing_ids"`
 }
 
+type runRes struct {
+	ID      string `json:"id"`
+	RuleID  string `json:"rule_id"`
+	ThingID string `json:"thing_id"`
+	Status  string `json:"status"`
+}
+
+type runsPageRes struct {
+	Total  uint64   `json:"total"`
+	Offset uint64   `json:"offset"`
+	Limit  uint64   `json:"limit"`
+	Runs   []runRes `json:"runs"`
+}
+
 func newService() rules.Service {
+	return newServiceWithRepo(rulesmocks.NewRuleRepository())
+}
+
+func newServiceWithRepo(rulesRepo rules.Repository) rules.Service {
 	ths := pkgmocks.NewThingsServiceClient(
 		nil,
 		map[string]things.Thing{
@@ -84,12 +102,11 @@ func newService() rules.Service {
 			token: {ID: groupID},
 		},
 	)
-	rulesRepo := rulesmocks.NewRuleRepository()
 	pub := rulesmocks.NewPublisher()
 	idp := uuid.NewMock()
 	log := logger.NewMock()
 
-	return rules.New(rulesRepo, ths, pkgmocks.NewReadersClient(), pub, idp, log, true)
+	return rules.New(rulesRepo, ths, pub, idp, log)
 }
 
 func newHTTPServer(svc rules.Service) *httptest.Server {
@@ -145,12 +162,34 @@ func saveRules(t *testing.T, svc rules.Service, n int) []rules.Rule {
 	return saved
 }
 
+func saveRuns(t *testing.T, repo rules.Repository, ruleID string, n int) []rules.RuleRun {
+	t.Helper()
+	var runs []rules.RuleRun
+	for i := range n {
+		runs = append(runs, rules.RuleRun{
+			ID:      fmt.Sprintf("%s%012d", prefixID, i+1),
+			RuleID:  ruleID,
+			ThingID: thingID,
+			Status:  rules.RuleRunStatusSuccess,
+		})
+	}
+	saved, err := repo.SaveRuns(context.Background(), runs...)
+	require.Nil(t, err, fmt.Sprintf("unexpected error saving rule runs: %s", err))
+	return saved
+}
+
 func TestCreateRules(t *testing.T) {
 	svc := newService()
 	ts := newHTTPServer(svc)
 	defer ts.Close()
 
 	validInput := rules.Input{Type: rules.InputTypeMessage, ThingIDs: []string{thingID}}
+	alarmInput := rules.Input{Type: rules.InputTypeAlarm, ThingIDs: []string{thingID}}
+
+	savedScripts, err := svc.CreateScripts(context.Background(), token, groupID, rules.LuaScript{Name: "cond-script", Script: "return true"})
+	require.Nil(t, err)
+	scriptID := savedScripts[0].ID
+	condScript := rules.Condition{Type: rules.ConditionTypeScript, ScriptID: scriptID}
 
 	validReq := rulesReq{Rules: []rule{
 		{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condTemp}, Actions: []rules.Action{action}},
@@ -377,6 +416,61 @@ func TestCreateRules(t *testing.T) {
 			contentType: contentType,
 			body: rulesReq{Rules: []rule{
 				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condTemp}, Actions: []rules.Action{{Type: rules.ActionTypeAlarm, Level: 0}}},
+			}},
+			status: http.StatusBadRequest,
+			size:   0,
+		},
+		{
+			desc:        "create rule with valid script condition",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condScript}, Actions: []rules.Action{action}},
+			}},
+			status: http.StatusCreated,
+			size:   1,
+		},
+		{
+			desc:        "create rule with script condition missing script id",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{{Type: rules.ConditionTypeScript}}, Actions: []rules.Action{action}},
+			}},
+			status: http.StatusBadRequest,
+			size:   0,
+		},
+		{
+			desc:        "create rule with unknown condition type",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{{Type: "unknown", Field: "temperature", Comparator: ">", Threshold: &threshold1}}, Actions: []rules.Action{action}},
+			}},
+			status: http.StatusBadRequest,
+			size:   0,
+		},
+		{
+			desc:        "create rule with missing condition type",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{{Field: "temperature", Comparator: ">", Threshold: &threshold1}}, Actions: []rules.Action{action}},
+			}},
+			status: http.StatusBadRequest,
+			size:   0,
+		},
+		{
+			desc:        "create rule with script condition on alarm input",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: alarmInput, Conditions: []rules.Condition{condScript}, Actions: []rules.Action{{Type: rules.ActionTypeSMTP, ID: "notifier-1"}}},
 			}},
 			status: http.StatusBadRequest,
 			size:   0,
@@ -735,7 +829,7 @@ func TestUpdateRule(t *testing.T) {
 	updatedRule := rule{
 		Name:       "updated-rule",
 		Input:      rules.Input{Type: rules.InputTypeMessage},
-		Conditions: []rules.Condition{{Field: "temperature", Comparator: ">", Threshold: &updThreshold}},
+		Conditions: []rules.Condition{{Type: rules.ConditionTypeThreshold, Field: "temperature", Comparator: ">", Threshold: &updThreshold}},
 		Actions:    []rules.Action{action},
 	}
 
@@ -1087,6 +1181,258 @@ func TestUnassignThings(t *testing.T) {
 			client:      ts.Client(),
 			method:      http.MethodPatch,
 			url:         fmt.Sprintf("%s/rules/%s/things", ts.URL, tc.ruleID),
+			token:       tc.auth,
+			contentType: tc.contentType,
+			body:        strings.NewReader(body),
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s\n", tc.desc, err))
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d\n", tc.desc, tc.status, res.StatusCode))
+	}
+}
+
+func TestListRunsByRule(t *testing.T) {
+	repo := rulesmocks.NewRuleRepository()
+	svc := newServiceWithRepo(repo)
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	saved := saveRules(t, svc, 1)
+	ruleID := saved[0].ID
+	n := 10
+	saveRuns(t, repo, ruleID, n)
+
+	cases := []struct {
+		desc   string
+		auth   string
+		url    string
+		status int
+		size   int
+	}{
+		{
+			desc:   "list rule runs by rule",
+			auth:   token,
+			url:    fmt.Sprintf("%s/rules/%s/runs?limit=%d&offset=0", ts.URL, ruleID, n),
+			status: http.StatusOK,
+			size:   n,
+		},
+		{
+			desc:   "list last rule run by rule",
+			auth:   token,
+			url:    fmt.Sprintf("%s/rules/%s/runs?limit=%d&offset=%d", ts.URL, ruleID, n, n-1),
+			status: http.StatusOK,
+			size:   1,
+		},
+		{
+			desc:   "list rule runs with non-existing rule ID",
+			auth:   token,
+			url:    fmt.Sprintf("%s/rules/%s/runs?limit=10", ts.URL, wrongValue),
+			status: http.StatusNotFound,
+		},
+		{
+			desc:   "list rule runs with empty token",
+			auth:   emptyValue,
+			url:    fmt.Sprintf("%s/rules/%s/runs?limit=10", ts.URL, ruleID),
+			status: http.StatusUnauthorized,
+		},
+		{
+			desc:   "list rule runs with wrong token",
+			auth:   wrongValue,
+			url:    fmt.Sprintf("%s/rules/%s/runs?limit=10", ts.URL, ruleID),
+			status: http.StatusUnauthorized,
+		},
+		{
+			desc:   "list rule runs with limit exceeding max",
+			auth:   token,
+			url:    fmt.Sprintf("%s/rules/%s/runs?limit=201", ts.URL, ruleID),
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "list rule runs with invalid status",
+			auth:   token,
+			url:    fmt.Sprintf("%s/rules/%s/runs?status=%s", ts.URL, ruleID, wrongValue),
+			status: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  tc.auth,
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s\n", tc.desc, err))
+
+		var page runsPageRes
+		json.NewDecoder(res.Body).Decode(&page)
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d\n", tc.desc, tc.status, res.StatusCode))
+		if tc.status == http.StatusOK {
+			assert.Equal(t, tc.size, len(page.Runs), fmt.Sprintf("%s: expected size %d got %d\n", tc.desc, tc.size, len(page.Runs)))
+		}
+	}
+}
+
+func TestListRunsByThing(t *testing.T) {
+	repo := rulesmocks.NewRuleRepository()
+	svc := newServiceWithRepo(repo)
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	saved := saveRules(t, svc, 1)
+	n := 10
+	saveRuns(t, repo, saved[0].ID, n)
+
+	cases := []struct {
+		desc   string
+		auth   string
+		url    string
+		status int
+		size   int
+	}{
+		{
+			desc:   "list rule runs by thing",
+			auth:   token,
+			url:    fmt.Sprintf("%s/things/%s/runs?limit=%d&offset=0", ts.URL, thingID, n),
+			status: http.StatusOK,
+			size:   n,
+		},
+		{
+			desc:   "list last rule run by thing",
+			auth:   token,
+			url:    fmt.Sprintf("%s/things/%s/runs?limit=%d&offset=%d", ts.URL, thingID, n, n-1),
+			status: http.StatusOK,
+			size:   1,
+		},
+		{
+			desc:   "list rule runs with wrong thing ID",
+			auth:   token,
+			url:    fmt.Sprintf("%s/things/%s/runs?limit=10", ts.URL, wrongValue),
+			status: http.StatusForbidden,
+		},
+		{
+			desc:   "list rule runs with empty token",
+			auth:   emptyValue,
+			url:    fmt.Sprintf("%s/things/%s/runs?limit=10", ts.URL, thingID),
+			status: http.StatusUnauthorized,
+		},
+		{
+			desc:   "list rule runs with wrong token",
+			auth:   wrongValue,
+			url:    fmt.Sprintf("%s/things/%s/runs?limit=10", ts.URL, thingID),
+			status: http.StatusUnauthorized,
+		},
+		{
+			desc:   "list rule runs with limit exceeding max",
+			auth:   token,
+			url:    fmt.Sprintf("%s/things/%s/runs?limit=201", ts.URL, thingID),
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "list rule runs with invalid status",
+			auth:   token,
+			url:    fmt.Sprintf("%s/things/%s/runs?status=%s", ts.URL, thingID, wrongValue),
+			status: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  tc.auth,
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s\n", tc.desc, err))
+
+		var page runsPageRes
+		json.NewDecoder(res.Body).Decode(&page)
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d\n", tc.desc, tc.status, res.StatusCode))
+		if tc.status == http.StatusOK {
+			assert.Equal(t, tc.size, len(page.Runs), fmt.Sprintf("%s: expected size %d got %d\n", tc.desc, tc.size, len(page.Runs)))
+		}
+	}
+}
+
+func TestRemoveRuns(t *testing.T) {
+	repo := rulesmocks.NewRuleRepository()
+	svc := newServiceWithRepo(repo)
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	saved := saveRules(t, svc, 1)
+	runs := saveRuns(t, repo, saved[0].ID, 1)
+	runID := runs[0].ID
+
+	cases := []struct {
+		desc        string
+		auth        string
+		contentType string
+		ids         []string
+		status      int
+	}{
+		{
+			desc:        "remove rule runs with empty token",
+			auth:        emptyValue,
+			contentType: contentType,
+			ids:         []string{wrongValue},
+			status:      http.StatusUnauthorized,
+		},
+		{
+			desc:        "remove existing rule run",
+			auth:        token,
+			contentType: contentType,
+			ids:         []string{runID},
+			status:      http.StatusNoContent,
+		},
+		{
+			desc:        "remove removed rule run",
+			auth:        token,
+			contentType: contentType,
+			ids:         []string{runID},
+			status:      http.StatusNotFound,
+		},
+		{
+			desc:        "remove non-existing rule runs",
+			auth:        token,
+			contentType: contentType,
+			ids:         []string{wrongValue},
+			status:      http.StatusNotFound,
+		},
+		{
+			desc:        "remove rule runs with empty list",
+			auth:        token,
+			contentType: contentType,
+			ids:         []string{},
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "remove rule runs with empty ID",
+			auth:        token,
+			contentType: contentType,
+			ids:         []string{emptyValue},
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "remove rule runs without content type",
+			auth:        token,
+			contentType: emptyValue,
+			ids:         []string{wrongValue},
+			status:      http.StatusUnsupportedMediaType,
+		},
+	}
+
+	for _, tc := range cases {
+		body := toJSON(struct {
+			RunIDs []string `json:"run_ids"`
+		}{tc.ids})
+
+		req := testRequest{
+			client:      ts.Client(),
+			method:      http.MethodPatch,
+			url:         fmt.Sprintf("%s/runs", ts.URL),
 			token:       tc.auth,
 			contentType: tc.contentType,
 			body:        strings.NewReader(body),

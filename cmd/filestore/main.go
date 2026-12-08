@@ -22,6 +22,7 @@ import (
 	httpapi "github.com/MainfluxLabs/mainflux/filestore/api/http"
 	"github.com/MainfluxLabs/mainflux/filestore/events"
 	"github.com/MainfluxLabs/mainflux/filestore/postgres"
+	"github.com/MainfluxLabs/mainflux/filestore/store"
 	"github.com/MainfluxLabs/mainflux/filestore/tracing"
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/clients"
@@ -65,6 +66,15 @@ const (
 	defDBSSLKey          = ""
 	defDBSSLRootCert     = ""
 	defESURL             = "redis://localhost:6379/0"
+	defFilesPath         = "files"
+	defUploadLimitMiB    = "1024"
+	maxUploadLimitMiB    = "1024"
+	defBackend           = "local"
+	defSeaweedURL        = "http://localhost:8888"
+	defSeaweedPrefix     = "filestore"
+	defSeaweedTimeout    = "30s"
+	defSeaweedChunkMiB   = "4"
+	maxSeaweedChunkMiB   = "256"
 
 	envDBHost            = "MF_FILESTORE_DB_HOST"
 	envDBPort            = "MF_FILESTORE_DB_PORT"
@@ -81,12 +91,19 @@ const (
 	envServerKey         = "MF_FILESTORE_SERVER_KEY"
 	envJaegerURL         = "MF_JAEGER_URL"
 	envCACerts           = "MF_FILESTORE_CA_CERTS"
-	envClientTLS         = "MF_FILESTORE_TLS"
+	envClientTLS         = "MF_FILESTORE_CLIENT_TLS"
 	envThingsAuthURL     = "MF_THINGS_AUTH_GRPC_URL"
 	envThingsAuthTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
 	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL             = "MF_FILESTORE_ES_URL"
+	envSeaweedTimeout    = "MF_FILESTORE_SEAWEED_TIMEOUT"
+	envSeaweedChunkMiB   = "MF_FILESTORE_SEAWEED_CHUNK_MIB"
+	envSeaweedPrefix     = "MF_FILESTORE_SEAWEED_PREFIX"
+	envBackend           = "MF_FILESTORE_BACKEND"
+	envSeaweedURL        = "MF_FILESTORE_SEAWEED_URL"
+	envFilesPath         = "MF_FILESTORE_FILES_PATH"
+	envUploadLimitMiB    = "MF_FILESTORE_UPLOAD_LIMIT_MIB"
 )
 
 type config struct {
@@ -99,6 +116,17 @@ type config struct {
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	esURL             string
+	store             storeConfig
+	uploadLimitMiB    int
+}
+
+type storeConfig struct {
+	backend         string
+	filesPath       string
+	seaweedURL      string
+	seaweedPrefix   string
+	seaweedTimeout  time.Duration
+	seaweedChunkMiB int
 }
 
 func main() {
@@ -142,14 +170,14 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("filestore_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(thingsAuth, dbTracer, db, logger)
+	svc := newService(thingsAuth, dbTracer, db, cfg.store, logger)
 
 	g.Go(func() error {
 		return subscribeToThingsES(ctx, svc, cfg, logger)
 	})
 
 	g.Go(func() error {
-		return servershttp.Start(ctx, httpapi.MakeHandler(fileStoreTracer, svc, auth, logger), cfg.httpConfig, logger)
+		return servershttp.Start(ctx, httpapi.MakeHandler(fileStoreTracer, svc, auth, cfg.uploadLimitMiB, logger), cfg.httpConfig, logger)
 	})
 
 	g.Go(func() error {
@@ -215,6 +243,33 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
+	maxUploadLimit, _ := strconv.Atoi(maxUploadLimitMiB)
+	uploadLimitMiB, err := strconv.Atoi(mainflux.Env(envUploadLimitMiB, defUploadLimitMiB))
+	if err != nil || uploadLimitMiB <= 0 || uploadLimitMiB > maxUploadLimit {
+		log.Fatalf("Invalid %s: must be between 1 and %s", envUploadLimitMiB, maxUploadLimitMiB)
+	}
+
+	seaweedTimeout, err := time.ParseDuration(mainflux.Env(envSeaweedTimeout, defSeaweedTimeout))
+	if err != nil {
+		log.Fatalf("Invalid %s: %s", envSeaweedTimeout, err)
+	}
+
+	seaweedChunkMiB, err := strconv.Atoi(mainflux.Env(envSeaweedChunkMiB, defSeaweedChunkMiB))
+	maxSeaweedChunk, _ := strconv.Atoi(maxSeaweedChunkMiB)
+	maxChunkMiB := min(maxSeaweedChunk, uploadLimitMiB)
+	if err != nil || seaweedChunkMiB <= 0 || seaweedChunkMiB > maxChunkMiB {
+		log.Fatalf("Invalid %s: must be between 1 and %d", envSeaweedChunkMiB, maxChunkMiB)
+	}
+
+	storeConfig := storeConfig{
+		backend:         mainflux.Env(envBackend, defBackend),
+		filesPath:       mainflux.Env(envFilesPath, defFilesPath),
+		seaweedURL:      mainflux.Env(envSeaweedURL, defSeaweedURL),
+		seaweedPrefix:   mainflux.Env(envSeaweedPrefix, defSeaweedPrefix),
+		seaweedTimeout:  seaweedTimeout,
+		seaweedChunkMiB: seaweedChunkMiB,
+	}
+
 	return config{
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
@@ -225,6 +280,22 @@ func loadConfig() config {
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		esURL:             mainflux.Env(envESURL, defESURL),
+		store:             storeConfig,
+		uploadLimitMiB:    uploadLimitMiB,
+	}
+}
+
+func buildStore(cfg storeConfig, logger logger.Logger) store.FileStore {
+	switch cfg.backend {
+	case "seaweedfs":
+		fs, err := store.NewSeaweedFS(cfg.seaweedURL, cfg.seaweedPrefix, cfg.seaweedTimeout, cfg.seaweedChunkMiB)
+		if err != nil {
+			logger.Error(fmt.Sprintf("Failed to init SeaweedFS backend: %s", err))
+			os.Exit(1)
+		}
+		return fs
+	default:
+		return store.NewLocal(cfg.filesPath)
 	}
 }
 
@@ -258,12 +329,13 @@ func subscribeToThingsES(ctx context.Context, svc filestore.Service, cfg config,
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(thingsAuth domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, logger logger.Logger) filestore.Service {
+func newService(thingsAuth domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, storeCfg storeConfig, logger logger.Logger) filestore.Service {
 	thRepo := postgres.NewThingsRepository(db)
 	thRepo = tracing.ThingsRepositoryMiddleware(dbTracer, thRepo)
 	grRepo := postgres.NewGroupsRepository(db)
 	grRepo = tracing.GroupsRepositoryMiddleware(dbTracer, grRepo)
-	svc := filestore.New(thingsAuth, thRepo, grRepo)
+	fs := buildStore(storeCfg, logger)
+	svc := filestore.New(thingsAuth, thRepo, grRepo, fs, logger)
 
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(

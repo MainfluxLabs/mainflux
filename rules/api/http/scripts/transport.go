@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
@@ -22,12 +21,6 @@ import (
 	kithttp "github.com/go-kit/kit/transport/http"
 	"github.com/go-zoo/bone"
 	"github.com/opentracing/opentracing-go"
-)
-
-const (
-	statusKey = "status"
-	fromKey   = "from"
-	toKey     = "to"
 )
 
 // MakeHandler returns a HTTP handler for script API endpoints.
@@ -49,32 +42,12 @@ func MakeHandler(svc rules.Service, ac domain.AuthClient, mux *bone.Mux, tracer 
 		opts...,
 	))
 
-	mux.Get("/things/:id/scripts", kithttp.NewServer(
-		endpoint.Chain(
-			kitot.TraceServer(tracer, "list_scripts_by_thing"),
-			withIdentity,
-		)(listScriptsByThingEndpoint(svc)),
-		decodeListScriptsByThing,
-		encodeResponse,
-		opts...,
-	))
-
 	mux.Get("/groups/:id/scripts", kithttp.NewServer(
 		endpoint.Chain(
 			kitot.TraceServer(tracer, "list_scripts_by_group"),
 			withIdentity,
 		)(listScriptsByGroupEndpoint(svc)),
 		decodeListScriptsByGroup,
-		encodeResponse,
-		opts...,
-	))
-
-	mux.Get("/scripts/:id/things", kithttp.NewServer(
-		endpoint.Chain(
-			kitot.TraceServer(tracer, "list_thing_ids_by_script"),
-			withIdentity,
-		)(listThingIDsByScriptEndpoint(svc)),
-		decodeScriptReq,
 		encodeResponse,
 		opts...,
 	))
@@ -109,46 +82,6 @@ func MakeHandler(svc rules.Service, ac domain.AuthClient, mux *bone.Mux, tracer 
 		opts...,
 	))
 
-	mux.Post("/things/:id/scripts", kithttp.NewServer(
-		endpoint.Chain(
-			kitot.TraceServer(tracer, "assign_scripts"),
-			withIdentity,
-		)(assignScriptsEndpoint(svc)),
-		decodeThingScripts,
-		encodeResponse,
-		opts...,
-	))
-
-	mux.Patch("/things/:id/scripts", kithttp.NewServer(
-		endpoint.Chain(
-			kitot.TraceServer(tracer, "unassign_scripts"),
-			withIdentity,
-		)(unassignScriptsEndpoint(svc)),
-		decodeThingScripts,
-		encodeResponse,
-		opts...,
-	))
-
-	mux.Get("/things/:id/runs", kithttp.NewServer(
-		endpoint.Chain(
-			kitot.TraceServer(tracer, "list_script_runs_by_thing"),
-			withIdentity,
-		)(listScriptRunsByThingEndpoint(svc)),
-		decodeListScriptRunsByThing,
-		encodeResponse,
-		opts...,
-	))
-
-	mux.Patch("/runs", kithttp.NewServer(
-		endpoint.Chain(
-			kitot.TraceServer(tracer, "remove_script_runs"),
-			withIdentity,
-		)(removeScriptRunsEndpoint(svc)),
-		decodeRemoveScriptRuns,
-		encodeResponse,
-		opts...,
-	))
-
 	return mux
 }
 
@@ -164,29 +97,6 @@ func decodeCreateScripts(_ context.Context, r *http.Request) (any, error) {
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, errors.Wrap(errors.ErrMalformedEntity, err)
-	}
-
-	return req, nil
-}
-
-func decodeListScriptsByThing(_ context.Context, r *http.Request) (any, error) {
-	base, err := apiutil.BuildPageMetadata(r)
-	if err != nil {
-		return nil, err
-	}
-
-	name, _ := apiutil.ReadStringQuery(r, apiutil.NameKey, "")
-
-	req := listScriptsByThingReq{
-		token:   apiutil.ExtractBearerToken(r),
-		thingID: bone.GetValue(r, apiutil.IDKey),
-		pageMetadata: rules.PageMetadata{
-			Offset: base.Offset,
-			Limit:  base.Limit,
-			Order:  base.Order,
-			Dir:    base.Dir,
-			Name:   name,
-		},
 	}
 
 	return req, nil
@@ -247,89 +157,6 @@ func decodeRemoveScripts(_ context.Context, r *http.Request) (any, error) {
 	}
 
 	req := removeScriptsReq{
-		token: apiutil.ExtractBearerToken(r),
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		return nil, errors.Wrap(errors.ErrMalformedEntity, err)
-	}
-
-	return req, nil
-}
-
-func decodeThingScripts(_ context.Context, r *http.Request) (any, error) {
-	if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
-		return nil, apiutil.ErrUnsupportedContentType
-	}
-
-	req := thingScriptsReq{
-		token:   apiutil.ExtractBearerToken(r),
-		thingID: bone.GetValue(r, apiutil.IDKey),
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		return nil, errors.Wrap(errors.ErrMalformedEntity, err)
-	}
-
-	return req, nil
-}
-
-func decodeListScriptRunsByThing(_ context.Context, r *http.Request) (any, error) {
-	base, err := apiutil.BuildPageMetadata(r)
-	if err != nil {
-		return nil, err
-	}
-
-	name, err := apiutil.ReadStringQuery(r, apiutil.NameKey, "")
-	if err != nil {
-		return nil, err
-	}
-
-	status, err := apiutil.ReadStringQuery(r, statusKey, "")
-	if err != nil {
-		return nil, err
-	}
-	fromMs, err := apiutil.ReadIntQuery(r, fromKey, 0)
-	if err != nil {
-		return nil, err
-	}
-
-	toMs, err := apiutil.ReadIntQuery(r, toKey, 0)
-	if err != nil {
-		return nil, err
-	}
-
-	var from, to time.Time
-	if fromMs > 0 {
-		from = time.UnixMilli(fromMs)
-	}
-	if toMs > 0 {
-		to = time.UnixMilli(toMs)
-	}
-
-	req := listScriptRunsByThingReq{
-		token:   apiutil.ExtractBearerToken(r),
-		thingID: bone.GetValue(r, apiutil.IDKey),
-		pageMetadata: rules.PageMetadata{
-			Offset: base.Offset,
-			Limit:  base.Limit,
-			Order:  base.Order,
-			Dir:    base.Dir,
-			Name:   name,
-			Status: status,
-			From:   from,
-			To:     to,
-		},
-	}
-	return req, nil
-}
-
-func decodeRemoveScriptRuns(_ context.Context, r *http.Request) (any, error) {
-	if !strings.Contains(r.Header.Get("Content-Type"), apiutil.ContentTypeJSON) {
-		return nil, apiutil.ErrUnsupportedContentType
-	}
-
-	req := removeScriptRunsReq{
 		token: apiutil.ExtractBearerToken(r),
 	}
 
