@@ -52,8 +52,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_POSTGRES_READER_DB_SSL_CERT`      | Path to the PEM encoded certificate file                                   |                |
 | `MF_POSTGRES_READER_DB_SSL_KEY`       | Path to the PEM encoded key file                                           |                |
 | `MF_POSTGRES_READER_DB_SSL_ROOT_CERT` | Path to the PEM encoded root certificate file                              |                |
-| `MF_THINGS_GRPC_URL`                  | Things service Auth gRPC URL                                               | localhost:8183 |
-| `MF_THINGS_GRPC_TIMEOUT`              | Things service Auth gRPC request timeout in seconds                        | 1s             |
+| `MF_THINGS_GRPC_URL`                  | Things service gRPC URL                                                    | localhost:8183 |
+| `MF_THINGS_GRPC_TIMEOUT`              | Things service gRPC request timeout in seconds                             | 1s             |
 | `MF_AUTH_GRPC_URL`                    | Auth service gRPC URL                                                      | localhost:8181 |
 | `MF_AUTH_GRPC_TIMEOUT`                | Auth service gRPC request timeout                                          | 1s             |
 | `MF_JAEGER_URL`                       | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                |
@@ -89,7 +89,7 @@ MF_POSTGRES_READER_DB_PORT=[Database host port] \
 MF_POSTGRES_READER_DB_USER=[Database user] \
 MF_POSTGRES_READER_DB_PASS=[Database password] \
 MF_POSTGRES_READER_DB=[Database name] \
-MF_THINGS_GRPC_URL=[Things service Auth gRPC URL] \
+MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 $GOBIN/mainfluxlabs-postgres-reader
 ```
 

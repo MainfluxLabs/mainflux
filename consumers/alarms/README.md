@@ -43,8 +43,8 @@ default values.
 | `MF_ALARMS_CA_CERTS`          | Path to trusted CAs in PEM format                                          |                          |
 | `MF_ALARMS_SERVER_CERT`       | Path to server certificate in PEM format                                   |                          |
 | `MF_ALARMS_SERVER_KEY`        | Path to server key in PEM format                                           |                          |
-| `MF_THINGS_GRPC_URL`          | Things service Auth gRPC URL                                               | localhost:8183           |
-| `MF_THINGS_GRPC_TIMEOUT`      | Things service Auth gRPC request timeout in seconds                        | 1s                       |
+| `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183           |
+| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout in seconds                             | 1s                       |
 | `MF_ALARMS_ES_URL`            | Event store URL                                                            | redis://localhost:6379/0 |
 | `MF_ALARMS_EVENT_CONSUMER`    | Event store consumer name                                                  | alarms                   |
 
@@ -75,8 +75,8 @@ MF_ALARMS_DB_PORT=[Database host port] \
 MF_ALARMS_DB_USER=[Database user] \
 MF_ALARMS_DB_PASS=[Database password] \
 MF_ALARMS_DB=[Alarms database name] \
-MF_THINGS_GRPC_URL=[Things service Auth gRPC URL] \
-MF_THINGS_GRPC_TIMEOUT=[Things service Auth gRPC request timeout] \
+MF_THINGS_GRPC_URL=[Things service gRPC URL] \
+MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 $GOBIN/mainfluxlabs-alarms
 ```
 
