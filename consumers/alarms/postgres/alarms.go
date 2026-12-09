@@ -113,7 +113,7 @@ func (ar *alarmRepository) RetrieveByThing(ctx context.Context, thingID string, 
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	sq, subtopic := dbutil.GetLikeQuery("subtopic", pm.Subtopic)
-	whereClause := dbutil.BuildWhereClause("thing_id = :thing_id", levelQuery(pm.Level), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
+	whereClause := dbutil.BuildWhereClause("thing_id = :thing_id", levelsQuery(pm.Levels), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
 
 	q := fmt.Sprintf(`SELECT id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created
 	                  FROM alarms %s ORDER BY %s %s;`, whereClause, oq, olq)
@@ -123,7 +123,7 @@ func (ar *alarmRepository) RetrieveByThing(ctx context.Context, thingID string, 
 		"thing_id": thingID,
 		"limit":    pm.Limit,
 		"offset":   pm.Offset,
-		"level":    pm.Level,
+		"levels":   pm.Levels,
 		"status":   pm.Status,
 		"protocol": pm.Protocol,
 		"subtopic": subtopic,
@@ -143,7 +143,7 @@ func (ar *alarmRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	sq, subtopic := dbutil.GetLikeQuery("subtopic", pm.Subtopic)
-	whereClause := dbutil.BuildWhereClause("group_id = :group_id", levelQuery(pm.Level), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
+	whereClause := dbutil.BuildWhereClause("group_id = :group_id", levelsQuery(pm.Levels), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
 
 	q := fmt.Sprintf(`SELECT id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created
 	                  FROM alarms %s ORDER BY %s %s;`, whereClause, oq, olq)
@@ -153,7 +153,7 @@ func (ar *alarmRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 		"group_id": groupID,
 		"limit":    pm.Limit,
 		"offset":   pm.Offset,
-		"level":    pm.Level,
+		"levels":   pm.Levels,
 		"status":   pm.Status,
 		"protocol": pm.Protocol,
 		"subtopic": subtopic,
@@ -173,7 +173,7 @@ func (ar *alarmRepository) RetrieveByGroups(ctx context.Context, groupIDs []stri
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	sq, subtopic := dbutil.GetLikeQuery("subtopic", pm.Subtopic)
-	whereClause := dbutil.BuildWhereClause(dbutil.GetGroupIDsQuery(groupIDs), levelQuery(pm.Level), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
+	whereClause := dbutil.BuildWhereClause(dbutil.GetGroupIDsQuery(groupIDs), levelsQuery(pm.Levels), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
 
 	query := fmt.Sprintf(`SELECT id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created FROM alarms %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM alarms %s;`, whereClause)
@@ -182,7 +182,7 @@ func (ar *alarmRepository) RetrieveByGroups(ctx context.Context, groupIDs []stri
 		"limit":     pm.Limit,
 		"offset":    pm.Offset,
 		"group_ids": groupIDs,
-		"level":     pm.Level,
+		"levels":    pm.Levels,
 		"status":    pm.Status,
 		"protocol":  pm.Protocol,
 		"subtopic":  subtopic,
@@ -364,11 +364,11 @@ func toAlarm(dbAlarm dbAlarm) (alarms.Alarm, error) {
 	}, nil
 }
 
-func levelQuery(level int32) string {
-	if level == 0 {
+func levelsQuery(levels []int32) string {
+	if len(levels) == 0 {
 		return ""
 	}
-	return "level = :level"
+	return "level = ANY(:levels)"
 }
 
 func statusQuery(status string) string {

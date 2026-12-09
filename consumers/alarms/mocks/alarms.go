@@ -2,6 +2,7 @@ package mocks
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/MainfluxLabs/mainflux/consumers/alarms"
@@ -99,7 +100,7 @@ func (arm *alarmRepositoryMock) retrieve(als []alarms.Alarm, pm alarms.PageMetad
 	last := first + pm.Limit
 
 	for _, a := range als {
-		if pm.Level != 0 && a.Level != pm.Level {
+		if len(pm.Levels) > 0 && !slices.Contains(pm.Levels, a.Level) {
 			continue
 		}
 		if pm.Status != "" && a.Status != pm.Status {

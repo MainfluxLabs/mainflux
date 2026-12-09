@@ -15,17 +15,17 @@ import (
 
 // PageMetadata contains page metadata that helps navigation.
 type PageMetadata struct {
-	Total    uint64 `json:"total,omitempty"`
-	Offset   uint64 `json:"offset,omitempty"`
-	Limit    uint64 `json:"limit,omitempty"`
-	Order    string `json:"order,omitempty"`
-	Dir      string `json:"dir,omitempty"`
-	Level    int32  `json:"level,omitempty"`
-	Status   string `json:"status,omitempty"`
-	Protocol string `json:"protocol,omitempty"`
-	Subtopic string `json:"subtopic,omitempty"`
-	From     int64  `json:"from,omitempty"`
-	To       int64  `json:"to,omitempty"`
+	Total    uint64  `json:"total,omitempty"`
+	Offset   uint64  `json:"offset,omitempty"`
+	Limit    uint64  `json:"limit,omitempty"`
+	Order    string  `json:"order,omitempty"`
+	Dir      string  `json:"dir,omitempty"`
+	Levels   []int32 `json:"levels,omitempty"`
+	Status   string  `json:"status,omitempty"`
+	Protocol string  `json:"protocol,omitempty"`
+	Subtopic string  `json:"subtopic,omitempty"`
+	From     int64   `json:"from,omitempty"`
+	To       int64   `json:"to,omitempty"`
 }
 
 // Service specifies an API that must be fullfiled by the domain service
