@@ -25,6 +25,7 @@ func main() {
 		UsersURL:        fmt.Sprintf("%s/svcusers", defURL),
 		WebhooksURL:     fmt.Sprintf("%s/svcwebhooks", defURL),
 		ReaderURL:       fmt.Sprintf("%s/reader", defURL),
+		RulesURL:        fmt.Sprintf("%s/svcrules", defURL),
 		HTTPAdapterURL:  fmt.Sprintf("%s/http", defURL),
 		CertsURL:        defURL,
 		MsgContentType:  sdk.ContentType(msgContentType),
@@ -49,6 +50,9 @@ func main() {
 				}
 				if !flags.Changed("webhooks-url") {
 					sdkConf.WebhooksURL = rootURL + "/svcwebhooks"
+				}
+				if !flags.Changed("rules-url") {
+					sdkConf.RulesURL = rootURL + "/svcrules"
 				}
 				if !flags.Changed("http-url") {
 					sdkConf.HTTPAdapterURL = rootURL + "/http"
@@ -145,6 +149,13 @@ func main() {
 		"w",
 		sdkConf.WebhooksURL,
 		"Webhooks service URL",
+	)
+
+	rootCmd.PersistentFlags().StringVar(
+		&sdkConf.RulesURL,
+		"rules-url",
+		sdkConf.RulesURL,
+		"Rules service URL",
 	)
 
 	rootCmd.PersistentFlags().StringVarP(

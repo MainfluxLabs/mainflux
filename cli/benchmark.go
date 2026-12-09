@@ -11,7 +11,10 @@ import (
 	"fmt"
 	"maps"
 	mathrand "math/rand"
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,29 +22,58 @@ import (
 	"sync/atomic"
 	"time"
 
+	coapapi "github.com/MainfluxLabs/mainflux/coap/api"
+	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	mfxsdk "github.com/MainfluxLabs/mainflux/pkg/sdk/go"
+	mqtt "github.com/eclipse/paho.mqtt.golang"
+	piondtls "github.com/pion/dtls/v3"
+	coapdtls "github.com/plgd-dev/go-coap/v3/dtls"
+	"github.com/plgd-dev/go-coap/v3/message"
+	"github.com/plgd-dev/go-coap/v3/message/codes"
+	coapudp "github.com/plgd-dev/go-coap/v3/udp"
+	coapclient "github.com/plgd-dev/go-coap/v3/udp/client"
 	"github.com/spf13/cobra"
 	"golang.org/x/time/rate"
 )
 
 var (
-	errInvalidOrgs         = errors.New("orgs must be at least 1")
-	errInvalidGroups       = errors.New("groups must be at least 1")
-	errInvalidThings       = errors.New("things must be at least 1")
-	errInvalidBackfillDays = errors.New("backfill days must be at least 1")
-	errInvalidBatch        = errors.New("batch must be at least 1")
-	errMTLSRequiresHTTPS   = errors.New("mtls requires an https HTTP adapter URL")
+	errInvalidOrgs          = errors.New("orgs must be at least 1")
+	errInvalidGroups        = errors.New("groups must be at least 1")
+	errInvalidThings        = errors.New("things must be at least 1")
+	errInvalidBackfillDays  = errors.New("backfill days must be at least 1")
+	errInvalidBatch         = errors.New("batch must be at least 1")
+	errMTLSRequiresHTTPS    = errors.New("mtls requires an https HTTP adapter URL")
+	errInvalidRules         = errors.New("rules must be between 0 and 100")
+	errInvalidScripts       = errors.New("scripts must be between 0 and 100")
+	errInvalidMQTT          = errors.New("mqtt must be between 0 and 100")
+	errInvalidWS            = errors.New("ws must be between 0 and 100")
+	errInvalidCoAP          = errors.New("coap must be between 0 and 100")
+	errInvalidProtocols     = errors.New("mqtt, ws and coap must not exceed 100 in total")
+	errInvalidWebhookURL    = errors.New("webhook URL must be an absolute HTTP URL")
+	errInvalidRulesPerThing = fmt.Errorf("rules per thing must be between 1 and %d",
+		len(benchRuleTemplates))
 )
 
 var (
-	benchOrgs         int
-	benchGroups       int
-	benchThings       int
-	benchMessages     int64
-	benchBackfillDays int
-	benchBatch        int
-	benchRate         int
-	benchMTLS         bool
+	benchOrgs          int
+	benchGroups        int
+	benchThings        int
+	benchMessages      int64
+	benchBackfillDays  int
+	benchBatch         int
+	benchRate          int
+	benchMTLS          bool
+	benchRules         int
+	benchRulesPerThing int
+	benchScripts       int
+	benchMQTT          int
+	benchMQTTURL       string
+	benchWS            int
+	benchWSURL         string
+	benchCoAP          int
+	benchCoAPURL       string
+	benchWebhookURL    string
 )
 
 // ECDSA P-256 keys are issued because the certs service generates them faster than RSA keys.
@@ -49,6 +81,21 @@ const (
 	benchCertKeyType = "ecdsa"
 	benchCertKeyBits = 256
 	benchCertTTL     = "8760h"
+)
+
+const (
+	benchTimeout      = 30 * time.Second
+	benchDrainTimeout = 5 * time.Second
+	benchMQTTQoS      = 1
+	benchWSPath       = "/mqtt"
+	benchSubtopic     = "telemetry"
+	// benchSentField carries the send time because the message timestamps are backfilled.
+	benchSentField = "sent_ns"
+)
+
+const (
+	benchRuleScript    = "return mfx.message.payload.co2 > 1400"
+	benchMaxAlarmLevel = 5
 )
 
 // benchVariant pairs a JSON timestamp field with the transformer time format
@@ -90,15 +137,53 @@ var benchVariants = []benchVariant{
 	},
 }
 
+// benchPorts holds the default adapter port of every scheme that does not share the HTTP port.
+var benchPorts = map[string]string{"tcp": "1883", "ssl": "8883", "coap": "5683", "coaps": "5684"}
+
+// benchSentPattern matches the send time that every message carries.
+var benchSentPattern = regexp.MustCompile(`"` + benchSentField + `":(\d+)`)
+
 // benchThingTypes cycles through the valid thing types for provisioned devices.
 var benchThingTypes = []string{"device", "sensor", "actuator", "controller", "gateway"}
 
-// benchPublisher holds the credentials and message format for one device.
+// benchRuleTemplate holds the conditions of a threshold rule and the operator that joins them.
+type benchRuleTemplate struct {
+	operator   string
+	conditions []domain.Condition
+}
+
+// benchRuleTemplates lists the threshold rules from which every selected thing draws its rules.
+var benchRuleTemplates = []benchRuleTemplate{
+	{
+		conditions: []domain.Condition{benchThreshold("temperature", ">", 30)},
+	},
+	{
+		operator: "AND",
+		conditions: []domain.Condition{
+			benchThreshold("battery", "<", 10),
+			benchThreshold("rssi", "<", -90),
+		},
+	},
+	{
+		operator: "OR",
+		conditions: []domain.Condition{
+			benchThreshold("temperature", ">", 33),
+			benchThreshold("battery", "<", 5),
+		},
+	},
+}
+
+// benchPublisher holds the credentials, protocol and message format for one device.
 type benchPublisher struct {
 	thingID  string
-	keyType  string
+	groupID  string
+	external bool
 	keyValue string
-	variant  int
+	// internalKey is the key from which the DTLS pre-shared key is derived.
+	internalKey  string
+	variant      int
+	subtopicPath string
+	protocol     benchProto
 	// cert authenticates the device over mutual TLS instead of the Authorization header.
 	cert *tls.Certificate
 }
@@ -107,10 +192,10 @@ type benchPublisher struct {
 func NewBenchmarkCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "benchmark <username> <password>",
-		Short: "Provision entities and run an HTTP JSON message load benchmark",
-		Long: `Provisions orgs, groups, profiles with transformers, and things, then
-publishes backfilled JSON messages over the HTTP adapter until the configured
-number of messages is sent.`,
+		Short: "Provision entities and run a multi-protocol JSON message load benchmark",
+		Long: `Provisions orgs, groups, profiles with transformers, things, rules and webhooks,
+then publishes backfilled JSON messages over HTTP, MQTT, MQTT over WebSocket and CoAP
+until the configured number of messages is sent.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			if len(args) != 2 {
 				logUsage(cmd.Use)
@@ -131,13 +216,26 @@ number of messages is sent.`,
 				return
 			}
 
-			publishers, err := benchProvision(token)
+			runID := strings.ToLower(rand.Text()[:6])
+			publishers, err := benchProvision(runID, token)
 			if err != nil {
 				logError(err)
 				return
 			}
 			fmt.Printf("provisioned %d things across %d orgs and %d groups\n",
 				len(publishers), benchOrgs, benchOrgs*benchGroups)
+
+			rules, err := benchCreateRules(runID, publishers, token)
+			if err != nil {
+				logError(err)
+				return
+			}
+			webhooks, err := benchCreateWebhooks(runID, publishers, token)
+			if err != nil {
+				logError(err)
+				return
+			}
+			fmt.Printf("created %d rules and %d webhooks\n", rules, webhooks)
 
 			benchRun(publishers)
 		},
@@ -150,11 +248,31 @@ number of messages is sent.`,
 	flags.Int64Var(&benchMessages, "messages", 10000, "Number of messages to send")
 	flags.IntVar(&benchBackfillDays, "backfill-days", 30,
 		"Spread message timestamps over the last N days")
-	flags.IntVar(&benchBatch, "batch", 100, "Maximum number of messages per HTTP request")
+	flags.IntVar(&benchBatch, "batch", 100, "Maximum number of messages per request")
 	flags.IntVar(&benchRate, "rate", 0,
 		"Approximate maximum messages per second (0 disables the limit)")
 	flags.BoolVar(&benchMTLS, "mtls", false,
 		"Authenticate a random half of the things with client certificates over mutual TLS")
+	flags.IntVar(&benchRules, "rules", 70,
+		"Percentage of things that are assigned rules with an alarm action")
+	flags.IntVar(&benchRulesPerThing, "rules-per-thing", 1,
+		"Number of rules with distinct conditions per selected thing")
+	flags.IntVar(&benchScripts, "scripts", 10,
+		"Percentage of selected things whose first rule has a Lua script condition")
+	flags.IntVar(&benchMQTT, "mqtt", 25,
+		"Percentage of things that publish over MQTT instead of HTTP")
+	flags.StringVar(&benchMQTTURL, "mqtt-url", "",
+		"MQTT broker URL (derived from the HTTP adapter URL when empty)")
+	flags.IntVar(&benchWS, "ws", 25,
+		"Percentage of things that publish over MQTT over WebSocket instead of HTTP")
+	flags.StringVar(&benchWSURL, "ws-url", "",
+		"MQTT over WebSocket URL (derived from the HTTP adapter URL when empty)")
+	flags.IntVar(&benchCoAP, "coap", 25,
+		"Percentage of things that publish over CoAP instead of HTTP")
+	flags.StringVar(&benchCoAPURL, "coap-url", "",
+		"CoAP adapter URL (derived from the HTTP adapter URL when empty)")
+	flags.StringVar(&benchWebhookURL, "webhook-url", "",
+		"URL that receives the messages of every thing (disabled when empty)")
 
 	return cmd
 }
@@ -175,21 +293,42 @@ func validateBenchFlags() error {
 		return errInvalidBatch
 	case benchMTLS && !strings.HasPrefix(HTTPAdapterURL, "https://"):
 		return errMTLSRequiresHTTPS
+	case benchRules < 0 || benchRules > 100:
+		return errInvalidRules
+	case benchRulesPerThing < 1 || benchRulesPerThing > len(benchRuleTemplates):
+		return errInvalidRulesPerThing
+	case benchScripts < 0 || benchScripts > 100:
+		return errInvalidScripts
+	case benchMQTT < 0 || benchMQTT > 100:
+		return errInvalidMQTT
+	case benchWS < 0 || benchWS > 100:
+		return errInvalidWS
+	case benchCoAP < 0 || benchCoAP > 100:
+		return errInvalidCoAP
+	case benchMQTT+benchWS+benchCoAP > 100:
+		return errInvalidProtocols
+	case benchWebhookURL != "" && !benchIsHTTPURL(benchWebhookURL):
+		return errInvalidWebhookURL
 	default:
 		return nil
 	}
 }
 
+// benchIsHTTPURL reports whether s is an absolute HTTP or HTTPS URL.
+func benchIsHTTPURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
 // benchProvision creates the orgs, groups, transformer profiles and things,
 // and returns one publisher per thing.
-func benchProvision(token string) ([]benchPublisher, error) {
+func benchProvision(runID, token string) ([]benchPublisher, error) {
 	type slot struct {
+		groupID   string
 		profileID string
 		variant   int
 	}
 	var slots []slot
-
-	runID := strings.ToLower(rand.Text()[:6])
 
 	groupIdx := 0
 	for o := 0; o < benchOrgs; o++ {
@@ -216,6 +355,7 @@ func benchProvision(token string) ([]benchPublisher, error) {
 			}
 
 			slots = append(slots, slot{
+				groupID:   groupID,
 				profileID: profileID,
 				variant:   variant,
 			})
@@ -241,8 +381,12 @@ func benchProvision(token string) ([]benchPublisher, error) {
 		}
 
 		p := benchPublisher{
-			thingID: thingID,
-			variant: s.variant,
+			thingID:      thingID,
+			groupID:      s.groupID,
+			keyValue:     thing.Key,
+			internalKey:  thing.Key,
+			variant:      s.variant,
+			subtopicPath: benchSubtopicPath(i),
 		}
 		// Odd indexes use an external key so that half of the things, rounded down, use one.
 		if i%2 == 1 {
@@ -250,11 +394,8 @@ func benchProvision(token string) ([]benchPublisher, error) {
 			if err := sdk.UpdateExternalThingKey(extKey, thingID, token); err != nil {
 				return nil, fmt.Errorf("set external key: %w", err)
 			}
-			p.keyType = "External "
+			p.external = true
 			p.keyValue = extKey
-		} else {
-			p.keyType = "Thing "
-			p.keyValue = thing.Key
 		}
 		publishers = append(publishers, p)
 	}
@@ -268,8 +409,131 @@ func benchProvision(token string) ([]benchPublisher, error) {
 			publishers[i].cert = &cert
 		}
 	}
+	benchAssignProtocols(publishers)
 
 	return publishers, nil
+}
+
+// benchSubtopicPath returns an empty, a shared or a per-thing subtopic path in turn.
+func benchSubtopicPath(i int) string {
+	switch i % 3 {
+	case 1:
+		return "/" + benchSubtopic
+	case 2:
+		return fmt.Sprintf("/%s/%d", benchSubtopic, i)
+	default:
+		return ""
+	}
+}
+
+// benchAssignProtocols assigns the protocol shares to random things without certificates.
+func benchAssignProtocols(publishers []benchPublisher) {
+	var candidates []int
+	for _, i := range mathrand.Perm(len(publishers)) {
+		if publishers[i].cert == nil {
+			candidates = append(candidates, i)
+		}
+	}
+
+	shares := [benchProtoCount]int{
+		benchProtoMQTT: benchMQTT,
+		benchProtoWS:   benchWS,
+		benchProtoCoAP: benchCoAP,
+	}
+	eligible := len(candidates)
+	for proto := benchProtoMQTT; proto < benchProtoCount; proto++ {
+		n := eligible * shares[proto] / 100
+		for _, i := range candidates[:n] {
+			publishers[i].protocol = proto
+		}
+		candidates = candidates[n:]
+	}
+}
+
+// benchCreateRules creates alarm rules with distinct conditions for a random selection of things.
+func benchCreateRules(runID string, publishers []benchPublisher, token string) (int, error) {
+	// A rule references only things of its own group.
+	byGroup := map[string][]int{}
+	for _, i := range mathrand.Perm(len(publishers))[:len(publishers)*benchRules/100] {
+		byGroup[publishers[i].groupID] = append(byGroup[publishers[i].groupID], i)
+	}
+
+	created := 0
+	for groupID, indexes := range byGroup {
+		var scriptID string
+		if benchScripts > 0 {
+			scripts, err := sdk.CreateScripts([]mfxsdk.Script{{
+				Name:   fmt.Sprintf("bench-%s-script", runID),
+				Script: benchRuleScript,
+			}}, groupID, token)
+			if err != nil {
+				return 0, fmt.Errorf("create script: %w", err)
+			}
+			scriptID = scripts[0].ID
+		}
+
+		var rules []mfxsdk.Rule
+		for _, i := range indexes {
+			for k, t := range mathrand.Perm(len(benchRuleTemplates))[:benchRulesPerThing] {
+				rule := mfxsdk.Rule{
+					Name: fmt.Sprintf("bench-%s-rule-%03d-%d", runID, i, k),
+					Input: mfxsdk.RuleInput{
+						Type:     "message",
+						ThingIDs: []string{publishers[i].thingID},
+					},
+					Conditions: benchRuleTemplates[t].conditions,
+					Operator:   benchRuleTemplates[t].operator,
+					Actions: []mfxsdk.RuleAction{{
+						Type:  "alarm",
+						Level: int32(1 + len(rules)%benchMaxAlarmLevel),
+					}},
+				}
+
+				// Only the first rule of a thing may use the script, so that its rules differ.
+				if k == 0 && mathrand.Intn(100) < benchScripts {
+					rule.Conditions = []domain.Condition{{Type: "script", ScriptID: scriptID}}
+					rule.Operator = ""
+				}
+				rules = append(rules, rule)
+			}
+		}
+
+		if _, err := sdk.CreateRules(rules, groupID, token); err != nil {
+			return 0, fmt.Errorf("create rules: %w", err)
+		}
+		created += len(rules)
+	}
+
+	return created, nil
+}
+
+// benchThreshold returns a threshold condition on the field.
+func benchThreshold(field, comparator string, threshold float64) domain.Condition {
+	return domain.Condition{
+		Type:       "threshold",
+		Field:      field,
+		Comparator: comparator,
+		Threshold:  &threshold,
+	}
+}
+
+// benchCreateWebhooks creates one webhook per thing and returns the number of created webhooks.
+func benchCreateWebhooks(runID string, publishers []benchPublisher, token string) (int, error) {
+	if benchWebhookURL == "" {
+		return 0, nil
+	}
+
+	for i, p := range publishers {
+		wh := mfxsdk.Webhook{
+			Name: fmt.Sprintf("bench-%s-webhook-%03d", runID, i),
+			Url:  benchWebhookURL,
+		}
+		if _, err := sdk.CreateWebhooks([]mfxsdk.Webhook{wh}, p.thingID, token); err != nil {
+			return 0, fmt.Errorf("create webhook: %w", err)
+		}
+	}
+
+	return len(publishers), nil
 }
 
 // benchIssueCert issues a client certificate for the thing through the certs service.
@@ -292,8 +556,10 @@ func benchIssueCert(thingID, token string) (tls.Certificate, error) {
 func benchProfileConfig(variant int) map[string]any {
 	v := benchVariants[variant]
 	return map[string]any{
-		"content_type":  "application/json",
-		"write_enabled": true,
+		"content_type":    "application/json",
+		"write_enabled":   true,
+		"rule_enabled":    benchRules > 0,
+		"webhook_enabled": benchWebhookURL != "",
 		"transformer": map[string]any{
 			"time_field":    v.timeField,
 			"time_format":   v.timeFormat,
@@ -302,19 +568,19 @@ func benchProfileConfig(variant int) map[string]any {
 	}
 }
 
-// benchRun floods the HTTP adapter with backfilled JSON messages until the
+// benchRun floods the protocol adapters with backfilled JSON messages until the
 // configured number of messages is sent.
 func benchRun(publishers []benchPublisher) {
 	backfill := time.Duration(benchBackfillDays) * 24 * time.Hour
 
-	var claimed int64
-	var stats [benchAuthCount]benchStats
+	var stats [benchProtoCount]benchStats
 	var total benchStats
 	for _, p := range publishers {
-		stats[p.auth()].devices++
+		stats[p.protocol].devices++
 	}
 	total.devices = len(publishers)
 	failures := benchFailures{counts: map[string]int64{}}
+	var latencies benchLatencies
 
 	start := time.Now()
 
@@ -349,18 +615,25 @@ func benchRun(publishers []benchPublisher) {
 		go func(seed int64) {
 			defer wg.Done()
 			rng := mathrand.New(mathrand.NewSource(seed))
-			client := benchClient(p)
-			st := &stats[p.auth()]
-			for {
+			send, closeSender := benchSender(p, &latencies)
+			defer closeSender()
+			st := &stats[p.protocol]
+
+			// An equal share at a fixed interval makes every history cover the backfill window.
+			quota := benchMessages / int64(len(publishers))
+			if int64(i) < benchMessages%int64(len(publishers)) {
+				quota++
+			}
+			if quota == 0 {
+				return
+			}
+			interval := backfill / time.Duration(quota)
+			ts := start.Add(-backfill + interval)
+
+			for left := quota; left > 0; {
 				// Requests carry a random number of messages so that both single object
 				// and JSON array payloads are exercised.
-				size := int64(1 + rng.Intn(benchBatch))
-				// Each batch is claimed before it is sent so that exactly benchMessages are sent.
-				first := atomic.AddInt64(&claimed, size) - size
-				if first >= benchMessages {
-					return
-				}
-				n := min(size, benchMessages-first)
+				n := min(int64(1+rng.Intn(benchBatch)), left)
 
 				if limiter != nil {
 					// WaitN fails only when n exceeds the burst, which equals benchBatch.
@@ -368,10 +641,12 @@ func benchRun(publishers []benchPublisher) {
 						return
 					}
 				}
-				body := benchBatchBody(p.variant, int(n), backfill, rng)
+				body := benchBatchBody(p.variant, int(n), ts, interval, rng)
+				ts = ts.Add(time.Duration(n) * interval)
+				left -= n
 
 				bytes := int64(len(body))
-				cause := benchPublish(client, p, body)
+				cause := send(body)
 				st.record(n, bytes, cause)
 				total.record(n, bytes, cause)
 				if cause != "" {
@@ -384,20 +659,19 @@ func benchRun(publishers []benchPublisher) {
 	wg.Wait()
 	close(done)
 
-	benchReport(&stats, &total, &failures, time.Since(start))
+	benchReport(&stats, &total, &failures, &latencies, time.Since(start))
 }
 
-// benchReport prints the provisioning summary, the counters per authentication type and the
-// failed requests per cause.
-func benchReport(stats *[benchAuthCount]benchStats, total *benchStats, failures *benchFailures,
-	elapsed time.Duration) {
+// benchReport prints the provisioning summary, the counters per protocol, the failed requests per
+// cause and the delivery latency.
+func benchReport(stats *[benchProtoCount]benchStats, total *benchStats, failures *benchFailures, latencies *benchLatencies, elapsed time.Duration) {
 	line := strings.Repeat("─", 62)
 	rule := "  " + strings.Repeat("─", 60)
 	header := "  %-14s %8s %10s %12s %12s\n"
 	row := "  %-14s %8d %10d %12d %12d\n"
 
 	fmt.Printf("\n%s\n", line)
-	fmt.Println("  Mainflux HTTP Benchmark — Results")
+	fmt.Println("  Mainflux Benchmark — Results")
 	fmt.Println(line)
 	fmt.Printf("  orgs / groups / devices     %d / %d / %d\n",
 		benchOrgs, benchOrgs*benchGroups, total.devices)
@@ -406,13 +680,13 @@ func benchReport(stats *[benchAuthCount]benchStats, total *benchStats, failures 
 	fmt.Printf("  max batch                   %d messages per request\n", benchBatch)
 	fmt.Println(rule)
 
-	fmt.Printf(header, "auth", "devices", "requests", "msgs sent", "msgs failed")
-	for a := range stats {
-		s := &stats[a]
+	fmt.Printf(header, "protocol", "devices", "requests", "msgs sent", "msgs failed")
+	for i := range stats {
+		s := &stats[i]
 		if s.devices == 0 {
 			continue
 		}
-		fmt.Printf(row, benchAuthNames[a], s.devices, s.requests.Load(), s.sent.Load(),
+		fmt.Printf(row, benchProtoNames[i], s.devices, s.requests.Load(), s.sent.Load(),
 			s.failed.Load())
 	}
 	fmt.Printf(row, "total", total.devices, total.requests.Load(), total.sent.Load(),
@@ -429,6 +703,15 @@ func benchReport(stats *[benchAuthCount]benchStats, total *benchStats, failures 
 	}
 	fmt.Println(rule)
 
+	if samples := latencies.sorted(); len(samples) > 0 {
+		pct := func(p int) time.Duration {
+			return samples[(len(samples)-1)*p/100].Round(time.Microsecond)
+		}
+		fmt.Printf("  delivered MQTT requests     %d\n", len(samples))
+		fmt.Printf("  latency p50 / p95 / p99     %s / %s / %s\n", pct(50), pct(95), pct(99))
+		fmt.Println(rule)
+	}
+
 	secs := elapsed.Seconds()
 	fmt.Printf("  data sent                   %.2f MB\n", float64(total.bytes.Load())/1e6)
 	fmt.Printf("  duration                    %s\n", elapsed.Round(time.Millisecond))
@@ -437,29 +720,18 @@ func benchReport(stats *[benchAuthCount]benchStats, total *benchStats, failures 
 	fmt.Println(line)
 }
 
-// benchAuth identifies how a device authenticates its requests.
-type benchAuth int
+// benchProto identifies the protocol over which a device publishes.
+type benchProto int
 
 const (
-	benchAuthThing benchAuth = iota
-	benchAuthExternal
-	benchAuthMTLS
-	benchAuthCount
+	benchProtoHTTP benchProto = iota
+	benchProtoMQTT
+	benchProtoWS
+	benchProtoCoAP
+	benchProtoCount
 )
 
-var benchAuthNames = [benchAuthCount]string{"thing key", "external key", "mTLS"}
-
-// auth returns how the publisher authenticates its requests.
-func (p benchPublisher) auth() benchAuth {
-	switch {
-	case p.cert != nil:
-		return benchAuthMTLS
-	case p.keyType == "External ":
-		return benchAuthExternal
-	default:
-		return benchAuthThing
-	}
-}
+var benchProtoNames = [benchProtoCount]string{"HTTP", "MQTT", "MQTT over WS", "CoAP"}
 
 // benchStats holds the live counters of a set of devices.
 type benchStats struct {
@@ -493,6 +765,41 @@ func (bf *benchFailures) add(cause string) {
 	bf.counts[cause]++
 }
 
+// benchLatencies holds the delivery latency of every received MQTT request.
+type benchLatencies struct {
+	mu      sync.Mutex
+	samples []time.Duration
+}
+
+func (bl *benchLatencies) add(d time.Duration) {
+	bl.mu.Lock()
+	defer bl.mu.Unlock()
+	bl.samples = append(bl.samples, d)
+}
+
+func (bl *benchLatencies) sorted() []time.Duration {
+	bl.mu.Lock()
+	defer bl.mu.Unlock()
+	slices.Sort(bl.samples)
+	return bl.samples
+}
+
+// benchSender returns the publish and close functions of the publisher's protocol.
+func benchSender(p benchPublisher, latencies *benchLatencies) (func(string) string, func()) {
+	switch p.protocol {
+	case benchProtoMQTT:
+		return benchMQTTSender(p, benchURL(benchMQTTURL, "tcp", "ssl", ""), latencies)
+	case benchProtoWS:
+		return benchMQTTSender(p, benchURL(benchWSURL, "ws", "wss", benchWSPath), latencies)
+	case benchProtoCoAP:
+		return benchCoAPSender(p)
+	default:
+		client := benchClient(p)
+		send := func(body string) string { return benchPublish(client, p, body) }
+		return send, client.CloseIdleConnections
+	}
+}
+
 // benchClient returns an HTTP client that presents the publisher's client certificate, if any.
 func benchClient(p benchPublisher) *http.Client {
 	// The SDK applies the same certificate verification mode.
@@ -504,7 +811,7 @@ func benchClient(p benchPublisher) *http.Client {
 	}
 
 	return &http.Client{
-		Timeout: 30 * time.Second,
+		Timeout: benchTimeout,
 		Transport: &http.Transport{
 			MaxIdleConnsPerHost: 1,
 			IdleConnTimeout:     60 * time.Second,
@@ -515,20 +822,20 @@ func benchClient(p benchPublisher) *http.Client {
 
 // benchPublish posts one request and returns its failure cause, or an empty string on success.
 func benchPublish(client *http.Client, p benchPublisher, body string) string {
-	url := HTTPAdapterURL + "/messages"
+	url := HTTPAdapterURL + "/messages" + p.subtopicPath
 	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
 	if err != nil {
-		return "invalid request"
+		return "HTTP invalid request"
 	}
 	// The proxy takes the thing key from the client certificate and rejects a differing header.
 	if p.cert == nil {
-		req.Header.Set("Authorization", p.keyType+p.keyValue)
+		req.Header.Set("Authorization", benchAuthorization(p))
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return "connection error"
+		return "HTTP connection error"
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
@@ -538,12 +845,193 @@ func benchPublish(client *http.Client, p benchPublisher, body string) string {
 	return ""
 }
 
-// benchBatchBody builds the request body for one publisher, a JSON object for a
-// single message and a JSON array otherwise, with a backfilled timestamp per message.
-func benchBatchBody(variant, n int, backfill time.Duration, rng *mathrand.Rand) string {
+// benchMQTTSender publishes over MQTT and measures delivery through a subscription.
+func benchMQTTSender(p benchPublisher, brokerURL string, latencies *benchLatencies) (func(string) string, func()) {
+	topic := benchMessagesTopic(p)
+	var published, delivered atomic.Int64
+
+	opts := mqtt.NewClientOptions().
+		AddBroker(brokerURL).
+		SetClientID("bench-" + p.thingID).
+		SetUsername(benchKeyType(p)).
+		SetPassword(p.keyValue).
+		SetAutoReconnect(false).
+		SetTLSConfig(&tls.Config{InsecureSkipVerify: !TLSVerification})
+	// The proxy admits a WebSocket upgrade without a client certificate only with the thing key.
+	if p.protocol == benchProtoWS {
+		opts.SetHTTPHeaders(http.Header{"Authorization": {benchAuthorization(p)}})
+	}
+	client := mqtt.NewClient(opts)
+
+	onMessage := func(_ mqtt.Client, m mqtt.Message) {
+		if sent, ok := benchSentAt(m.Payload()); ok {
+			latencies.add(time.Since(sent))
+			delivered.Add(1)
+		}
+	}
+
+	send := func(body string) string {
+		if !client.IsConnectionOpen() {
+			if !benchWait(client.Connect()) {
+				return "MQTT connection error"
+			}
+			if !benchWait(client.Subscribe(topic, benchMQTTQoS, onMessage)) {
+				// The next request connects again because a connection without the
+				// subscription receives no messages.
+				client.Disconnect(0)
+				return "MQTT subscribe error"
+			}
+		}
+		if !benchWait(client.Publish(topic, benchMQTTQoS, false, body)) {
+			return "MQTT publish error"
+		}
+		published.Add(1)
+		return ""
+	}
+
+	closeSender := func() {
+		deadline := time.Now().Add(benchDrainTimeout)
+		for delivered.Load() < published.Load() && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		client.Disconnect(250)
+	}
+
+	return send, closeSender
+}
+
+// benchWait reports whether the MQTT token completes without an error within the timeout.
+func benchWait(t mqtt.Token) bool {
+	return t.WaitTimeout(benchTimeout) && t.Error() == nil
+}
+
+// benchSentAt returns the send time of the first message in the payload.
+func benchSentAt(payload []byte) (time.Time, bool) {
+	m := benchSentPattern.FindSubmatch(payload)
+	if m == nil {
+		return time.Time{}, false
+	}
+	ns, err := strconv.ParseInt(string(m[1]), 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+
+	return time.Unix(0, ns), true
+}
+
+// benchCoAPSender posts over DTLS with the derived pre-shared key or over plain CoAP.
+func benchCoAPSender(p benchPublisher) (func(string) string, func()) {
+	addr, secure := benchCoAPAddr()
+	topic := benchMessagesTopic(p)
+
+	var opts []message.Option
+	if !secure {
+		opts = []message.Option{
+			{ID: message.URIQuery, Value: []byte("auth=" + p.keyValue)},
+			{ID: message.URIQuery, Value: []byte("type=" + benchKeyType(p))},
+		}
+	}
+
+	var conn *coapclient.Conn
+	dial := func() (*coapclient.Conn, error) {
+		if !secure {
+			return coapudp.Dial(addr)
+		}
+		psk := coapapi.DerivePSK(p.internalKey)
+		return coapdtls.Dial(addr, &piondtls.Config{
+			PSK:             func([]byte) ([]byte, error) { return psk, nil },
+			PSKIdentityHint: []byte(p.thingID),
+			CipherSuites:    []piondtls.CipherSuiteID{piondtls.TLS_PSK_WITH_AES_128_GCM_SHA256},
+		})
+	}
+	closeConn := func() {
+		if conn != nil {
+			conn.Close()
+			conn = nil
+		}
+	}
+
+	send := func(body string) string {
+		if conn == nil {
+			c, err := dial()
+			if err != nil {
+				return "CoAP connection error"
+			}
+			conn = c
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), benchTimeout)
+		defer cancel()
+		resp, err := conn.Post(ctx, topic, message.AppJSON, strings.NewReader(body), opts...)
+		if err != nil {
+			// The next request dials again because the session may be lost.
+			closeConn()
+			return "CoAP request error"
+		}
+		defer conn.ReleaseMessage(resp)
+		if resp.Code() != codes.Changed {
+			return "CoAP " + resp.Code().String()
+		}
+		return ""
+	}
+
+	return send, closeConn
+}
+
+// benchMessagesTopic returns the MQTT topic and CoAP path of the publisher's messages.
+func benchMessagesTopic(p benchPublisher) string {
+	return "things/" + p.thingID + "/messages" + p.subtopicPath
+}
+
+// benchKeyType returns the thing key type that MQTT and CoAP carry.
+func benchKeyType(p benchPublisher) string {
+	if p.external {
+		return domain.KeyTypeExternal
+	}
+	return domain.KeyTypeInternal
+}
+
+// benchAuthorization returns the Authorization header value that carries the thing key.
+func benchAuthorization(p benchPublisher) string {
+	if p.external {
+		return apiutil.ThingKeyPrefixExternal + p.keyValue
+	}
+	return apiutil.ThingKeyPrefixInternal + p.keyValue
+}
+
+// benchURL returns the flag URL, or the HTTP adapter host with the scheme that matches its TLS use.
+func benchURL(flagURL, scheme, secureScheme, path string) string {
+	if flagURL != "" {
+		return flagURL
+	}
+	u, err := url.Parse(HTTPAdapterURL)
+	if err != nil {
+		return ""
+	}
+	if u.Scheme == "https" {
+		scheme = secureScheme
+	}
+	host := u.Host
+	if port, ok := benchPorts[scheme]; ok {
+		host = net.JoinHostPort(u.Hostname(), port)
+	}
+	return scheme + "://" + host + path
+}
+
+// benchCoAPAddr returns the host and port of the CoAP adapter and whether it uses DTLS.
+func benchCoAPAddr() (string, bool) {
+	u, err := url.Parse(benchURL(benchCoAPURL, "coap", "coaps", ""))
+	if err != nil {
+		return "", false
+	}
+	return u.Host, u.Scheme == "coaps"
+}
+
+// benchBatchBody builds the request body for one publisher, a JSON object for a single
+// message and a JSON array otherwise, with timestamps that start at ts and advance by interval.
+func benchBatchBody(variant, n int, ts time.Time, interval time.Duration, rng *mathrand.Rand) string {
+	sent := time.Now().UnixNano()
 	if n == 1 {
-		ts := time.Now().Add(-time.Duration(rng.Int63n(int64(backfill))))
-		return benchItem(variant, ts, rng)
+		return benchItem(variant, ts, sent, rng)
 	}
 
 	var b strings.Builder
@@ -552,8 +1040,7 @@ func benchBatchBody(variant, n int, backfill time.Duration, rng *mathrand.Rand) 
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		ts := time.Now().Add(-time.Duration(rng.Int63n(int64(backfill))))
-		b.WriteString(benchItem(variant, ts, rng))
+		b.WriteString(benchItem(variant, ts.Add(time.Duration(i)*interval), sent, rng))
 	}
 	b.WriteByte(']')
 	return b.String()
@@ -561,7 +1048,7 @@ func benchBatchBody(variant, n int, backfill time.Duration, rng *mathrand.Rand) 
 
 // benchItem builds a multi-field JSON message carrying the variant's timestamp
 // field in the matching format.
-func benchItem(variant int, ts time.Time, rng *mathrand.Rand) string {
+func benchItem(variant int, ts time.Time, sent int64, rng *mathrand.Rand) string {
 	format := `"temperature":%.2f,"humidity":%d,"pressure":%d,"co2":%d,` +
 		`"voltage":%.3f,"current":%.3f,"battery":%d,"rssi":%d,"status":"ok"`
 	fields := fmt.Sprintf(format,
@@ -569,5 +1056,6 @@ func benchItem(variant int, ts time.Time, rng *mathrand.Rand) string {
 		3+rng.Float64(), rng.Float64()*2, rng.Intn(100), -40-rng.Intn(60))
 
 	v := benchVariants[variant]
-	return fmt.Sprintf(`{"%s":%s,%s}`, v.timeField, v.encode(ts), fields)
+	return fmt.Sprintf(`{"%s":%s,"%s":%d,%s}`,
+		v.timeField, v.encode(ts), benchSentField, sent, fields)
 }
