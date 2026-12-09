@@ -102,6 +102,11 @@ func (cs *commandsService) ConsumeCommand(subject string, cmd protomfx.Command) 
 		c.RecipientID = groupID
 	}
 
+	// Certs command payloads hold thing credentials, so they are not stored.
+	if cmd.Protocol == "certs" {
+		c.Payload = nil
+	}
+
 	switch {
 	case cmd.UserId != "":
 		c.SenderType = SenderUser
