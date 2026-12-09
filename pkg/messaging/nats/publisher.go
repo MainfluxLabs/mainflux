@@ -40,7 +40,7 @@ type publisher struct {
 
 // NewPublisher returns NATS message Publisher.
 func NewPublisher(url string) (*publisher, error) {
-	conn, js, err := connect(url)
+	conn, js, err := Connect(url)
 	if err != nil {
 		return nil, err
 	}

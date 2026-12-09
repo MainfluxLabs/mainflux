@@ -23,7 +23,7 @@ var streamSubjects = []string{
 	SubjectRules,
 }
 
-func connect(url string) (*broker.Conn, broker.JetStreamContext, error) {
+func Connect(url string) (*broker.Conn, broker.JetStreamContext, error) {
 	conn, err := broker.Connect(url, broker.MaxReconnects(maxReconnects))
 	if err != nil {
 		return nil, nil, err

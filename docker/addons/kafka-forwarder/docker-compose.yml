@@ -1,0 +1,95 @@
+# Copyright (c) Mainflux
+# SPDX-License-Identifier: Apache-2.0
+
+# This docker-compose file contains optional Kafka and Kafka-forwarder services for Mainflux platform.
+# Since these are optional, this file is dependent of docker-compose file
+# from <project_root>/docker. In order to run these services, execute command:
+# docker-compose -f docker/docker-compose.yml -f docker/addons/kafka-forwarder/docker-compose.yml up
+# from project root. Kafka is reachable from the host on port MF_KAFKA_EXTERNAL_PORT.
+# To forward to an external cluster instead, point MF_KAFKA_FORWARDER_BROKERS at it and start only
+# the kafka-forwarder service.
+
+version: "3.7"
+
+networks:
+  docker_mainfluxlabs-base-net:
+    external: true
+
+volumes:
+  mainfluxlabs-kafka-volume:
+
+services:
+  kafka:
+    image: apache/kafka:${MF_KAFKA_VERSION}
+    container_name: mainfluxlabs-kafka
+    restart: on-failure
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:${MF_KAFKA_PORT},EXTERNAL://:${MF_KAFKA_EXTERNAL_PORT},CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:${MF_KAFKA_PORT},EXTERNAL://localhost:${MF_KAFKA_EXTERNAL_PORT}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - ${MF_KAFKA_EXTERNAL_PORT}:${MF_KAFKA_EXTERNAL_PORT}
+    networks:
+      - docker_mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-kafka-volume:/var/lib/kafka/data
+
+  kafka-init:
+    image: apache/kafka:${MF_KAFKA_VERSION}
+    container_name: mainfluxlabs-kafka-init
+    depends_on:
+      - kafka
+    restart: on-failure
+    entrypoint:
+      - /opt/kafka/bin/kafka-topics.sh
+      - --bootstrap-server
+      - kafka:${MF_KAFKA_PORT}
+      - --create
+      - --if-not-exists
+      - --topic
+      - ${MF_KAFKA_FORWARDER_TOPIC}
+      - --partitions
+      - ${MF_KAFKA_PARTITIONS}
+      - --replication-factor
+      - "1"
+    networks:
+      - docker_mainfluxlabs-base-net
+
+  kafka-forwarder:
+    image: mainfluxlabs/kafka-forwarder:${MF_RELEASE_TAG}
+    container_name: mainfluxlabs-kafka-forwarder
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    restart: on-failure
+    environment:
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_KAFKA_FORWARDER_LOG_LEVEL: ${MF_KAFKA_FORWARDER_LOG_LEVEL}
+      MF_KAFKA_FORWARDER_HTTP_PORT: ${MF_KAFKA_FORWARDER_HTTP_PORT}
+      MF_KAFKA_FORWARDER_BROKERS: ${MF_KAFKA_FORWARDER_BROKERS}
+      MF_KAFKA_FORWARDER_TOPIC: ${MF_KAFKA_FORWARDER_TOPIC}
+      MF_KAFKA_FORWARDER_FORMAT: ${MF_KAFKA_FORWARDER_FORMAT}
+      MF_KAFKA_FORWARDER_BATCH_SIZE: ${MF_KAFKA_FORWARDER_BATCH_SIZE}
+      MF_KAFKA_FORWARDER_BATCH_TIMEOUT: ${MF_KAFKA_FORWARDER_BATCH_TIMEOUT}
+      MF_KAFKA_FORWARDER_RETRY_DELAY: ${MF_KAFKA_FORWARDER_RETRY_DELAY}
+      MF_KAFKA_FORWARDER_WRITE_TIMEOUT: ${MF_KAFKA_FORWARDER_WRITE_TIMEOUT}
+      MF_KAFKA_FORWARDER_DIAL_TIMEOUT: ${MF_KAFKA_FORWARDER_DIAL_TIMEOUT}
+      MF_KAFKA_FORWARDER_SASL_MECHANISM: ${MF_KAFKA_FORWARDER_SASL_MECHANISM}
+      MF_KAFKA_FORWARDER_USERNAME: ${MF_KAFKA_FORWARDER_USERNAME}
+      MF_KAFKA_FORWARDER_PASSWORD: ${MF_KAFKA_FORWARDER_PASSWORD}
+      MF_KAFKA_FORWARDER_CLIENT_TLS: ${MF_KAFKA_FORWARDER_CLIENT_TLS}
+      MF_KAFKA_FORWARDER_CA_CERTS: ${MF_KAFKA_FORWARDER_CA_CERTS}
+      MF_KAFKA_FORWARDER_TLS_SKIP_VERIFY: ${MF_KAFKA_FORWARDER_TLS_SKIP_VERIFY}
+    ports:
+      - ${MF_KAFKA_FORWARDER_HTTP_PORT}:${MF_KAFKA_FORWARDER_HTTP_PORT}
+    networks:
+      - docker_mainfluxlabs-base-net

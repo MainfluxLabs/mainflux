@@ -74,7 +74,7 @@ type pubsub struct {
 // here: https://docs.nats.io/developing-with-nats/receiving/queues.
 // If the queue is empty, Subscribe will be used.
 func NewPubSub(url, queue string, logger log.Logger) (*pubsub, error) {
-	conn, js, err := connect(url)
+	conn, js, err := Connect(url)
 	if err != nil {
 		return nil, err
 	}
