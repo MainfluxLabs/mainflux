@@ -203,7 +203,6 @@ func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email str
 		return users.User{}, 0, time.Time{}, dbutil.ErrNotFound
 	}
 
-	now = now.UTC()
 	state := urm.failedLogins[email]
 	if state.windowStartedAt.IsZero() || !now.Before(state.windowStartedAt.Add(window)) {
 		state = failedLoginState{

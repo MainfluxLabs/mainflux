@@ -298,12 +298,7 @@ func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string,
 		return users.User{}, 0, time.Time{}, err
 	}
 
-	var windowStartedAt time.Time
-	if dbu.FirstFailedLoginAt.Valid {
-		windowStartedAt = dbu.FirstFailedLoginAt.Time.UTC()
-	}
-
-	return u, dbu.FailedLoginCount, windowStartedAt, nil
+	return u, dbu.FailedLoginCount, dbu.FirstFailedLoginAt.Time, nil
 }
 
 func (ur userRepository) ClearFailedLogins(ctx context.Context, email string) error {
