@@ -316,7 +316,7 @@ mainfluxlabs-cli keys retrieve <key_id> <user_token>
 ```
 
 ### Benchmark
-Provision orgs, groups, transformer profiles, and things, then publish backfilled JSON messages over the HTTP adapter to load-test ingestion and storage.
+Provision orgs, groups, transformer profiles, things, rules, and webhooks, then publish backfilled JSON messages over HTTP, MQTT, MQTT over WebSocket, and CoAP to load-test ingestion, storage, and rule processing.
 
 #### Run a benchmark
 ```bash
@@ -329,19 +329,37 @@ mainfluxlabs-cli benchmark <username> <password> --url https://example.com
 ```
 
 #### Flags
-| Flag              | Default   | Description                                                     |
-| ----------------- | --------- | --------------------------------------------------------------- |
-| `--orgs`          | `3`       | Number of orgs to create                                        |
-| `--groups`        | `5`       | Number of groups per org                                        |
-| `--things`        | `100`     | Number of things to create                                      |
-| `--messages`      | `10000`   | Number of messages to send                                      |
-| `--rate`          | `0`       | Approximate maximum messages per second, `0` disables the limit |
-| `--batch`         | `100`     | Maximum number of messages per HTTP request                     |
-| `--backfill-days` | `30`      | Spread message timestamps over the last N days                  |
-| `--mtls`          | `false`   | Authenticate a random half of the things over mutual TLS        |
+| Flag                | Default | Description                                                                   |
+| ------------------- | ------- | ----------------------------------------------------------------------------- |
+| `--orgs`            | `3`     | Number of orgs to create                                                      |
+| `--groups`          | `5`     | Number of groups per org                                                      |
+| `--things`          | `100`   | Number of things to create                                                    |
+| `--messages`        | `10000` | Number of messages to send                                                    |
+| `--rate`            | `0`     | Approximate maximum messages per second, `0` disables the limit               |
+| `--batch`           | `100`   | Maximum number of messages per request                                        |
+| `--backfill-days`   | `30`    | Spread message timestamps over the last N days                                |
+| `--mtls`            | `false` | Authenticate a random half of the things over mutual TLS                      |
+| `--rules`           | `70`    | Percentage of things that are assigned rules with an alarm action             |
+| `--rules-per-thing` | `1`     | Number of rules with distinct conditions per selected thing                   |
+| `--scripts`         | `10`    | Percentage of selected things whose first rule has a Lua script condition     |
+| `--mqtt`            | `25`    | Percentage of things that publish over MQTT instead of HTTP                   |
+| `--mqtt-url`        | `""`    | MQTT broker URL, derived from the HTTP adapter URL when empty                 |
+| `--ws`              | `25`    | Percentage of things that publish over MQTT over WebSocket instead of HTTP    |
+| `--ws-url`          | `""`    | MQTT over WebSocket URL, derived from the HTTP adapter URL when empty         |
+| `--coap`            | `25`    | Percentage of things that publish over CoAP instead of HTTP                   |
+| `--coap-url`        | `""`    | CoAP adapter URL, derived from the HTTP adapter URL when empty                |
+| `--webhook-url`     | `""`    | URL that receives the messages of every thing, disabled when empty            |
 
-Each request carries a random number of messages between 1 and `--batch`, sent as a JSON object for a single message and as a JSON array otherwise. The sustained ingestion rate is bounded by the database insert rate, so `--rate` should be set to that rate to prevent the message broker buffer from overflowing.
+Every thing sends an equal share of the messages at a fixed interval over the backfill window. Each request carries a random number of messages between 1 and `--batch`, sent as a JSON object for a single message and as a JSON array otherwise. The sustained ingestion rate is bounded by the database insert rate, so `--rate` should be set to that rate to prevent the message broker buffer from overflowing.
 
 With `--mtls`, the selected things obtain client certificates from the certs service and publish over HTTPS without the `Authorization` header, so the deployment must verify client certificates and still accept the header from the remaining things.
 
-The results report the requests and messages per authentication type and the failed requests per cause.
+With `--mqtt`, `--ws` and `--coap`, whose sum must not exceed 100, the given percentage of the things that do not use mutual TLS publish over the given protocol, and the remaining things publish over HTTP. The things take in turn no subtopic, the `telemetry` subtopic and a `telemetry/<number>` subtopic. HTTP publishes to the `/messages/<subtopic>` path, and MQTT, MQTT over WebSocket and CoAP publish to the `things/<thing_id>/messages/<subtopic>` topic or path.
+
+Over MQTT and MQTT over WebSocket, each request is one QoS 1 message, authenticated with the `internal` or `external` username and the thing key as the password. Each thing also subscribes to its own topic, and every message carries its send time in the `sent_ns` field, from which the delivery latency is measured. The default broker URL uses port 1883, or port 8883 over TLS when the HTTP adapter URL uses HTTPS, and the default WebSocket URL is the `/mqtt` path of the HTTP adapter host.
+
+Over CoAP, each request is one confirmable POST request. The default CoAP URL uses port 5683 with the thing key in the `auth` and `type` queries, or port 5684 over DTLS when the HTTP adapter URL uses HTTPS, with the pre-shared key derived from the internal thing key.
+
+With `--rules`, the selected things are assigned `--rules-per-thing` rules with an alarm action out of `temperature > 30`, `battery < 10 AND rssi < -90` and `temperature > 33 OR battery < 5`, and with `--scripts`, the first rule of part of them is a Lua script condition on the `co2` field. With `--webhook-url`, every thing is assigned a webhook that forwards its messages to that URL.
+
+The results report the requests and messages per protocol, the failed requests per cause, and the p50, p95 and p99 delivery latency of the MQTT and MQTT over WebSocket requests.
