@@ -76,8 +76,8 @@ const (
 	defPlatformOwnerPassword = ""
 	defPassMinLength         = "15"
 
-	defLoginMaxAttempts     = "5"
-	defLoginRateLimitWindow = "15m"
+	defLoginMaxAttempts    = "5"
+	defLoginAttemptsWindow = "15m"
 
 	defHost = "http://localhost"
 
@@ -122,8 +122,8 @@ const (
 	envPlatformOwnerPassword = "MF_USERS_PLATFORM_OWNER_PASSWORD"
 	envPassMinLength         = "MF_USERS_PASS_MIN_LENGTH"
 
-	envLoginMaxAttempts     = "MF_USERS_LOGIN_MAX_ATTEMPTS"
-	envLoginRateLimitWindow = "MF_USERS_LOGIN_RATE_LIMIT_WINDOW"
+	envLoginMaxAttempts    = "MF_USERS_LOGIN_MAX_ATTEMPTS"
+	envLoginAttemptsWindow = "MF_USERS_LOGIN_ATTEMPTS_WINDOW"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -287,9 +287,9 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: must be a positive integer", envLoginMaxAttempts)
 	}
 
-	loginRateLimitWindow, err := time.ParseDuration(mainflux.Env(envLoginRateLimitWindow, defLoginRateLimitWindow))
-	if err != nil || loginRateLimitWindow <= 0 {
-		log.Fatalf("Invalid %s value: must be a positive duration", envLoginRateLimitWindow)
+	loginAttemptsWindow, err := time.ParseDuration(mainflux.Env(envLoginAttemptsWindow, defLoginAttemptsWindow))
+	if err != nil || loginAttemptsWindow <= 0 {
+		log.Fatalf("Invalid %s value: must be a positive duration", envLoginAttemptsWindow)
 	}
 
 	selfRegisterEnabled, err := strconv.ParseBool(mainflux.Env(envSelfRegisterEnabled, defSelfRegisterEnabled))
@@ -412,7 +412,7 @@ func loadConfig() config {
 		passMinLength:         passMinLength,
 		loginRateLimit: users.LoginRateLimitConfig{
 			MaxAttempts: loginMaxAttempts,
-			Window:      loginRateLimitWindow,
+			Window:      loginAttemptsWindow,
 			Now:         time.Now,
 		},
 		selfRegisterEnabled: selfRegisterEnabled,
