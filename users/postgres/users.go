@@ -250,7 +250,7 @@ func (ur userRepository) BackupAll(ctx context.Context) ([]users.User, error) {
 }
 
 func (ur userRepository) UpdatePassword(ctx context.Context, email, password string) error {
-	q := `UPDATE users SET password = :password, failed_login_count = 0, failed_login_window_started_at = NULL WHERE status = 'enabled' AND email = :email`
+	q := `UPDATE users SET password = :password, failed_login_count = 0, first_failed_login_at = NULL WHERE status = 'enabled' AND email = :email`
 
 	db := dbUser{
 		Email: email,
@@ -271,19 +271,19 @@ func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string,
 	q := `UPDATE users
 		SET
 			failed_login_count = CASE
-				WHEN failed_login_window_started_at IS NULL
-					OR failed_login_window_started_at + ($2::float8 * INTERVAL '1 second') <= $3::timestamptz
+				WHEN first_failed_login_at IS NULL
+					OR first_failed_login_at + ($2::float8 * INTERVAL '1 second') <= $3::timestamptz
 				THEN 1
 				ELSE failed_login_count + 1
 			END,
-			failed_login_window_started_at = CASE
-				WHEN failed_login_window_started_at IS NULL
-					OR failed_login_window_started_at + ($2::float8 * INTERVAL '1 second') <= $3::timestamptz
+			first_failed_login_at = CASE
+				WHEN first_failed_login_at IS NULL
+					OR first_failed_login_at + ($2::float8 * INTERVAL '1 second') <= $3::timestamptz
 				THEN $3::timestamptz
-				ELSE failed_login_window_started_at
+				ELSE first_failed_login_at
 			END
 		WHERE email = $1 AND status = 'enabled'
-		RETURNING id, email, password, metadata, status, failed_login_count, failed_login_window_started_at`
+		RETURNING id, email, password, metadata, status, failed_login_count, first_failed_login_at`
 
 	var dbu dbUser
 	if err := ur.db.QueryRowxContext(ctx, q, email, window.Seconds(), now).StructScan(&dbu); err != nil {
@@ -299,15 +299,15 @@ func (ur userRepository) RegisterLoginAttempt(ctx context.Context, email string,
 	}
 
 	var windowStartedAt time.Time
-	if dbu.FailedLoginWindowStartedAt.Valid {
-		windowStartedAt = dbu.FailedLoginWindowStartedAt.Time.UTC()
+	if dbu.FirstFailedLoginAt.Valid {
+		windowStartedAt = dbu.FirstFailedLoginAt.Time.UTC()
 	}
 
 	return u, dbu.FailedLoginCount, windowStartedAt, nil
 }
 
 func (ur userRepository) ClearFailedLogins(ctx context.Context, email string) error {
-	q := `UPDATE users SET failed_login_count = 0, failed_login_window_started_at = NULL WHERE status = 'enabled' AND email = :email`
+	q := `UPDATE users SET failed_login_count = 0, first_failed_login_at = NULL WHERE status = 'enabled' AND email = :email`
 
 	if _, err := ur.db.NamedExecContext(ctx, q, dbUser{Email: email}); err != nil {
 		return errors.Wrap(dbutil.ErrUpdateEntity, err)
@@ -331,13 +331,13 @@ func (ur userRepository) ChangeStatus(ctx context.Context, id, status string) er
 }
 
 type dbUser struct {
-	ID                         string         `db:"id"`
-	Email                      string         `db:"email"`
-	Password                   sql.NullString `db:"password"`
-	Metadata                   []byte         `db:"metadata"`
-	Status                     string         `db:"status"`
-	FailedLoginCount           int            `db:"failed_login_count"`
-	FailedLoginWindowStartedAt sql.NullTime   `db:"failed_login_window_started_at"`
+	ID                 string         `db:"id"`
+	Email              string         `db:"email"`
+	Password           sql.NullString `db:"password"`
+	Metadata           []byte         `db:"metadata"`
+	Status             string         `db:"status"`
+	FailedLoginCount   int            `db:"failed_login_count"`
+	FirstFailedLoginAt sql.NullTime   `db:"first_failed_login_at"`
 }
 
 func toDBUser(u users.User) (dbUser, error) {

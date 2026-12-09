@@ -136,10 +136,10 @@ func migrateDB(db *sqlx.DB) error {
 				Id: "users_07",
 				Up: []string{
 					`ALTER TABLE users ADD COLUMN failed_login_count INTEGER NOT NULL DEFAULT 0`,
-					`ALTER TABLE users ADD COLUMN failed_login_window_started_at TIMESTAMPTZ`,
+					`ALTER TABLE users ADD COLUMN first_failed_login_at TIMESTAMPTZ`,
 				},
 				Down: []string{
-					`ALTER TABLE users DROP COLUMN IF EXISTS failed_login_window_started_at`,
+					`ALTER TABLE users DROP COLUMN IF EXISTS first_failed_login_at`,
 					`ALTER TABLE users DROP COLUMN IF EXISTS failed_login_count`,
 				},
 			},
