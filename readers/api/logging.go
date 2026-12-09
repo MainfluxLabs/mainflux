@@ -7,6 +7,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -63,11 +64,13 @@ func (lm *loggingMiddleware) SearchJSONMessages(ctx context.Context, token strin
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method search_json_messages by user %s took %s to complete", email, time.Since(begin))
+		var errs []error
 		for _, result := range results {
-			if result.Err != nil {
-				lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, result.Err))
-				return
-			}
+			errs = append(errs, result.Err)
+		}
+		if err := errors.Join(errs...); err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
 		}
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
@@ -79,11 +82,13 @@ func (lm *loggingMiddleware) SearchSenMLMessages(ctx context.Context, token stri
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf("Method search_senml_messages by user %s took %s to complete", email, time.Since(begin))
+		var errs []error
 		for _, result := range results {
-			if result.Err != nil {
-				lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, result.Err))
-				return
-			}
+			errs = append(errs, result.Err)
+		}
+		if err := errors.Join(errs...); err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
 		}
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
