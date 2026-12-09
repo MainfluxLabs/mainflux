@@ -975,7 +975,8 @@ func TestSearchJSONMessages(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		// The single access check matches things by token, and the batch access check matches things by ID.
+		// The single access check matches things by token.
+		// The batch access check matches things by ID.
 		thSvc := &accessCountingThings{
 			ThingsClient: mocks.NewThingsServiceClient(nil, map[string]domain.Thing{
 				platformOwnerToken: {ID: thingID},
@@ -997,7 +998,8 @@ func TestSearchJSONMessages(t *testing.T) {
 		body, err := json.Marshal(queries)
 		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
 
-		req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/json/search", ts.URL), strings.NewReader(string(body)))
+		url := fmt.Sprintf("%s/json/search", ts.URL)
+		req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(string(body)))
 		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
 		req.Header.Set("Authorization", apiutil.BearerPrefix+platformOwnerToken)
 		req.Header.Set("Content-Type", apiutil.ContentTypeJSON)
@@ -1012,9 +1014,14 @@ func TestSearchJSONMessages(t *testing.T) {
 		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
 		require.Len(t, items, len(tc.thingIDs))
 
-		assert.Equal(t, tc.accessChecks, thSvc.accessChecks.Load(), fmt.Sprintf("%s: expected %d access checks got %d\n", tc.desc, tc.accessChecks, thSvc.accessChecks.Load()))
+		accessChecks := thSvc.accessChecks.Load()
+		assert.Equal(t, tc.accessChecks, accessChecks, fmt.Sprintf(
+			"%s: expected %d access checks got %d\n",
+			tc.desc, tc.accessChecks, accessChecks))
 		for i, expErr := range tc.errs {
-			assert.Equal(t, expErr, items[i].Error != "", fmt.Sprintf("%s: item %d: expected error %t got %q\n", tc.desc, i, expErr, items[i].Error))
+			assert.Equal(t, expErr, items[i].Error != "", fmt.Sprintf(
+				"%s: item %d: expected error %t got %q\n",
+				tc.desc, i, expErr, items[i].Error))
 		}
 	}
 }
