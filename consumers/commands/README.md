@@ -13,7 +13,7 @@ from the message broker and serves the stored commands over HTTP.
 | `sender_id`   | ID of the sending user or thing; empty for `system` commands                        |
 | `subtopic`    | Command subtopic                                                                    |
 | `protocol`    | Protocol or service the command was sent with (`http`, `mqtt`, `certs`, `shadows`…) |
-| `payload`     | Command payload, stored as sent                                                     |
+| `payload`     | Command payload, stored as sent; not stored for commands sent by the certs service  |
 | `created`     | Unix time in nanoseconds when the command was sent                                  |
 | `status`      | `sent`                                                                              |
 

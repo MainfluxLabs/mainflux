@@ -110,9 +110,17 @@ components:
           example: http
         payload:
           description: |
-            Command payload. A JSON payload is returned as JSON, any other payload as a
-            string. Omitted when empty.
+            Command payload, encoded as `payload_encoding` says. Omitted when empty and for
+            commands sent by the certs service.
           example: {"command": "reboot"}
+        payload_encoding:
+          type: string
+          enum: [json, text, base64]
+          description: |
+            `json` for a JSON payload returned as JSON, `text` for a UTF-8 payload returned
+            as a string, `base64` for any other payload returned as a base64 string. Omitted
+            when the payload is omitted.
+          example: json
         created:
           type: integer
           format: int64
