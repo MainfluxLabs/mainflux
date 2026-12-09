@@ -296,6 +296,12 @@ func TestRemoveShadow(t *testing.T) {
 			thingID: thingID,
 			status:  http.StatusNoContent,
 		},
+		{
+			desc:    "remove already removed shadow",
+			token:   token,
+			thingID: thingID,
+			status:  http.StatusNotFound,
+		},
 	}
 
 	for _, tc := range cases {

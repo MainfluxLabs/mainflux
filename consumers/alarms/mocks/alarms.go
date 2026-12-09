@@ -133,18 +133,21 @@ func (arm *alarmRepositoryMock) UpdateStatus(_ context.Context, id, status strin
 	return nil
 }
 
-func (arm *alarmRepositoryMock) Remove(_ context.Context, ids ...string) error {
+func (arm *alarmRepositoryMock) Remove(_ context.Context, ids ...string) ([]alarms.Alarm, error) {
 	arm.mu.Lock()
 	defer arm.mu.Unlock()
 
+	var removed []alarms.Alarm
 	for _, id := range ids {
-		if _, ok := arm.alarms[id]; !ok {
-			return dbutil.ErrNotFound
+		alarm, ok := arm.alarms[id]
+		if !ok {
+			continue
 		}
 		delete(arm.alarms, id)
+		removed = append(removed, alarm)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (arm *alarmRepositoryMock) RemoveByThing(_ context.Context, thingID string) error {

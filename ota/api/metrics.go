@@ -70,7 +70,7 @@ func (ms *metricsMiddleware) ListThingUpdates(ctx context.Context, token, update
 	return ms.svc.ListThingUpdates(ctx, token, updateID, pm)
 }
 
-func (ms *metricsMiddleware) RetryFailed(ctx context.Context, token, updateID string) error {
+func (ms *metricsMiddleware) RetryFailed(ctx context.Context, token, updateID string) ([]string, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "retry_failed").Add(1)
 		ms.latency.With("method", "retry_failed").Observe(time.Since(begin).Seconds())

@@ -67,6 +67,8 @@ const (
 	defAuthGRPCURL          = "localhost:8181"
 	defAuthGRPCTimeout      = "1s"
 	defESURL                = "redis://localhost:6379/0"
+	defESStreamMaxLen       = "100000"
+	defESBufferSize         = "10000"
 	defFirmwareURL          = "https://localhost/fs/groupfiles"
 	defTimeoutCheckInterval = "10m"
 
@@ -92,6 +94,8 @@ const (
 	envAuthGRPCURL          = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout      = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL                = "MF_OTA_ES_URL"
+	envESStreamMaxLen       = "MF_OTA_ES_STREAM_MAXLEN"
+	envESBufferSize         = "MF_OTA_ES_BUFFER_SIZE"
 	envFirmwareURL          = "MF_OTA_FIRMWARE_URL"
 	envTimeoutCheckInterval = "MF_OTA_TIMEOUT_CHECK_INTERVAL"
 )
@@ -107,6 +111,8 @@ type config struct {
 	thingsGRPCTimeout    time.Duration
 	authGRPCTimeout      time.Duration
 	esURL                string
+	esStreamMaxLen       int64
+	esBufferSize         int
 	firmwareURL          string
 	timeoutCheckInterval time.Duration
 }
@@ -153,7 +159,26 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("ota_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(things, pubSub, dbTracer, db, cfg.firmwareURL, logger)
+	eventPub, err := mfevents.NewPublisher(mfevents.PublisherConfig{
+		URL:                  cfg.esURL,
+		Stream:               mfevents.OTAStream,
+		MaxLen:               cfg.esStreamMaxLen,
+		BufferSize:           cfg.esBufferSize,
+		DrainInitialInterval: mfevents.DefDrainInitialInterval,
+		DrainMaxBackoff:      mfevents.DefDrainMaxBackoff,
+		ShutdownDrainTimeout: mfevents.DefShutdownDrainTimeout,
+	}, logger)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to initialise event publisher: %s", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := eventPub.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close event publisher: %s", err))
+		}
+	}()
+
+	svc := newService(things, pubSub, eventPub, dbTracer, db, cfg.firmwareURL, logger)
 
 	g.Go(func() error {
 		return subscribeToThingsES(ctx, svc, cfg, logger)
@@ -243,6 +268,18 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
+	esStreamMaxLen, err := strconv.ParseInt(
+		mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64,
+	)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESStreamMaxLen, err.Error())
+	}
+
+	esBufferSize, err := strconv.Atoi(mainflux.Env(envESBufferSize, defESBufferSize))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
+	}
+
 	return config{
 		brokerURL:            mainflux.Env(envBrokerURL, defBrokerURL),
 		logLevel:             mainflux.Env(envLogLevel, defLogLevel),
@@ -254,6 +291,8 @@ func loadConfig() config {
 		thingsGRPCTimeout:    thingsAuthGRPCTimeout,
 		authGRPCTimeout:      authGRPCTimeout,
 		esURL:                mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:       esStreamMaxLen,
+		esBufferSize:         esBufferSize,
 		firmwareURL:          mainflux.Env(envFirmwareURL, defFirmwareURL),
 		timeoutCheckInterval: timeoutCheckInterval,
 	}
@@ -304,13 +343,14 @@ func failTimedOut(ctx context.Context, svc ota.Service, interval time.Duration) 
 	}
 }
 
-func newService(ts domain.ThingsClient, pub messaging.CommandPublisher, dbTracer opentracing.Tracer, db *sqlx.DB, firmwareURL string, logger logger.Logger) ota.Service {
+func newService(ts domain.ThingsClient, pub messaging.CommandPublisher, eventPub mfevents.Publisher, dbTracer opentracing.Tracer, db *sqlx.DB, firmwareURL string, logger logger.Logger) ota.Service {
 	database := dbutil.NewDatabase(db)
 	updatesRepo := postgres.NewUpdateRepository(database)
 	updatesRepo = tracing.UpdateRepositoryMiddleware(dbTracer, updatesRepo)
 	idProvider := uuid.New()
 
 	svc := ota.New(ts, updatesRepo, pub, idProvider, firmwareURL, logger)
+	svc = events.NewEventStoreMiddleware(svc, ts, eventPub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
 		svc,

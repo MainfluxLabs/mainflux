@@ -196,18 +196,40 @@ func (ar *alarmRepository) RetrieveByGroups(ctx context.Context, groupIDs []stri
 	return ar.retrieve(ctx, query, cquery, params)
 }
 
-func (ar *alarmRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM alarms WHERE id = ANY(:ids);`
+func (ar *alarmRepository) Remove(ctx context.Context, ids ...string) ([]alarms.Alarm, error) {
+	q := `DELETE FROM alarms WHERE id = ANY(:ids)
+		RETURNING id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created;`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := ar.db.NamedExecContext(ctx, q, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := ar.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var als []alarms.Alarm
+	for rows.Next() {
+		dba := dbAlarm{}
+		if err := rows.StructScan(&dba); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		alarm, err := toAlarm(dba)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		als = append(als, alarm)
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return als, nil
 }
 
 func (ar *alarmRepository) RemoveByThing(ctx context.Context, thingID string) error {

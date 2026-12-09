@@ -87,7 +87,7 @@ func (arm alarmRepositoryMiddleware) UpdateStatus(ctx context.Context, id, statu
 	return arm.repo.UpdateStatus(ctx, id, status)
 }
 
-func (arm alarmRepositoryMiddleware) Remove(ctx context.Context, ids ...string) error {
+func (arm alarmRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]alarms.Alarm, error) {
 	span := dbutil.CreateSpan(ctx, arm.tracer, removeAlarms)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
