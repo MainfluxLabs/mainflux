@@ -145,8 +145,7 @@ func (pr profileRepository) BackupAll(ctx context.Context) ([]things.Profile, er
 }
 
 func (pr profileRepository) RetrieveAll(ctx context.Context, pm things.PageMetadata) (things.ProfilesPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, things.ProfileOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, things.ProfileOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	m, mq, err := dbutil.GetMetadataQuery(pm.Metadata)
@@ -160,7 +159,7 @@ func (pr profileRepository) RetrieveAll(ctx context.Context, pm things.PageMetad
 	}
 
 	whereClause := dbutil.BuildWhereClause(nq, ctq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, name, metadata, config FROM profiles %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, name, metadata, config FROM profiles %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM profiles %s;`, whereClause)
 
 	params := map[string]any{
@@ -234,8 +233,7 @@ func (pr profileRepository) RetrieveByGroups(ctx context.Context, groupIDs []str
 		return things.ProfilesPage{}, nil
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, things.ProfileOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, things.ProfileOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	giq := dbutil.GetGroupIDsQuery(groupIDs)
 	nq, name := dbutil.GetNameQuery(pm.Name)
@@ -250,7 +248,7 @@ func (pr profileRepository) RetrieveByGroups(ctx context.Context, groupIDs []str
 	}
 
 	whereClause := dbutil.BuildWhereClause(giq, nq, ctq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, name, metadata, config FROM profiles %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, name, metadata, config FROM profiles %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM profiles %s;`, whereClause)
 
 	params := map[string]any{
@@ -356,6 +354,9 @@ func toDBProfile(pr things.Profile) dbProfile {
 				"time_field":    pr.Config.Transformer.TimeField,
 				"time_format":   pr.Config.Transformer.TimeFormat,
 				"time_location": pr.Config.Transformer.TimeLocation,
+				"lat_field":     pr.Config.Transformer.LatField,
+				"lon_field":     pr.Config.Transformer.LonField,
+				"lat_lon_field": pr.Config.Transformer.LatLonField,
 			},
 			"write_enabled":   pr.Config.WriteEnabled,
 			"webhook_enabled": pr.Config.WebhookEnabled,
@@ -405,6 +406,18 @@ func toProfile(dbpr dbProfile) (things.Profile, error) {
 
 		if tl, ok := t["time_location"].(string); ok {
 			cfg.Transformer.TimeLocation = tl
+		}
+
+		if lf, ok := t["lat_field"].(string); ok {
+			cfg.Transformer.LatField = lf
+		}
+
+		if lf, ok := t["lon_field"].(string); ok {
+			cfg.Transformer.LonField = lf
+		}
+
+		if lf, ok := t["lat_lon_field"].(string); ok {
+			cfg.Transformer.LatLonField = lf
 		}
 
 		// All three flags default to true for legacy records that predate this field.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/consumers"
 	"github.com/MainfluxLabs/mainflux/logger"
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
@@ -104,7 +105,12 @@ func (ss *shadowsService) RemoveShadow(ctx context.Context, token, thingID strin
 }
 
 func (ss *shadowsService) RemoveByThing(ctx context.Context, thingID string) error {
-	return ss.shadows.Remove(ctx, thingID)
+	// Most things have no shadow, so there is nothing to remove for them.
+	if err := ss.shadows.Remove(ctx, thingID); err != nil && !errors.Contains(err, dbutil.ErrNotFound) {
+		return err
+	}
+
+	return nil
 }
 
 // ConsumeMessage merges a thing's telemetry into reported (skipping no-op
@@ -151,11 +157,11 @@ func (ss *shadowsService) publish(thingID string, delta State) error {
 	}
 
 	cmd := protomfx.Command{
-		ThingId:  thingID,
-		Subtopic: shadowSubtopic,
-		Protocol: "shadows",
-		Payload:  payload,
-		Created:  time.Now().UnixNano(),
+		RecipientId: thingID,
+		Subtopic:    shadowSubtopic,
+		Protocol:    "shadows",
+		Payload:     payload,
+		Created:     time.Now().UnixNano(),
 	}
 
 	subject := nats.GetThingCommandsSubject(thingID, shadowSubtopic)

@@ -86,8 +86,7 @@ func (rr ruleRepository) RetrieveByGroup(ctx context.Context, groupID string, pm
 	}
 
 	gq := "group_id = :group_id"
-	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.RuleOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	itq := ""
@@ -98,7 +97,7 @@ func (rr ruleRepository) RetrieveByGroup(ctx context.Context, groupID string, pm
 
 	q := fmt.Sprintf(`SELECT id, group_id, name, description, input_type, input_config, conditions, operator, actions
 		FROM rules %s
-		ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+		ORDER BY %s %s;`, whereClause, oq, olq)
 
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules %s;`, dbutil.BuildWhereClause(gq, itq))
 
@@ -118,8 +117,7 @@ func (rr ruleRepository) RetrieveByThing(ctx context.Context, thingID string, pm
 		return rules.RulesPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.RuleOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 
@@ -136,7 +134,7 @@ func (rr ruleRepository) RetrieveByThing(ctx context.Context, thingID string, pm
 	q := fmt.Sprintf(`SELECT r.id, r.group_id, r.name, r.description,
 		r.input_type, r.input_config, r.conditions, r.operator, r.actions
 		FROM rules r %s %s
-		ORDER BY %s %s %s;`, joinClause, whereClause, oq, dq, olq)
+		ORDER BY %s %s;`, joinClause, whereClause, oq, olq)
 
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules r %s %s;`, joinClause, countClause)
 

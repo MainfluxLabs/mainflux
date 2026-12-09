@@ -95,15 +95,14 @@ func (kr repo) RemoveAPIKeys(ctx context.Context, issuerID string) error {
 }
 
 func (kr repo) RetrieveAPIKeys(ctx context.Context, issuerID string, pm auth.PageMetadata) (auth.KeysPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, auth.KeyOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, auth.KeyOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	iq, tq := "issuer_id = :issuer_id", "type = :type"
 	whereClause := dbutil.BuildWhereClause(iq, tq, "", "")
 
 	query := fmt.Sprintf(`SELECT id, type, issuer_id, subject, issued_at, expires_at
-				FROM keys %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+				FROM keys %s ORDER BY %s %s;`, whereClause, oq, olq)
 
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM keys %s`, whereClause)
 

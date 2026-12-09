@@ -15,17 +15,17 @@ import (
 
 // PageMetadata contains page metadata that helps navigation.
 type PageMetadata struct {
-	Total    uint64 `json:"total,omitempty"`
-	Offset   uint64 `json:"offset,omitempty"`
-	Limit    uint64 `json:"limit,omitempty"`
-	Order    string `json:"order,omitempty"`
-	Dir      string `json:"dir,omitempty"`
-	Level    int32  `json:"level,omitempty"`
-	Status   string `json:"status,omitempty"`
-	Protocol string `json:"protocol,omitempty"`
-	Subtopic string `json:"subtopic,omitempty"`
-	From     int64  `json:"from,omitempty"`
-	To       int64  `json:"to,omitempty"`
+	Total    uint64  `json:"total,omitempty"`
+	Offset   uint64  `json:"offset,omitempty"`
+	Limit    uint64  `json:"limit,omitempty"`
+	Order    string  `json:"order,omitempty"`
+	Dir      string  `json:"dir,omitempty"`
+	Levels   []int32 `json:"levels,omitempty"`
+	Status   string  `json:"status,omitempty"`
+	Protocol string  `json:"protocol,omitempty"`
+	Subtopic string  `json:"subtopic,omitempty"`
+	From     int64   `json:"from,omitempty"`
+	To       int64   `json:"to,omitempty"`
 }
 
 // Service specifies an API that must be fullfiled by the domain service
@@ -48,8 +48,8 @@ type Service interface {
 	// ViewAlarm retrieves data about the alarm identified by the provided ID.
 	ViewAlarm(ctx context.Context, token, id string) (Alarm, error)
 
-	// RemoveAlarms removes alarms identified with the provided IDs.
-	RemoveAlarms(ctx context.Context, token string, id ...string) error
+	// RemoveAlarms removes alarms identified with the provided IDs and returns the removed alarms.
+	RemoveAlarms(ctx context.Context, token string, id ...string) ([]Alarm, error)
 
 	// UpdateAlarmStatus updates the status of the alarm identified by the provided ID.
 	UpdateAlarmStatus(ctx context.Context, token, id, status string) error
@@ -148,19 +148,19 @@ func (as *alarmService) UpdateAlarmStatus(ctx context.Context, token, id, status
 	return as.alarms.UpdateStatus(ctx, id, status)
 }
 
-func (as *alarmService) RemoveAlarms(ctx context.Context, token string, ids ...string) error {
+func (as *alarmService) RemoveAlarms(ctx context.Context, token string, ids ...string) ([]Alarm, error) {
 	thingIDs := make([]string, 0, len(ids))
 	for _, id := range ids {
 		alarm, err := as.alarms.RetrieveByID(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		thingIDs = append(thingIDs, alarm.ThingID)
 	}
 
 	if err := as.things.CanUserAccessThings(ctx, domain.UserAccessThingsReq{Token: token, IDs: thingIDs, Action: domain.GroupEditor}); err != nil {
-		return errors.Wrap(errors.ErrAuthorization, err)
+		return nil, errors.Wrap(errors.ErrAuthorization, err)
 	}
 
 	return as.alarms.Remove(ctx, ids...)

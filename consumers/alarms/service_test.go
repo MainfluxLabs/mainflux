@@ -475,6 +475,8 @@ func TestRemoveAlarms(t *testing.T) {
 	svc := newService()
 	saved := saveAlarms(t, svc, 1)
 	alarmID := saved[0].ID
+	alarm, err := svc.ViewAlarm(context.Background(), token, alarmID)
+	require.Nil(t, err, fmt.Sprintf("unexpected error viewing alarm: %s", err))
 
 	cases := []struct {
 		desc  string
@@ -503,8 +505,11 @@ func TestRemoveAlarms(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		err := svc.RemoveAlarms(context.Background(), tc.token, tc.ids...)
+		removed, err := svc.RemoveAlarms(context.Background(), tc.token, tc.ids...)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+		if err == nil {
+			assert.Equal(t, []alarms.Alarm{alarm}, removed, fmt.Sprintf("%s: expected removed alarms %v got %v", tc.desc, alarm, removed))
+		}
 	}
 }
 

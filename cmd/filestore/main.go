@@ -66,6 +66,8 @@ const (
 	defDBSSLKey          = ""
 	defDBSSLRootCert     = ""
 	defESURL             = "redis://localhost:6379/0"
+	defESStreamMaxLen    = "100000"
+	defESBufferSize      = "10000"
 	defFilesPath         = "files"
 	defUploadLimitMiB    = "1024"
 	maxUploadLimitMiB    = "1024"
@@ -97,6 +99,8 @@ const (
 	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL             = "MF_FILESTORE_ES_URL"
+	envESStreamMaxLen    = "MF_FILESTORE_ES_STREAM_MAXLEN"
+	envESBufferSize      = "MF_FILESTORE_ES_BUFFER_SIZE"
 	envSeaweedTimeout    = "MF_FILESTORE_SEAWEED_TIMEOUT"
 	envSeaweedChunkMiB   = "MF_FILESTORE_SEAWEED_CHUNK_MIB"
 	envSeaweedPrefix     = "MF_FILESTORE_SEAWEED_PREFIX"
@@ -116,6 +120,8 @@ type config struct {
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	esURL             string
+	esStreamMaxLen    int64
+	esBufferSize      int
 	store             storeConfig
 	uploadLimitMiB    int
 }
@@ -170,7 +176,26 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("filestore_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(things, dbTracer, db, cfg.store, logger)
+	eventPub, err := mfevents.NewPublisher(mfevents.PublisherConfig{
+		URL:                  cfg.esURL,
+		Stream:               mfevents.FilestoreStream,
+		MaxLen:               cfg.esStreamMaxLen,
+		BufferSize:           cfg.esBufferSize,
+		DrainInitialInterval: mfevents.DefDrainInitialInterval,
+		DrainMaxBackoff:      mfevents.DefDrainMaxBackoff,
+		ShutdownDrainTimeout: mfevents.DefShutdownDrainTimeout,
+	}, logger)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to initialise event publisher: %s", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := eventPub.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close event publisher: %s", err))
+		}
+	}()
+
+	svc := newService(things, dbTracer, db, cfg.store, eventPub, logger)
 
 	g.Go(func() error {
 		return subscribeToThingsES(ctx, svc, cfg, logger)
@@ -270,6 +295,18 @@ func loadConfig() config {
 		seaweedChunkMiB: seaweedChunkMiB,
 	}
 
+	esStreamMaxLen, err := strconv.ParseInt(
+		mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64,
+	)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESStreamMaxLen, err.Error())
+	}
+
+	esBufferSize, err := strconv.Atoi(mainflux.Env(envESBufferSize, defESBufferSize))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
+	}
+
 	return config{
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
@@ -280,6 +317,8 @@ func loadConfig() config {
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		esURL:             mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:    esStreamMaxLen,
+		esBufferSize:      esBufferSize,
 		store:             storeConfig,
 		uploadLimitMiB:    uploadLimitMiB,
 	}
@@ -329,13 +368,14 @@ func subscribeToThingsES(ctx context.Context, svc filestore.Service, cfg config,
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(things domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, storeCfg storeConfig, logger logger.Logger) filestore.Service {
+func newService(things domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, storeCfg storeConfig, eventPub mfevents.Publisher, logger logger.Logger) filestore.Service {
 	thRepo := postgres.NewThingsRepository(db)
 	thRepo = tracing.ThingsRepositoryMiddleware(dbTracer, thRepo)
 	grRepo := postgres.NewGroupsRepository(db)
 	grRepo = tracing.GroupsRepositoryMiddleware(dbTracer, grRepo)
 	fs := buildStore(storeCfg, logger)
 	svc := filestore.New(things, thRepo, grRepo, fs, logger)
+	svc = events.NewEventStoreMiddleware(svc, things, eventPub)
 
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/MainfluxLabs/mainflux"
@@ -125,7 +126,7 @@ func buildPageMetadata(r *http.Request) (alarms.PageMetadata, error) {
 		return alarms.PageMetadata{}, err
 	}
 
-	l, err := apiutil.ReadIntQuery(r, levelKey, 0)
+	levels, err := readLevelsQuery(r)
 	if err != nil {
 		return alarms.PageMetadata{}, err
 	}
@@ -160,7 +161,7 @@ func buildPageMetadata(r *http.Request) (alarms.PageMetadata, error) {
 		Limit:    base.Limit,
 		Order:    base.Order,
 		Dir:      base.Dir,
-		Level:    int32(l),
+		Levels:   levels,
 		Status:   s,
 		Protocol: p,
 		Subtopic: su,
@@ -169,6 +170,29 @@ func buildPageMetadata(r *http.Request) (alarms.PageMetadata, error) {
 	}
 
 	return pm, nil
+}
+
+func readLevelsQuery(r *http.Request) ([]int32, error) {
+	value, err := apiutil.ReadStringQuery(r, levelKey, "0")
+	if err != nil {
+		return nil, err
+	}
+
+	var levels []int32
+	for part := range strings.SplitSeq(value, ",") {
+		level, err := strconv.ParseInt(part, 10, 32)
+		if err != nil {
+			return nil, apiutil.ErrInvalidQueryParams
+		}
+
+		if level == 0 {
+			continue
+		}
+
+		levels = append(levels, int32(level))
+	}
+
+	return levels, nil
 }
 
 func decodeListAlarmsByThing(_ context.Context, r *http.Request) (any, error) {

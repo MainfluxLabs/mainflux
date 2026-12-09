@@ -121,6 +121,7 @@ func LoggingErrorEncoder(logger logger.Logger, enc kithttp.ErrorEncoder) kithttp
 			errors.Contains(err, ErrThingIDsSize),
 			errors.Contains(err, ErrInvalidThingType),
 			errors.Contains(err, ErrInvalidContentType),
+			errors.Contains(err, ErrInvalidCoordinateFields),
 			errors.Contains(err, ErrMissingAuth),
 			errors.Contains(err, ErrMissingProviderCode),
 			errors.Contains(err, ErrInvalidState):
@@ -238,6 +239,7 @@ func EncodeError(err error, w http.ResponseWriter) {
 		errors.Contains(err, ErrInvalidState),
 		errors.Contains(err, ErrInvalidThingType),
 		errors.Contains(err, ErrInvalidContentType),
+		errors.Contains(err, ErrInvalidCoordinateFields),
 		errors.Contains(err, ErrInvalidAlarmLevel),
 		errors.Contains(err, ErrInvalidAlarmStatus),
 		errors.Contains(err, ErrInvalidInputType),
@@ -245,13 +247,13 @@ func EncodeError(err error, w http.ResponseWriter) {
 		errors.Contains(err, ErrThingIDsSize):
 		w.WriteHeader(http.StatusBadRequest)
 	case errors.Contains(err, errors.ErrAuthorization),
-		errors.Contains(err, ErrInviteExpired),
-		errors.Contains(err, ErrInvalidInviteState):
+		errors.Contains(err, ErrInviteExpired):
 		w.WriteHeader(http.StatusForbidden)
 	case errors.Contains(err, dbutil.ErrNotFound):
 		w.WriteHeader(http.StatusNotFound)
 	case errors.Contains(err, dbutil.ErrConflict),
-		errors.Contains(err, ErrUserAlreadyInvited):
+		errors.Contains(err, ErrUserAlreadyInvited),
+		errors.Contains(err, ErrInvalidInviteState):
 		w.WriteHeader(http.StatusConflict)
 	case errors.Contains(err, ErrUnsupportedContentType):
 		w.WriteHeader(http.StatusUnsupportedMediaType)

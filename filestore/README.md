@@ -52,7 +52,8 @@ default values.
 | `MF_THINGS_GRPC_URL`              | Things service gRPC URL                                                                   | localhost:8183           |
 | `MF_THINGS_GRPC_TIMEOUT`          | Things service gRPC request timeout in seconds                                            | 1s                       |
 | `MF_FILESTORE_ES_URL`             | Event store URL                                                                           | redis://localhost:6379/0 |
-| `MF_FILESTORE_EVENT_CONSUMER`     | Event store consumer name                                                                 | filestore                |
+| `MF_FILESTORE_ES_STREAM_MAXLEN`   | Approximate maximum number of entries kept in the event stream                            | 100000                   |
+| `MF_FILESTORE_ES_BUFFER_SIZE`     | Capacity of the in-memory buffer for events awaiting publishing                           | 10000                    |
 | `MF_FILESTORE_BACKEND`            | Object-store backend: `local` or `seaweedfs`                                              | local                    |
 | `MF_FILESTORE_FILES_PATH`         | Root directory used by the `local` backend                                                | files                    |
 | `MF_FILESTORE_UPLOAD_LIMIT_MIB`   | Max upload size in MiB (1..1024); enforced by filestore and nginx `client_max_body_size`  | 1024                     |

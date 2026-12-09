@@ -1957,6 +1957,20 @@ func TestRespondInvite(t *testing.T) {
 			err:      nil,
 		},
 		{
+			desc:     "accept already accepted invite",
+			token:    example1Token,
+			inviteID: testInvites[0].ID,
+			accept:   true,
+			err:      apiutil.ErrInvalidInviteState,
+		},
+		{
+			desc:     "respond to already accepted invite as unauthorized user",
+			token:    unauthToken,
+			inviteID: testInvites[0].ID,
+			accept:   true,
+			err:      errors.ErrAuthorization,
+		},
+		{
 			desc:     "decline invite",
 			token:    example2Token,
 			inviteID: testInvites[1].ID,
