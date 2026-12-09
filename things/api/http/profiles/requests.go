@@ -57,6 +57,10 @@ func (req createProfilesReq) validate() error {
 			if err := validateContentType(profile.Config.ContentType); err != nil {
 				return err
 			}
+
+			if err := validateCoordinateFields(profile.Config.Transformer); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -88,6 +92,10 @@ func (req updateProfileReq) validate() error {
 		if err := validateContentType(req.Config.ContentType); err != nil {
 			return err
 		}
+
+		if err := validateCoordinateFields(req.Config.Transformer); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -100,6 +108,18 @@ func validateContentType(contentType string) error {
 	default:
 		return apiutil.ErrInvalidContentType
 	}
+}
+
+func validateCoordinateFields(tr domain.Transformer) error {
+	if tr.LatField == "" && tr.LonField == "" {
+		return nil
+	}
+
+	if tr.LatField == "" || tr.LonField == "" || tr.LatLonField != "" {
+		return apiutil.ErrInvalidCoordinateFields
+	}
+
+	return nil
 }
 
 type viewByThingReq struct {

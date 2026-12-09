@@ -24,6 +24,9 @@ func ProtoConfigToDomain(c *protomfx.Config) *domain.ProfileConfig {
 			TimeField:    c.Transformer.GetTimeField(),
 			TimeFormat:   c.Transformer.GetTimeFormat(),
 			TimeLocation: c.Transformer.GetTimeLocation(),
+			LatField:     c.Transformer.GetLatField(),
+			LonField:     c.Transformer.GetLonField(),
+			LatLonField:  c.Transformer.GetLatLonField(),
 		}
 	}
 
@@ -50,6 +53,9 @@ func DomainConfigToProto(c *domain.ProfileConfig) *protomfx.Config {
 			TimeField:    c.Transformer.TimeField,
 			TimeFormat:   c.Transformer.TimeFormat,
 			TimeLocation: c.Transformer.TimeLocation,
+			LatField:     c.Transformer.LatField,
+			LonField:     c.Transformer.LonField,
+			LatLonField:  c.Transformer.LatLonField,
 		},
 		WriteEnabled:   c.WriteEnabled,
 		WebhookEnabled: c.WebhookEnabled,
