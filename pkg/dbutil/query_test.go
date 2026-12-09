@@ -22,45 +22,73 @@ func TestGetOrderQuery(t *testing.T) {
 	}
 
 	cases := []struct {
-		desc     string
-		order    string
-		expected string
+		desc      string
+		order     string
+		dir       string
+		uniqueCol string
+		expected  string
 	}{
 		{
-			desc:     "known field id",
-			order:    "id",
-			expected: "id",
+			desc:      "known field id",
+			order:     "id",
+			dir:       "desc",
+			uniqueCol: "id",
+			expected:  "id DESC",
 		},
 		{
-			desc:     "known field name with LOWER expression",
-			order:    "name",
-			expected: "LOWER(name)",
+			desc:      "known field name with LOWER expression",
+			order:     "name",
+			dir:       "desc",
+			uniqueCol: "id",
+			expected:  "LOWER(name) DESC, id DESC",
 		},
 		{
-			desc:     "known field created_at",
-			order:    "created_at",
-			expected: "created_at",
+			desc:      "known field created_at",
+			order:     "created_at",
+			dir:       "desc",
+			uniqueCol: "id",
+			expected:  "created_at DESC, id DESC",
 		},
 		{
-			desc:     "empty order falls back to id",
-			order:    "",
-			expected: "id",
+			desc:      "known field in ascending direction",
+			order:     "created_at",
+			dir:       "asc",
+			uniqueCol: "id",
+			expected:  "created_at ASC, id ASC",
 		},
 		{
-			desc:     "unknown order field falls back to id",
-			order:    "unknown_field",
-			expected: "id",
+			desc:      "unique column other than id",
+			order:     "created_at",
+			dir:       "asc",
+			uniqueCol: "thing_id",
+			expected:  "created_at ASC, thing_id ASC",
 		},
 		{
-			desc:     "SQL injection attempt falls back to id",
-			order:    "id; DROP TABLE users;--",
-			expected: "id",
+			desc:      "empty order falls back to unique column",
+			order:     "",
+			dir:       "desc",
+			uniqueCol: "id",
+			expected:  "id DESC",
+		},
+		{
+			desc:      "unknown order field falls back to unique column",
+			order:     "unknown_field",
+			dir:       "asc",
+			uniqueCol: "thing_id",
+			expected:  "thing_id ASC",
+		},
+		{
+			desc:      "SQL injection attempt falls back to unique column",
+			order:     "id; DROP TABLE users;--",
+			dir:       "desc",
+			uniqueCol: "id",
+			expected:  "id DESC",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			res := dbutil.GetOrderQuery(tc.order, fields)
+			res := dbutil.GetOrderQuery(tc.order, tc.dir, fields, tc.uniqueCol)
 			assert.Equal(t, tc.expected, res)
 		})
 	}

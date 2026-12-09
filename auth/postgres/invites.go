@@ -298,7 +298,7 @@ func (ir invitesRepository) UpdateOrgInviteState(ctx context.Context, inviteID, 
 func (ir invitesRepository) RetrieveOrgInvitesByOrg(ctx context.Context, orgID string, pm auth.PageMetadata) (auth.OrgInvitesPage, error) {
 	query := `
 		SELECT id, invitee_id, inviter_id, org_id, invitee_role, created_at, expires_at, state
-		FROM org_invites %s ORDER BY %s %s %s
+		FROM org_invites %s ORDER BY %s %s
 	`
 
 	queryCount := `SELECT COUNT(*) FROM org_invites %s`
@@ -311,11 +311,10 @@ func (ir invitesRepository) RetrieveOrgInvitesByOrg(ctx context.Context, orgID s
 	filterNonDormant := `invitee_id IS NOT NULL`
 
 	whereClause := dbutil.BuildWhereClause(filterOrgID, filterState, filterNonDormant)
-	oq := dbutil.GetOrderQuery(pm.Order, auth.OrgInviteOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, auth.OrgInviteOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
-	query = fmt.Sprintf(query, whereClause, oq, dq, olq)
+	query = fmt.Sprintf(query, whereClause, oq, olq)
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{
@@ -366,7 +365,7 @@ func (ir invitesRepository) RetrieveOrgInvitesByOrg(ctx context.Context, orgID s
 func (ir invitesRepository) RetrieveOrgInvitesByUser(ctx context.Context, userType, userID string, pm auth.PageMetadata) (auth.OrgInvitesPage, error) {
 	query := `
 		SELECT id, invitee_id, inviter_id, org_id, invitee_role, created_at, expires_at, state
-		FROM org_invites %s ORDER BY %s %s %s
+		FROM org_invites %s ORDER BY %s %s
 	`
 
 	queryCount := `SELECT COUNT(*) FROM org_invites %s`
@@ -388,11 +387,10 @@ func (ir invitesRepository) RetrieveOrgInvitesByUser(ctx context.Context, userTy
 	filterNonDormant := `invitee_id IS NOT NULL`
 
 	whereClause := dbutil.BuildWhereClause(filterUserType, filterState, filterNonDormant)
-	oq := dbutil.GetOrderQuery(pm.Order, auth.OrgInviteOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, auth.OrgInviteOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
-	query = fmt.Sprintf(query, whereClause, oq, dq, olq)
+	query = fmt.Sprintf(query, whereClause, oq, olq)
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{

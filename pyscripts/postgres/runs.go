@@ -117,8 +117,7 @@ func (sr scriptRepository) RetrieveGroupIDsByRuns(ctx context.Context, ids ...st
 }
 
 func (sr scriptRepository) RetrieveRunsByScript(ctx context.Context, scriptID string, pm pyscripts.PageMetadata) (pyscripts.ScriptRunsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, pyscripts.ScriptRunOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, pyscripts.ScriptRunOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	clauses := []string{"script_id = :script_id"}
@@ -146,8 +145,8 @@ func (sr scriptRepository) RetrieveRunsByScript(ctx context.Context, scriptID st
 	query := fmt.Sprintf(`
 		SELECT id, script_id, script_checksum, return_value, logs,
 		       started_at, finished_at, status, error
-		FROM script_runs %s ORDER BY %s %s %s;
-	`, whereClause, oq, dq, olq)
+		FROM script_runs %s ORDER BY %s %s;
+	`, whereClause, oq, olq)
 
 	queryCount := fmt.Sprintf(`SELECT COUNT(*) FROM script_runs %s;`, whereClause)
 

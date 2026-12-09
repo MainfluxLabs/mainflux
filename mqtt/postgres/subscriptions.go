@@ -51,7 +51,7 @@ func (mr *mqttRepository) RetrieveByGroup(ctx context.Context, pm mqtt.PageMetad
 	tq, topic := dbutil.GetLikeQuery("topic", pm.Topic)
 	whereClause := dbutil.BuildWhereClause("group_id = :group_id", tq)
 
-	q := fmt.Sprintf(`SELECT topic, group_id, thing_id, created_at FROM subscriptions %s ORDER BY created_at %s;`, whereClause, olq)
+	q := fmt.Sprintf(`SELECT topic, group_id, thing_id, created_at FROM subscriptions %s ORDER BY created_at, topic, thing_id %s;`, whereClause, olq)
 	params := map[string]any{
 		"group_id": groupID,
 		"topic":    topic,
