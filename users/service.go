@@ -520,7 +520,7 @@ func (svc usersService) Register(ctx context.Context, token string, user User) (
 }
 
 func (svc usersService) Login(ctx context.Context, user User) (string, error) {
-	now := svc.loginRateLimit.Now().UTC().Truncate(time.Microsecond)
+	now := svc.loginRateLimit.Now()
 	dbUser, failedCount, windowStartedAt, err := svc.users.RegisterLoginAttempt(ctx, user.Email, svc.loginRateLimit.Window, now)
 	if err != nil {
 		return "", errors.Wrap(errors.ErrAuthentication, err)
