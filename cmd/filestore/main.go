@@ -109,7 +109,7 @@ const (
 type config struct {
 	logLevel          string
 	jaegerURL         string
-	thingsAuthTimeout time.Duration
+	thingsGRPCTimeout time.Duration
 	authGRPCTimeout   time.Duration
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
@@ -154,10 +154,10 @@ func main() {
 	thingsTracer, thingsCloser := jaeger.Init("filestore_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()
 
-	thingsAuthConn := clientsgrpc.Connect(cfg.thingsConfig, logger)
-	defer thingsAuthConn.Close()
+	thingsConn := clientsgrpc.Connect(cfg.thingsConfig, logger)
+	defer thingsConn.Close()
 
-	thingsAuth := thingsapi.NewClient(thingsAuthConn, thingsTracer, cfg.thingsAuthTimeout)
+	things := thingsapi.NewClient(thingsConn, thingsTracer, cfg.thingsGRPCTimeout)
 
 	authTracer, authCloser := jaeger.Init("filestore_auth", cfg.jaegerURL, logger)
 	defer authCloser.Close()
@@ -170,7 +170,7 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("filestore_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(thingsAuth, dbTracer, db, cfg.store, logger)
+	svc := newService(things, dbTracer, db, cfg.store, logger)
 
 	g.Go(func() error {
 		return subscribeToThingsES(ctx, svc, cfg, logger)
@@ -199,7 +199,7 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsAuthTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
 		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
@@ -273,7 +273,7 @@ func loadConfig() config {
 	return config{
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
-		thingsAuthTimeout: thingsAuthTimeout,
+		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
@@ -329,13 +329,13 @@ func subscribeToThingsES(ctx context.Context, svc filestore.Service, cfg config,
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(thingsAuth domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, storeCfg storeConfig, logger logger.Logger) filestore.Service {
+func newService(things domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, storeCfg storeConfig, logger logger.Logger) filestore.Service {
 	thRepo := postgres.NewThingsRepository(db)
 	thRepo = tracing.ThingsRepositoryMiddleware(dbTracer, thRepo)
 	grRepo := postgres.NewGroupsRepository(db)
 	grRepo = tracing.GroupsRepositoryMiddleware(dbTracer, grRepo)
 	fs := buildStore(storeCfg, logger)
-	svc := filestore.New(thingsAuth, thRepo, grRepo, fs, logger)
+	svc := filestore.New(things, thRepo, grRepo, fs, logger)
 
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(

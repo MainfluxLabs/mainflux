@@ -258,12 +258,12 @@ func loadConfig() config {
 
 	usersClientTLS, err := strconv.ParseBool(mainflux.Env(envUsersClientTLS, defUsersClientTLS))
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
+		log.Fatalf("Invalid value passed for %s\n", envUsersClientTLS)
 	}
 
 	usersGRPCTimeout, err := time.ParseDuration(mainflux.Env(envUsersGRPCTimeout, defUsersGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envAuthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envUsersGRPCTimeout, err.Error())
 	}
 
 	esStreamMaxLen, err := strconv.ParseInt(mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64)
