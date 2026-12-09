@@ -36,6 +36,8 @@ const (
 	maxAgg      = "max"
 	countAgg    = "count"
 	avgAgg      = "avg"
+	firstAgg    = "first"
+	lastAgg     = "last"
 	subject     = "things.fa9b4ead-4b5a-4d34-a6a0-b33dd2e5f5f3.messages"
 )
 

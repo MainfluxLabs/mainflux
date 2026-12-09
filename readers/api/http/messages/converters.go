@@ -284,6 +284,8 @@ func ConvertJSONToJSONMessages(data []byte) ([]mfjson.Message, error) {
 		ThingID  string         `json:"thing_id"`
 		Protocol string         `json:"protocol"`
 		Payload  map[string]any `json:"payload"`
+		Lat      *float64       `json:"lat"`
+		Lon      *float64       `json:"lon"`
 	}
 
 	if err := json.Unmarshal(data, &tempMessages); err != nil {
@@ -302,6 +304,8 @@ func ConvertJSONToJSONMessages(data []byte) ([]mfjson.Message, error) {
 			ThingID:  temp.ThingID,
 			Protocol: temp.Protocol,
 			Payload:  payloadBytes,
+			Lat:      temp.Lat,
+			Lon:      temp.Lon,
 		}
 	}
 

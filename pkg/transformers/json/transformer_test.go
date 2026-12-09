@@ -268,3 +268,121 @@ func TestTransformJSONArray(t *testing.T) {
 		assert.Equal(t, tc.records, records, resMsg)
 	}
 }
+
+func TestTransformJSONLocation(t *testing.T) {
+	now := time.Now().UnixNano()
+
+	pairTr := domain.Transformer{
+		LatField: "gps.lat",
+		LonField: "gps.lon",
+	}
+
+	combinedTr := domain.Transformer{
+		LatLonField: "position",
+	}
+
+	location := func(lat, lon float64) *protomfx.Location {
+		return &protomfx.Location{
+			Lat: lat,
+			Lon: lon,
+		}
+	}
+
+	cases := []struct {
+		desc        string
+		transformer domain.Transformer
+		payload     string
+		locations   []*protomfx.Location
+	}{
+		{
+			desc:        "transform JSON with latitude and longitude fields",
+			transformer: pairTr,
+			payload:     `{"gps": {"lat": 45.07, "lon": 7.68}}`,
+			locations:   []*protomfx.Location{location(45.07, 7.68)},
+		},
+		{
+			desc:        "transform JSON with numeric string latitude and longitude",
+			transformer: pairTr,
+			payload:     `{"gps": {"lat": "45.07", "lon": "7.68"}}`,
+			locations:   []*protomfx.Location{location(45.07, 7.68)},
+		},
+		{
+			desc:        "transform JSON with latitude-longitude field",
+			transformer: combinedTr,
+			payload:     `{"position": "45.07, 7.68"}`,
+			locations:   []*protomfx.Location{location(45.07, 7.68)},
+		},
+		{
+			desc:        "transform JSON with latitude-longitude field and altitude",
+			transformer: combinedTr,
+			payload:     `{"position": "45.07,7.68,250"}`,
+			locations:   []*protomfx.Location{location(45.07, 7.68)},
+		},
+		{
+			desc:        "transform JSON with zero coordinates",
+			transformer: pairTr,
+			payload:     `{"gps": {"lat": 0, "lon": 0}}`,
+			locations:   []*protomfx.Location{location(0, 0)},
+		},
+		{
+			desc:        "transform JSON array with location per item",
+			transformer: pairTr,
+			payload:     `[{"gps": {"lat": 45.07, "lon": 7.68}}, {"gps": {"lat": 45.08, "lon": 7.69}}]`,
+			locations:   []*protomfx.Location{location(45.07, 7.68), location(45.08, 7.69)},
+		},
+		{
+			desc:        "transform JSON without coordinate fields",
+			transformer: domain.Transformer{},
+			payload:     `{"gps": {"lat": 45.07, "lon": 7.68}}`,
+			locations:   []*protomfx.Location{nil},
+		},
+		{
+			desc:        "transform JSON with missing longitude",
+			transformer: pairTr,
+			payload:     `{"gps": {"lat": 45.07}}`,
+			locations:   []*protomfx.Location{nil},
+		},
+		{
+			desc:        "transform JSON with non-numeric latitude",
+			transformer: pairTr,
+			payload:     `{"gps": {"lat": "north", "lon": 7.68}}`,
+			locations:   []*protomfx.Location{nil},
+		},
+		{
+			desc:        "transform JSON with latitude out of range",
+			transformer: pairTr,
+			payload:     `{"gps": {"lat": 91, "lon": 7.68}}`,
+			locations:   []*protomfx.Location{nil},
+		},
+		{
+			desc:        "transform JSON with longitude out of range",
+			transformer: pairTr,
+			payload:     `{"gps": {"lat": 45.07, "lon": -181}}`,
+			locations:   []*protomfx.Location{nil},
+		},
+		{
+			desc:        "transform JSON with latitude-longitude field without separator",
+			transformer: combinedTr,
+			payload:     `{"position": "45.07"}`,
+			locations:   []*protomfx.Location{nil},
+		},
+		{
+			desc:        "transform JSON with non-string latitude-longitude field",
+			transformer: combinedTr,
+			payload:     `{"position": 45.07}`,
+			locations:   []*protomfx.Location{nil},
+		},
+	}
+
+	for _, tc := range cases {
+		records, err := mfjson.TransformPayload(tc.transformer, []byte(tc.payload), now)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		var locations []*protomfx.Location
+		for _, record := range records {
+			locations = append(locations, record.Location)
+		}
+		resMsg := fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.locations, locations)
+		assert.Equal(t, tc.locations, locations, resMsg)
+	}
+}

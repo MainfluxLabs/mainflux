@@ -246,8 +246,10 @@ func (s firstStrategy) aggregateExpr(qp queryParams) string {
 	}
 	return fmt.Sprintf(`
 		(array_agg(m.payload ORDER BY m.%s ASC))[1] AS agg_payload,
-		(array_agg(m.%s      ORDER BY m.%s ASC))[1] AS agg_time`,
-		col, col, col)
+		(array_agg(m.%s      ORDER BY m.%s ASC))[1] AS agg_time,
+		(array_agg(m.lat     ORDER BY m.%s ASC))[1] AS agg_lat,
+		(array_agg(m.lon     ORDER BY m.%s ASC))[1] AS agg_lon`,
+		col, col, col, col, col)
 }
 
 func (s firstStrategy) selectedFields(qp queryParams) string {
@@ -265,8 +267,10 @@ func (s lastStrategy) aggregateExpr(qp queryParams) string {
 	}
 	return fmt.Sprintf(`
 		(array_agg(m.payload ORDER BY m.%s DESC))[1] AS agg_payload,
-		(array_agg(m.%s      ORDER BY m.%s DESC))[1] AS agg_time`,
-		col, col, col)
+		(array_agg(m.%s      ORDER BY m.%s DESC))[1] AS agg_time,
+		(array_agg(m.lat     ORDER BY m.%s DESC))[1] AS agg_lat,
+		(array_agg(m.lon     ORDER BY m.%s DESC))[1] AS agg_lon`,
+		col, col, col, col, col)
 }
 
 func (s lastStrategy) selectedFields(qp queryParams) string {
@@ -278,13 +282,15 @@ func firstLastSelectedFields(qp queryParams) string {
 		return senmlFirstLastSelected()
 	}
 	if len(qp.aggFields) == 0 {
-		return `ia.agg_time AS created, ia.subtopic, ia.thing_id, ia.protocol, ia.agg_payload AS payload`
+		return `ia.agg_time AS created, ia.subtopic, ia.thing_id, ia.protocol,
+		ia.agg_lat AS lat, ia.agg_lon AS lon, ia.agg_payload AS payload`
 	}
 	var pairs []string
 	for _, field := range qp.aggFields {
 		pairs = append(pairs, fmt.Sprintf("'%s', ia.agg_payload->>'%s'", field, field))
 	}
 	return fmt.Sprintf(`ia.agg_time AS created, ia.subtopic, ia.thing_id, ia.protocol,
+		ia.agg_lat AS lat, ia.agg_lon AS lon,
 		jsonb_build_object(%s) AS payload`, strings.Join(pairs, ", "))
 }
 

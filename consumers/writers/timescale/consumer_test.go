@@ -111,9 +111,28 @@ func TestSaveJSON(t *testing.T) {
 				Payload: payloadBytes,
 				Time:    time.Now().Unix(),
 			},
+			{
+				Payload: payloadBytes,
+				Time:    time.Now().Unix() + 1,
+				Location: &protomfx.Location{
+					Lat: 45.07,
+					Lon: 7.68,
+				},
+			},
 		},
 	}
 
 	err = repo.ConsumeMessage(subject, pm)
 	assert.Nil(t, err, fmt.Sprintf("expected no error got %s", err))
+
+	var locations []struct {
+		Lat float64 `db:"lat"`
+		Lon float64 `db:"lon"`
+	}
+	q := `SELECT lat, lon FROM json WHERE thing_id = $1 AND lat IS NOT NULL`
+	err = db.Select(&locations, q, thingID.String())
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	require.Len(t, locations, 1, "expected one stored location")
+	assert.Equal(t, 45.07, locations[0].Lat, "expected stored latitude")
+	assert.Equal(t, 7.68, locations[0].Lon, "expected stored longitude")
 }

@@ -69,14 +69,17 @@ func transformRecord(payload map[string]any, transformer domain.Transformer, cre
 		created = ts
 	}
 
+	location := transformLocation(payload, transformer)
+
 	data, err := json.Marshal(filterPayloadFields(payload, transformer.DataFilters))
 	if err != nil {
 		return nil, err
 	}
 
 	return &protomfx.Record{
-		Payload: data,
-		Time:    created,
+		Payload:  data,
+		Time:     created,
+		Location: location,
 	}, nil
 }
 
@@ -85,38 +88,71 @@ func transformTimeField(payload any, transformer domain.Transformer) (int64, err
 		return 0, nil
 	}
 
+	val, ok := findFieldValue(payload, transformer.TimeField)
+	if !ok {
+		return 0, nil
+	}
+
+	return ParseTimestamp(transformer, val)
+}
+
+func transformLocation(payload map[string]any, transformer domain.Transformer) *protomfx.Location {
+	if transformer.LatLonField != "" {
+		val, ok := findFieldValue(payload, transformer.LatLonField)
+		if !ok {
+			return nil
+		}
+
+		return parseLatLon(val)
+	}
+
+	if transformer.LatField == "" || transformer.LonField == "" {
+		return nil
+	}
+
+	lat, latFound := findFieldValue(payload, transformer.LatField)
+	lon, lonFound := findFieldValue(payload, transformer.LonField)
+	if !latFound || !lonFound {
+		return nil
+	}
+
+	return parseLocation(lat, lon)
+}
+
+// findFieldValue returns the value at the dot-separated path, reading the first item of arrays.
+func findFieldValue(payload any, path string) (any, bool) {
 	val := payload
-	keys := strings.Split(transformer.TimeField, ".")
+	keys := strings.Split(path, ".")
 
 	for _, k := range keys {
 		switch v := val.(type) {
 		case map[string]any:
 			current, exists := v[k]
 			if !exists {
-				return 0, nil
+				return nil, false
 			}
 			val = current
 
 		case []any:
 			if len(v) == 0 {
-				return 0, nil
+				return nil, false
 			}
 			firstItem, ok := v[0].(map[string]any)
 			if !ok {
-				return 0, nil
+				return nil, false
 			}
 			current, exists := firstItem[k]
 			if !exists {
-				return 0, nil
+				return nil, false
 			}
 			val = current
 
 		default:
-			return 0, nil
+			return nil, false
 		}
 	}
 
-	return ParseTimestamp(transformer, val)
+	return val, true
 }
 
 func extractPayload(payload any, dataField string) any {

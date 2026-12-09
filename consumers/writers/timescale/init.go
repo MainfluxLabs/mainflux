@@ -110,6 +110,20 @@ func migrateDB(db *sqlx.DB) error {
 					`ALTER TABLE json RENAME COLUMN thing_id TO publisher`,
 				},
 			},
+			{
+				Id: "messages_04",
+				Up: []string{
+					`ALTER TABLE json ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION`,
+					`ALTER TABLE json ADD COLUMN IF NOT EXISTS lon DOUBLE PRECISION`,
+					`CREATE INDEX IF NOT EXISTS idx_json_thing_id_created_location
+						ON json(thing_id, created DESC) WHERE lat IS NOT NULL`,
+				},
+				Down: []string{
+					"DROP INDEX IF EXISTS idx_json_thing_id_created_location",
+					"ALTER TABLE json DROP COLUMN IF EXISTS lon",
+					"ALTER TABLE json DROP COLUMN IF EXISTS lat",
+				},
+			},
 		},
 	}
 

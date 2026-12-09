@@ -7,9 +7,15 @@ package protomfx;
 
 import "google/protobuf/empty.proto";
 
+message Location {
+    double lat = 1;
+    double lon = 2;
+}
+
 message Record {
-    bytes payload = 1;
-    int64 time    = 2; // Unix timestamp in nanoseconds
+    bytes payload     = 1;
+    int64 time        = 2; // Unix timestamp in nanoseconds
+    Location location = 3;
 }
 
 message Message {

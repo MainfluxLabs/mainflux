@@ -315,7 +315,9 @@ func jsonAggExpr(aggType string, aggFields []string) (string, error) {
                   first(created, created) AS agg_time,
                   first(subtopic, created) AS agg_subtopic,
                   first(thing_id, created) AS agg_thing_id,
-                  first(protocol, created) AS agg_protocol`
+                  first(protocol, created) AS agg_protocol,
+                  first(lat, created) AS agg_lat,
+                  first(lon, created) AS agg_lon`
 		return jsonFirstAggExpr, nil
 	}
 
@@ -324,7 +326,9 @@ func jsonAggExpr(aggType string, aggFields []string) (string, error) {
                   last(created, created) AS agg_time,
                   last(subtopic, created) AS agg_subtopic,
                   last(thing_id, created) AS agg_thing_id,
-                  last(protocol, created) AS agg_protocol`
+                  last(protocol, created) AS agg_protocol,
+                  last(lat, created) AS agg_lat,
+                  last(lon, created) AS agg_lon`
 		return jsonLastAggExpr, nil
 	}
 
@@ -353,7 +357,8 @@ func jsonAggExpr(aggType string, aggFields []string) (string, error) {
 func jsonSelectFields(aggFields []string, aggType string) (string, error) {
 	if isFirstLast(aggType) {
 		const head = `agg.agg_time AS created, agg.agg_subtopic AS subtopic,
-          agg.agg_thing_id AS thing_id, agg.agg_protocol AS protocol,`
+          agg.agg_thing_id AS thing_id, agg.agg_protocol AS protocol,
+          agg.agg_lat AS lat, agg.agg_lon AS lon,`
 		if len(aggFields) == 0 {
 			return head + " agg.agg_payload AS payload", nil
 		}
