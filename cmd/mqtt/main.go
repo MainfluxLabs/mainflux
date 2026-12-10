@@ -128,9 +128,9 @@ type config struct {
 	timeout           time.Duration
 	targetHealthCheck string
 	wsPort            string
-	httpTargetHost    string
-	httpTargetPort    string
-	httpTargetPath    string
+	wsTargetHost      string
+	wsTargetPort      string
+	wsTargetPath      string
 	jaegerURL         string
 	logLevel          string
 	thingsGRPCTimeout time.Duration
@@ -324,9 +324,9 @@ func loadConfig() config {
 		timeout:           mqttTimeout,
 		targetHealthCheck: mainflux.Env(envMQTTTargetHealthCheck, defMQTTTargetHealthCheck),
 		wsPort:            mainflux.Env(envWSPort, defWSPort),
-		httpTargetHost:    mainflux.Env(envWSTargetHost, defWSTargetHost),
-		httpTargetPort:    mainflux.Env(envWSTargetPort, defWSTargetPort),
-		httpTargetPath:    mainflux.Env(envWSTargetPath, defWSTargetPath),
+		wsTargetHost:      mainflux.Env(envWSTargetHost, defWSTargetHost),
+		wsTargetPort:      mainflux.Env(envWSTargetPort, defWSTargetPort),
+		wsTargetPath:      mainflux.Env(envWSTargetPath, defWSTargetPath),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
@@ -390,8 +390,8 @@ func proxyMQTT(ctx context.Context, cfg config, logger logger.Logger, handler se
 }
 
 func proxyWS(ctx context.Context, cfg config, logger logger.Logger, handler session.Handler) error {
-	target := fmt.Sprintf("%s:%s", cfg.httpTargetHost, cfg.httpTargetPort)
-	wp := ws.New(target, cfg.httpTargetPath, "ws", handler, logger)
+	target := fmt.Sprintf("%s:%s", cfg.wsTargetHost, cfg.wsTargetPort)
+	wp := ws.New(target, cfg.wsTargetPath, "ws", handler, logger)
 	http.Handle("/mqtt", wp.Handler())
 
 	errCh := make(chan error)
