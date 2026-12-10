@@ -5,8 +5,6 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"io"
-	"strconv"
 	"strings"
 	"time"
 
@@ -315,120 +313,5 @@ func ConvertJSONToSenMLMessages(data []byte) ([]senml.Message, error) {
 	if err := json.Unmarshal(data, &messages); err != nil {
 		return nil, err
 	}
-	return messages, nil
-}
-
-func ConvertCSVToSenMLMessages(data []byte) ([]senml.Message, error) {
-	reader := csv.NewReader(bytes.NewReader(data))
-
-	header, err := reader.Read()
-	if err != nil {
-		return nil, err
-	}
-
-	var messages []senml.Message
-	for {
-		record, err := reader.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		msg := senml.Message{}
-		for i, value := range record {
-			if i >= len(header) {
-				continue
-			}
-
-			switch header[i] {
-			case "subtopic":
-				msg.Subtopic = value
-			case "thing_id":
-				msg.ThingID = value
-			case "protocol":
-				msg.Protocol = value
-			case "name":
-				msg.Name = value
-			case "unit":
-				msg.Unit = value
-			case "time":
-				if v, err := strconv.ParseInt(value, 10, 64); err == nil {
-					msg.Time = v
-				}
-			case "update_time":
-				if v, err := strconv.ParseFloat(value, 64); err == nil {
-					msg.UpdateTime = v
-				}
-			case "value":
-				if v, err := strconv.ParseFloat(value, 64); err == nil {
-					msg.Value = &v
-				}
-			case "string_value":
-				msg.StringValue = &value
-			case "data_value":
-				msg.DataValue = &value
-			case "bool_value":
-				if v, err := strconv.ParseBool(value); err == nil {
-					msg.BoolValue = &v
-				}
-			case "sum":
-				if v, err := strconv.ParseFloat(value, 64); err == nil {
-					msg.Sum = &v
-				}
-			}
-		}
-
-		messages = append(messages, msg)
-	}
-
-	return messages, nil
-}
-
-func ConvertCSVToJSONMessages(csvMessages []byte) ([]mfjson.Message, error) {
-	reader := csv.NewReader(bytes.NewReader(csvMessages))
-	header, err := reader.Read()
-	if err != nil {
-		return nil, err
-	}
-
-	var messages []mfjson.Message
-	for {
-		record, err := reader.Read()
-		if err == io.EOF {
-			break
-		}
-
-		if err != nil {
-			return nil, err
-		}
-
-		msg := mfjson.Message{}
-		for i, value := range record {
-			if i >= len(header) {
-				continue
-			}
-
-			switch header[i] {
-			case "created":
-				if value != "" {
-					if v, err := strconv.ParseInt(value, 10, 64); err == nil {
-						msg.Created = v
-					}
-				}
-			case "subtopic":
-				msg.Subtopic = value
-			case "thing_id":
-				msg.ThingID = value
-			case "protocol":
-				msg.Protocol = value
-			case "payload":
-				msg.Payload = []byte(value)
-			}
-		}
-		messages = append(messages, msg)
-	}
-
 	return messages, nil
 }

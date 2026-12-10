@@ -23,8 +23,6 @@ import (
 	"github.com/opentracing/opentracing-go"
 )
 
-const octetStreamContentType = "application/octet-stream"
-
 func MakeHandler(svc readers.Service, ac domain.AuthClient, mux *bone.Mux, tracer opentracing.Tracer, logger logger.Logger) *bone.Mux {
 	opts := []kithttp.ServerOption{
 		kithttp.ServerErrorEncoder(apiutil.LoggingErrorEncoder(logger, encodeError)),
