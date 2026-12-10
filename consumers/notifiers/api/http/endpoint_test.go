@@ -75,7 +75,7 @@ func toJSON(data any) string {
 }
 
 func newService() notifiers.Service {
-	things := mocks.NewThingsServiceClient(nil, nil, map[string]things.Group{token: {ID: groupID}})
+	things := mocks.NewThingsService(nil, nil, map[string]things.Group{token: {ID: groupID}})
 	notifier := ntmocks.NewNotifier()
 	notifierRepo := ntmocks.NewNotifierRepository()
 	idp := uuid.NewMock()

@@ -5,307 +5,221 @@ package mocks
 
 import (
 	"context"
-	"strconv"
-	"sync"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	domain "github.com/MainfluxLabs/mainflux/pkg/domain"
+	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/things"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-var _ things.Service = (*mainfluxThings)(nil)
+var _ domain.ThingsClient = (*thingsServiceMock)(nil)
 
-type mainfluxThings struct {
-	mu       sync.Mutex
-	counter  uint64
-	things   map[string]things.Thing
-	profiles map[string]things.Profile
-	auth     domain.AuthClient
+type thingsServiceMock struct {
+	profiles map[string]domain.Profile
+	things   map[string]domain.Thing
+	groups   map[string]domain.Group
 }
 
-// NewThingsService returns Mainflux Things service mock.
-// Only methods used by SDK are mocked.
-func NewThingsService(things map[string]things.Thing, profiles map[string]things.Profile, auth domain.AuthClient) things.Service {
-	return &mainfluxThings{
-		things:   things,
-		profiles: profiles,
-		auth:     auth,
+// NewThingsService returns mock implementation of things service
+func NewThingsService(profiles map[string]domain.Profile, things map[string]domain.Thing, groups map[string]domain.Group) domain.ThingsClient {
+	return &thingsServiceMock{profiles, things, groups}
+}
+
+func (svc thingsServiceMock) GetPubConfigByKey(_ context.Context, key domain.ThingKey) (domain.PubConfigInfo, error) {
+	// Since there is no appropriate way to simulate internal server error,
+	// we had to use this obscure approach. ErrorToken simulates gRPC
+	// call which returns internal server error.
+	if key.Value == "unavailable" {
+		return domain.PubConfigInfo{}, status.Error(codes.Internal, "internal server error")
 	}
-}
 
-func (svc *mainfluxThings) CreateThings(_ context.Context, _, profileID string, ths ...things.Thing) ([]things.Thing, error) {
-	svc.mu.Lock()
-	defer svc.mu.Unlock()
-
-	profile, ok := svc.profiles[profileID]
+	th, ok := svc.things[key.Value]
 	if !ok {
-		return []things.Thing{}, dbutil.ErrNotFound
+		return domain.PubConfigInfo{}, errors.ErrAuthentication
 	}
 
-	for i := range ths {
-		svc.counter++
-		ths[i].ID = strconv.FormatUint(svc.counter, 10)
-		ths[i].Key = ths[i].ID
-		ths[i].ProfileID = profileID
-		ths[i].GroupID = profile.GroupID
-		svc.things[ths[i].ID] = ths[i]
-	}
-
-	return ths, nil
+	return domain.PubConfigInfo{
+		ThingID: th.ID,
+	}, nil
 }
 
-func (svc *mainfluxThings) ViewThing(_ context.Context, _, id string) (things.Thing, error) {
-	svc.mu.Lock()
-	defer svc.mu.Unlock()
-
-	if t, ok := svc.things[id]; ok {
-		return t, nil
-
-	}
-
-	return things.Thing{}, dbutil.ErrNotFound
+func (svc thingsServiceMock) GetConfigByThing(_ context.Context, _ string) (*domain.ProfileConfig, error) {
+	return &domain.ProfileConfig{}, nil
 }
 
-func (svc *mainfluxThings) RemoveThings(_ context.Context, _ string, ids ...string) error {
-	svc.mu.Lock()
-	defer svc.mu.Unlock()
+func (svc thingsServiceMock) CanUserAccessThing(_ context.Context, req domain.UserAccessReq) error {
+	th, ok := svc.things[req.Token]
+	if !ok {
+		return errors.ErrAuthentication
+	}
 
-	for _, id := range ids {
-		if _, ok := svc.things[id]; !ok {
-			return dbutil.ErrNotFound
+	if req.ID == th.ID {
+		return nil
+	}
+
+	return errors.ErrAuthorization
+}
+
+func (svc thingsServiceMock) CanUserAccessThings(_ context.Context, req domain.UserAccessThingsReq) error {
+	gr, ok := svc.groups[req.Token]
+	if !ok {
+		return errors.ErrAuthentication
+	}
+
+	if req.GroupID != "" && req.GroupID != gr.ID {
+		return errors.ErrAuthorization
+	}
+
+	for _, id := range req.IDs {
+		th, ok := svc.things[id]
+		if !ok {
+			return errors.ErrAuthorization
 		}
 
-		delete(svc.things, id)
+		if th.GroupID != gr.ID {
+			return errors.ErrAuthorization
+		}
 	}
 
 	return nil
 }
 
-func (svc *mainfluxThings) ViewProfile(_ context.Context, _, id string) (things.Profile, error) {
-	if c, ok := svc.profiles[id]; ok {
-		return c, nil
-	}
-	return things.Profile{}, dbutil.ErrNotFound
-}
-
-func (svc *mainfluxThings) UpdateThing(context.Context, string, things.Thing) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) UpdateThingGroupAndProfile(context.Context, string, things.Thing) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) UpdateThingsMetadata(context.Context, string, ...things.Thing) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ViewMetadataByKey(context.Context, things.ThingKey) (things.Metadata, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ListThings(context.Context, string, things.PageMetadata) (things.ThingsPage, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ViewProfileByThing(context.Context, string, string) (things.Profile, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ListThingsByProfile(context.Context, string, string, things.PageMetadata) (things.ThingsPage, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ListThingsByOrg(context.Context, string, string, things.PageMetadata) (things.ThingsPage, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) Backup(context.Context, string) (things.Backup, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) Restore(context.Context, string, things.Backup) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) CreateProfiles(_ context.Context, _, grID string, prs ...things.Profile) ([]things.Profile, error) {
-	svc.mu.Lock()
-	defer svc.mu.Unlock()
-
-	for i := range prs {
-		svc.counter++
-		prs[i].ID = strconv.FormatUint(svc.counter, 10)
-		prs[i].GroupID = grID
-		svc.profiles[prs[i].ID] = prs[i]
+func (svc thingsServiceMock) CanUserAccessProfile(_ context.Context, req domain.UserAccessReq) error {
+	gr, ok := svc.groups[req.Token]
+	if !ok {
+		return errors.ErrAuthentication
 	}
 
-	return prs, nil
+	if pr, ok := svc.profiles[req.Token]; ok {
+		if pr.GroupID == gr.ID {
+			return nil
+		}
+	}
+
+	return errors.ErrAuthorization
 }
 
-func (svc *mainfluxThings) UpdateProfile(context.Context, string, things.Profile) error {
-	panic("not implemented")
+func (svc thingsServiceMock) CanUserAccessGroup(_ context.Context, req domain.UserAccessReq) error {
+	gr, ok := svc.groups[req.Token]
+	if !ok {
+		return errors.ErrAuthentication
+	}
+
+	if req.ID == gr.ID {
+		return nil
+	}
+
+	return errors.ErrAuthorization
 }
 
-func (svc *mainfluxThings) ListProfiles(context.Context, string, things.PageMetadata) (things.ProfilesPage, error) {
-	panic("not implemented")
+func (svc thingsServiceMock) CanThingAccessGroup(_ context.Context, req domain.ThingAccessReq) error {
+	if th, ok := svc.things[req.Value]; ok {
+		if th.GroupID == req.ID {
+			return nil
+		}
+	}
+
+	return errors.ErrAuthorization
 }
 
-func (svc *mainfluxThings) ListProfilesByOrg(context.Context, string, string, things.PageMetadata) (things.ProfilesPage, error) {
-	panic("not implemented")
+func (svc thingsServiceMock) CanThingCommand(_ context.Context, req domain.ThingCommandReq) error {
+	thing, ok := svc.things[req.ThingID]
+	if !ok {
+		return errors.ErrAuthentication
+	}
+
+	recipient, ok := svc.things[req.RecipientID]
+	if !ok {
+		return errors.ErrAuthentication
+	}
+
+	if thing.GroupID != recipient.GroupID {
+		return errors.ErrAuthorization
+	}
+
+	return things.CanCommand(thing.Type, recipient.Type)
 }
 
-func (svc *mainfluxThings) RemoveProfiles(context.Context, string, ...string) error {
-	panic("not implemented")
+func (svc thingsServiceMock) CanThingGroupCommand(_ context.Context, req domain.ThingGroupCommandReq) error {
+	thing, ok := svc.things[req.ThingID]
+	if !ok {
+		return errors.ErrAuthentication
+	}
+
+	if thing.GroupID != req.GroupID {
+		return errors.ErrAuthorization
+	}
+
+	return things.CanGroupCommand(thing.Type)
 }
 
-func (svc *mainfluxThings) GetPubConfigByKey(context.Context, things.ThingKey) (things.PubConfigInfo, error) {
-	panic("not implemented")
+func (svc thingsServiceMock) Identify(_ context.Context, key domain.ThingKey) (string, error) {
+	if th, ok := svc.things[key.Value]; ok {
+		return th.ID, nil
+	}
+	return "", errors.ErrAuthentication
 }
 
-func (svc *mainfluxThings) GetConfigByThing(context.Context, string) (*domain.ProfileConfig, error) {
-	panic("not implemented")
+func (svc thingsServiceMock) GetKeyByThingID(_ context.Context, thingID string) (domain.ThingKey, error) {
+	if th, ok := svc.things[thingID]; ok {
+		return domain.ThingKey{Value: th.Key}, nil
+	}
+	return domain.ThingKey{}, dbutil.ErrNotFound
 }
 
-func (svc *mainfluxThings) CanUserAccessThing(context.Context, things.UserAccessReq) error {
-	panic("not implemented")
+func (svc thingsServiceMock) GetGroupIDByThing(_ context.Context, thingID string) (string, error) {
+	if th, ok := svc.things[thingID]; ok {
+		return th.GroupID, nil
+	}
+	return "", dbutil.ErrNotFound
 }
 
-func (svc *mainfluxThings) CanUserAccessThings(context.Context, things.UserAccessThingsReq) error {
-	panic("not implemented")
+func (svc thingsServiceMock) GetGroupIDByProfile(_ context.Context, profileID string) (string, error) {
+	if pr, ok := svc.profiles[profileID]; ok {
+		return pr.GroupID, nil
+	}
+	return "", dbutil.ErrNotFound
 }
 
-func (svc *mainfluxThings) CanUserAccessProfile(context.Context, things.UserAccessReq) error {
-	panic("not implemented")
+func (svc thingsServiceMock) GetGroupIDsByOrg(_ context.Context, req domain.OrgAccessReq) ([]string, error) {
+	var ids []string
+	for _, g := range svc.groups {
+		if g.OrgID == req.OrgID {
+			ids = append(ids, g.ID)
+		}
+	}
+	return ids, nil
 }
 
-func (svc *mainfluxThings) CanUserAccessGroup(context.Context, things.UserAccessReq) error {
-	panic("not implemented")
+func (svc thingsServiceMock) GetThingIDsByProfile(_ context.Context, profileID string) ([]string, error) {
+	var ids []string
+	for _, t := range svc.things {
+		if t.ProfileID == profileID {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids, nil
 }
 
-func (svc *mainfluxThings) CanThingAccessGroup(context.Context, things.ThingAccessReq) error {
-	panic("not implemented")
+func (svc thingsServiceMock) CreateGroupMemberships(_ context.Context, _ ...domain.GroupMembership) error {
+	return nil
 }
 
-func (svc *mainfluxThings) CanThingCommand(context.Context, things.ThingCommandReq) error {
-	panic("not implemented")
+func (svc thingsServiceMock) RemoveGroupMembershipsByOrg(_ context.Context, _ string, _ ...string) error {
+	return nil
 }
 
-func (svc *mainfluxThings) CanThingGroupCommand(context.Context, things.ThingGroupCommandReq) error {
-	panic("not implemented")
-}
+func (svc thingsServiceMock) GetGroup(_ context.Context, groupID string) (domain.Group, error) {
+	group, ok := svc.groups[groupID]
+	if !ok {
+		return domain.Group{}, dbutil.ErrNotFound
+	}
 
-func (svc *mainfluxThings) Identify(context.Context, things.ThingKey) (string, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) GetKeyByThingID(context.Context, string) (things.ThingKey, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) GetGroupIDByThing(context.Context, string) (string, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) GetGroupIDByProfile(context.Context, string) (string, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) GetOrgIDByGroup(context.Context, string) (string, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) GetGroupIDsByOrg(context.Context, string, string) ([]string, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ListThingsByGroup(context.Context, string, string, things.PageMetadata) (things.ThingsPage, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) CreateGroups(context.Context, string, string, ...things.Group) ([]things.Group, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ListGroups(context.Context, string, things.PageMetadata) (things.GroupPage, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ListGroupsByOrg(context.Context, string, string, things.PageMetadata) (things.GroupPage, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) RemoveGroups(context.Context, string, ...string) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) RemoveGroupsByOrg(context.Context, string) ([]string, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) UpdateGroup(context.Context, string, things.Group) (things.Group, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ViewGroup(context.Context, string, string) (things.Group, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ViewGroupInternal(context.Context, string) (things.Group, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ViewGroupByThing(context.Context, string, string) (things.Group, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ViewGroupByProfile(context.Context, string, string) (things.Group, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ListProfilesByGroup(context.Context, string, string, things.PageMetadata) (things.ProfilesPage, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) CreateGroupMemberships(context.Context, string, string, ...things.GroupMembership) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) CreateGroupMembershipsInternal(context.Context, ...things.GroupMembership) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) ListGroupMemberships(context.Context, string, string, things.PageMetadata) (things.GroupMembershipsPage, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) UpdateGroupMemberships(context.Context, string, ...things.GroupMembership) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) RemoveGroupMemberships(context.Context, string, string, ...string) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) RemoveGroupMembershipsByOrg(context.Context, string, ...string) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) UpdateExternalKey(context.Context, string, string, string) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) RemoveExternalKey(context.Context, string, string) error {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) GetThingIDsByProfile(context.Context, string) ([]string, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) GetThingIDsByGroup(context.Context, string) ([]string, error) {
-	panic("not implemented")
-}
-
-func (svc *mainfluxThings) GetGroupIDsByOrgInternal(context.Context, string) ([]string, error) {
-	panic("not implemented")
+	return domain.Group{
+		ID:    group.ID,
+		OrgID: group.OrgID,
+		Name:  group.Name,
+	}, nil
 }

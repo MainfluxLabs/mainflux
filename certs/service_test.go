@@ -79,7 +79,7 @@ func newService() (certs.Service, pki.Agent, error) {
 
 	ths[token] = things.Thing{ID: thingID, Key: thingKey}
 	ths[thingKey] = things.Thing{ID: thingID, Key: thingKey}
-	tc := pkgmocks.NewThingsServiceClient(map[string]things.Profile{}, ths, map[string]things.Group{})
+	tc := pkgmocks.NewThingsService(map[string]things.Profile{}, ths, map[string]things.Group{})
 
 	tlsCert, caCert, err := loadCertificates(caPath, caKeyPath)
 	if err != nil {

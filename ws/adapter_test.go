@@ -52,7 +52,7 @@ func newService(tc domain.ThingsClient) (ws.Service, mocks.MockPubSub) {
 }
 
 func TestPublish(t *testing.T) {
-	tc := pkgmock.NewThingsServiceClient(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
+	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc, _ := newService(tc)
 
 	cases := []struct {
@@ -106,7 +106,7 @@ func TestPublish(t *testing.T) {
 }
 
 func TestSubscribe(t *testing.T) {
-	tc := pkgmock.NewThingsServiceClient(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
+	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc, pubsub := newService(tc)
 
 	c := ws.NewClient(nil)
@@ -163,7 +163,7 @@ func TestSubscribe(t *testing.T) {
 }
 
 func TestUnsubscribe(t *testing.T) {
-	tc := pkgmock.NewThingsServiceClient(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
+	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc, pubsub := newService(tc)
 
 	cases := []struct {
@@ -211,7 +211,7 @@ func TestUnsubscribe(t *testing.T) {
 }
 
 func TestSendCommandToThing(t *testing.T) {
-	tc := pkgmock.NewThingsServiceClient(nil, map[string]things.Thing{
+	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{
 		userToken: {ID: thingID},
 	}, nil)
 	svc, _ := newService(tc)
@@ -249,7 +249,7 @@ func TestSendCommandToThing(t *testing.T) {
 }
 
 func TestSendCommandToThingByKey(t *testing.T) {
-	tc := pkgmock.NewThingsServiceClient(nil, map[string]things.Thing{
+	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{
 		controllerID: {ID: controllerID, GroupID: groupID, Type: things.ThingTypeController},
 		actuatorID:   {ID: actuatorID, GroupID: groupID, Type: things.ThingTypeActuator},
 		sensorID:     {ID: sensorID, GroupID: groupID, Type: things.ThingTypeSensor},
@@ -296,7 +296,7 @@ func TestSendCommandToThingByKey(t *testing.T) {
 }
 
 func TestSendCommandToGroup(t *testing.T) {
-	tc := pkgmock.NewThingsServiceClient(nil, nil, map[string]things.Group{
+	tc := pkgmock.NewThingsService(nil, nil, map[string]things.Group{
 		userToken: {ID: groupID},
 	})
 	svc, _ := newService(tc)
@@ -334,7 +334,7 @@ func TestSendCommandToGroup(t *testing.T) {
 }
 
 func TestSendCommandToGroupByKey(t *testing.T) {
-	tc := pkgmock.NewThingsServiceClient(nil, map[string]things.Thing{
+	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{
 		controllerID: {ID: controllerID, GroupID: groupID, Type: things.ThingTypeController},
 		sensorID:     {ID: sensorID, GroupID: groupID, Type: things.ThingTypeSensor},
 	}, nil)

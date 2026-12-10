@@ -556,7 +556,7 @@ func newHandlerWithPublisher(publisher mqtt.Publisher) session.Handler {
 		log.Fatalf("failed to create logger: %s", err)
 	}
 
-	thingsClient := pkgmocks.NewThingsServiceClient(
+	thingsClient := pkgmocks.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			password:     {ID: thingID, GroupID: groupID, Type: things.ThingTypeController},

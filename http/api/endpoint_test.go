@@ -69,7 +69,7 @@ func TestPublish(t *testing.T) {
 	msg := `[{"n":"current","t":-1,"v":1.6}]`
 	msgJSON := `{"field1":"val1","field2":"val2"}`
 	msgCBOR := `81A3616E6763757272656E746174206176FB3FF999999999999A`
-	thingsClient := mocks.NewThingsServiceClient(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
+	thingsClient := mocks.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc := newService(thingsClient)
 	ts := newHTTPServer(svc)
 	defer ts.Close()

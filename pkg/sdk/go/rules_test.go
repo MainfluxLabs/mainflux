@@ -24,7 +24,7 @@ import (
 )
 
 func newRulesServer() *httptest.Server {
-	ths := mocks.NewThingsServiceClient(
+	ths := mocks.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			token:   {ID: thingID, GroupID: groupID},

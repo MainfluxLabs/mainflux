@@ -17,7 +17,7 @@ import (
 )
 
 func TestConnect(t *testing.T) {
-	thingsSvc := pkgmocks.NewThingsServiceClient(nil, nil, nil)
+	thingsSvc := pkgmocks.NewThingsService(nil, nil, nil)
 	svc := New(thingsSvc, pkgmocks.NewPublisher(), nil, uuid.NewMock(), logger.NewMock()).(*clientsService)
 
 	open, err := net.Listen("tcp", "127.0.0.1:0")

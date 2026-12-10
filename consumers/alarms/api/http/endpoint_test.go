@@ -62,7 +62,7 @@ type alarmsPageRes struct {
 }
 
 func newService() alarms.Service {
-	ths := pkgmocks.NewThingsServiceClient(
+	ths := pkgmocks.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			token:   {ID: thingID, GroupID: groupID},

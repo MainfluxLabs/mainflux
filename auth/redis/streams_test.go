@@ -82,7 +82,7 @@ func newService() auth.Service {
 	emailerMock := mocks.NewEmailer()
 
 	uc := mocks.NewUsersService(usersByIDs, usersByEmails)
-	tc := thmocks.NewThingsServiceClient(nil, nil, nil)
+	tc := thmocks.NewThingsService(nil, nil, nil)
 	t := jwt.New(secret)
 
 	return auth.New(orgRepo, tc, uc, keyRepo, mocks.NewSessionRepository(), roleRepo, membsRepo, invitesRepo, emailerMock, idMockProvider, t, loginDuration, maxSessionDuration, inviteDuration)

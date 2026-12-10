@@ -83,7 +83,7 @@ func newService() auth.Service {
 	}
 
 	uc := mocks.NewUsersService(usersByIDs, usersByEmails)
-	tc := thmocks.NewThingsServiceClient(nil, nil, createGroups())
+	tc := thmocks.NewThingsService(nil, nil, createGroups())
 	t := jwt.New(secret)
 
 	return auth.New(orgRepo, tc, uc, keyRepo, mocks.NewSessionRepository(), roleRepo, membsRepo, invitesRepo, emailerMock, idMockProvider, t, loginDuration, maxSessionDuration, inviteDuration)
@@ -94,7 +94,7 @@ func newService() auth.Service {
 func newServiceWithMaxSessionDuration(maxDuration time.Duration) auth.Service {
 	membsRepo := mocks.NewOrgMembershipsRepository()
 
-	return auth.New(mocks.NewOrgRepository(membsRepo), thmocks.NewThingsServiceClient(nil, nil, createGroups()),
+	return auth.New(mocks.NewOrgRepository(membsRepo), thmocks.NewThingsService(nil, nil, createGroups()),
 		mocks.NewUsersService(usersByIDs, usersByEmails), mocks.NewKeyRepository(), mocks.NewSessionRepository(),
 		mocks.NewRolesRepository(), membsRepo, mocks.NewInvitesRepository(), mocks.NewEmailer(),
 		uuid.NewMock(), jwt.New(secret), loginDuration, maxDuration, inviteDuration)
@@ -1468,7 +1468,7 @@ func TestRemoveOrgMemberships(t *testing.T) {
 
 func TestRemoveOrgMembershipsWithFailedGroupMembershipsRemoval(t *testing.T) {
 	tc := failingGroupMembershipsRemoval{
-		ThingsClient: thmocks.NewThingsServiceClient(nil, nil, createGroups()),
+		ThingsClient: thmocks.NewThingsService(nil, nil, createGroups()),
 	}
 	svc := newServiceWithThings(tc)
 

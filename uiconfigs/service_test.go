@@ -85,7 +85,7 @@ func newService() uiconfigs.Service {
 		editorToken: {ID: groupID, OrgID: orgID},
 		otherToken:  {ID: otherGroupID, OrgID: orgID},
 	}
-	thingsClient := pkgmocks.NewThingsServiceClient(map[string]domain.Profile{}, things, groupsByToken)
+	thingsClient := pkgmocks.NewThingsService(map[string]domain.Profile{}, things, groupsByToken)
 
 	return uiconfigs.New(orgConfigs, thingConfigs, groupConfigs, thingsClient, authClient, uuid.NewMock(), logger.NewMock())
 }

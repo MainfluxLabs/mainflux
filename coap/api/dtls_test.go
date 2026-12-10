@@ -57,7 +57,7 @@ func (svc *serviceMock) Publish(_ context.Context, key domain.ThingKey, _ protom
 func startDTLSServer(t *testing.T, svc coap.Service) string {
 	logger := logger.NewMock()
 	thing := domain.Thing{ID: thingID, Key: thingKey}
-	things := mocks.NewThingsServiceClient(nil, map[string]domain.Thing{thingID: thing}, nil)
+	things := mocks.NewThingsService(nil, map[string]domain.Thing{thingID: thing}, nil)
 
 	dtlsOptions := coapnet.NewDTLSServerOptions(api.DTLSOptions(things, logger)...)
 	listener, err := coapnet.NewDTLSListener("udp", "127.0.0.1:0", dtlsOptions)
