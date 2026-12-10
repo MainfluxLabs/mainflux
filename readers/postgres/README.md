@@ -90,7 +90,7 @@ MF_POSTGRES_READER_DB_SSL_CERT=[Postgres SSL cert] \
 MF_POSTGRES_READER_DB_SSL_KEY=[Postgres SSL key] \
 MF_POSTGRES_READER_DB_SSL_ROOT_CERT=[Postgres SSL Root cert] \
 MF_JAEGER_URL=[Jaeger server URL] \
-MF_THINGS_GRPC_URL=[Things service GRPC URL] \
+MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout in seconds] \
 $GOBIN/mainfluxlabs-postgres-reader
 ```
