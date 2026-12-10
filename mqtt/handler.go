@@ -121,12 +121,6 @@ func (h *handler) authorizePublish(thingID, topic string) error {
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
-
-	topicType := messaging.TopicTypeOf(prefix, suffix)
-	if topicType == messaging.DefaultTopic {
-		return nil
-	}
-
 	if id == "" {
 		return nil
 	}
@@ -134,7 +128,7 @@ func (h *handler) authorizePublish(thingID, topic string) error {
 	// Messages are unrestricted — any authenticated thing may publish to any messages topic.
 	// Commands carry authority and require explicit authorization.
 	var err error
-	switch topicType {
+	switch messaging.TopicTypeOf(prefix, suffix) {
 	case messaging.ThingCommandsTopic:
 		err = h.authorizeThingCommand(thingID, id)
 	case messaging.GroupCommandsTopic:
