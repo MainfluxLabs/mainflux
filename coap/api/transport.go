@@ -28,14 +28,10 @@ import (
 )
 
 const (
-	protocol            = "coap"
-	authQuery           = "auth"
-	authTypeQuery       = "type"
-	startObserve        = 0 // observe option value that indicates start of observation
-	topicPrefixThings   = "things"
-	topicPrefixGroups   = "groups"
-	topicSuffixCommands = "commands"
-	topicSuffixMessages = "messages"
+	protocol      = "coap"
+	authQuery     = "auth"
+	authTypeQuery = "type"
+	startObserve  = 0 // observe option value that indicates start of observation
 )
 
 var errBadOptions = errors.New("bad options")
@@ -148,26 +144,21 @@ func handlePost(m *mux.Message, payload []byte, key domain.ThingKey) error {
 	}
 
 	path = strings.TrimPrefix(path, "/")
-	parts := strings.SplitN(path, "/", 4)
-	if len(parts) >= 3 {
-		prefix, id, suffix := parts[0], parts[1], parts[2]
-		var subtopic string
-		if len(parts) == 4 {
-			if subtopic, err = messaging.NormalizeSubtopic(parts[3]); err != nil {
-				return err
-			}
-		}
-		switch {
-		case prefix == topicPrefixThings && suffix == topicSuffixCommands:
-			return service.SendCommandToThing(context.Background(), key, id, buildCommand(subtopic, payload))
-		case prefix == topicPrefixGroups && suffix == topicSuffixCommands:
-			return service.SendCommandToGroup(context.Background(), key, id, buildCommand(subtopic, payload))
-		case prefix == topicPrefixThings && suffix == topicSuffixMessages:
-			return service.Publish(context.Background(), key, buildMessage(subtopic, payload))
-		}
+	t, err := messaging.ParseTopic(path)
+	if err != nil {
+		return err
 	}
 
-	// Path is used as subtopic directly (e.g. "home/room/temperature").
+	switch t.Type {
+	case messaging.ThingCommandsTopic:
+		return service.SendCommandToThing(context.Background(), key, t.ID, buildCommand(t.Subtopic, payload))
+	case messaging.GroupCommandsTopic:
+		return service.SendCommandToGroup(context.Background(), key, t.ID, buildCommand(t.Subtopic, payload))
+	case messaging.ThingMessagesTopic, messaging.DefaultTopic:
+		return service.Publish(context.Background(), key, buildMessage(t.Subtopic, payload))
+	}
+
+	// Unrouted topics are published as messages with the whole path as the subtopic.
 	subtopic, err := messaging.NormalizeSubtopic(path)
 	if err != nil {
 		return err

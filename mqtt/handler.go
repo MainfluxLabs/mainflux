@@ -23,12 +23,6 @@ var _ session.Handler = (*handler)(nil)
 
 const (
 	protocol = "mqtt"
-
-	topicPrefixThings   = "things"
-	topicPrefixGroups   = "groups"
-	topicSuffixCommands = "commands"
-	topicSuffixMessages = "messages"
-	topicSuffixOTA      = "ota"
 )
 
 var (
@@ -116,7 +110,8 @@ func (h *handler) AuthPublish(c *session.Client, topic *string, _ *[]byte) error
 
 func (h *handler) authorizePublish(thingID, topic string) error {
 	// Reject leading-slash variants of the custom topic patterns.
-	if strings.HasPrefix(topic, "/"+topicPrefixThings+"/") || strings.HasPrefix(topic, "/"+topicPrefixGroups+"/") {
+	if strings.HasPrefix(topic, "/"+messaging.TopicPrefixThings+"/") ||
+		strings.HasPrefix(topic, "/"+messaging.TopicPrefixGroups+"/") {
 		return errors.Wrap(ErrUnauthorizedPublishTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
 	}
 
@@ -126,6 +121,12 @@ func (h *handler) authorizePublish(thingID, topic string) error {
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
+
+	topicType := messaging.TopicTypeOf(prefix, suffix)
+	if topicType == messaging.DefaultTopic {
+		return nil
+	}
+
 	if id == "" {
 		return nil
 	}
@@ -133,12 +134,12 @@ func (h *handler) authorizePublish(thingID, topic string) error {
 	// Messages are unrestricted — any authenticated thing may publish to any messages topic.
 	// Commands carry authority and require explicit authorization.
 	var err error
-	switch {
-	case prefix == topicPrefixThings && suffix == topicSuffixCommands:
+	switch topicType {
+	case messaging.ThingCommandsTopic:
 		err = h.authorizeThingCommand(thingID, id)
-	case prefix == topicPrefixGroups && suffix == topicSuffixCommands:
+	case messaging.GroupCommandsTopic:
 		err = h.authorizeGroupCommand(thingID, id)
-	case prefix == topicPrefixThings && suffix == topicSuffixOTA:
+	case messaging.ThingOTATopic:
 		err = authorizeOTAStatus(thingID, id, parts)
 	}
 
@@ -293,42 +294,38 @@ func (h *handler) publishCommand(subject string, msg protomfx.Message) error {
 // ("groups.<id>.commands[.subtopic]") have no single recipient thing.
 func extractRecipient(subject string) string {
 	parts := strings.SplitN(subject, ".", 3)
-	if len(parts) < 2 || parts[0] != topicPrefixThings {
+	if len(parts) < 2 || parts[0] != messaging.TopicPrefixThings {
 		return ""
 	}
 	return parts[1]
 }
 
 func parseTopic(topic, thingID string) (subject, subtopic string, err error) {
-	parts := strings.SplitN(topic, "/", 4)
-	if len(parts) < 3 {
+	t, err := messaging.ParseTopic(topic)
+	if err != nil {
+		return "", "", err
+	}
+
+	if t.Type != messaging.DefaultTopic && t.ID == "" {
 		return defaultTopicRoute(topic, thingID)
 	}
 
-	prefix, id, suffix := parts[0], parts[1], parts[2]
-	if id == "" {
-		return defaultTopicRoute(topic, thingID)
-	}
-
-	if len(parts) > 3 {
-		if subtopic, err = messaging.NormalizeSubtopic(parts[3]); err != nil {
-			return "", "", err
+	switch t.Type {
+	case messaging.ThingCommandsTopic:
+		return nats.GetThingCommandsSubject(t.ID, t.Subtopic), t.Subtopic, nil
+	case messaging.GroupCommandsTopic:
+		return nats.GetGroupCommandsSubject(t.ID, t.Subtopic), t.Subtopic, nil
+	case messaging.ThingMessagesTopic:
+		return nats.GetMessagesSubject(t.ID, t.Subtopic), t.Subtopic, nil
+	case messaging.ThingOTATopic:
+		if t.Subtopic == nats.OTAStatusSubtopic {
+			return nats.GetOTASubject(t.ID, t.Subtopic), t.Subtopic, nil
 		}
+		// Only status is an OTA report; other OTA topics are plain messages.
+		return defaultTopicRoute(topic, thingID)
+	default:
+		return nats.GetMessagesSubject(thingID, t.Subtopic), t.Subtopic, nil
 	}
-
-	switch {
-	case prefix == topicPrefixThings && suffix == topicSuffixCommands:
-		return nats.GetThingCommandsSubject(id, subtopic), subtopic, nil
-	case prefix == topicPrefixGroups && suffix == topicSuffixCommands:
-		return nats.GetGroupCommandsSubject(id, subtopic), subtopic, nil
-	case prefix == topicPrefixThings && suffix == topicSuffixMessages:
-		return nats.GetMessagesSubject(id, subtopic), subtopic, nil
-	case prefix == topicPrefixThings && suffix == topicSuffixOTA &&
-		subtopic == nats.OTAStatusSubtopic:
-		return nats.GetOTASubject(id, subtopic), subtopic, nil
-	}
-
-	return defaultTopicRoute(topic, thingID)
 }
 
 // defaultTopicRoute normalizes the full topic as the subtopic and routes it
@@ -464,11 +461,13 @@ func (h *handler) getSubscriptions(c *session.Client, topics *[]string) ([]Subsc
 // things/thingID/ota).
 func validateCustomTopic(topic, thingID, groupID string) error {
 	// Reject leading-slash variants of the custom topic patterns.
-	if strings.HasPrefix(topic, "/"+topicPrefixThings+"/") || strings.HasPrefix(topic, "/"+topicPrefixGroups+"/") {
+	if strings.HasPrefix(topic, "/"+messaging.TopicPrefixThings+"/") ||
+		strings.HasPrefix(topic, "/"+messaging.TopicPrefixGroups+"/") {
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
 	}
 
-	if !strings.HasPrefix(topic, topicPrefixThings+"/") && !strings.HasPrefix(topic, topicPrefixGroups+"/") {
+	if !strings.HasPrefix(topic, messaging.TopicPrefixThings+"/") &&
+		!strings.HasPrefix(topic, messaging.TopicPrefixGroups+"/") {
 		return nil
 	}
 
@@ -489,17 +488,14 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
 	}
 
-	switch suffix {
-	case topicSuffixCommands:
-		if prefix == topicPrefixThings && id != thingID {
+	switch messaging.TopicTypeOf(prefix, suffix) {
+	case messaging.ThingCommandsTopic, messaging.ThingMessagesTopic, messaging.ThingOTATopic:
+		if id != thingID {
 			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
 		}
-		if prefix == topicPrefixGroups && id != groupID {
+	case messaging.GroupCommandsTopic:
+		if id != groupID {
 			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
-		}
-	case topicSuffixMessages, topicSuffixOTA:
-		if prefix == topicPrefixThings && id != thingID {
-			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
 		}
 	}
 
