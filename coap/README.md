@@ -21,7 +21,7 @@ default values.
 | `MF_COAP_ADAPTER_CA_CERTS`          | Path to trusted CAs in PEM format                                          |                       |
 | `MF_JAEGER_URL`                     | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                       |
 | `MF_THINGS_GRPC_URL`                | Things service gRPC URL                                                    | localhost:8183        |
-| `MF_THINGS_GRPC_TIMEOUT`            | Things service gRPC request timeout in seconds                             | 1s                    |
+| `MF_THINGS_GRPC_TIMEOUT`            | Things service gRPC request timeout                                        | 1s                    |
 
 ## Deployment
 
@@ -53,7 +53,7 @@ MF_COAP_ADAPTER_CLIENT_TLS=[Flag that indicates if TLS should be turned on] \
 MF_COAP_ADAPTER_CA_CERTS=[Path to trusted CAs in PEM format] \
 MF_JAEGER_URL=[Jaeger server URL] \
 MF_THINGS_GRPC_URL=[Things service gRPC URL] \
-MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout in seconds] \
+MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 $GOBIN/mainfluxlabs-coap
 ```
 

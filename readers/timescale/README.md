@@ -25,7 +25,7 @@ default values.
 | `MF_TIMESCALE_READER_DB_SSL_ROOT_CERT` | Timescale SSL root certificate path                                        | ""             |
 | `MF_JAEGER_URL`                        | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                |
 | `MF_THINGS_GRPC_URL`                   | Things service gRPC URL                                                    | localhost:8183 |
-| `MF_THINGS_GRPC_TIMEOUT`               | Things service gRPC timeout in seconds                                     | 1s             |
+| `MF_THINGS_GRPC_TIMEOUT`               | Things service gRPC request timeout                                        | 1s             |
 
 ## Deployment
 
@@ -61,7 +61,7 @@ MF_TIMESCALE_READER_DB_SSL_KEY=[Timescale SSL key] \
 MF_TIMESCALE_READER_DB_SSL_ROOT_CERT=[Timescale SSL Root cert] \
 MF_JAEGER_URL=[Jaeger server URL] \
 MF_THINGS_GRPC_URL=[Things service GRPC URL] \
-MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout in seconds] \
+MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 $GOBIN/mainfluxlabs-timescale-reader
 ```
 

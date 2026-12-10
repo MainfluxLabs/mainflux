@@ -68,7 +68,7 @@ default values.
 | `MF_SHADOWS_SERVER_CERT`      | Path to server certificate in PEM format                                   |                          |
 | `MF_SHADOWS_SERVER_KEY`       | Path to server key in PEM format                                           |                          |
 | `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183           |
-| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout in seconds                             | 1s                       |
+| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout                                        | 1s                       |
 | `MF_AUTH_GRPC_URL`            | Auth service gRPC URL                                                      | localhost:8181           |
 | `MF_AUTH_GRPC_TIMEOUT`        | Auth service gRPC request timeout in seconds                               | 1s                       |
 | `MF_SHADOWS_ES_URL`           | Event store URL                                                            | redis://localhost:6379/0 |

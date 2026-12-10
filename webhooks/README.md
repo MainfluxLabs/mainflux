@@ -42,7 +42,7 @@ The service is configured using the environment variables from the following tab
 | `MF_JAEGER_URL`                | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_BROKER_URL`                | Message broker URL                                                         | nats://localhost:4222    |
 | `MF_THINGS_GRPC_URL`           | Things service gRPC URL                                                    | localhost:8183           |
-| `MF_THINGS_GRPC_TIMEOUT`       | Things service gRPC request timeout in seconds                             | 1s                       |
+| `MF_THINGS_GRPC_TIMEOUT`       | Things service gRPC request timeout                                        | 1s                       |
 | `MF_WEBHOOKS_ES_URL`           | Event store URL                                                            | redis://localhost:6379/0 |
 | `MF_WEBHOOKS_ES_STREAM_MAXLEN` | Approximate maximum number of entries kept in the event stream             | 100000                   |
 | `MF_WEBHOOKS_ES_BUFFER_SIZE`   | Capacity of the in-memory buffer for events awaiting publishing            | 10000                    |

@@ -52,7 +52,7 @@ default values.
 | `MF_POSTGRES_READER_DB_SSL_ROOT_CERT` | Postgres SSL root certificate path                                         | ""             |
 | `MF_JAEGER_URL`                       | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                |
 | `MF_THINGS_GRPC_URL`                  | Things service gRPC URL                                                    | localhost:8183 |
-| `MF_THINGS_GRPC_TIMEOUT`              | Things service gRPC timeout in seconds                                     | 1s             |
+| `MF_THINGS_GRPC_TIMEOUT`              | Things service gRPC request timeout                                        | 1s             |
 | `MF_AUTH_GRPC_URL`                    | Auth service gRPC URL                                                      | localhost:8181 |
 | `MF_AUTH_GRPC_TIMEOUT`                | Auth service gRPC request timeout in seconds                               | 1s             |
 
@@ -91,7 +91,7 @@ MF_POSTGRES_READER_DB_SSL_KEY=[Postgres SSL key] \
 MF_POSTGRES_READER_DB_SSL_ROOT_CERT=[Postgres SSL Root cert] \
 MF_JAEGER_URL=[Jaeger server URL] \
 MF_THINGS_GRPC_URL=[Things service gRPC URL] \
-MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout in seconds] \
+MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 $GOBIN/mainfluxlabs-postgres-reader
 ```
 

@@ -28,7 +28,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_AUTH_CLIENT_TLS`           | Enable TLS for Auth gRPC connection                                         | false                    |
 | `MF_AUTH_CA_CERTS`             | Path to trusted CAs in PEM format for Auth gRPC TLS                         |                          |
 | `MF_THINGS_GRPC_URL`           | Things service gRPC URL                                                     | localhost:8183           |
-| `MF_THINGS_GRPC_TIMEOUT`       | Timeout for outgoing Things gRPC calls                                      | 1s                       |
+| `MF_THINGS_GRPC_TIMEOUT`       | Things service gRPC request timeout                                         | 1s                       |
 | `MF_THINGS_CLIENT_TLS`         | Enable TLS for Things gRPC connection                                       | false                    |
 | `MF_THINGS_CA_CERTS`           | Path to trusted CAs in PEM format for Things gRPC TLS                       |                          |
 

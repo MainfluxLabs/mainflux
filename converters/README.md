@@ -79,7 +79,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_CONVERTERS_CLIENT_TLS`    | Flag that indicates if TLS should be turned on                             | false                 |
 | `MF_CONVERTERS_CA_CERTS`      | Path to trusted CAs in PEM format                                          |                       |
 | `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183        |
-| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout in seconds                             | 1s                    |
+| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout                                        | 1s                    |
 
 ## Deployment
 

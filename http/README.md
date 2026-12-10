@@ -23,7 +23,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_HTTP_ADAPTER_CA_CERTS`    | Path to trusted CAs in PEM format for gRPC TLS                             |                       |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |
 | `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183        |
-| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout in seconds                             | 1s                    |
+| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout                                        | 1s                    |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                       |
 
 ## Deployment
