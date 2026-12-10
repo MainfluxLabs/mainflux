@@ -33,6 +33,8 @@ var jsonHeader = []string{
 	"subtopic",
 	"thing_id",
 	"protocol",
+	"lat",
+	"lon",
 }
 
 func ConvertSenMLToCSVFile(page readers.SenMLMessagesPage, timeFormat string) ([]byte, error) {
@@ -124,6 +126,8 @@ func ConvertJSONToCSVFile(page readers.JSONMessagesPage, timeFormat string) ([]b
 			getStringValue(m, "subtopic"),
 			getStringValue(m, "thing_id"),
 			getStringValue(m, "protocol"),
+			getFloatValue(m, "lat"),
+			getFloatValue(m, "lon"),
 		}
 
 		flat := flattened[i]
@@ -148,6 +152,13 @@ func ConvertJSONToCSVFile(page readers.JSONMessagesPage, timeFormat string) ([]b
 func getStringValue(m map[string]any, key string) string {
 	if v, ok := m[key].(string); ok {
 		return v
+	}
+	return ""
+}
+
+func getFloatValue(m map[string]any, key string) string {
+	if v, ok := m[key].(float64); ok {
+		return fmt.Sprint(v)
 	}
 	return ""
 }
