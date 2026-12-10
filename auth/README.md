@@ -13,7 +13,6 @@ The service is configured using the environment variables presented in the follo
 | `MF_AUTH_DB_PORT`               | Database host port                                                                | 5432                     |
 | `MF_AUTH_DB_USER`               | Database user                                                                     | mainflux                 |
 | `MF_AUTH_DB_PASS`               | Database password                                                                 | mainflux                 |
-| `MF_USERS_PLATFORM_OWNER_EMAIL` | Email of the default platform owner user (created on first startup)               |                          |
 | `MF_AUTH_DB`                    | Name of the database used by the service                                          | auth                     |
 | `MF_AUTH_DB_SSL_MODE`           | Database connection SSL mode (disable, require, verify-ca, verify-full)           | disable                  |
 | `MF_AUTH_DB_SSL_CERT`           | Path to the PEM encoded certificate file                                          |                          |
