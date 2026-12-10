@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -108,7 +109,7 @@ func ConvertJSONToCSVFile(page readers.JSONMessagesPage, timeFormat string) ([]b
 		}
 	}
 
-	header := append(jsonHeader, payload...)
+	header := append(jsonHeader, payloadColumns(payload)...)
 	if err := writer.Write(header); err != nil {
 		return nil, err
 	}
@@ -147,6 +148,21 @@ func ConvertJSONToCSVFile(page readers.JSONMessagesPage, timeFormat string) ([]b
 
 	writer.Flush()
 	return buf.Bytes(), writer.Error()
+}
+
+// payloadColumns prefixes payload keys that clash with the message columns.
+func payloadColumns(keys []string) []string {
+	columns := make([]string, 0, len(keys))
+	for _, key := range keys {
+		column := key
+		if slices.Contains(jsonHeader, key) {
+			column = "payload." + key
+		}
+
+		columns = append(columns, column)
+	}
+
+	return columns
 }
 
 func getStringValue(m map[string]any, key string) string {
@@ -309,18 +325,28 @@ func ConvertJSONToJSONMessages(data []byte) ([]mfjson.Message, error) {
 			return nil, err
 		}
 
+		lat, lon := completeCoordinates(temp.Lat, temp.Lon)
 		messages[i] = mfjson.Message{
 			Created:  temp.Created,
 			Subtopic: temp.Subtopic,
 			ThingID:  temp.ThingID,
 			Protocol: temp.Protocol,
 			Payload:  payloadBytes,
-			Lat:      temp.Lat,
-			Lon:      temp.Lon,
+			Lat:      lat,
+			Lon:      lon,
 		}
 	}
 
 	return messages, nil
+}
+
+// completeCoordinates drops a position that has only one coordinate.
+func completeCoordinates(lat, lon *float64) (*float64, *float64) {
+	if lat == nil || lon == nil {
+		return nil, nil
+	}
+
+	return lat, lon
 }
 
 func ConvertJSONToSenMLMessages(data []byte) ([]senml.Message, error) {
