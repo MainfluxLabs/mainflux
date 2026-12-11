@@ -68,3 +68,8 @@ type deleteRuleRunsReq struct {
 type deleteScriptsReq struct {
 	ScriptIDs []string `json:"script_ids"`
 }
+
+// deleteDownlinksReq contains IDs of downlinks to be deleted
+type deleteDownlinksReq struct {
+	DownlinkIDs []string `json:"downlink_ids"`
+}

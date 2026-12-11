@@ -238,6 +238,21 @@ func (sdk mfSDK) DeleteScripts(ids []string, token string) error
 func (sdk mfSDK) CreateDownlinks(dls []Downlink, thingID, token string) ([]Downlink, error)
     CreateDownlinks - creates new downlinks for the specified thing
 
+func (sdk mfSDK) ListDownlinksByThing(thingID string, pm PageMetadata, token string) (DownlinksPage, error)
+    ListDownlinksByThing - lists downlinks of the specified thing
+
+func (sdk mfSDK) ListDownlinksByGroup(groupID string, pm PageMetadata, token string) (DownlinksPage, error)
+    ListDownlinksByGroup - lists downlinks that belong to the specified group
+
+func (sdk mfSDK) GetDownlink(id, token string) (Downlink, error)
+    GetDownlink - returns downlink data by id
+
+func (sdk mfSDK) UpdateDownlink(downlink Downlink, downlinkID, token string) error
+    UpdateDownlink - updates existing downlink
+
+func (sdk mfSDK) DeleteDownlinks(ids []string, token string) error
+    DeleteDownlinks - removes existing downlinks
+
 func (sdk mfSDK) CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
     CreateModbusClients - creates new Modbus clients for the specified thing
     

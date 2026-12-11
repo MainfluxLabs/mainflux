@@ -154,6 +154,12 @@ type WebhooksPage struct {
 	pageRes
 }
 
+// DownlinksPage contains list of downlinks in a page with proper metadata.
+type DownlinksPage struct {
+	Downlinks []Downlink `json:"downlinks"`
+	pageRes
+}
+
 // RulesPage contains list of rules in a page with proper metadata.
 type RulesPage struct {
 	Rules []Rule `json:"rules"`

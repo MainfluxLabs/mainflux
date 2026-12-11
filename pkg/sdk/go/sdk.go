@@ -90,6 +90,9 @@ type PageMetadata struct {
 	Status    string         `json:"status,omitempty"`
 	From      int64          `json:"from,omitempty"`
 	To        int64          `json:"to,omitempty"`
+	Method    string         `json:"method,omitempty"`
+	URL       string         `json:"url,omitempty"`
+	Frequency string         `json:"frequency,omitempty"`
 	Metadata  map[string]any `json:"metadata,omitempty"`
 }
 
@@ -656,6 +659,21 @@ type SDK interface {
 	// CreateDownlinks creates new downlinks for the specified thing.
 	CreateDownlinks(dls []Downlink, thingID, token string) ([]Downlink, error)
 
+	// ListDownlinksByThing lists downlinks of the specified thing.
+	ListDownlinksByThing(thingID string, pm PageMetadata, token string) (DownlinksPage, error)
+
+	// ListDownlinksByGroup lists downlinks that belong to the specified group.
+	ListDownlinksByGroup(groupID string, pm PageMetadata, token string) (DownlinksPage, error)
+
+	// GetDownlink returns downlink data by id.
+	GetDownlink(id, token string) (Downlink, error)
+
+	// UpdateDownlink updates existing downlink.
+	UpdateDownlink(downlink Downlink, downlinkID, token string) error
+
+	// DeleteDownlinks removes existing downlinks.
+	DeleteDownlinks(ids []string, token string) error
+
 	// CreateModbusClients creates new Modbus clients for the specified thing.
 	CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
 }
@@ -799,6 +817,18 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.To != 0 {
 		q.Add("to", strconv.FormatInt(pm.To, 10))
+	}
+
+	if pm.Method != "" {
+		q.Add("method", pm.Method)
+	}
+
+	if pm.URL != "" {
+		q.Add("url", pm.URL)
+	}
+
+	if pm.Frequency != "" {
+		q.Add("frequency", pm.Frequency)
 	}
 
 	if pm.Metadata != nil {
