@@ -47,8 +47,8 @@ const (
 	envPort              = "MF_HTTP_ADAPTER_PORT"
 	envJaegerURL         = "MF_JAEGER_URL"
 	envBrokerURL         = "MF_BROKER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
 )
 
 type config struct {

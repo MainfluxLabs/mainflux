@@ -46,7 +46,7 @@ const (
 	stopWaitTime = 5 * time.Second
 
 	defLogLevel          = "error"
-	defFrom              = ""
+	defSourceAddr        = ""
 	defJaegerURL         = ""
 	defBrokerURL         = "nats://localhost:4222"
 	defDBHost            = "localhost"
@@ -71,17 +71,17 @@ const (
 	defESStreamMaxLen    = "100000"
 	defESBufferSize      = "10000"
 
-	defAddress    = ""
-	defUsername   = ""
-	defPassword   = ""
-	defSystemType = ""
-	defSrcAddrTON = "0"
-	defDstAddrTON = "0"
-	defSrcAddrNPI = "0"
-	defDstAddrNPI = "0"
+	defSMPPAddress    = ""
+	defSMPPUsername   = ""
+	defSMPPPassword   = ""
+	defSMPPSystemType = ""
+	defSMPPSrcAddrTON = "0"
+	defSMPPDstAddrTON = "0"
+	defSMPPSrcAddrNPI = "0"
+	defSMPPDstAddrNPI = "0"
 
 	envLogLevel          = "MF_SMPP_NOTIFIER_LOG_LEVEL"
-	envFrom              = "MF_SMPP_NOTIFIER_SOURCE_ADDR"
+	envSourceAddr        = "MF_SMPP_NOTIFIER_SOURCE_ADDR"
 	envJaegerURL         = "MF_JAEGER_URL"
 	envBrokerURL         = "MF_BROKER_URL"
 	envDBHost            = "MF_SMPP_NOTIFIER_DB_HOST"
@@ -98,22 +98,22 @@ const (
 	envHTTPPort          = "MF_SMPP_NOTIFIER_PORT"
 	envServerCert        = "MF_SMPP_NOTIFIER_SERVER_CERT"
 	envServerKey         = "MF_SMPP_NOTIFIER_SERVER_KEY"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
 	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL             = "MF_SMPP_NOTIFIER_ES_URL"
 	envESStreamMaxLen    = "MF_SMPP_NOTIFIER_ES_STREAM_MAXLEN"
 	envESBufferSize      = "MF_SMPP_NOTIFIER_ES_BUFFER_SIZE"
 
-	envAddress    = "MF_SMPP_ADDRESS"
-	envUsername   = "MF_SMPP_USERNAME"
-	envPassword   = "MF_SMPP_PASSWORD"
-	envSystemType = "MF_SMPP_SYSTEM_TYPE"
-	envSrcAddrTON = "MF_SMPP_SRC_ADDR_TON"
-	envDstAddrTON = "MF_SMPP_DST_ADDR_TON"
-	envSrcAddrNPI = "MF_SMPP_SRC_ADDR_NPI"
-	envDstAddrNPI = "MF_SMPP_DST_ADDR_NPI"
+	envSMPPAddress    = "MF_SMPP_ADDRESS"
+	envSMPPUsername   = "MF_SMPP_USERNAME"
+	envSMPPPassword   = "MF_SMPP_PASSWORD"
+	envSMPPSystemType = "MF_SMPP_SYSTEM_TYPE"
+	envSMPPSrcAddrTON = "MF_SMPP_SRC_ADDR_TON"
+	envSMPPDstAddrTON = "MF_SMPP_DST_ADDR_TON"
+	envSMPPSrcAddrNPI = "MF_SMPP_SRC_ADDR_NPI"
+	envSMPPDstAddrNPI = "MF_SMPP_DST_ADDR_NPI"
 )
 
 type config struct {
@@ -233,28 +233,28 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envThingsTLS)
 	}
 
-	saton, err := strconv.ParseUint(mainflux.Env(envSrcAddrTON, defSrcAddrTON), 10, 8)
+	saton, err := strconv.ParseUint(mainflux.Env(envSMPPSrcAddrTON, defSMPPSrcAddrTON), 10, 8)
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s", envSrcAddrTON)
+		log.Fatalf("Invalid value passed for %s", envSMPPSrcAddrTON)
 	}
-	daton, err := strconv.ParseUint(mainflux.Env(envDstAddrTON, defDstAddrTON), 10, 8)
+	daton, err := strconv.ParseUint(mainflux.Env(envSMPPDstAddrTON, defSMPPDstAddrTON), 10, 8)
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s", envDstAddrTON)
+		log.Fatalf("Invalid value passed for %s", envSMPPDstAddrTON)
 	}
-	sanpi, err := strconv.ParseUint(mainflux.Env(envSrcAddrNPI, defSrcAddrNPI), 10, 8)
+	sanpi, err := strconv.ParseUint(mainflux.Env(envSMPPSrcAddrNPI, defSMPPSrcAddrNPI), 10, 8)
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s", envSrcAddrNPI)
+		log.Fatalf("Invalid value passed for %s", envSMPPSrcAddrNPI)
 	}
-	danpi, err := strconv.ParseUint(mainflux.Env(envDstAddrNPI, defDstAddrNPI), 10, 8)
+	danpi, err := strconv.ParseUint(mainflux.Env(envSMPPDstAddrNPI, defSMPPDstAddrNPI), 10, 8)
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s", envDstAddrNPI)
+		log.Fatalf("Invalid value passed for %s", envSMPPDstAddrNPI)
 	}
 
 	smppConf := mfsmpp.Config{
-		Address:       mainflux.Env(envAddress, defAddress),
-		Username:      mainflux.Env(envUsername, defUsername),
-		Password:      mainflux.Env(envPassword, defPassword),
-		SystemType:    mainflux.Env(envSystemType, defSystemType),
+		Address:       mainflux.Env(envSMPPAddress, defSMPPAddress),
+		Username:      mainflux.Env(envSMPPUsername, defSMPPUsername),
+		Password:      mainflux.Env(envSMPPPassword, defSMPPPassword),
+		SystemType:    mainflux.Env(envSMPPSystemType, defSMPPSystemType),
 		SourceAddrTON: uint8(saton),
 		DestAddrTON:   uint8(daton),
 		SourceAddrNPI: uint8(sanpi),
@@ -320,7 +320,7 @@ func loadConfig() config {
 		httpConfig:        httpConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
-		from:              mainflux.Env(envFrom, defFrom),
+		from:              mainflux.Env(envSourceAddr, defSourceAddr),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,

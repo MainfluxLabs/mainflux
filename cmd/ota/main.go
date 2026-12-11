@@ -89,8 +89,8 @@ const (
 	envServerCert           = "MF_OTA_SERVER_CERT"
 	envServerKey            = "MF_OTA_SERVER_KEY"
 	envJaegerURL            = "MF_JAEGER_URL"
-	envThingsGRPCURL        = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout    = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL        = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout    = "MF_THINGS_GRPC_TIMEOUT"
 	envAuthGRPCURL          = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout      = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL                = "MF_OTA_ES_URL"
@@ -216,7 +216,7 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsAuthGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
 		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
@@ -288,7 +288,7 @@ func loadConfig() config {
 		thingsConfig:         thingsConfig,
 		authConfig:           authConfig,
 		jaegerURL:            mainflux.Env(envJaegerURL, defJaegerURL),
-		thingsGRPCTimeout:    thingsAuthGRPCTimeout,
+		thingsGRPCTimeout:    thingsGRPCTimeout,
 		authGRPCTimeout:      authGRPCTimeout,
 		esURL:                mainflux.Env(envESURL, defESURL),
 		esStreamMaxLen:       esStreamMaxLen,

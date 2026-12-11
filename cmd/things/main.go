@@ -48,36 +48,36 @@ const (
 	stopWaitTime = 5 * time.Second
 	svcName      = "things"
 
-	defLogLevel        = "error"
-	defDBHost          = "localhost"
-	defDBPort          = "5432"
-	defDBUser          = "mainflux"
-	defDBPass          = "mainflux"
-	defDB              = svcName
-	defDBSSLMode       = "disable"
-	defDBSSLCert       = ""
-	defDBSSLKey        = ""
-	defDBSSLRootCert   = ""
-	defClientTLS       = "false"
-	defCACerts         = ""
-	defCacheURL        = "redis://localhost:6379/0"
-	defESURL           = "redis://localhost:6379/0"
-	defESStreamMaxLen  = "100000"
-	defESBufferSize    = "10000"
-	defHTTPPort        = "8182"
-	defAuthHTTPPort    = "8989"
-	defAuthGRPCPort    = "8183"
-	defServerCert      = ""
-	defServerKey       = ""
-	defStandaloneEmail = ""
-	defStandaloneToken = ""
-	defJaegerURL       = ""
-	defAuthGRPCURL     = "localhost:8181"
-	defAuthGRPCTimeout = "1s"
-	defUsersCACerts    = ""
-	defUsersClientTLS  = "false"
-	defUsersGRPCURL    = "localhost:8184"
-	defTimeout         = "1s"
+	defLogLevel         = "error"
+	defDBHost           = "localhost"
+	defDBPort           = "5432"
+	defDBUser           = "mainflux"
+	defDBPass           = "mainflux"
+	defDB               = svcName
+	defDBSSLMode        = "disable"
+	defDBSSLCert        = ""
+	defDBSSLKey         = ""
+	defDBSSLRootCert    = ""
+	defClientTLS        = "false"
+	defCACerts          = ""
+	defCacheURL         = "redis://localhost:6379/0"
+	defESURL            = "redis://localhost:6379/0"
+	defESStreamMaxLen   = "100000"
+	defESBufferSize     = "10000"
+	defHTTPPort         = "8182"
+	defAuthHTTPPort     = "8989"
+	defGRPCPort         = "8183"
+	defServerCert       = ""
+	defServerKey        = ""
+	defStandaloneEmail  = ""
+	defStandaloneToken  = ""
+	defJaegerURL        = ""
+	defAuthGRPCURL      = "localhost:8181"
+	defAuthGRPCTimeout  = "1s"
+	defUsersCACerts     = ""
+	defUsersClientTLS   = "false"
+	defUsersGRPCURL     = "localhost:8184"
+	defUsersGRPCTimeout = "1s"
 
 	defEmailHost         = "localhost"
 	defEmailPort         = "25"
@@ -107,7 +107,7 @@ const (
 	envESBufferSize     = "MF_THINGS_ES_BUFFER_SIZE"
 	envHTTPPort         = "MF_THINGS_HTTP_PORT"
 	envAuthHTTPPort     = "MF_THINGS_AUTH_HTTP_PORT"
-	envAuthGRPCPort     = "MF_THINGS_AUTH_GRPC_PORT"
+	envGRPCPort         = "MF_THINGS_GRPC_PORT"
 	envServerCert       = "MF_THINGS_SERVER_CERT"
 	envServerKey        = "MF_THINGS_SERVER_KEY"
 	envStandaloneEmail  = "MF_THINGS_STANDALONE_EMAIL"
@@ -258,12 +258,12 @@ func loadConfig() config {
 
 	usersClientTLS, err := strconv.ParseBool(mainflux.Env(envUsersClientTLS, defUsersClientTLS))
 	if err != nil {
-		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
+		log.Fatalf("Invalid value passed for %s\n", envUsersClientTLS)
 	}
 
-	usersGRPCTimeout, err := time.ParseDuration(mainflux.Env(envUsersGRPCTimeout, defTimeout))
+	usersGRPCTimeout, err := time.ParseDuration(mainflux.Env(envUsersGRPCTimeout, defUsersGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envAuthGRPCTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envUsersGRPCTimeout, err.Error())
 	}
 
 	esStreamMaxLen, err := strconv.ParseInt(mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64)
@@ -308,7 +308,7 @@ func loadConfig() config {
 		ServerName:   svcName,
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
 		ServerKey:    mainflux.Env(envServerKey, defServerKey),
-		Port:         mainflux.Env(envAuthGRPCPort, defAuthGRPCPort),
+		Port:         mainflux.Env(envGRPCPort, defGRPCPort),
 		StopWaitTime: stopWaitTime,
 	}
 

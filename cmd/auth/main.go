@@ -63,10 +63,10 @@ const (
 	defServerCert         = ""
 	defServerKey          = ""
 	defJaegerURL          = ""
-	defLoginDuration      = "10h"
+	defLoginTokenDuration = "10h"
 	defMaxSessionDuration = "168h"
 	defInviteDuration     = "168h"
-	defTimeout            = "1s"
+	defGRPCTimeout        = "1s"
 	defThingsGRPCURL      = "localhost:8183"
 	defThingsCACerts      = ""
 	defThingsClientTLS    = "false"
@@ -99,15 +99,15 @@ const (
 	envDBSSLRootCert      = "MF_AUTH_DB_SSL_ROOT_CERT"
 	envHTTPPort           = "MF_AUTH_HTTP_PORT"
 	envGRPCPort           = "MF_AUTH_GRPC_PORT"
-	envTimeout            = "MF_AUTH_GRPC_TIMEOUT"
+	envGRPCTimeout        = "MF_AUTH_GRPC_TIMEOUT"
 	envSecret             = "MF_AUTH_SECRET"
 	envServerCert         = "MF_AUTH_SERVER_CERT"
 	envServerKey          = "MF_AUTH_SERVER_KEY"
 	envJaegerURL          = "MF_JAEGER_URL"
-	envLoginDuration      = "MF_AUTH_LOGIN_TOKEN_DURATION"
+	envLoginTokenDuration = "MF_AUTH_LOGIN_TOKEN_DURATION"
 	envMaxSessionDuration = "MF_AUTH_MAX_SESSION_DURATION"
 	envInviteDuration     = "MF_INVITE_DURATION"
-	envThingsGRPCURL      = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsGRPCURL      = "MF_THINGS_GRPC_URL"
 	envThingsCACerts      = "MF_THINGS_CA_CERTS"
 	envThingsClientTLS    = "MF_THINGS_CLIENT_TLS"
 	envUsersGRPCURL       = "MF_USERS_GRPC_URL"
@@ -293,14 +293,14 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envSecret, err.Error())
 	}
 
-	loginDuration, err := time.ParseDuration(mainflux.Env(envLoginDuration, defLoginDuration))
+	loginDuration, err := time.ParseDuration(mainflux.Env(envLoginTokenDuration, defLoginTokenDuration))
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	timeout, err := time.ParseDuration(mainflux.Env(envTimeout, defTimeout))
+	timeout, err := time.ParseDuration(mainflux.Env(envGRPCTimeout, defGRPCTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envTimeout, err.Error())
+		log.Fatalf("Invalid %s value: %s", envGRPCTimeout, err.Error())
 	}
 
 	maxSessionDuration, err := time.ParseDuration(mainflux.Env(envMaxSessionDuration, defMaxSessionDuration))

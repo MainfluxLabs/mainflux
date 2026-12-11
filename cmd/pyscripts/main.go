@@ -65,18 +65,18 @@ const (
 	defAuthGRPCTimeout   = "1s"
 	defESURL             = "redis://localhost:6379/0"
 
-	defPython        = "python3"
-	defWorkers       = "2"
-	defRunTimeout    = "10s"
-	defAcquireWait   = "5s"
-	defStartWait     = "60s"
-	defMaxScriptSize = "65535"
-	defMaxOutput     = "1048576"
-	defMaxLogLines   = "256"
-	defMaxCPUSeconds = "5"
-	defMaxMemory     = "268435456"
-	defMaxFileSize   = "0"
-	defBLASThreads   = "1"
+	defPython         = "python3"
+	defWorkers        = "2"
+	defRunTimeout     = "10s"
+	defAcquireTimeout = "5s"
+	defStartTimeout   = "60s"
+	defMaxScriptSize  = "65535"
+	defMaxOutputSize  = "1048576"
+	defMaxLogLines    = "256"
+	defMaxCPUSeconds  = "5"
+	defMaxMemory      = "268435456"
+	defMaxFileSize    = "0"
+	defBLASThreads    = "1"
 
 	envLogLevel          = "MF_PYSCRIPTS_LOG_LEVEL"
 	envDBHost            = "MF_PYSCRIPTS_DB_HOST"
@@ -94,24 +94,24 @@ const (
 	envServerCert        = "MF_PYSCRIPTS_SERVER_CERT"
 	envServerKey         = "MF_PYSCRIPTS_SERVER_KEY"
 	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
 	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL             = "MF_PYSCRIPTS_ES_URL"
 
-	envPython        = "MF_PYSCRIPTS_PYTHON"
-	envWorkers       = "MF_PYSCRIPTS_WORKERS"
-	envRunTimeout    = "MF_PYSCRIPTS_RUN_TIMEOUT"
-	envAcquireWait   = "MF_PYSCRIPTS_ACQUIRE_TIMEOUT"
-	envStartWait     = "MF_PYSCRIPTS_START_TIMEOUT"
-	envMaxScriptSize = "MF_PYSCRIPTS_MAX_SCRIPT_SIZE"
-	envMaxOutput     = "MF_PYSCRIPTS_MAX_OUTPUT_SIZE"
-	envMaxLogLines   = "MF_PYSCRIPTS_MAX_LOG_LINES"
-	envMaxCPUSeconds = "MF_PYSCRIPTS_MAX_CPU_SECONDS"
-	envMaxMemory     = "MF_PYSCRIPTS_MAX_MEMORY"
-	envMaxFileSize   = "MF_PYSCRIPTS_MAX_FILE_SIZE"
-	envBLASThreads   = "MF_PYSCRIPTS_BLAS_THREADS"
+	envPython         = "MF_PYSCRIPTS_PYTHON"
+	envWorkers        = "MF_PYSCRIPTS_WORKERS"
+	envRunTimeout     = "MF_PYSCRIPTS_RUN_TIMEOUT"
+	envAcquireTimeout = "MF_PYSCRIPTS_ACQUIRE_TIMEOUT"
+	envStartTimeout   = "MF_PYSCRIPTS_START_TIMEOUT"
+	envMaxScriptSize  = "MF_PYSCRIPTS_MAX_SCRIPT_SIZE"
+	envMaxOutputSize  = "MF_PYSCRIPTS_MAX_OUTPUT_SIZE"
+	envMaxLogLines    = "MF_PYSCRIPTS_MAX_LOG_LINES"
+	envMaxCPUSeconds  = "MF_PYSCRIPTS_MAX_CPU_SECONDS"
+	envMaxMemory      = "MF_PYSCRIPTS_MAX_MEMORY"
+	envMaxFileSize    = "MF_PYSCRIPTS_MAX_FILE_SIZE"
+	envBLASThreads    = "MF_PYSCRIPTS_BLAS_THREADS"
 )
 
 type config struct {
@@ -214,14 +214,14 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envRunTimeout, err.Error())
 	}
 
-	acquireWait, err := time.ParseDuration(mainflux.Env(envAcquireWait, defAcquireWait))
+	acquireWait, err := time.ParseDuration(mainflux.Env(envAcquireTimeout, defAcquireTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envAcquireWait, err.Error())
+		log.Fatalf("Invalid %s value: %s", envAcquireTimeout, err.Error())
 	}
 
-	startWait, err := time.ParseDuration(mainflux.Env(envStartWait, defStartWait))
+	startWait, err := time.ParseDuration(mainflux.Env(envStartTimeout, defStartTimeout))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envStartWait, err.Error())
+		log.Fatalf("Invalid %s value: %s", envStartTimeout, err.Error())
 	}
 
 	return config{
@@ -262,7 +262,7 @@ func loadConfig() config {
 			Timeout:        runTimeout,
 			AcquireTimeout: acquireWait,
 			StartTimeout:   startWait,
-			MaxOutput:      int64(envInt(envMaxOutput, defMaxOutput)),
+			MaxOutput:      int64(envInt(envMaxOutputSize, defMaxOutputSize)),
 			MaxLogLines:    envInt(envMaxLogLines, defMaxLogLines),
 			BLASThreads:    envInt(envBLASThreads, defBLASThreads),
 			Limits: runner.Limits{

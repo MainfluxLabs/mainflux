@@ -41,8 +41,8 @@ The service is configured using the environment variables from the following tab
 | `MF_WEBHOOKS_SERVER_KEY`       | Path to server key in pem format                                           |                          |
 | `MF_JAEGER_URL`                | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_BROKER_URL`                | Message broker URL                                                         | nats://localhost:4222    |
-| `MF_THINGS_AUTH_GRPC_URL`      | Things auth service gRPC URL                                               | localhost:8183           |
-| `MF_THINGS_AUTH_GRPC_TIMEOUT`  | Things auth service gRPC request timeout in seconds                        | 1s                       |
+| `MF_THINGS_GRPC_URL`           | Things service gRPC URL                                                    | localhost:8183           |
+| `MF_THINGS_GRPC_TIMEOUT`       | Things service gRPC request timeout                                        | 1s                       |
 | `MF_WEBHOOKS_ES_URL`           | Event store URL                                                            | redis://localhost:6379/0 |
 | `MF_WEBHOOKS_ES_STREAM_MAXLEN` | Approximate maximum number of entries kept in the event stream             | 100000                   |
 | `MF_WEBHOOKS_ES_BUFFER_SIZE`   | Capacity of the in-memory buffer for events awaiting publishing            | 10000                    |
@@ -74,8 +74,8 @@ MF_WEBHOOKS_DB_PASS=[Database password] \
 MF_WEBHOOKS_DB=[Name of the database used by the service] \
 MF_WEBHOOKS_HTTP_PORT=[Service HTTP port] \
 MF_BROKER_URL=[Message broker URL] \
-MF_THINGS_AUTH_GRPC_URL=[Things auth service gRPC URL] \
-MF_THINGS_AUTH_GRPC_TIMEOUT=[Things auth service gRPC request timeout] \
+MF_THINGS_GRPC_URL=[Things service gRPC URL] \
+MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 $GOBIN/mainfluxlabs-webhooks
 ```
 
