@@ -450,14 +450,19 @@ func (h *handler) getSubscriptions(c *session.Client, topics *[]string) ([]Subsc
 	return subs, nil
 }
 
-// validateCustomTopic enforces authorization only for topics that match custom patterns
-// (things/thingID/commands, groups/groupID/commands, things/thingID/messages,
-// things/thingID/ota).
+// validateCustomTopic rejects subscriptions whose topic can match another thing's
+// or group's custom topics (things/thingID/commands, groups/groupID/commands,
+// things/thingID/messages, things/thingID/ota).
 func validateCustomTopic(topic, thingID, groupID string) error {
 	// Reject leading-slash variants of the custom topic patterns.
 	if strings.HasPrefix(topic, "/"+messaging.TopicPrefixThings+"/") ||
 		strings.HasPrefix(topic, "/"+messaging.TopicPrefixGroups+"/") {
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
+	}
+
+	// A first-level wildcard matches the custom topics of every thing and group.
+	if topic == "#" || strings.HasPrefix(topic, "+/") {
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
 	}
 
 	if !strings.HasPrefix(topic, messaging.TopicPrefixThings+"/") &&
@@ -480,6 +485,16 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 		return nil
 	case "+", "#":
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
+	}
+
+	// A wildcard suffix matches every custom topic of the ID, so it requires ownership.
+	if suffix == "+" || suffix == "#" {
+		if prefix == messaging.TopicPrefixThings && id != thingID {
+			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
+		}
+		if prefix == messaging.TopicPrefixGroups && id != groupID {
+			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
+		}
 	}
 
 	switch messaging.TopicTypeOf(prefix, suffix) {
