@@ -201,6 +201,41 @@ func TestAuthPublish(t *testing.T) {
 			topic:   new("groups/" + groupID + "/commands"),
 			payload: payload,
 		},
+		{
+			desc:    "publish to thing commands topic with empty ID",
+			client:  &sessionClient,
+			err:     mqtt.ErrUnauthorizedPublishTopic,
+			topic:   new("things//commands/x"),
+			payload: payload,
+		},
+		{
+			desc:    "publish to group commands topic with empty ID",
+			client:  &sessionClient,
+			err:     mqtt.ErrUnauthorizedPublishTopic,
+			topic:   new("groups//commands"),
+			payload: payload,
+		},
+		{
+			desc:    "publish to thing messages topic with empty ID",
+			client:  &sessionClient,
+			err:     mqtt.ErrUnauthorizedPublishTopic,
+			topic:   new("things//messages"),
+			payload: payload,
+		},
+		{
+			desc:    "publish OTA status with empty ID",
+			client:  &sessionClient,
+			err:     mqtt.ErrUnauthorizedPublishTopic,
+			topic:   new("things//ota/status"),
+			payload: payload,
+		},
+		{
+			desc:    "publish to plain topic with empty ID",
+			client:  &sessionClient,
+			err:     nil,
+			topic:   new("things//room/temp"),
+			payload: payload,
+		},
 	}
 
 	for _, tc := range cases {
@@ -230,6 +265,9 @@ func TestAuthSubscribe(t *testing.T) {
 	sharedRootWildcardTopic := []string{"$share/group/#"}
 	sharedUnauthorizedThingTopic := []string{"$share/group/things/" + otherThingID + "/commands"}
 	sharedGroupWildcardTopic := []string{"$share/group/groups/other-group/#"}
+	emptyIDThingTopic := []string{"things//commands"}
+	emptyIDGroupTopic := []string{"groups//commands"}
+	emptyIDPlainTopic := []string{"things//room/temp"}
 
 	cases := []struct {
 		desc   string
@@ -363,6 +401,24 @@ func TestAuthSubscribe(t *testing.T) {
 			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
 			topic:  &sharedGroupWildcardTopic,
 		},
+		{
+			desc:   "subscribe to thing commands topic with empty ID",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &emptyIDThingTopic,
+		},
+		{
+			desc:   "subscribe to group commands topic with empty ID",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &emptyIDGroupTopic,
+		},
+		{
+			desc:   "subscribe to plain topic with empty ID",
+			client: &sessionClient,
+			err:    nil,
+			topic:  &emptyIDPlainTopic,
+		},
 	}
 
 	for _, tc := range cases {
@@ -472,6 +528,13 @@ func TestPublish(t *testing.T) {
 			topic:          "things/" + thingID + "/ota/status",
 			payload:        payload,
 			publishSubject: nats.GetOTASubject(thingID, nats.OTAStatusSubtopic),
+		},
+		{
+			desc:    "publish to thing messages topic with empty ID",
+			client:  &sessionClient,
+			topic:   "things//messages",
+			payload: payload,
+			logMsg:  logFailedPublish,
 		},
 	}
 

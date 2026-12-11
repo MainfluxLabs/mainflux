@@ -111,6 +111,9 @@ func handler(w mux.ResponseWriter, m *mux.Message) {
 			resp.Code = codes.BadOption
 		case err == dbutil.ErrNotFound:
 			resp.Code = codes.NotFound
+		case errors.Contains(err, messaging.ErrMalformedTopic),
+			errors.Contains(err, messaging.ErrMalformedSubtopic):
+			resp.Code = codes.BadRequest
 		case errors.Contains(err, errors.ErrAuthorization),
 			errors.Contains(err, errors.ErrAuthentication):
 			resp.Code = codes.Unauthorized
