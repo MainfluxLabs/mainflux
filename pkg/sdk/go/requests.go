@@ -58,3 +58,8 @@ type updateAlarmStatusReq struct {
 type deleteAlarmsReq struct {
 	AlarmIDs []string `json:"alarm_ids"`
 }
+
+// deleteNotifiersReq contains IDs of notifiers to be deleted
+type deleteNotifiersReq struct {
+	NotifierIDs []string `json:"notifier_ids"`
+}

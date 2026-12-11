@@ -92,6 +92,7 @@ type PageMetadata struct {
 	Protocol string         `json:"protocol,omitempty"`
 	From     int64          `json:"from,omitempty"`
 	To       int64          `json:"to,omitempty"`
+	Contact  string         `json:"contact,omitempty"`
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
@@ -324,6 +325,15 @@ type Alarm struct {
 	Level    int32            `json:"level"`
 	Status   string           `json:"status"`
 	Created  int64            `json:"created"`
+}
+
+// Notifier represents mainflux notifier.
+type Notifier struct {
+	ID       string         `json:"id,omitempty"`
+	GroupID  string         `json:"group_id,omitempty"`
+	Name     string         `json:"name"`
+	Contacts []string       `json:"contacts"`
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 type Metadata map[string]any
@@ -621,20 +631,58 @@ type SDK interface {
 
 	// ExportAlarmsByThing exports alarms of the specified thing in the requested file format.
 	ExportAlarmsByThing(thingID string, pm PageMetadata, convert, timeFormat, token string) ([]byte, error)
+
+	// CreateSMTPNotifiers creates new SMTP notifiers in the specified group.
+	CreateSMTPNotifiers(notifiers []Notifier, groupID, token string) ([]Notifier, error)
+
+	// ListSMTPNotifiersByGroup lists SMTP notifiers that belong to the specified group.
+	ListSMTPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+
+	// SearchSMTPNotifiersByGroup searches SMTP notifiers that belong to the specified group.
+	SearchSMTPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+
+	// GetSMTPNotifier returns SMTP notifier data by id.
+	GetSMTPNotifier(id, token string) (Notifier, error)
+
+	// UpdateSMTPNotifier updates existing SMTP notifier.
+	UpdateSMTPNotifier(notifier Notifier, notifierID, token string) error
+
+	// DeleteSMTPNotifiers removes existing SMTP notifiers.
+	DeleteSMTPNotifiers(ids []string, token string) error
+
+	// CreateSMPPNotifiers creates new SMPP notifiers in the specified group.
+	CreateSMPPNotifiers(notifiers []Notifier, groupID, token string) ([]Notifier, error)
+
+	// ListSMPPNotifiersByGroup lists SMPP notifiers that belong to the specified group.
+	ListSMPPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+
+	// SearchSMPPNotifiersByGroup searches SMPP notifiers that belong to the specified group.
+	SearchSMPPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+
+	// GetSMPPNotifier returns SMPP notifier data by id.
+	GetSMPPNotifier(id, token string) (Notifier, error)
+
+	// UpdateSMPPNotifier updates existing SMPP notifier.
+	UpdateSMPPNotifier(notifier Notifier, notifierID, token string) error
+
+	// DeleteSMPPNotifiers removes existing SMPP notifiers.
+	DeleteSMPPNotifiers(ids []string, token string) error
 }
 
 type mfSDK struct {
-	alarmsURL      string
-	authURL        string
-	certsURL       string
-	downlinksURL   string
-	httpAdapterURL string
-	modbusURL      string
-	readerURL      string
-	rulesURL       string
-	thingsURL      string
-	usersURL       string
-	webhooksURL    string
+	alarmsURL       string
+	authURL         string
+	certsURL        string
+	downlinksURL    string
+	httpAdapterURL  string
+	modbusURL       string
+	readerURL       string
+	rulesURL        string
+	smppNotifierURL string
+	smtpNotifierURL string
+	thingsURL       string
+	usersURL        string
+	webhooksURL     string
 
 	msgContentType ContentType
 	client         *http.Client
@@ -642,17 +690,19 @@ type mfSDK struct {
 
 // Config contains sdk configuration parameters.
 type Config struct {
-	AlarmsURL      string
-	AuthURL        string
-	CertsURL       string
-	DownlinksURL   string
-	HTTPAdapterURL string
-	ModbusURL      string
-	ReaderURL      string
-	RulesURL       string
-	ThingsURL      string
-	UsersURL       string
-	WebhooksURL    string
+	AlarmsURL       string
+	AuthURL         string
+	CertsURL        string
+	DownlinksURL    string
+	HTTPAdapterURL  string
+	ModbusURL       string
+	ReaderURL       string
+	RulesURL        string
+	SMPPNotifierURL string
+	SMTPNotifierURL string
+	ThingsURL       string
+	UsersURL        string
+	WebhooksURL     string
 
 	MsgContentType  ContentType
 	TLSVerification bool
@@ -661,17 +711,19 @@ type Config struct {
 // NewSDK returns new mainflux SDK instance.
 func NewSDK(conf Config) SDK {
 	return &mfSDK{
-		alarmsURL:      conf.AlarmsURL,
-		authURL:        conf.AuthURL,
-		certsURL:       conf.CertsURL,
-		downlinksURL:   conf.DownlinksURL,
-		httpAdapterURL: conf.HTTPAdapterURL,
-		modbusURL:      conf.ModbusURL,
-		readerURL:      conf.ReaderURL,
-		rulesURL:       conf.RulesURL,
-		thingsURL:      conf.ThingsURL,
-		usersURL:       conf.UsersURL,
-		webhooksURL:    conf.WebhooksURL,
+		alarmsURL:       conf.AlarmsURL,
+		authURL:         conf.AuthURL,
+		certsURL:        conf.CertsURL,
+		downlinksURL:    conf.DownlinksURL,
+		httpAdapterURL:  conf.HTTPAdapterURL,
+		modbusURL:       conf.ModbusURL,
+		readerURL:       conf.ReaderURL,
+		rulesURL:        conf.RulesURL,
+		smppNotifierURL: conf.SMPPNotifierURL,
+		smtpNotifierURL: conf.SMTPNotifierURL,
+		thingsURL:       conf.ThingsURL,
+		usersURL:        conf.UsersURL,
+		webhooksURL:     conf.WebhooksURL,
 
 		msgContentType: conf.MsgContentType,
 		client: &http.Client{
@@ -733,6 +785,10 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.Name != "" {
 		q.Add("name", pm.Name)
+	}
+
+	if pm.Contact != "" {
+		q.Add("contact", pm.Contact)
 	}
 
 	if pm.Subtopic != "" {

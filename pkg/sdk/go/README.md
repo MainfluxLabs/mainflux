@@ -216,6 +216,42 @@ func (sdk mfSDK) DeleteAlarms(ids []string, token string) error
 
 func (sdk mfSDK) ExportAlarmsByThing(thingID string, pm PageMetadata, convert, timeFormat, token string) ([]byte, error)
     ExportAlarmsByThing - exports alarms of the specified thing in the requested file format
+
+func (sdk mfSDK) CreateSMTPNotifiers(notifiers []Notifier, groupID, token string) ([]Notifier, error)
+    CreateSMTPNotifiers - creates new SMTP notifiers in the specified group
+
+func (sdk mfSDK) ListSMTPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+    ListSMTPNotifiersByGroup - lists SMTP notifiers that belong to the specified group
+
+func (sdk mfSDK) SearchSMTPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+    SearchSMTPNotifiersByGroup - searches SMTP notifiers that belong to the specified group
+
+func (sdk mfSDK) GetSMTPNotifier(id, token string) (Notifier, error)
+    GetSMTPNotifier - returns SMTP notifier data by id
+
+func (sdk mfSDK) UpdateSMTPNotifier(notifier Notifier, notifierID, token string) error
+    UpdateSMTPNotifier - updates existing SMTP notifier
+
+func (sdk mfSDK) DeleteSMTPNotifiers(ids []string, token string) error
+    DeleteSMTPNotifiers - removes existing SMTP notifiers
+
+func (sdk mfSDK) CreateSMPPNotifiers(notifiers []Notifier, groupID, token string) ([]Notifier, error)
+    CreateSMPPNotifiers - creates new SMPP notifiers in the specified group
+
+func (sdk mfSDK) ListSMPPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+    ListSMPPNotifiersByGroup - lists SMPP notifiers that belong to the specified group
+
+func (sdk mfSDK) SearchSMPPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+    SearchSMPPNotifiersByGroup - searches SMPP notifiers that belong to the specified group
+
+func (sdk mfSDK) GetSMPPNotifier(id, token string) (Notifier, error)
+    GetSMPPNotifier - returns SMPP notifier data by id
+
+func (sdk mfSDK) UpdateSMPPNotifier(notifier Notifier, notifierID, token string) error
+    UpdateSMPPNotifier - updates existing SMPP notifier
+
+func (sdk mfSDK) DeleteSMPPNotifiers(ids []string, token string) error
+    DeleteSMPPNotifiers - removes existing SMPP notifiers
     
 func (sdk mfSDK) SendMessage(subtopic, msg string, key things.ThingKey) error
     SendMessage - sends a message authorized by the thing key
