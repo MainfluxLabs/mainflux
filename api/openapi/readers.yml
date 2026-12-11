@@ -529,6 +529,16 @@ components:
         subtopic:
           type: string
           description: Message subtopic.
+        lat:
+          type: number
+          format: double
+          description: Latitude read with the profile transformer coordinate fields. Omitted when the message has no position.
+          example: 45.07
+        lon:
+          type: number
+          format: double
+          description: Longitude read with the profile transformer coordinate fields. Omitted when the message has no position.
+          example: 7.68
 
     JSONMessage:
       type: object

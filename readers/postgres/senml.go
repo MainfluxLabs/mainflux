@@ -119,7 +119,14 @@ func (sr *senmlRepository) readMessages(ctx context.Context, rpm readers.SenMLPa
 	dq := dbutil.GetDirQuery(rpm.Dir)
 	condition := sr.fmtCondition(rpm)
 
-	query := fmt.Sprintf(`SELECT * FROM senml %s ORDER BY time %s %s;`, condition, dq, olq)
+	query := fmt.Sprintf(
+		`SELECT subtopic, thing_id, protocol, name, unit, value, string_value, bool_value,
+		data_value, sum, time, update_time, lat, lon
+		FROM senml %s ORDER BY time %s %s;`,
+		condition,
+		dq,
+		olq,
+	)
 	rows, err := sr.db.NamedQueryContext(ctx, query, params)
 	if err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == pgerrcode.UndefinedTable {
@@ -168,10 +175,10 @@ func (sr *senmlRepository) buildQueryParams(rpm readers.SenMLPageMetadata) map[s
 func (sr *senmlRepository) Restore(ctx context.Context, messages ...readers.Message) error {
 	q := `INSERT INTO senml (subtopic, thing_id, protocol,
           name, unit, value, string_value, bool_value, data_value, sum,
-          time, update_time)
+          time, update_time, lat, lon)
           VALUES (:subtopic, :thing_id, :protocol, :name, :unit,
           :value, :string_value, :bool_value, :data_value, :sum,
-          :time, :update_time);`
+          :time, :update_time, :lat, :lon);`
 
 	senmlMsgs := make([]senml.Message, 0, len(messages))
 	for _, msg := range messages {

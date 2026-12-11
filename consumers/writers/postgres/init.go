@@ -149,8 +149,15 @@ func migrateDB(db *sqlx.DB) error {
 					`ALTER TABLE json ADD COLUMN IF NOT EXISTS lon DOUBLE PRECISION`,
 					`CREATE INDEX IF NOT EXISTS idx_json_thing_id_created_location
 						ON json(thing_id, created DESC) INCLUDE (lat, lon) WHERE lat IS NOT NULL`,
+					`ALTER TABLE senml ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION`,
+					`ALTER TABLE senml ADD COLUMN IF NOT EXISTS lon DOUBLE PRECISION`,
+					`CREATE INDEX IF NOT EXISTS idx_senml_thing_id_time_location
+						ON senml(thing_id, time DESC) INCLUDE (lat, lon) WHERE lat IS NOT NULL`,
 				},
 				Down: []string{
+					"DROP INDEX IF EXISTS idx_senml_thing_id_time_location",
+					"ALTER TABLE senml DROP COLUMN IF EXISTS lon",
+					"ALTER TABLE senml DROP COLUMN IF EXISTS lat",
 					"DROP INDEX IF EXISTS idx_json_thing_id_created_location",
 					"ALTER TABLE json DROP COLUMN IF EXISTS lon",
 					"ALTER TABLE json DROP COLUMN IF EXISTS lat",

@@ -161,7 +161,9 @@ func senmlFirstLastSubquery(aggType, condition, bucket string) string {
           first(bool_value, time) AS bool_value,
           first(data_value, time) AS data_value,
           first(sum, time) AS sum,
-          COALESCE(first(update_time, time), 0) AS update_time
+          COALESCE(first(update_time, time), 0) AS update_time,
+          first(lat, time) AS lat,
+          first(lon, time) AS lon
           FROM %s %s
           GROUP BY %s`
 
@@ -178,7 +180,9 @@ func senmlFirstLastSubquery(aggType, condition, bucket string) string {
           last(bool_value, time) AS bool_value,
           last(data_value, time) AS data_value,
           last(sum, time) AS sum,
-          COALESCE(last(update_time, time), 0) AS update_time
+          COALESCE(last(update_time, time), 0) AS update_time,
+          last(lat, time) AS lat,
+          last(lon, time) AS lon
           FROM %s %s
           GROUP BY %s`
 	}
