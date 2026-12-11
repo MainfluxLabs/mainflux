@@ -252,6 +252,15 @@ func (sdk mfSDK) UpdateSMPPNotifier(notifier Notifier, notifierID, token string)
 
 func (sdk mfSDK) DeleteSMPPNotifiers(ids []string, token string) error
     DeleteSMPPNotifiers - removes existing SMPP notifiers
+
+func (sdk mfSDK) ListEvents(pm PageMetadata, token string) (EventsPage, error)
+    ListEvents - lists audit events of the platform
+
+func (sdk mfSDK) ListEventsByOrg(orgID string, pm PageMetadata, token string) (EventsPage, error)
+    ListEventsByOrg - lists audit events that belong to the specified organization
+
+func (sdk mfSDK) ListEventsByGroup(groupID string, pm PageMetadata, token string) (EventsPage, error)
+    ListEventsByGroup - lists audit events that belong to the specified group
     
 func (sdk mfSDK) SendMessage(subtopic, msg string, key things.ThingKey) error
     SendMessage - sends a message authorized by the thing key

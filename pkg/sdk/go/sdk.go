@@ -78,22 +78,24 @@ type User struct {
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 type PageMetadata struct {
-	Total    uint64         `json:"total"`
-	Offset   uint64         `json:"offset"`
-	Limit    uint64         `json:"limit"`
-	Order    string         `json:"order"`
-	Dir      string         `json:"dir"`
-	Subtopic string         `json:"subtopic,omitempty"`
-	Format   string         `json:"format,omitempty"`
-	Email    string         `json:"email,omitempty"`
-	Name     string         `json:"name,omitempty"`
-	Levels   []int32        `json:"levels,omitempty"`
-	Status   string         `json:"status,omitempty"`
-	Protocol string         `json:"protocol,omitempty"`
-	From     int64          `json:"from,omitempty"`
-	To       int64          `json:"to,omitempty"`
-	Contact  string         `json:"contact,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Total      uint64         `json:"total"`
+	Offset     uint64         `json:"offset"`
+	Limit      uint64         `json:"limit"`
+	Order      string         `json:"order"`
+	Dir        string         `json:"dir"`
+	Subtopic   string         `json:"subtopic,omitempty"`
+	Format     string         `json:"format,omitempty"`
+	Email      string         `json:"email,omitempty"`
+	Name       string         `json:"name,omitempty"`
+	Levels     []int32        `json:"levels,omitempty"`
+	Status     string         `json:"status,omitempty"`
+	Protocol   string         `json:"protocol,omitempty"`
+	From       int64          `json:"from,omitempty"`
+	To         int64          `json:"to,omitempty"`
+	Contact    string         `json:"contact,omitempty"`
+	Operation  string         `json:"operation,omitempty"`
+	ActionData map[string]any `json:"action_data,omitempty"`
+	Metadata   map[string]any `json:"metadata,omitempty"`
 }
 
 // JSONPageMetadata represents query parameters for JSON message endpoints.
@@ -334,6 +336,17 @@ type Notifier struct {
 	Name     string         `json:"name"`
 	Contacts []string       `json:"contacts"`
 	Metadata map[string]any `json:"metadata,omitempty"`
+}
+
+// Event represents mainflux audit event.
+type Event struct {
+	ID         string          `json:"id"`
+	OccurredAt time.Time       `json:"occurred_at"`
+	Operation  string          `json:"operation"`
+	Actor      domain.Identity `json:"actor"`
+	OrgID      string          `json:"org_id,omitempty"`
+	GroupID    string          `json:"group_id,omitempty"`
+	ActionData map[string]any  `json:"action_data,omitempty"`
 }
 
 type Metadata map[string]any
@@ -667,10 +680,20 @@ type SDK interface {
 
 	// DeleteSMPPNotifiers removes existing SMPP notifiers.
 	DeleteSMPPNotifiers(ids []string, token string) error
+
+	// ListEvents lists audit events of the platform.
+	ListEvents(pm PageMetadata, token string) (EventsPage, error)
+
+	// ListEventsByOrg lists audit events that belong to the specified organization.
+	ListEventsByOrg(orgID string, pm PageMetadata, token string) (EventsPage, error)
+
+	// ListEventsByGroup lists audit events that belong to the specified group.
+	ListEventsByGroup(groupID string, pm PageMetadata, token string) (EventsPage, error)
 }
 
 type mfSDK struct {
 	alarmsURL       string
+	auditURL        string
 	authURL         string
 	certsURL        string
 	downlinksURL    string
@@ -691,6 +714,7 @@ type mfSDK struct {
 // Config contains sdk configuration parameters.
 type Config struct {
 	AlarmsURL       string
+	AuditURL        string
 	AuthURL         string
 	CertsURL        string
 	DownlinksURL    string
@@ -712,6 +736,7 @@ type Config struct {
 func NewSDK(conf Config) SDK {
 	return &mfSDK{
 		alarmsURL:       conf.AlarmsURL,
+		auditURL:        conf.AuditURL,
 		authURL:         conf.AuthURL,
 		certsURL:        conf.CertsURL,
 		downlinksURL:    conf.DownlinksURL,
@@ -829,6 +854,18 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.To != 0 {
 		q.Add("to", strconv.FormatInt(pm.To, 10))
+	}
+
+	if pm.Operation != "" {
+		q.Add("operation", pm.Operation)
+	}
+
+	if pm.ActionData != nil {
+		ad, err := json.Marshal(pm.ActionData)
+		if err != nil {
+			return "", err
+		}
+		q.Add("action_data", string(ad))
 	}
 
 	if pm.Metadata != nil {

@@ -165,3 +165,9 @@ type NotifiersPage struct {
 	Notifiers []Notifier `json:"notifiers"`
 	pageRes
 }
+
+// EventsPage contains list of audit events in a page with proper metadata.
+type EventsPage struct {
+	Events []Event `json:"events"`
+	pageRes
+}
