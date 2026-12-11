@@ -226,6 +226,10 @@ func TestAuthSubscribe(t *testing.T) {
 	rootMultiLevelWildcardTopic := []string{"#"}
 	rootSingleLevelWildcardTopic := []string{"+/" + otherThingID + "/commands"}
 	rootWildcardsTopic := []string{"+/+/#"}
+	sharedOwnTopic := []string{"$share/group/things/" + thingID + "/commands"}
+	sharedRootWildcardTopic := []string{"$share/group/#"}
+	sharedUnauthorizedThingTopic := []string{"$share/group/things/" + otherThingID + "/commands"}
+	sharedGroupWildcardTopic := []string{"$share/group/groups/other-group/#"}
 
 	cases := []struct {
 		desc   string
@@ -334,6 +338,30 @@ func TestAuthSubscribe(t *testing.T) {
 			client: &sessionClient,
 			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
 			topic:  &rootWildcardsTopic,
+		},
+		{
+			desc:   "subscribe to own commands with shared subscription",
+			client: &sessionClient,
+			err:    nil,
+			topic:  &sharedOwnTopic,
+		},
+		{
+			desc:   "subscribe to all topics with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedRootWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's commands with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedUnauthorizedThingTopic,
+		},
+		{
+			desc:   "subscribe to another group's topics with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedGroupWildcardTopic,
 		},
 	}
 
