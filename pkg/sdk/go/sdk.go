@@ -86,6 +86,7 @@ type PageMetadata struct {
 	Format   string         `json:"format,omitempty"`
 	Email    string         `json:"email,omitempty"`
 	Name     string         `json:"name,omitempty"`
+	State    string         `json:"state,omitempty"`
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
@@ -450,6 +451,12 @@ type SDK interface {
 	// ListOrgs returns page of orgs.
 	ListOrgs(meta PageMetadata, token string) (OrgsPage, error)
 
+	// SearchOrgs returns page of orgs that match the provided criteria.
+	SearchOrgs(pm PageMetadata, token string) (OrgsPage, error)
+
+	// DeleteOrgs removes existing orgs.
+	DeleteOrgs(ids []string, token string) error
+
 	// CreateOrgMemberships creates memberships to the specified org.
 	CreateOrgMemberships(oms []OrgMembership, orgID, token string) error
 
@@ -534,6 +541,15 @@ type SDK interface {
 	// RetrieveKey retrieves data for the key identified by the provided ID, that is issued by the user identified by the provided key.
 	RetrieveKey(id, token string) (retrieveKeyRes, error)
 
+	// ListAPIKeys returns page of API keys issued by the user identified by the provided key.
+	ListAPIKeys(pm PageMetadata, token string) (KeysPage, error)
+
+	// Logout terminates the session of the provided login key.
+	Logout(token string) error
+
+	// LogoutAll terminates all sessions of the user identified by the provided login key.
+	LogoutAll(token string) error
+
 	// CreateInvite creates and sends a new Invite.
 	CreateInvite(orgID string, om OrgMembership, token string) (Invite, error)
 
@@ -549,6 +565,9 @@ type SDK interface {
 	// ListInvitesByUser retrieves a list of Invites either sent out by, or sent to the user identifed by
 	// the specific userID.
 	ListInvitesByUser(userID string, userType string, pm PageMetadata, token string) (InvitesPage, error)
+
+	// ListInvitesByOrg retrieves a list of Invites sent for the specified org.
+	ListInvitesByOrg(orgID string, pm PageMetadata, token string) (InvitesPage, error)
 
 	// CreateWebhooks creates new webhooks.
 	CreateWebhooks(whs []Webhook, groupID, token string) ([]Webhook, error)
@@ -704,6 +723,10 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.Dir != "" {
 		q.Add("dir", pm.Dir)
+	}
+
+	if pm.State != "" {
+		q.Add("state", pm.State)
 	}
 
 	if pm.Metadata != nil {

@@ -154,6 +154,12 @@ func (sdk mfSDK) DeleteOrg(id, token string) error
 func (sdk mfSDK) ListOrgs(meta PageMetadata, token string) (OrgsPage, error)
     ListOrgs - returns page of orgs
 
+func (sdk mfSDK) SearchOrgs(pm PageMetadata, token string) (OrgsPage, error)
+    SearchOrgs - returns page of orgs that match the provided criteria
+
+func (sdk mfSDK) DeleteOrgs(ids []string, token string) error
+    DeleteOrgs - removes existing orgs
+
 func (sdk mfSDK) GetOrgMembership(memberID, orgID, token string) (OrgMembership, error)
     GetOrgMembership - retrieves a membership for the specified org and member
 	
@@ -226,6 +232,15 @@ func (sdk mfSDK) Revoke(id, token string) error
 func (sdk mfSDK) RetrieveKey(id, token string) (retrieveKeyRes, error)
 	RetrieveKey - retrieves data for the key identified by the provided ID
 
+func (sdk mfSDK) ListAPIKeys(pm PageMetadata, token string) (KeysPage, error)
+    ListAPIKeys - returns page of API keys issued by the user identified by the provided key
+
+func (sdk mfSDK) Logout(token string) error
+    Logout - terminates the session of the provided login key
+
+func (sdk mfSDK) LogoutAll(token string) error
+    LogoutAll - terminates all sessions of the user identified by the provided login key
+
 func (sdk mfSDK) UpdateExternalThingKey(key, thingID, token string) error
     UpdateExternalThingKey - sets the external key of the thing identified by `thingID`
 
@@ -285,6 +300,9 @@ func (sdk mfSDK) GetInvite(inviteID string, token string) (Invite, error)
 
 func (sdk mfSDK) ListInvitesByUser(userID string, userType string, pm PageMetadata, token string) (InvitesPage, error)
     ListInvitesByUser - retrieves a list of Invites either sent out by, or sent to the user identified by the specific userID
+
+func (sdk mfSDK) ListInvitesByOrg(orgID string, pm PageMetadata, token string) (InvitesPage, error)
+    ListInvitesByOrg - retrieves a list of Invites sent for the specified org
 
 func (sdk mfSDK) ListWebhooksByThing(thingID, token string) (WebhooksPage, error)
     ListWebhooksByThing - lists webhooks by thing

@@ -92,6 +92,12 @@ type InvitesPage struct {
 	pageRes
 }
 
+// KeysPage contains list of API keys in a page with proper metadata.
+type KeysPage struct {
+	Keys []retrieveKeyRes `json:"keys"`
+	pageRes
+}
+
 func (res KeyRes) Code() int {
 	return http.StatusCreated
 }

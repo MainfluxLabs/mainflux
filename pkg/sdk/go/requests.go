@@ -24,6 +24,11 @@ type deleteGroupsReq struct {
 	GroupIDs []string `json:"group_ids"`
 }
 
+// deleteOrgsReq contains IDs of orgs to be deleted
+type deleteOrgsReq struct {
+	OrgIDs []string `json:"org_ids"`
+}
+
 // orgMembershipsReq contains org memberships to be created or updated
 type orgMembershipsReq struct {
 	OrgMemberships []OrgMembership `json:"org_memberships"`
