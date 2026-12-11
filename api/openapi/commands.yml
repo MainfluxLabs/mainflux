@@ -1,0 +1,287 @@
+openapi: 3.0.1
+info:
+  title: Mainflux commands service
+  description: |
+    HTTP API for reading sent commands. The service stores every command published to
+    a thing or a group, by users, by things over any protocol and by platform services.
+  version: 1.0.0
+
+paths:
+  /things/{thingId}/commands:
+    get:
+      summary: Retrieves commands sent to a thing
+      description: |
+        Retrieves a page of commands sent to the thing, newest first by default. Commands
+        sent to the thing's group are listed by group.
+      tags:
+        - commands
+      parameters:
+        - $ref: "#/components/parameters/ThingId"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Direction"
+        - $ref: "#/components/parameters/Protocol"
+        - $ref: "#/components/parameters/Subtopic"
+        - $ref: "#/components/parameters/SenderType"
+        - $ref: "#/components/parameters/SenderId"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        '200':
+          $ref: "#/components/responses/CommandsPageRes"
+        '400':
+          description: Failed due to malformed query parameters.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+  /groups/{groupId}/commands:
+    get:
+      summary: Retrieves commands sent to a group
+      description: |
+        Retrieves a page of commands sent to the group, newest first by default. Each
+        group command is one record, not one per thing of the group.
+      tags:
+        - commands
+      parameters:
+        - $ref: "#/components/parameters/GroupId"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Direction"
+        - $ref: "#/components/parameters/Protocol"
+        - $ref: "#/components/parameters/Subtopic"
+        - $ref: "#/components/parameters/SenderType"
+        - $ref: "#/components/parameters/SenderId"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        '200':
+          $ref: "#/components/responses/CommandsPageRes"
+        '400':
+          description: Failed due to malformed query parameters.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+  /health:
+    get:
+      summary: Retrieves service health check info.
+      tags:
+        - health
+      security: []
+      responses:
+        '200':
+          $ref: "#/components/responses/HealthRes"
+        '500':
+          $ref: "#/components/responses/ServiceError"
+
+components:
+  schemas:
+    CommandResSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 3f1c2a4e-8b7d-4f6a-9c0e-1d2b3a4c5d6e
+        sender_type:
+          type: string
+          enum: [user, thing, system]
+          description: |
+            `user` for a command sent by a user with their token, `thing` for a command
+            sent by a thing with its key, `system` for a command sent by a platform service
+            (see `protocol`).
+          example: user
+        sender_id:
+          type: string
+          format: uuid
+          description: ID of the sending user or thing; omitted for `system` commands.
+          example: 7384fb1c-d0ae-4cbe-be52-c54223150fe3
+        subtopic:
+          type: string
+          example: engine
+        protocol:
+          type: string
+          description: Protocol or service the command was sent with, e.g. `http`, `mqtt`, `certs`, `shadows`.
+          example: http
+        payload:
+          description: |
+            Command payload, encoded as `payload_encoding` says. Omitted when empty and for
+            commands sent by the certs service.
+          example: {"command": "reboot"}
+        payload_encoding:
+          type: string
+          enum: [json, text, base64]
+          description: |
+            `json` for a JSON payload returned as JSON, `text` for a UTF-8 payload returned
+            as a string, `base64` for any other payload returned as a base64 string. Omitted
+            when the payload is omitted.
+          example: json
+        created:
+          type: integer
+          format: int64
+          description: Unix time in nanoseconds when the command was sent.
+          example: 1793096198368527190
+        status:
+          type: string
+          enum: [sent]
+          description: Delivery status of the command.
+          example: sent
+      required:
+        - id
+        - sender_type
+        - protocol
+        - created
+        - status
+    CommandsPage:
+      type: object
+      properties:
+        total:
+          type: integer
+          example: 1
+        offset:
+          type: integer
+          example: 0
+        limit:
+          type: integer
+          example: 10
+        dir:
+          type: string
+          example: desc
+        commands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommandResSchema"
+      required:
+        - total
+        - offset
+        - limit
+        - commands
+
+  parameters:
+    ThingId:
+      name: thingId
+      description: Unique thing identifier.
+      in: path
+      schema:
+        type: string
+        format: uuid
+      required: true
+    GroupId:
+      name: groupId
+      description: Unique group identifier.
+      in: path
+      schema:
+        type: string
+        format: uuid
+      required: true
+    Offset:
+      name: offset
+      description: Number of items to skip during retrieval.
+      in: query
+      schema:
+        type: integer
+        default: 0
+        minimum: 0
+      required: false
+    Limit:
+      name: limit
+      description: Size of the subset to retrieve.
+      in: query
+      schema:
+        type: integer
+        default: 10
+        maximum: 200
+        minimum: 1
+      required: false
+    Direction:
+      name: dir
+      description: Order direction by the time the command was sent.
+      in: query
+      schema:
+        type: string
+        default: desc
+        enum: [asc, desc]
+      required: false
+    Protocol:
+      name: protocol
+      description: Filter commands by protocol.
+      in: query
+      schema:
+        type: string
+      required: false
+    Subtopic:
+      name: subtopic
+      description: Filter commands by subtopic.
+      in: query
+      schema:
+        type: string
+      required: false
+    SenderType:
+      name: sender_type
+      description: Filter commands by sender type.
+      in: query
+      schema:
+        type: string
+        enum: [user, thing, system]
+      required: false
+    SenderId:
+      name: sender_id
+      description: Filter commands by the sending user or thing.
+      in: query
+      schema:
+        type: string
+        format: uuid
+      required: false
+    From:
+      name: from
+      description: Start time in nanoseconds (inclusive).
+      in: query
+      schema:
+        type: integer
+        format: int64
+      required: false
+    To:
+      name: to
+      description: End time in nanoseconds (exclusive).
+      in: query
+      schema:
+        type: integer
+        format: int64
+      required: false
+
+  responses:
+    CommandsPageRes:
+      description: Data retrieved.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CommandsPage"
+    HealthRes:
+      description: Service Health Check.
+      content:
+        application/json:
+          schema:
+            $ref: "./schemas/HealthInfo.yml"
+    ServiceError:
+      description: Unexpected server-side error occurred.
+      content:
+        application/json:
+          schema:
+            type: string
+            format: byte
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        * Users access: "Authorization: Bearer <user_token>"
+
+security:
+  - bearerAuth: []

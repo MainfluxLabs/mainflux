@@ -15,6 +15,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	pkgmocks "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	"github.com/MainfluxLabs/mainflux/things"
+	"github.com/MainfluxLabs/mainflux/users"
 	"github.com/MainfluxLabs/mainflux/ws"
 	"github.com/MainfluxLabs/mainflux/ws/api"
 	"github.com/MainfluxLabs/mainflux/ws/mocks"
@@ -28,6 +29,7 @@ const (
 	thingID   = "513d02d2-16c1-4f23-98be-9e12f8fee898"
 	groupID   = "56d9df5e-6d36-11ef-b979-0242ac120002"
 	userToken = "user-auth-token"
+	userID    = "f9e0f1a2-4567-89ab-def0-123456789013"
 )
 
 var (
@@ -37,8 +39,9 @@ var (
 )
 
 func newService(tc domain.ThingsClient) (ws.Service, mocks.MockPubSub) {
+	ac := pkgmocks.NewAuthService("", []users.User{{ID: userID, Email: userToken}}, nil)
 	pubsub := mocks.NewPubSub()
-	return ws.New(tc, pubsub), pubsub
+	return ws.New(tc, ac, pubsub), pubsub
 }
 
 func newHTTPServer(svc ws.Service) *httptest.Server {

@@ -101,11 +101,12 @@ func newService() shadows.Service {
 		},
 		map[string]things.Group{token: {ID: groupID}},
 	)
+	ac := pkgmocks.NewAuthService(platformOwner.ID, usersList, nil)
 	repo := shmocks.NewShadowRepository()
 	pub := shmocks.NewCommandPublisher()
 	log := logger.NewMock()
 
-	return shadows.New(thingsSvc, repo, pub, log)
+	return shadows.New(thingsSvc, ac, repo, pub, log)
 }
 
 func newHTTPServer(svc shadows.Service) *httptest.Server {

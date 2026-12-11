@@ -34,6 +34,7 @@ message Command {
     string recipient_id = 4;
     string protocol     = 5;
     int64 created       = 6; // Unix timestamp in nanoseconds
+    string user_id      = 7;
 }
 
 service ReadersService {

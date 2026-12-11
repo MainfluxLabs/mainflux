@@ -24,6 +24,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |
 | `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183        |
 | `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout                                        | 1s                    |
+| `MF_AUTH_GRPC_URL`            | Auth service gRPC URL                                                      | localhost:8181        |
+| `MF_AUTH_GRPC_TIMEOUT`        | Auth service gRPC request timeout in seconds                               | 1s                    |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                       |
 
 ## Deployment
@@ -51,6 +53,8 @@ MF_HTTP_ADAPTER_CA_CERTS=[Path to trusted CAs in PEM format] \
 MF_BROKER_URL=[Message broker instance URL] \
 MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
+MF_AUTH_GRPC_URL=[Auth service gRPC URL] \
+MF_AUTH_GRPC_TIMEOUT=[Auth service gRPC request timeout] \
 MF_JAEGER_URL=[Jaeger server URL] \
 $GOBIN/mainfluxlabs-http
 ```

@@ -1,0 +1,165 @@
+// Copyright (c) Mainflux
+// SPDX-License-Identifier: Apache-2.0
+
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/MainfluxLabs/mainflux/consumers/commands"
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
+	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+var _ commands.CommandRepository = (*commandRepository)(nil)
+
+type commandRepository struct {
+	db dbutil.Database
+}
+
+// NewCommandRepository instantiates a PostgreSQL implementation of command repository.
+func NewCommandRepository(db dbutil.Database) commands.CommandRepository {
+	return &commandRepository{
+		db: db,
+	}
+}
+
+func (cr commandRepository) Save(ctx context.Context, cmd commands.Command) error {
+	q := `INSERT INTO commands (id, recipient_type, recipient_id, sender_type, sender_id, subtopic, protocol,
+		payload, created, status)
+		VALUES (:id, :recipient_type, :recipient_id, :sender_type, :sender_id, :subtopic, :protocol,
+		:payload, :created, :status);`
+
+	if _, err := cr.db.NamedExecContext(ctx, q, toDBCommand(cmd)); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok && (pgErr.Code == pgerrcode.InvalidTextRepresentation ||
+			pgErr.Code == pgerrcode.StringDataRightTruncationDataException) {
+			return errors.Wrap(dbutil.ErrMalformedEntity, err)
+		}
+		return errors.Wrap(dbutil.ErrCreateEntity, err)
+	}
+
+	return nil
+}
+
+func (cr commandRepository) RetrieveByRecipient(ctx context.Context, recipientType, recipientID string, pm commands.PageMetadata) (commands.CommandsPage, error) {
+	dq := dbutil.GetDirQuery(pm.Dir)
+	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
+	whereClause := dbutil.BuildWhereClause(conditions(pm)...)
+
+	q := fmt.Sprintf(`SELECT id, recipient_type, recipient_id, sender_type, sender_id, subtopic, protocol,
+		payload, created, status
+		FROM commands
+		%s
+		ORDER BY created %s, id %s %s;`, whereClause, dq, dq, olq)
+	qc := fmt.Sprintf(`SELECT COUNT(*) FROM commands %s;`, whereClause)
+
+	params := map[string]any{
+		"recipient_type": recipientType,
+		"recipient_id":   recipientID,
+		"protocol":       pm.Protocol,
+		"subtopic":       pm.Subtopic,
+		"sender_type":    pm.SenderType,
+		"sender_id":      pm.SenderID,
+		"from":           pm.From,
+		"to":             pm.To,
+		"limit":          pm.Limit,
+		"offset":         pm.Offset,
+	}
+
+	rows, err := cr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return commands.CommandsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+	defer rows.Close()
+
+	var items []commands.Command
+	for rows.Next() {
+		var dbc dbCommand
+		if err := rows.StructScan(&dbc); err != nil {
+			return commands.CommandsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+		}
+		items = append(items, toCommand(dbc))
+	}
+
+	total, err := dbutil.Total(ctx, cr.db, qc, params)
+	if err != nil {
+		return commands.CommandsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	return commands.CommandsPage{
+		Total:    total,
+		Commands: items,
+	}, nil
+}
+
+func conditions(pm commands.PageMetadata) []string {
+	conds := []string{"recipient_type = :recipient_type", "recipient_id = :recipient_id"}
+	if pm.Protocol != "" {
+		conds = append(conds, "protocol = :protocol")
+	}
+	if pm.Subtopic != "" {
+		conds = append(conds, "subtopic = :subtopic")
+	}
+	if pm.SenderType != "" {
+		conds = append(conds, "sender_type = :sender_type")
+	}
+	if pm.SenderID != "" {
+		conds = append(conds, "sender_id = :sender_id")
+	}
+	if pm.From != 0 {
+		conds = append(conds, "created >= :from")
+	}
+	if pm.To != 0 {
+		conds = append(conds, "created < :to")
+	}
+
+	return conds
+}
+
+type dbCommand struct {
+	ID            string         `db:"id"`
+	RecipientType string         `db:"recipient_type"`
+	RecipientID   string         `db:"recipient_id"`
+	SenderType    string         `db:"sender_type"`
+	SenderID      sql.NullString `db:"sender_id"`
+	Subtopic      string         `db:"subtopic"`
+	Protocol      string         `db:"protocol"`
+	Payload       []byte         `db:"payload"`
+	Created       int64          `db:"created"`
+	Status        string         `db:"status"`
+}
+
+func toDBCommand(cmd commands.Command) dbCommand {
+	return dbCommand{
+		ID:            cmd.ID,
+		RecipientType: cmd.RecipientType,
+		RecipientID:   cmd.RecipientID,
+		SenderType:    cmd.SenderType,
+		SenderID:      sql.NullString{String: cmd.SenderID, Valid: cmd.SenderID != ""},
+		Subtopic:      cmd.Subtopic,
+		Protocol:      cmd.Protocol,
+		Payload:       cmd.Payload,
+		Created:       cmd.Created,
+		Status:        cmd.Status,
+	}
+}
+
+func toCommand(dbc dbCommand) commands.Command {
+	return commands.Command{
+		ID:            dbc.ID,
+		RecipientType: dbc.RecipientType,
+		RecipientID:   dbc.RecipientID,
+		SenderType:    dbc.SenderType,
+		SenderID:      dbc.SenderID.String,
+		Subtopic:      dbc.Subtopic,
+		Protocol:      dbc.Protocol,
+		Payload:       dbc.Payload,
+		Created:       dbc.Created,
+		Status:        dbc.Status,
+	}
+}
