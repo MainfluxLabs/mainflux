@@ -81,7 +81,13 @@ func (jr *jsonRepository) readMessages(ctx context.Context, rpm readers.JSONPage
 	dq := dbutil.GetDirQuery(rpm.Dir)
 	condition := jr.fmtCondition(rpm)
 
-	query := fmt.Sprintf(`SELECT created, subtopic, thing_id, protocol, payload FROM json %s ORDER BY created %s %s;`, condition, dq, olq)
+	query := fmt.Sprintf(
+		`SELECT created, subtopic, thing_id, protocol, payload, lat, lon
+		FROM json %s ORDER BY created %s %s;`,
+		condition,
+		dq,
+		olq,
+	)
 	rows, err := jr.db.NamedQueryContext(ctx, query, params)
 	if err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == pgerrcode.UndefinedTable {
@@ -174,8 +180,8 @@ func (jr *jsonRepository) handlePgError(err error, wrapErr error) error {
 }
 
 func (jr *jsonRepository) Restore(ctx context.Context, messages ...readers.Message) error {
-	q := `INSERT INTO json (subtopic, thing_id, protocol, payload, created)
-          VALUES (:subtopic, :thing_id, :protocol, :payload, :created);`
+	q := `INSERT INTO json (subtopic, thing_id, protocol, payload, created, lat, lon)
+          VALUES (:subtopic, :thing_id, :protocol, :payload, :created, :lat, :lon);`
 
 	jsonMsgs := make([]mfjson.Message, 0, len(messages))
 	for _, msg := range messages {

@@ -180,6 +180,18 @@ func TestJsonAggExpr(t *testing.T) {
 			res:       "first(thing_id, created) AS agg_thing_id",
 		},
 		{
+			desc:      "first picks the position of the picked row",
+			aggType:   readers.AggregationFirst,
+			aggFields: []string{"temperature"},
+			res:       "first(lat, created) AS agg_lat",
+		},
+		{
+			desc:      "last picks the position of the picked row",
+			aggType:   readers.AggregationLast,
+			aggFields: []string{"temperature"},
+			res:       "last(lon, created) AS agg_lon",
+		},
+		{
 			desc:      "first without agg fields is still valid",
 			aggType:   readers.AggregationFirst,
 			aggFields: []string{},
@@ -247,6 +259,13 @@ func TestJsonSelectFields(t *testing.T) {
 			aggType:   readers.AggregationLast,
 			aggFields: []string{"temperature"},
 			resPart:   "agg.agg_thing_id AS thing_id",
+			timeCol:   "agg.agg_time AS created",
+		},
+		{
+			desc:      "position comes from the picked row",
+			aggType:   readers.AggregationFirst,
+			aggFields: []string{"temperature"},
+			resPart:   "agg.agg_lat AS lat, agg.agg_lon AS lon",
 			timeCol:   "agg.agg_time AS created",
 		},
 		{

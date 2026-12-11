@@ -109,13 +109,20 @@ func ToJSONMessage(message protomfx.Message) (mfjson.Message, error) {
 func ToJSONMessages(message protomfx.Message) []mfjson.Message {
 	var msgs []mfjson.Message
 	for _, record := range message.Records {
-		msgs = append(msgs, mfjson.Message{
+		msg := mfjson.Message{
 			Created:  record.Time,
 			Subtopic: message.Subtopic,
 			ThingID:  message.ThingId,
 			Protocol: message.Protocol,
 			Payload:  record.Payload,
-		})
+		}
+
+		if record.Location != nil {
+			msg.Lat = &record.Location.Lat
+			msg.Lon = &record.Location.Lon
+		}
+
+		msgs = append(msgs, msg)
 	}
 
 	return msgs

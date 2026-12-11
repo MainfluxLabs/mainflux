@@ -94,8 +94,8 @@ type jsonRow struct {
 }
 
 func (tr timescaleRepo) saveJSON(msgs []mfjson.Message) error {
-	q := `INSERT INTO json (created, subtopic, thing_id, protocol, payload, payload_hash)
-          VALUES (:created, :subtopic, :thing_id, :protocol, :payload, :payload_hash)
+	q := `INSERT INTO json (created, subtopic, thing_id, protocol, payload, payload_hash, lat, lon)
+          VALUES (:created, :subtopic, :thing_id, :protocol, :payload, :payload_hash, :lat, :lon)
           ON CONFLICT (created, thing_id, subtopic, payload_hash) DO NOTHING;`
 
 	tx, err := tr.db.BeginTxx(context.Background(), nil)

@@ -6,7 +6,9 @@ CREATE TABLE json (
     subtopic  VARCHAR(254),
     thing_id  VARCHAR(254),
     protocol  TEXT,
-    payload   JSONB
+    payload   JSONB,
+    lat       DOUBLE PRECISION,
+    lon       DOUBLE PRECISION
 );
 
 CREATE TABLE senml (
