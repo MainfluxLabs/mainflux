@@ -118,7 +118,7 @@ func toJSON(data any) string {
 
 func newService() downlinks.Service {
 	authSvc := pkgmocks.NewAuthService(platformOwner.ID, usersList, nil)
-	thingsSvc := pkgmocks.NewThingsServiceClient(
+	thingsSvc := pkgmocks.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			token:   {ID: thingID, GroupID: groupID},

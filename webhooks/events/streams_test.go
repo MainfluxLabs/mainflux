@@ -77,7 +77,7 @@ func newEnv(t *testing.T) testEnv {
 		groupID:         {ID: groupID, OrgID: orgID},
 		orphanUserToken: {ID: orphanGroupID},
 	}
-	tc := pkgmocks.NewThingsServiceClient(nil, ths, groups)
+	tc := pkgmocks.NewThingsService(nil, ths, groups)
 
 	pub, err := events.NewPublisher(events.PublisherConfig{
 		URL:                  redisURL,

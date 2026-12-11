@@ -92,7 +92,7 @@ func newService() uiconfigs.Service {
 		{OrgID: orgID, MemberID: viewerID, Role: domain.OrgViewer},
 	}
 	authClient := pkgmocks.NewAuthService(platformOwnerID, usersList, nil, orgMemberships...)
-	thingsClient := pkgmocks.NewThingsServiceClient(map[string]domain.Profile{}, nil, nil)
+	thingsClient := pkgmocks.NewThingsService(map[string]domain.Profile{}, nil, nil)
 
 	return uiconfigs.New(orgConfigs, thingConfigs, groupConfigs, thingsClient, authClient, uuid.NewMock(), logger.NewMock())
 }

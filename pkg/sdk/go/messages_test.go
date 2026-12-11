@@ -39,7 +39,7 @@ func newMessageServer(svc adapter.Service) *httptest.Server {
 }
 
 func TestSendMessage(t *testing.T) {
-	tc := mocks.NewThingsServiceClient(nil, map[string]things.Thing{atoken: {ID: thingID}}, nil)
+	tc := mocks.NewThingsService(nil, map[string]things.Thing{atoken: {ID: thingID}}, nil)
 	pub := newMessageService(tc)
 	ts := newMessageServer(pub)
 	defer ts.Close()
@@ -89,7 +89,7 @@ func TestSendMessage(t *testing.T) {
 }
 
 func TestValidateContentType(t *testing.T) {
-	tc := mocks.NewThingsServiceClient(nil, map[string]things.Thing{atoken: {ID: thingID}}, nil)
+	tc := mocks.NewThingsService(nil, map[string]things.Thing{atoken: {ID: thingID}}, nil)
 	pub := newMessageService(tc)
 	ts := newMessageServer(pub)
 	defer ts.Close()

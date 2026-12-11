@@ -51,7 +51,7 @@ var (
 
 func newService() downlinks.Service {
 	authSvc := pkgmocks.NewAuthService(platformOwner.ID, usersList, nil)
-	thingsSvc := pkgmocks.NewThingsServiceClient(
+	thingsSvc := pkgmocks.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			platformOwnerToken: {ID: thingID, GroupID: groupID},

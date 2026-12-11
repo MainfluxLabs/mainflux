@@ -32,7 +32,7 @@ const (
 var desiredState = shadows.State{"led": "on"}
 
 func newService() shadows.Service {
-	thingsSvc := pkgmocks.NewThingsServiceClient(
+	thingsSvc := pkgmocks.NewThingsService(
 		nil,
 		map[string]things.Thing{token: {ID: thingID, GroupID: groupID}},
 		map[string]things.Group{token: {ID: groupID}},

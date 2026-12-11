@@ -40,7 +40,7 @@ var (
 )
 
 func newService() webhooks.Service {
-	ths := mocks.NewThingsServiceClient(nil, map[string]things.Thing{thingID: {ID: thingID, GroupID: groupID}, token: {ID: thingID, GroupID: groupID}}, map[string]things.Group{token: {ID: groupID}})
+	ths := mocks.NewThingsService(nil, map[string]things.Thing{thingID: {ID: thingID, GroupID: groupID}, token: {ID: thingID, GroupID: groupID}}, map[string]things.Group{token: {ID: groupID}})
 	webhookRepo := whmock.NewWebhookRepository()
 	forwarder := whmock.NewForwarder()
 	idProvider := uuid.NewMock()

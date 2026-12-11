@@ -86,7 +86,7 @@ func commandsHandshake(tsURL, commandType, id, subtopic, auth string) (*websocke
 }
 
 func TestHandshake(t *testing.T) {
-	thingsClient := pkgmocks.NewThingsServiceClient(nil, nil, nil)
+	thingsClient := pkgmocks.NewThingsService(nil, nil, nil)
 	svc, _ := newService(thingsClient)
 	ts := newHTTPServer(svc)
 	defer ts.Close()
@@ -163,7 +163,7 @@ func TestHandshake(t *testing.T) {
 }
 
 func TestCommandsHandshake(t *testing.T) {
-	thingsClient := pkgmocks.NewThingsServiceClient(nil, map[string]things.Thing{
+	thingsClient := pkgmocks.NewThingsService(nil, map[string]things.Thing{
 		thingID: {ID: thingID, GroupID: groupID, Type: things.ThingTypeController},
 	}, map[string]things.Group{
 		groupID: {ID: groupID},

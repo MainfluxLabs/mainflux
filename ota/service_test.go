@@ -51,7 +51,7 @@ func newService() (ota.Service, *otamocks.CommandPublisher) {
 		thingID:  {ID: thingID, GroupID: groupID},
 	}
 	groups := map[string]domain.Group{token: {ID: groupID}}
-	tc := mocks.NewThingsServiceClient(nil, things, groups)
+	tc := mocks.NewThingsService(nil, things, groups)
 	pub := otamocks.NewCommandPublisher()
 
 	return ota.New(tc, otamocks.NewUpdateRepository(), pub, uuid.NewMock(), firmwareURL, logger.NewMock()), pub
@@ -383,7 +383,7 @@ func TestRetryFailedMovedThing(t *testing.T) {
 		thingID:  {ID: thingID, GroupID: groupID},
 	}
 	groups := map[string]domain.Group{token: {ID: groupID}}
-	tc := mocks.NewThingsServiceClient(nil, things, groups)
+	tc := mocks.NewThingsService(nil, things, groups)
 	pub := otamocks.NewCommandPublisher()
 	svc := ota.New(tc, otamocks.NewUpdateRepository(), pub, uuid.NewMock(), firmwareURL, logger.NewMock())
 	u := createUpdate(t, svc, firmware)

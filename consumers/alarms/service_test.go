@@ -32,7 +32,7 @@ const (
 )
 
 func newService() alarms.Service {
-	ths := authmock.NewThingsServiceClient(
+	ths := authmock.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			token:   {ID: thingID, GroupID: groupID},

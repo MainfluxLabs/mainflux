@@ -54,7 +54,7 @@ func newSvc(t *testing.T) (filestore.Service, *fsmocks.GroupsRepository, *fsmock
 		token:    {ID: groupID},
 		otherGID: {ID: otherGID},
 	}
-	tc := mocks.NewThingsServiceClient(nil, things, groups)
+	tc := mocks.NewThingsService(nil, things, groups)
 
 	log, err := logger.New(io.Discard, "error")
 	require.Nil(t, err)

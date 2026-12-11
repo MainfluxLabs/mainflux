@@ -87,7 +87,7 @@ func (*clientMock) HandleCommand(string, protomfx.Command) error {
 
 func TestSubscribe(t *testing.T) {
 	thing := domain.Thing{ID: thingID, Key: thingKey, GroupID: groupID}
-	things := mocks.NewThingsServiceClient(nil, map[string]domain.Thing{thingKey: thing, thingID: thing}, nil)
+	things := mocks.NewThingsService(nil, map[string]domain.Thing{thingKey: thing, thingID: thing}, nil)
 
 	key := domain.ThingKey{Value: thingKey, Type: domain.KeyTypeInternal}
 
@@ -227,7 +227,7 @@ func TestSubscribe(t *testing.T) {
 
 func TestRemoveObserver(t *testing.T) {
 	thing := domain.Thing{ID: thingID, Key: thingKey, GroupID: groupID}
-	things := mocks.NewThingsServiceClient(nil, map[string]domain.Thing{
+	things := mocks.NewThingsService(nil, map[string]domain.Thing{
 		thingKey: thing,
 		thingID:  thing,
 	}, nil)

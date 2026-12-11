@@ -156,7 +156,7 @@ func TestListSenMLMessages(t *testing.T) {
 	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
 	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
 
-	thSvc := mocks.NewThingsServiceClient(nil, map[string]things.Thing{
+	thSvc := mocks.NewThingsService(nil, map[string]things.Thing{
 		platformOwnerToken: {ID: thingID},
 	}, nil)
 
@@ -522,7 +522,7 @@ func TestListJSONMessages(t *testing.T) {
 	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
 	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
 
-	thSvc := mocks.NewThingsServiceClient(nil, map[string]things.Thing{
+	thSvc := mocks.NewThingsService(nil, map[string]things.Thing{
 		platformOwnerToken: {ID: thingID},
 	}, nil)
 
@@ -807,7 +807,7 @@ func TestDeleteSenMLMessages(t *testing.T) {
 	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
 	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
 
-	thSvc := mocks.NewThingsServiceClient(nil, map[string]things.Thing{
+	thSvc := mocks.NewThingsService(nil, map[string]things.Thing{
 		platformOwnerToken: {ID: thingID},
 	}, nil)
 
@@ -869,7 +869,7 @@ func TestDeleteJSONMessages(t *testing.T) {
 	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
 	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
 
-	thSvc := mocks.NewThingsServiceClient(nil, map[string]things.Thing{
+	thSvc := mocks.NewThingsService(nil, map[string]things.Thing{
 		platformOwnerToken: {ID: thingID},
 	}, nil)
 
@@ -978,7 +978,7 @@ func TestSearchJSONMessages(t *testing.T) {
 		// The single access check matches things by token.
 		// The batch access check matches things by ID.
 		thSvc := &accessCountingThings{
-			ThingsClient: mocks.NewThingsServiceClient(nil, map[string]domain.Thing{
+			ThingsClient: mocks.NewThingsService(nil, map[string]domain.Thing{
 				platformOwnerToken: {ID: thingID},
 				thingID:            {ID: thingID, GroupID: groupID},
 				otherThingID:       {ID: otherThingID, GroupID: groupID},
