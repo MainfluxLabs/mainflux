@@ -77,17 +77,19 @@ type User struct {
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 type PageMetadata struct {
-	Total    uint64         `json:"total"`
-	Offset   uint64         `json:"offset"`
-	Limit    uint64         `json:"limit"`
-	Order    string         `json:"order"`
-	Dir      string         `json:"dir"`
-	Subtopic string         `json:"subtopic,omitempty"`
-	Format   string         `json:"format,omitempty"`
-	Email    string         `json:"email,omitempty"`
-	Name     string         `json:"name,omitempty"`
-	State    string         `json:"state,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Total       uint64         `json:"total"`
+	Offset      uint64         `json:"offset"`
+	Limit       uint64         `json:"limit"`
+	Order       string         `json:"order"`
+	Dir         string         `json:"dir"`
+	Subtopic    string         `json:"subtopic,omitempty"`
+	Format      string         `json:"format,omitempty"`
+	Email       string         `json:"email,omitempty"`
+	Name        string         `json:"name,omitempty"`
+	State       string         `json:"state,omitempty"`
+	Type        string         `json:"type,omitempty"`
+	ContentType string         `json:"content_type,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
 // JSONPageMetadata represents query parameters for JSON message endpoints.
@@ -364,6 +366,30 @@ type SDK interface {
 	// UpdateExternalThingKey sets the external key of the Thing identified by `thingID`.`
 	UpdateExternalThingKey(key, thingID, token string) error
 
+	// ListThingsByOrg returns page of things that belong to the specified org.
+	ListThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error)
+
+	// SearchThings returns page of things that match the provided criteria.
+	SearchThings(pm PageMetadata, token string) (ThingsPage, error)
+
+	// SearchThingsByProfile returns page of matching things assigned to the specified profile.
+	SearchThingsByProfile(profileID string, pm PageMetadata, token string) (ThingsPage, error)
+
+	// SearchThingsByGroup returns page of matching things that belong to the specified group.
+	SearchThingsByGroup(groupID string, pm PageMetadata, token string) (ThingsPage, error)
+
+	// SearchThingsByOrg returns page of matching things that belong to the specified org.
+	SearchThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error)
+
+	// UpdateThingGroupAndProfile assigns the provided group and profile to the specified thing.
+	UpdateThingGroupAndProfile(thing Thing, thingID, token string) error
+
+	// UpdateThingsMetadata updates metadata of existing things.
+	UpdateThingsMetadata(things []Thing, token string) error
+
+	// DeleteExternalThingKey removes the external key of the specified thing.
+	DeleteExternalThingKey(thingID, token string) error
+
 	// CreateGroup creates new group and returns its id.
 	CreateGroup(group Group, orgID, token string) (string, error)
 
@@ -381,6 +407,12 @@ type SDK interface {
 
 	// ListGroupsByOrg returns a page of all Groups belonging to the spcified Org.
 	ListGroupsByOrg(orgID string, meta PageMetadata, token string) (GroupsPage, error)
+
+	// SearchGroups returns page of groups that match the provided criteria.
+	SearchGroups(pm PageMetadata, token string) (GroupsPage, error)
+
+	// SearchGroupsByOrg returns page of matching groups that belong to the specified org.
+	SearchGroupsByOrg(orgID string, pm PageMetadata, token string) (GroupsPage, error)
 
 	// GetGroup returns users group object by id.
 	GetGroup(id, token string) (Group, error)
@@ -423,6 +455,18 @@ type SDK interface {
 
 	// GetGroupByProfile retrieves a group that the specified profile is a member of.
 	GetGroupByProfile(profileID, token string) (Group, error)
+
+	// ListProfilesByOrg returns page of profiles that belong to the specified org.
+	ListProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error)
+
+	// SearchProfiles returns page of profiles that match the provided criteria.
+	SearchProfiles(pm PageMetadata, token string) (ProfilesPage, error)
+
+	// SearchProfilesByGroup returns page of matching profiles that belong to the specified group.
+	SearchProfilesByGroup(groupID string, pm PageMetadata, token string) (ProfilesPage, error)
+
+	// SearchProfilesByOrg returns page of matching profiles that belong to the specified org.
+	SearchProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error)
 
 	// CreateGroupMemberships creates memberships to the specified group.
 	CreateGroupMemberships(gms []GroupMembership, groupID, token string) error
@@ -727,6 +771,14 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.State != "" {
 		q.Add("state", pm.State)
+	}
+
+	if pm.Type != "" {
+		q.Add("type", pm.Type)
+	}
+
+	if pm.ContentType != "" {
+		q.Add("content_type", pm.ContentType)
 	}
 
 	if pm.Metadata != nil {

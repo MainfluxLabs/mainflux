@@ -126,6 +126,18 @@ func (sdk mfSDK) ListProfilesByGroup(groupID string, meta PageMetadata, token st
     
 func (sdk mfSDK) GetGroupByProfile(profileID, token string) (Group, error)
     GetGroupByProfile - retrieves a group by profile
+
+func (sdk mfSDK) ListProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error)
+    ListProfilesByOrg - returns page of profiles that belong to the specified org
+
+func (sdk mfSDK) SearchProfiles(pm PageMetadata, token string) (ProfilesPage, error)
+    SearchProfiles - returns page of profiles that match the provided criteria
+
+func (sdk mfSDK) SearchProfilesByGroup(groupID string, pm PageMetadata, token string) (ProfilesPage, error)
+    SearchProfilesByGroup - returns page of matching profiles that belong to the specified group
+
+func (sdk mfSDK) SearchProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error)
+    SearchProfilesByOrg - returns page of matching profiles that belong to the specified org
     
 func (sdk mfSDK) CreateGroupMemberships(gms []GroupMembership, groupID, token string) error
     CreateGroupMemberships - creates memberships to the specified group
@@ -244,8 +256,38 @@ func (sdk mfSDK) LogoutAll(token string) error
 func (sdk mfSDK) UpdateExternalThingKey(key, thingID, token string) error
     UpdateExternalThingKey - sets the external key of the thing identified by `thingID`
 
+func (sdk mfSDK) ListThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error)
+    ListThingsByOrg - returns page of things that belong to the specified org
+
+func (sdk mfSDK) SearchThings(pm PageMetadata, token string) (ThingsPage, error)
+    SearchThings - returns page of things that match the provided criteria
+
+func (sdk mfSDK) SearchThingsByProfile(profileID string, pm PageMetadata, token string) (ThingsPage, error)
+    SearchThingsByProfile - returns page of matching things assigned to the specified profile
+
+func (sdk mfSDK) SearchThingsByGroup(groupID string, pm PageMetadata, token string) (ThingsPage, error)
+    SearchThingsByGroup - returns page of matching things that belong to the specified group
+
+func (sdk mfSDK) SearchThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error)
+    SearchThingsByOrg - returns page of matching things that belong to the specified org
+
+func (sdk mfSDK) UpdateThingGroupAndProfile(t Thing, thingID, token string) error
+    UpdateThingGroupAndProfile - assigns the provided group and profile to the specified thing
+
+func (sdk mfSDK) UpdateThingsMetadata(things []Thing, token string) error
+    UpdateThingsMetadata - updates metadata of existing things
+
+func (sdk mfSDK) DeleteExternalThingKey(thingID, token string) error
+    DeleteExternalThingKey - removes the external key of the specified thing
+
 func (sdk mfSDK) ListGroupsByOrg(orgID string, meta PageMetadata, token string) (GroupsPage, error)
     ListGroupsByOrg - returns a page of all Groups belonging to the specified Org
+
+func (sdk mfSDK) SearchGroups(pm PageMetadata, token string) (GroupsPage, error)
+    SearchGroups - returns page of groups that match the provided criteria
+
+func (sdk mfSDK) SearchGroupsByOrg(orgID string, pm PageMetadata, token string) (GroupsPage, error)
+    SearchGroupsByOrg - returns page of matching groups that belong to the specified org
 
 func (sdk mfSDK) ListJSONMessages(pm JSONPageMetadata, token string, key things.ThingKey) (map[string]any, error)
     ListJSONMessages - lists JSON messages with filtering

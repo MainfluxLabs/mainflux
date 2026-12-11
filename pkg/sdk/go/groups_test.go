@@ -169,3 +169,129 @@ func TestDeleteGroups(t *testing.T) {
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
 	}
 }
+
+func TestSearchGroups(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+	gr, err := mainfluxSDK.GetGroup(th.GroupID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc  string
+		pm    sdk.PageMetadata
+		token string
+		err   error
+		res   []sdk.Group
+	}{
+		{
+			desc:  "search groups",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: token,
+			err:   nil,
+			res:   []sdk.Group{gr},
+		},
+		{
+			desc:  "search groups by non-existent name",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit, Name: wrongValue},
+			token: token,
+			err:   nil,
+			res:   []sdk.Group{},
+		},
+		{
+			desc:  "search groups with limit greater than max",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token: token,
+			err:   createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:   nil,
+		},
+		{
+			desc:  "search groups with empty token",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: emptyValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+		{
+			desc:  "search groups with invalid token",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: wrongValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchGroups(tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Groups, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Groups))
+	}
+}
+
+func TestSearchGroupsByOrg(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+	gr, err := mainfluxSDK.GetGroup(th.GroupID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc  string
+		orgID string
+		pm    sdk.PageMetadata
+		token string
+		err   error
+		res   []sdk.Group
+	}{
+		{
+			desc:  "search groups by org",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: token,
+			err:   nil,
+			res:   []sdk.Group{gr},
+		},
+		{
+			desc:  "search groups by non-existent name",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit, Name: wrongValue},
+			token: token,
+			err:   nil,
+			res:   []sdk.Group{},
+		},
+		{
+			desc:  "search groups by org with limit greater than max",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token: token,
+			err:   createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:   nil,
+		},
+		{
+			desc:  "search groups by org with empty token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: emptyValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+		{
+			desc:  "search groups by org with invalid token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: wrongValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchGroupsByOrg(tc.orgID, tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Groups, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Groups))
+	}
+}

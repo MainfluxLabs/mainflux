@@ -19,6 +19,18 @@ type deleteThingsReq struct {
 	ThingIDs []string `json:"thing_ids"`
 }
 
+// updateThingGroupAndProfileReq contains the group and profile to be assigned to a thing
+type updateThingGroupAndProfileReq struct {
+	ProfileID string `json:"profile_id"`
+	GroupID   string `json:"group_id"`
+}
+
+// updateThingMetadataReq contains the metadata to be set for a thing
+type updateThingMetadataReq struct {
+	ID       string         `json:"id"`
+	Metadata map[string]any `json:"metadata,omitempty"`
+}
+
 // deleteGroupsReq contains IDs of groups to be deleted
 type deleteGroupsReq struct {
 	GroupIDs []string `json:"group_ids"`
