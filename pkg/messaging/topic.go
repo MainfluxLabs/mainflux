@@ -17,8 +17,13 @@ const (
 	TopicSuffixOTA      = "ota"
 )
 
-// ErrMalformedSubtopic indicates that the subtopic is malformed.
-var ErrMalformedSubtopic = errors.New("malformed subtopic")
+var (
+	// ErrMalformedTopic indicates that the topic matches a things/groups pattern but has no ID.
+	ErrMalformedTopic = errors.New("malformed topic")
+
+	// ErrMalformedSubtopic indicates that the subtopic is malformed.
+	ErrMalformedSubtopic = errors.New("malformed subtopic")
+)
 
 // TopicType identifies which things/groups pattern a client topic or path matched.
 type TopicType int
@@ -68,6 +73,10 @@ func ParseTopic(topic string) (Topic, error) {
 	topicType := TopicTypeOf(prefix, suffix)
 	if topicType == DefaultTopic {
 		return parseDefaultTopic(topic)
+	}
+
+	if id == "" {
+		return Topic{}, ErrMalformedTopic
 	}
 
 	var subtopic string

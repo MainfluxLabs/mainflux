@@ -64,12 +64,22 @@ func TestParseTopic(t *testing.T) {
 		{
 			desc:  "parse thing commands topic with empty id",
 			topic: "things//commands/x",
-			res:   messaging.Topic{Type: messaging.ThingCommandsTopic, Subtopic: "x"},
+			err:   messaging.ErrMalformedTopic,
 		},
 		{
 			desc:  "parse group commands topic with empty id",
 			topic: "groups//commands",
-			res:   messaging.Topic{Type: messaging.GroupCommandsTopic},
+			err:   messaging.ErrMalformedTopic,
+		},
+		{
+			desc:  "parse thing messages topic with empty id",
+			topic: "things//messages",
+			err:   messaging.ErrMalformedTopic,
+		},
+		{
+			desc:  "parse thing OTA topic with empty id",
+			topic: "things//ota/status",
+			err:   messaging.ErrMalformedTopic,
 		},
 		{
 			desc:  "parse plain topic with empty id",

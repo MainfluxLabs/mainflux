@@ -121,14 +121,16 @@ func (h *handler) authorizePublish(thingID, topic string) error {
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
-	if id == "" {
-		return nil
+
+	topicType := messaging.TopicTypeOf(prefix, suffix)
+	if topicType != messaging.DefaultTopic && id == "" {
+		return errors.Wrap(ErrUnauthorizedPublishTopic, fmt.Errorf("%s (empty ID)", topic))
 	}
 
 	// Messages are unrestricted — any authenticated thing may publish to any messages topic.
 	// Commands carry authority and require explicit authorization.
 	var err error
-	switch messaging.TopicTypeOf(prefix, suffix) {
+	switch topicType {
 	case messaging.ThingCommandsTopic:
 		err = h.authorizeThingCommand(thingID, id)
 	case messaging.GroupCommandsTopic:
@@ -298,10 +300,6 @@ func parseTopic(topic, thingID string) (subject, subtopic string, err error) {
 	t, err := messaging.ParseTopic(topic)
 	if err != nil {
 		return "", "", err
-	}
-
-	if t.Type != messaging.DefaultTopic && t.ID == "" {
-		return defaultTopicRoute(topic, thingID)
 	}
 
 	switch t.Type {
@@ -475,10 +473,7 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
-	switch id {
-	case "":
-		return nil
-	case "+", "#":
+	if id == "+" || id == "#" {
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
 	}
 

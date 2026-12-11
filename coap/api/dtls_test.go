@@ -405,3 +405,49 @@ func TestDTLSCloseDuringObserve(t *testing.T) {
 	assert.Eventually(t, removed, 3*time.Second, 10*time.Millisecond,
 		"expected an observation registered during close to end")
 }
+
+func TestDTLSMalformedTopic(t *testing.T) {
+	svc := &serviceMock{keys: make(chan domain.ThingKey, 1)}
+	addr := startDTLSServer(t, svc)
+
+	cases := []struct {
+		desc string
+		path []string
+		code codes.Code
+	}{
+		{
+			desc: "publish to thing commands topic with empty ID",
+			path: []string{"things", "", "commands", "x"},
+			code: codes.BadRequest,
+		},
+		{
+			desc: "publish to group commands topic with empty ID",
+			path: []string{"groups", "", "commands"},
+			code: codes.BadRequest,
+		},
+		{
+			desc: "publish with malformed subtopic",
+			path: []string{"things", thingID, "messages", "a*b"},
+			code: codes.BadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		conn := dialDTLS(t, ctx, addr)
+
+		// The client drops empty path segments, so the Uri-Path options are set one by one.
+		req, err := conn.NewPostRequest(ctx, "", message.TextPlain, bytes.NewReader([]byte(`{"v":1}`)))
+		require.NoError(t, err, tc.desc)
+		for _, segment := range tc.path {
+			req.AddOptionString(message.URIPath, segment)
+		}
+
+		resp, err := conn.Do(req)
+		cancel()
+		_ = conn.Close()
+
+		require.NoError(t, err, tc.desc)
+		assert.Equal(t, tc.code, resp.Code(), tc.desc)
+	}
+}
