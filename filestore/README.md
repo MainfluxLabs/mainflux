@@ -4,6 +4,8 @@ The Filestore service provides file storage for things and groups. File contents
 
 Group-file uploads compute a SHA256 checksum on ingest and store it in the database. Group-file downloads stream from the backend and verify the checksum at end-of-stream. Because the body is streamed, the `200 OK` status and headers are sent before verification completes: a mismatch (or a backend read failure) cannot change the status code, so the server logs the error and aborts the connection mid-transfer. Clients must therefore treat a truncated or aborted download as a failure rather than relying solely on the status code. A download whose object is missing entirely (index row present, object gone) returns `404`.
 
+Uploads (`POST /files`, `POST /groups/{id}/files`) are streamed: the `file` part of the multipart body goes straight to the object store and is never buffered in memory or on local disk, whether the request carries a `Content-Length` or uses `Transfer-Encoding: chunked`. The bundled nginx gateway does not buffer upload bodies either (`proxy_request_buffering off`). The `metadata` and `time` parts must be sent before the `file` part; if either follows it, the request fails with `400` and the stored file is rolled back. They are read only from multipart body parts: the `?metadata=` and `?time=` URL query parameters are no longer read on upload. A request whose `Content-Length` exceeds the upload limit, or whose body grows past it while streaming, also fails with `400` and leaves nothing behind.
+
 ## Files
 
 Each stored file is described by the following metadata fields:

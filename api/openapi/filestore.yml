@@ -8,7 +8,10 @@ paths:
   /files:
     post:
       summary: Save a file for a thing
-      description: Uploads and stores a file scoped to the thing identified by its key.
+      description: >-
+        Uploads and stores a file scoped to the thing identified by its key. `metadata` and `time`
+        are read only from multipart parts that precede `file`; the `?metadata=` and `?time=`
+        query parameters are not read.
       tags:
         - files
       security:
@@ -19,7 +22,7 @@ paths:
         '201':
           description: File saved.
         '400':
-          description: Failed due to malformed request.
+          description: Failed due to malformed request, upload size over the limit, or `metadata`/`time` sent after `file`.
         '401':
           description: Missing or invalid thing key provided.
         '415':
@@ -124,7 +127,10 @@ paths:
   /groups/{groupId}/files:
     post:
       summary: Save a file for a group
-      description: Uploads and stores a file scoped to the specified group.
+      description: >-
+        Uploads and stores a file scoped to the specified group. `metadata` and `time`
+        are read only from multipart parts that precede `file`; the `?metadata=` and `?time=`
+        query parameters are not read.
       tags:
         - group files
       parameters:
@@ -135,7 +141,7 @@ paths:
         '201':
           description: Group file saved.
         '400':
-          description: Failed due to malformed request.
+          description: Failed due to malformed request, upload size over the limit, or `metadata`/`time` sent after `file`.
         '401':
           description: Missing or invalid access token provided.
         '403':
@@ -415,7 +421,15 @@ components:
 
   requestBodies:
     SaveFileReq:
-      description: Multipart form containing the file and optional metadata.
+      description: |
+        Multipart form containing the file and optional metadata. The file part is streamed
+        to storage as it is received, so both `Content-Length` and `Transfer-Encoding: chunked`
+        bodies are supported. The `metadata` and `time` parts must come before the `file` part;
+        if either is sent after it, the request fails with 400. Both are read only from
+        multipart body parts; the `metadata` and `time` URL query parameters are not read
+        on upload. A request whose declared
+        `Content-Length` exceeds the upload limit, or whose body grows past it while streaming,
+        also fails with 400.
       required: true
       content:
         multipart/form-data:

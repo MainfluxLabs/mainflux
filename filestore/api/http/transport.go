@@ -4,6 +4,7 @@
 package http
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	stderrors "errors"
@@ -88,10 +89,9 @@ const (
 	rangeHeader          = "Range"
 	contentTypeHeader    = "Content-Type"
 	MaxUploadSizeMB      = 1024
-	maxUploadBytes       = MaxUploadSizeMB << 20
 )
 
-func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.AuthClient, logger logger.Logger) http.Handler {
+func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.AuthClient, logger logger.Logger, maxUploadBytes int64) http.Handler {
 	opts := []kithttp.ServerOption{
 		kithttp.ServerErrorEncoder(apiutil.LoggingErrorEncoder(logger, encodeError)),
 		kithttp.ServerBefore(authn.HTTPTokenToContext),
@@ -103,7 +103,7 @@ func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.Aut
 
 	r.Post("/files", kithttp.NewServer(
 		kitot.TraceServer(tracer, "save_file")(saveFileEndpoint(svc)),
-		decodeSaveFile,
+		decodeSaveFile(maxUploadBytes),
 		encodeResponse,
 		opts...,
 	))
@@ -136,7 +136,7 @@ func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.Aut
 			kitot.TraceServer(tracer, "save_group_file"),
 			withIdentity,
 		)(saveGroupFileEndpoint(svc)),
-		decodeSaveGroupFile,
+		decodeSaveGroupFile(maxUploadBytes),
 		encodeResponse,
 		opts...,
 	))
@@ -189,28 +189,30 @@ func MakeHandler(tracer opentracing.Tracer, svc filestore.Service, ac domain.Aut
 	return r
 }
 
-func decodeSaveFile(_ context.Context, r *http.Request) (any, error) {
-	if !strings.Contains(r.Header.Get(contentTypeHeader), apiutil.ContentTypeMultipart) {
-		return nil, apiutil.ErrUnsupportedContentType
-	}
+func decodeSaveFile(limit int64) kithttp.DecodeRequestFunc {
+	return func(_ context.Context, r *http.Request) (any, error) {
+		if !strings.Contains(r.Header.Get(contentTypeHeader), apiutil.ContentTypeMultipart) {
+			return nil, apiutil.ErrUnsupportedContentType
+		}
 
-	if r.ContentLength > maxUploadBytes {
-		return nil, apiutil.ErrLimitSize
-	}
-	r.Body = http.MaxBytesReader(nil, r.Body, maxUploadBytes)
+		if r.ContentLength > limit {
+			return nil, apiutil.ErrLimitSize
+		}
+		r.Body = http.MaxBytesReader(nil, r.Body, limit)
 
-	fip, err := getFileInfoParams(r)
-	if err != nil {
-		return nil, err
-	}
+		fip, err := getFileInfoParams(r)
+		if err != nil {
+			return nil, err
+		}
 
-	req := saveFileReq{
-		key:      apiutil.ExtractThingKey(r),
-		fileInfo: fip.fileInfo,
-		file:     fip.file,
-	}
+		req := saveFileReq{
+			key:      apiutil.ExtractThingKey(r),
+			fileInfo: fip.fileInfo,
+			file:     fip.file,
+		}
 
-	return req, nil
+		return req, nil
+	}
 }
 
 func decodeUpdateFile(_ context.Context, r *http.Request) (any, error) {
@@ -286,29 +288,31 @@ func decodeFile(_ context.Context, r *http.Request) (any, error) {
 	return req, nil
 }
 
-func decodeSaveGroupFile(_ context.Context, r *http.Request) (any, error) {
-	if !strings.Contains(r.Header.Get(contentTypeHeader), apiutil.ContentTypeMultipart) {
-		return nil, apiutil.ErrUnsupportedContentType
-	}
+func decodeSaveGroupFile(limit int64) kithttp.DecodeRequestFunc {
+	return func(_ context.Context, r *http.Request) (any, error) {
+		if !strings.Contains(r.Header.Get(contentTypeHeader), apiutil.ContentTypeMultipart) {
+			return nil, apiutil.ErrUnsupportedContentType
+		}
 
-	if r.ContentLength > maxUploadBytes {
-		return nil, apiutil.ErrLimitSize
-	}
-	r.Body = http.MaxBytesReader(nil, r.Body, maxUploadBytes)
+		if r.ContentLength > limit {
+			return nil, apiutil.ErrLimitSize
+		}
+		r.Body = http.MaxBytesReader(nil, r.Body, limit)
 
-	fip, err := getFileInfoParams(r)
-	if err != nil {
-		return nil, err
-	}
+		fip, err := getFileInfoParams(r)
+		if err != nil {
+			return nil, err
+		}
 
-	req := saveGroupFileReq{
-		token:    apiutil.ExtractBearerToken(r),
-		groupID:  bone.GetValue(r, idKey),
-		fileInfo: fip.fileInfo,
-		file:     fip.file,
-	}
+		req := saveGroupFileReq{
+			token:    apiutil.ExtractBearerToken(r),
+			groupID:  bone.GetValue(r, idKey),
+			fileInfo: fip.fileInfo,
+			file:     fip.file,
+		}
 
-	return req, nil
+		return req, nil
+	}
 }
 
 func decodeUpdateGroupFile(_ context.Context, r *http.Request) (any, error) {
@@ -526,72 +530,129 @@ func mapUploadErr(err error) error {
 	return err
 }
 
+// uploadFile streams the file part of a multipart upload. Parts that follow the
+// file part are drained when the file ends, and a late metadata or time part
+// fails the read so the service rolls the upload back. The first failure is
+// kept so the endpoint can report it whatever the store wrapped it into.
+type uploadFile struct {
+	reader *bufio.Reader
+	mr     *multipart.Reader
+	err    error
+}
+
+func (u *uploadFile) Read(p []byte) (int, error) {
+	if u.err != nil {
+		return 0, u.err
+	}
+
+	n, err := u.reader.Read(p)
+	if err == io.EOF {
+		err = u.drain()
+		if err == nil {
+			return n, io.EOF
+		}
+	}
+
+	if err != nil {
+		err = mapUploadErr(err)
+		u.err = err
+	}
+
+	return n, err
+}
+
+func (u *uploadFile) Close() error {
+	return nil
+}
+
+func (u *uploadFile) drain() error {
+	for {
+		part, err := u.mr.NextPart()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		switch part.FormName() {
+		case metadataKey, timeKey:
+			return errors.Wrap(dbutil.ErrMalformedEntity, fmt.Errorf("%s must precede %s", part.FormName(), fileKey))
+		}
+	}
+}
+
 func getFileInfoParams(r *http.Request) (fileInfoParams, error) {
-	err := r.ParseMultipartForm(maxMemory)
+	mr, err := r.MultipartReader()
 	if err != nil {
-		return fileInfoParams{}, mapUploadErr(err)
+		return fileInfoParams{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
 	}
 
-	f, h, err := r.FormFile(fileKey)
-	if err != nil {
-		return fileInfoParams{}, mapUploadErr(err)
-	}
-
-	// f is handed to the caller only on success, where the endpoint closes it.
-	// Every error path below has to release it here instead.
-	ok := false
-	defer func() {
-		if !ok {
-			f.Close()
-		}
-	}()
-
-	class, format, err := parseFileName(h.Filename)
-	if err != nil {
-		return fileInfoParams{}, err
-	}
-
-	if err := verifyMagicBytes(f, class, format); err != nil {
-		return fileInfoParams{}, err
-	}
-
-	metaDataReq := r.FormValue(metadataKey)
 	var metadata map[string]any
+	timeStamp := float64(time.Now().UnixNano()) / float64(1e9)
+	var hasMetadata, hasTime bool
 
-	if len(metaDataReq) > 0 {
-		err = json.Unmarshal([]byte(metaDataReq), &metadata)
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			return fileInfoParams{}, errors.Wrap(dbutil.ErrMalformedEntity, http.ErrMissingFile)
+		}
 		if err != nil {
-			return fileInfoParams{}, err
+			return fileInfoParams{}, mapUploadErr(err)
+		}
+
+		switch name := part.FormName(); {
+		case name == metadataKey && !hasMetadata:
+			hasMetadata = true
+			data, err := io.ReadAll(io.LimitReader(part, maxMemory))
+			if err != nil {
+				return fileInfoParams{}, mapUploadErr(err)
+			}
+			if len(data) > 0 {
+				if err := json.Unmarshal(data, &metadata); err != nil {
+					return fileInfoParams{}, err
+				}
+			}
+		case name == timeKey && !hasTime:
+			hasTime = true
+			data, err := io.ReadAll(io.LimitReader(part, maxMemory))
+			if err != nil {
+				return fileInfoParams{}, mapUploadErr(err)
+			}
+			if len(data) > 0 {
+				if timeStamp, err = strconv.ParseFloat(string(data), 64); err != nil {
+					return fileInfoParams{}, err
+				}
+			}
+		case name == fileKey && part.FileName() != "":
+			fileName := part.FileName()
+			class, format, err := parseFileName(fileName)
+			if err != nil {
+				return fileInfoParams{}, err
+			}
+
+			br := bufio.NewReaderSize(part, 512)
+			buf, err := br.Peek(512)
+			if err != nil && err != io.EOF {
+				return fileInfoParams{}, mapUploadErr(err)
+			}
+
+			if err := verifyMagicBytes(buf, class, format); err != nil {
+				return fileInfoParams{}, err
+			}
+
+			return fileInfoParams{
+				fileInfo: filestore.FileInfo{
+					Name:     fileName,
+					Format:   format,
+					Class:    class,
+					Time:     timeStamp,
+					Metadata: metadata,
+				},
+				file: &uploadFile{reader: br, mr: mr},
+			}, nil
 		}
 	}
-
-	t := r.FormValue(timeKey)
-
-	var timeStamp float64
-	switch t {
-	case "":
-		timeStamp = float64(time.Now().UnixNano()) / float64(1e9)
-	default:
-		timeStamp, err = strconv.ParseFloat(t, 64)
-		if err != nil {
-			return fileInfoParams{}, err
-		}
-	}
-
-	res := fileInfoParams{
-		fileInfo: filestore.FileInfo{
-			Name:     h.Filename,
-			Format:   format,
-			Class:    class,
-			Time:     timeStamp,
-			Metadata: metadata,
-		},
-		file: f,
-	}
-
-	ok = true
-
-	return res, nil
 }
 
 func getListFilesParams(r *http.Request) (listFilesParams, error) {
@@ -656,22 +717,12 @@ func getListFilesParams(r *http.Request) (listFilesParams, error) {
 // verifyMagicBytes sniffs the first 512 bytes of f and ensures the detected
 // MIME type is plausible for the declared class/format. Binaries (except Intel
 // HEX), point clouds and BIM files get no magic-byte enforcement (arbitrary payloads).
-func verifyMagicBytes(f multipart.File, class, format string) error {
-	buf := make([]byte, 512)
-	n, err := f.Read(buf)
-	if err != nil && err != io.EOF {
-		return err
-	}
-
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-
-	if n == 0 {
+func verifyMagicBytes(buf []byte, class, format string) error {
+	if len(buf) == 0 {
 		return nil
 	}
 
-	mime := http.DetectContentType(buf[:n])
+	mime := http.DetectContentType(buf)
 	if !mimeMatches(class, format, mime) {
 		return apiutil.ErrUnsupportedContentType
 	}

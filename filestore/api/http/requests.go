@@ -4,8 +4,6 @@
 package http
 
 import (
-	"mime/multipart"
-
 	"github.com/MainfluxLabs/mainflux/filestore"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
@@ -26,7 +24,7 @@ type info struct {
 
 type fileInfoParams struct {
 	fileInfo filestore.FileInfo
-	file     multipart.File
+	file     *uploadFile
 }
 
 type listFilesParams struct {
@@ -37,7 +35,7 @@ type listFilesParams struct {
 type saveFileReq struct {
 	key      domain.ThingKey
 	fileInfo filestore.FileInfo
-	file     multipart.File
+	file     *uploadFile
 }
 
 func (req saveFileReq) validate() error {
@@ -105,7 +103,7 @@ type saveGroupFileReq struct {
 	token    string
 	groupID  string
 	fileInfo filestore.FileInfo
-	file     multipart.File
+	file     *uploadFile
 }
 
 func (req saveGroupFileReq) validate() error {

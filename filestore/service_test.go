@@ -6,7 +6,9 @@ package filestore_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -380,6 +382,80 @@ func TestSaveFile(t *testing.T) {
 	require.Nil(t, err)
 	assert.NotEmpty(t, stored.Checksum, "checksum not persisted")
 	assert.Equal(t, int64(5), stored.Size, "size not persisted")
+}
+
+type failingReader struct {
+	data []byte
+	err  error
+}
+
+func (r *failingReader) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, r.err
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	return n, nil
+}
+
+func TestSaveFileReadError(t *testing.T) {
+	svc, _, thRepo, base := newSvc(t)
+
+	cases := []struct {
+		desc string
+		name string
+		r    io.Reader
+	}{
+		{
+			desc: "save thing file with reader exceeding limit",
+			name: "big.bin",
+			r:    &failingReader{data: []byte("partial"), err: &http.MaxBytesError{Limit: 7}},
+		},
+	}
+
+	for _, tc := range cases {
+		fi := filestore.FileInfo{Name: tc.name, Class: binariesClass, Format: binFormat}
+		err := svc.SaveFile(context.Background(), tc.r, thingKey, fi)
+		assert.Error(t, err, fmt.Sprintf("%s: expected read error", tc.desc))
+
+		_, err = thRepo.Retrieve(context.Background(), thingID, fi)
+		assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("%s: row left behind, got %v", tc.desc, err))
+
+		_, statErr := os.Stat(filepath.Join(base, "things", thingID, tc.name))
+		assert.True(t, os.IsNotExist(statErr), fmt.Sprintf("%s: orphaned object not cleaned", tc.desc))
+
+		err = svc.SaveFile(context.Background(), strings.NewReader("retry"), thingKey, fi)
+		assert.Nil(t, err, fmt.Sprintf("%s: re-upload failed: %s", tc.desc, err))
+	}
+}
+
+func TestSaveGroupFileReadError(t *testing.T) {
+	svc, grRepo, _, base := newSvc(t)
+
+	cases := []struct {
+		desc string
+		name string
+		r    io.Reader
+	}{
+		{
+			desc: "save group file with reader exceeding limit",
+			name: "big.bin",
+			r:    &failingReader{data: []byte("partial"), err: &http.MaxBytesError{Limit: 7}},
+		},
+	}
+
+	for _, tc := range cases {
+		fi := filestore.FileInfo{Name: tc.name, Class: binariesClass, Format: binFormat}
+		err := svc.SaveGroupFile(context.Background(), tc.r, token, groupID, fi)
+		assert.Error(t, err, fmt.Sprintf("%s: expected read error", tc.desc))
+		assert.Equal(t, 0, grRepo.Len(), fmt.Sprintf("%s: row left behind", tc.desc))
+
+		_, statErr := os.Stat(filepath.Join(base, "groups", groupID, tc.name))
+		assert.True(t, os.IsNotExist(statErr), fmt.Sprintf("%s: orphaned object not cleaned", tc.desc))
+
+		err = svc.SaveGroupFile(context.Background(), strings.NewReader("retry"), token, groupID, fi)
+		assert.Nil(t, err, fmt.Sprintf("%s: re-upload failed: %s", tc.desc, err))
+	}
 }
 
 func TestSaveFileDuplicate(t *testing.T) {

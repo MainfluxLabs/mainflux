@@ -25,6 +25,9 @@ func saveFileEndpoint(svc filestore.Service) endpoint.Endpoint {
 
 		err := svc.SaveFile(ctx, req.file, req.key.Value, req.fileInfo)
 		if err != nil {
+			if req.file.err != nil {
+				return nil, req.file.err
+			}
 			return nil, err
 		}
 
@@ -127,6 +130,9 @@ func saveGroupFileEndpoint(svc filestore.Service) endpoint.Endpoint {
 
 		err := svc.SaveGroupFile(ctx, req.file, req.token, req.groupID, req.fileInfo)
 		if err != nil {
+			if req.file.err != nil {
+				return nil, req.file.err
+			}
 			return nil, err
 		}
 

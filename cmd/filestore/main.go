@@ -175,7 +175,7 @@ func main() {
 	})
 
 	g.Go(func() error {
-		return servershttp.Start(ctx, httpapi.MakeHandler(fileStoreTracer, svc, auth, logger), cfg.httpConfig, logger)
+		return servershttp.Start(ctx, httpapi.MakeHandler(fileStoreTracer, svc, auth, logger, httpapi.MaxUploadSizeMB<<20), cfg.httpConfig, logger)
 	})
 
 	g.Go(func() error {

@@ -5,6 +5,7 @@ package mocks
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/MainfluxLabs/mainflux/filestore"
@@ -81,8 +82,21 @@ func (r *ThingsRepository) Retrieve(_ context.Context, thingID string, fi filest
 	return got, nil
 }
 
-func (r *ThingsRepository) RetrieveByThing(_ context.Context, _ string, _ filestore.FileInfo, _ filestore.PageMetadata) (filestore.FileThingsPage, error) {
-	return filestore.FileThingsPage{}, nil
+func (r *ThingsRepository) RetrieveByThing(_ context.Context, thingID string, fi filestore.FileInfo, pm filestore.PageMetadata) (filestore.FileThingsPage, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var files []filestore.FileInfo
+	for k, got := range r.byKey {
+		if strings.HasPrefix(k, thingID+"/") && (fi.Name == "" || got.Name == fi.Name) {
+			files = append(files, got)
+		}
+	}
+
+	return filestore.FileThingsPage{
+		PageMetadata: filestore.PageMetadata{Total: uint64(len(files)), Offset: pm.Offset, Limit: pm.Limit},
+		Files:        files,
+	}, nil
 }
 
 func (r *ThingsRepository) Remove(_ context.Context, thingID string, fi filestore.FileInfo) error {
