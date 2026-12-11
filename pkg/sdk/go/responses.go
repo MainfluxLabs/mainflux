@@ -144,8 +144,30 @@ type createModbusClientsRes struct {
 	Clients []ModbusClient `json:"clients"`
 }
 
+type createNotifiersRes struct {
+	Notifiers []Notifier `json:"notifiers"`
+}
+
 // WebhooksPage contains list of webhooks in a page with proper metadata.
 type WebhooksPage struct {
 	Webhooks []Webhook `json:"webhooks"`
+	pageRes
+}
+
+// AlarmsPage contains list of alarms in a page with proper metadata.
+type AlarmsPage struct {
+	Alarms []Alarm `json:"alarms"`
+	pageRes
+}
+
+// NotifiersPage contains list of notifiers in a page with proper metadata.
+type NotifiersPage struct {
+	Notifiers []Notifier `json:"notifiers"`
+	pageRes
+}
+
+// EventsPage contains list of audit events in a page with proper metadata.
+type EventsPage struct {
+	Events []Event `json:"events"`
 	pageRes
 }

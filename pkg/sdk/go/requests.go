@@ -48,3 +48,18 @@ type createRulesReq struct {
 type createScriptsReq struct {
 	Scripts []Script `json:"scripts"`
 }
+
+// updateAlarmStatusReq contains the status to be set on an alarm
+type updateAlarmStatusReq struct {
+	Status string `json:"status"`
+}
+
+// deleteAlarmsReq contains IDs of alarms to be deleted
+type deleteAlarmsReq struct {
+	AlarmIDs []string `json:"alarm_ids"`
+}
+
+// deleteNotifiersReq contains IDs of notifiers to be deleted
+type deleteNotifiersReq struct {
+	NotifierIDs []string `json:"notifier_ids"`
+}

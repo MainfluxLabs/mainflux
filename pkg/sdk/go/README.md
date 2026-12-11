@@ -195,6 +195,72 @@ func (sdk mfSDK) CreateDownlinks(dls []Downlink, thingID, token string) ([]Downl
 
 func (sdk mfSDK) CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
     CreateModbusClients - creates new Modbus clients for the specified thing
+
+func (sdk mfSDK) ListAlarmsByThing(thingID string, pm PageMetadata, token string) (AlarmsPage, error)
+    ListAlarmsByThing - lists alarms of the specified thing
+
+func (sdk mfSDK) ListAlarmsByGroup(groupID string, pm PageMetadata, token string) (AlarmsPage, error)
+    ListAlarmsByGroup - lists alarms that belong to the specified group
+
+func (sdk mfSDK) ListAlarmsByOrg(orgID string, pm PageMetadata, token string) (AlarmsPage, error)
+    ListAlarmsByOrg - lists alarms that belong to the specified organization
+
+func (sdk mfSDK) GetAlarm(id, token string) (Alarm, error)
+    GetAlarm - returns alarm data by id
+
+func (sdk mfSDK) UpdateAlarmStatus(status, alarmID, token string) error
+    UpdateAlarmStatus - updates the status of existing alarm
+
+func (sdk mfSDK) DeleteAlarms(ids []string, token string) error
+    DeleteAlarms - removes existing alarms
+
+func (sdk mfSDK) ExportAlarmsByThing(thingID string, pm PageMetadata, convert, timeFormat, token string) ([]byte, error)
+    ExportAlarmsByThing - exports alarms of the specified thing in the requested file format
+
+func (sdk mfSDK) CreateSMTPNotifiers(notifiers []Notifier, groupID, token string) ([]Notifier, error)
+    CreateSMTPNotifiers - creates new SMTP notifiers in the specified group
+
+func (sdk mfSDK) ListSMTPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+    ListSMTPNotifiersByGroup - lists SMTP notifiers that belong to the specified group
+
+func (sdk mfSDK) SearchSMTPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+    SearchSMTPNotifiersByGroup - searches SMTP notifiers that belong to the specified group
+
+func (sdk mfSDK) GetSMTPNotifier(id, token string) (Notifier, error)
+    GetSMTPNotifier - returns SMTP notifier data by id
+
+func (sdk mfSDK) UpdateSMTPNotifier(notifier Notifier, notifierID, token string) error
+    UpdateSMTPNotifier - updates existing SMTP notifier
+
+func (sdk mfSDK) DeleteSMTPNotifiers(ids []string, token string) error
+    DeleteSMTPNotifiers - removes existing SMTP notifiers
+
+func (sdk mfSDK) CreateSMPPNotifiers(notifiers []Notifier, groupID, token string) ([]Notifier, error)
+    CreateSMPPNotifiers - creates new SMPP notifiers in the specified group
+
+func (sdk mfSDK) ListSMPPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+    ListSMPPNotifiersByGroup - lists SMPP notifiers that belong to the specified group
+
+func (sdk mfSDK) SearchSMPPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+    SearchSMPPNotifiersByGroup - searches SMPP notifiers that belong to the specified group
+
+func (sdk mfSDK) GetSMPPNotifier(id, token string) (Notifier, error)
+    GetSMPPNotifier - returns SMPP notifier data by id
+
+func (sdk mfSDK) UpdateSMPPNotifier(notifier Notifier, notifierID, token string) error
+    UpdateSMPPNotifier - updates existing SMPP notifier
+
+func (sdk mfSDK) DeleteSMPPNotifiers(ids []string, token string) error
+    DeleteSMPPNotifiers - removes existing SMPP notifiers
+
+func (sdk mfSDK) ListEvents(pm PageMetadata, token string) (EventsPage, error)
+    ListEvents - lists audit events of the platform
+
+func (sdk mfSDK) ListEventsByOrg(orgID string, pm PageMetadata, token string) (EventsPage, error)
+    ListEventsByOrg - lists audit events that belong to the specified organization
+
+func (sdk mfSDK) ListEventsByGroup(groupID string, pm PageMetadata, token string) (EventsPage, error)
+    ListEventsByGroup - lists audit events that belong to the specified group
     
 func (sdk mfSDK) SendMessage(subtopic, msg string, key things.ThingKey) error
     SendMessage - sends a message authorized by the thing key
