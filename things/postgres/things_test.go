@@ -786,6 +786,11 @@ func TestRetrieveByProfile(t *testing.T) {
 		assert.Equal(t, tc.size, size, fmt.Sprintf("%s: expected size %d got %d\n", desc, tc.size, size))
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected no error got %d\n", desc, err))
 
+		for _, th := range page.Things {
+			msg := fmt.Sprintf("%s: expected profile id %s got %s\n", desc, tc.prID, th.ProfileID)
+			assert.Equal(t, tc.prID, th.ProfileID, msg)
+		}
+
 		// Check if Things by Profile list have been sorted properly
 		testSortThings(t, tc.pageMetadata, page.Things)
 	}
