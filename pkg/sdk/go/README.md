@@ -195,6 +195,27 @@ func (sdk mfSDK) CreateDownlinks(dls []Downlink, thingID, token string) ([]Downl
 
 func (sdk mfSDK) CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
     CreateModbusClients - creates new Modbus clients for the specified thing
+
+func (sdk mfSDK) ListAlarmsByThing(thingID string, pm PageMetadata, token string) (AlarmsPage, error)
+    ListAlarmsByThing - lists alarms of the specified thing
+
+func (sdk mfSDK) ListAlarmsByGroup(groupID string, pm PageMetadata, token string) (AlarmsPage, error)
+    ListAlarmsByGroup - lists alarms that belong to the specified group
+
+func (sdk mfSDK) ListAlarmsByOrg(orgID string, pm PageMetadata, token string) (AlarmsPage, error)
+    ListAlarmsByOrg - lists alarms that belong to the specified organization
+
+func (sdk mfSDK) GetAlarm(id, token string) (Alarm, error)
+    GetAlarm - returns alarm data by id
+
+func (sdk mfSDK) UpdateAlarmStatus(status, alarmID, token string) error
+    UpdateAlarmStatus - updates the status of existing alarm
+
+func (sdk mfSDK) DeleteAlarms(ids []string, token string) error
+    DeleteAlarms - removes existing alarms
+
+func (sdk mfSDK) ExportAlarmsByThing(thingID string, pm PageMetadata, convert, timeFormat, token string) ([]byte, error)
+    ExportAlarmsByThing - exports alarms of the specified thing in the requested file format
     
 func (sdk mfSDK) SendMessage(subtopic, msg string, key things.ThingKey) error
     SendMessage - sends a message authorized by the thing key

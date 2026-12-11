@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux"
@@ -86,6 +87,11 @@ type PageMetadata struct {
 	Format   string         `json:"format,omitempty"`
 	Email    string         `json:"email,omitempty"`
 	Name     string         `json:"name,omitempty"`
+	Levels   []int32        `json:"levels,omitempty"`
+	Status   string         `json:"status,omitempty"`
+	Protocol string         `json:"protocol,omitempty"`
+	From     int64          `json:"from,omitempty"`
+	To       int64          `json:"to,omitempty"`
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
@@ -303,6 +309,21 @@ type ModbusClient struct {
 	Scheduler    cron.Scheduler `json:"scheduler"`
 	DataFields   []ModbusField  `json:"data_fields"`
 	Metadata     map[string]any `json:"metadata,omitempty"`
+}
+
+// Alarm represents mainflux alarm.
+type Alarm struct {
+	ID       string           `json:"id"`
+	ThingID  string           `json:"thing_id"`
+	GroupID  string           `json:"group_id"`
+	RuleID   string           `json:"rule_id,omitempty"`
+	ScriptID string           `json:"script_id,omitempty"`
+	Subtopic string           `json:"subtopic"`
+	Protocol string           `json:"protocol"`
+	Rule     *domain.RuleInfo `json:"rule,omitempty"`
+	Level    int32            `json:"level"`
+	Status   string           `json:"status"`
+	Created  int64            `json:"created"`
 }
 
 type Metadata map[string]any
@@ -579,9 +600,31 @@ type SDK interface {
 
 	// CreateModbusClients creates new Modbus clients for the specified thing.
 	CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
+
+	// ListAlarmsByThing lists alarms of the specified thing.
+	ListAlarmsByThing(thingID string, pm PageMetadata, token string) (AlarmsPage, error)
+
+	// ListAlarmsByGroup lists alarms that belong to the specified group.
+	ListAlarmsByGroup(groupID string, pm PageMetadata, token string) (AlarmsPage, error)
+
+	// ListAlarmsByOrg lists alarms that belong to the specified organization.
+	ListAlarmsByOrg(orgID string, pm PageMetadata, token string) (AlarmsPage, error)
+
+	// GetAlarm returns alarm data by id.
+	GetAlarm(id, token string) (Alarm, error)
+
+	// UpdateAlarmStatus updates the status of existing alarm.
+	UpdateAlarmStatus(status, alarmID, token string) error
+
+	// DeleteAlarms removes existing alarms.
+	DeleteAlarms(ids []string, token string) error
+
+	// ExportAlarmsByThing exports alarms of the specified thing in the requested file format.
+	ExportAlarmsByThing(thingID string, pm PageMetadata, convert, timeFormat, token string) ([]byte, error)
 }
 
 type mfSDK struct {
+	alarmsURL      string
 	authURL        string
 	certsURL       string
 	downlinksURL   string
@@ -599,6 +642,7 @@ type mfSDK struct {
 
 // Config contains sdk configuration parameters.
 type Config struct {
+	AlarmsURL      string
 	AuthURL        string
 	CertsURL       string
 	DownlinksURL   string
@@ -617,6 +661,7 @@ type Config struct {
 // NewSDK returns new mainflux SDK instance.
 func NewSDK(conf Config) SDK {
 	return &mfSDK{
+		alarmsURL:      conf.AlarmsURL,
 		authURL:        conf.AuthURL,
 		certsURL:       conf.CertsURL,
 		downlinksURL:   conf.DownlinksURL,
@@ -704,6 +749,30 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.Dir != "" {
 		q.Add("dir", pm.Dir)
+	}
+
+	if len(pm.Levels) > 0 {
+		levels := make([]string, 0, len(pm.Levels))
+		for _, l := range pm.Levels {
+			levels = append(levels, strconv.FormatInt(int64(l), 10))
+		}
+		q.Add("level", strings.Join(levels, ","))
+	}
+
+	if pm.Status != "" {
+		q.Add("status", pm.Status)
+	}
+
+	if pm.Protocol != "" {
+		q.Add("protocol", pm.Protocol)
+	}
+
+	if pm.From != 0 {
+		q.Add("from", strconv.FormatInt(pm.From, 10))
+	}
+
+	if pm.To != 0 {
+		q.Add("to", strconv.FormatInt(pm.To, 10))
 	}
 
 	if pm.Metadata != nil {

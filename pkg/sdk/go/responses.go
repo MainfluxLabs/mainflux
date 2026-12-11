@@ -149,3 +149,9 @@ type WebhooksPage struct {
 	Webhooks []Webhook `json:"webhooks"`
 	pageRes
 }
+
+// AlarmsPage contains list of alarms in a page with proper metadata.
+type AlarmsPage struct {
+	Alarms []Alarm `json:"alarms"`
+	pageRes
+}
