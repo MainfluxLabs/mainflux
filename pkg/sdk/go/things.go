@@ -340,3 +340,168 @@ func (sdk mfSDK) UpdateExternalThingKey(key, thingID, token string) error {
 
 	return nil
 }
+
+func (sdk mfSDK) ListThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error) {
+	endpoint := fmt.Sprintf("orgs/%s/things", orgID)
+	url, err := sdk.withQueryParams(sdk.thingsURL, endpoint, pm)
+	if err != nil {
+		return ThingsPage{}, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return ThingsPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return ThingsPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return ThingsPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return ThingsPage{}, err
+	}
+
+	var tp ThingsPage
+	if err := json.Unmarshal(body, &tp); err != nil {
+		return ThingsPage{}, err
+	}
+
+	return tp, nil
+}
+
+func (sdk mfSDK) SearchThings(pm PageMetadata, token string) (ThingsPage, error) {
+	url := fmt.Sprintf("%s/%s/search", sdk.thingsURL, thingsEndpoint)
+	return sdk.searchThings(url, pm, token)
+}
+
+func (sdk mfSDK) SearchThingsByProfile(profileID string, pm PageMetadata, token string) (ThingsPage, error) {
+	url := fmt.Sprintf("%s/profiles/%s/%s/search", sdk.thingsURL, profileID, thingsEndpoint)
+	return sdk.searchThings(url, pm, token)
+}
+
+func (sdk mfSDK) SearchThingsByGroup(groupID string, pm PageMetadata, token string) (ThingsPage, error) {
+	url := fmt.Sprintf("%s/groups/%s/%s/search", sdk.thingsURL, groupID, thingsEndpoint)
+	return sdk.searchThings(url, pm, token)
+}
+
+func (sdk mfSDK) SearchThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error) {
+	url := fmt.Sprintf("%s/orgs/%s/%s/search", sdk.thingsURL, orgID, thingsEndpoint)
+	return sdk.searchThings(url, pm, token)
+}
+
+func (sdk mfSDK) searchThings(url string, pm PageMetadata, token string) (ThingsPage, error) {
+	data, err := json.Marshal(pm)
+	if err != nil {
+		return ThingsPage{}, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return ThingsPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return ThingsPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return ThingsPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return ThingsPage{}, err
+	}
+
+	var tp ThingsPage
+	if err := json.Unmarshal(body, &tp); err != nil {
+		return ThingsPage{}, err
+	}
+
+	return tp, nil
+}
+
+func (sdk mfSDK) UpdateThingGroupAndProfile(t Thing, thingID, token string) error {
+	gpr := updateThingGroupAndProfileReq{ProfileID: t.ProfileID, GroupID: t.GroupID}
+	data, err := json.Marshal(gpr)
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/%s/%s", sdk.thingsURL, thingsEndpoint, thingID)
+	req, err := http.NewRequest(http.MethodPatch, url, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return errors.Wrap(ErrFailedUpdate, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
+func (sdk mfSDK) UpdateThingsMetadata(things []Thing, token string) error {
+	reqs := []updateThingMetadataReq{}
+	for _, t := range things {
+		reqs = append(reqs, updateThingMetadataReq{ID: t.ID, Metadata: t.Metadata})
+	}
+
+	data, err := json.Marshal(reqs)
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/%s", sdk.thingsURL, thingsEndpoint)
+	req, err := http.NewRequest(http.MethodPut, url, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return errors.Wrap(ErrFailedUpdate, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
+func (sdk mfSDK) DeleteExternalThingKey(thingID, token string) error {
+	url := fmt.Sprintf("%s/%s/%s/external-key", sdk.thingsURL, thingsEndpoint, thingID)
+	req, err := http.NewRequest(http.MethodDelete, url, nil)
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		return errors.Wrap(ErrFailedRemoval, errors.New(resp.Status))
+	}
+
+	return nil
+}

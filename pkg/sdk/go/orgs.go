@@ -118,6 +118,31 @@ func (sdk mfSDK) DeleteOrg(id, token string) error {
 	return nil
 }
 
+func (sdk mfSDK) DeleteOrgs(ids []string, token string) error {
+	data, err := json.Marshal(deleteOrgsReq{OrgIDs: ids})
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/%s", sdk.authURL, orgsEndpoint)
+	req, err := http.NewRequest(http.MethodPatch, url, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		return errors.Wrap(ErrFailedRemoval, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
 func (sdk mfSDK) ListOrgs(meta PageMetadata, token string) (OrgsPage, error) {
 	u, err := url.Parse(sdk.authURL)
 	if err != nil {
@@ -162,6 +187,41 @@ func (sdk mfSDK) getOrgs(token, url string) (OrgsPage, error) {
 	if err := json.Unmarshal(body, &op); err != nil {
 		return OrgsPage{}, err
 	}
+	return op, nil
+}
+
+func (sdk mfSDK) SearchOrgs(pm PageMetadata, token string) (OrgsPage, error) {
+	data, err := json.Marshal(pm)
+	if err != nil {
+		return OrgsPage{}, err
+	}
+
+	url := fmt.Sprintf("%s/%s/search", sdk.authURL, orgsEndpoint)
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return OrgsPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return OrgsPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return OrgsPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return OrgsPage{}, err
+	}
+
+	var op OrgsPage
+	if err := json.Unmarshal(body, &op); err != nil {
+		return OrgsPage{}, err
+	}
+
 	return op, nil
 }
 
