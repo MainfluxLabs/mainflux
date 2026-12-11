@@ -248,7 +248,7 @@ func (tr thingRepository) RetrieveByProfile(ctx context.Context, prID string, pm
 	}
 
 	whereClause := dbutil.BuildWhereClause(baseCondition, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s;`, whereClause, oq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{
