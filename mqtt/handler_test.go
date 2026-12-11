@@ -218,6 +218,18 @@ func TestAuthSubscribe(t *testing.T) {
 	multiLevelWildcardTopic := []string{"things/#"}
 	otaUpdateTopic := []string{"things/" + thingID + "/ota/update"}
 	unauthorizedOTAUpdateTopic := []string{"things/" + otherThingID + "/ota/update"}
+	ownSuffixWildcardTopic := []string{"things/" + thingID + "/#"}
+	thingSuffixMultiLevelWildcardTopic := []string{"things/" + otherThingID + "/#"}
+	thingSuffixSingleLevelWildcardTopic := []string{"things/" + otherThingID + "/+"}
+	thingSuffixWildcardSubtopic := []string{"things/" + otherThingID + "/+/led"}
+	groupSuffixWildcardTopic := []string{"groups/other-group/#"}
+	rootMultiLevelWildcardTopic := []string{"#"}
+	rootSingleLevelWildcardTopic := []string{"+/" + otherThingID + "/commands"}
+	rootWildcardsTopic := []string{"+/+/#"}
+	sharedOwnTopic := []string{"$share/group/things/" + thingID + "/commands"}
+	sharedRootWildcardTopic := []string{"$share/group/#"}
+	sharedUnauthorizedThingTopic := []string{"$share/group/things/" + otherThingID + "/commands"}
+	sharedGroupWildcardTopic := []string{"$share/group/groups/other-group/#"}
 
 	cases := []struct {
 		desc   string
@@ -278,6 +290,78 @@ func TestAuthSubscribe(t *testing.T) {
 			client: &sessionClient,
 			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
 			topic:  &unauthorizedOTAUpdateTopic,
+		},
+		{
+			desc:   "subscribe to own topics with suffix wildcard",
+			client: &sessionClient,
+			err:    nil,
+			topic:  &ownSuffixWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's topics with multi-level suffix wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &thingSuffixMultiLevelWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's topics with single-level suffix wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &thingSuffixSingleLevelWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's subtopic with suffix wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &thingSuffixWildcardSubtopic,
+		},
+		{
+			desc:   "subscribe to another group's topics with suffix wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &groupSuffixWildcardTopic,
+		},
+		{
+			desc:   "subscribe to all topics with multi-level wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &rootMultiLevelWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's commands with first-level wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &rootSingleLevelWildcardTopic,
+		},
+		{
+			desc:   "subscribe to all topics with first-level wildcards",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &rootWildcardsTopic,
+		},
+		{
+			desc:   "subscribe to own commands with shared subscription",
+			client: &sessionClient,
+			err:    nil,
+			topic:  &sharedOwnTopic,
+		},
+		{
+			desc:   "subscribe to all topics with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedRootWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's commands with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedUnauthorizedThingTopic,
+		},
+		{
+			desc:   "subscribe to another group's topics with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedGroupWildcardTopic,
 		},
 	}
 
