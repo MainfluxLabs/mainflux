@@ -6,6 +6,7 @@ package postgres_test
 import (
 	"context"
 	"fmt"
+	"sort"
 	"testing"
 
 	"github.com/MainfluxLabs/mainflux/consumers/commands"
@@ -137,6 +138,17 @@ func TestRetrieveCommandsByRecipient(t *testing.T) {
 	err = repo.Save(context.Background(), otherGroupCmd)
 	require.Nil(t, err, fmt.Sprintf("saving command failed: %s", err))
 
+	// Commands sent at the same time must still page in a stable order, by ID.
+	tiedThingID := newID(t)
+	var tiedCmds []commands.Command
+	for range 2 {
+		cmd := newCommand(t, commands.RecipientThing, tiedThingID, senderID, 1)
+		err := repo.Save(context.Background(), cmd)
+		require.Nil(t, err, fmt.Sprintf("saving command failed: %s", err))
+		tiedCmds = append(tiedCmds, cmd)
+	}
+	sort.Slice(tiedCmds, func(i, j int) bool { return tiedCmds[i].ID < tiedCmds[j].ID })
+
 	cases := []struct {
 		desc          string
 		recipientType string
@@ -199,6 +211,22 @@ func TestRetrieveCommandsByRecipient(t *testing.T) {
 			recipientID:   thingID,
 			pm:            commands.PageMetadata{Limit: 10, From: 3, To: 5},
 			commands:      []commands.Command{thingCmds[3], thingCmds[2]},
+			total:         2,
+		},
+		{
+			desc:          "retrieve commands sent at the same time oldest first",
+			recipientType: commands.RecipientThing,
+			recipientID:   tiedThingID,
+			pm:            commands.PageMetadata{Limit: 10, Dir: "asc"},
+			commands:      []commands.Command{tiedCmds[0], tiedCmds[1]},
+			total:         2,
+		},
+		{
+			desc:          "retrieve commands sent at the same time newest first",
+			recipientType: commands.RecipientThing,
+			recipientID:   tiedThingID,
+			pm:            commands.PageMetadata{Limit: 10},
+			commands:      []commands.Command{tiedCmds[1], tiedCmds[0]},
 			total:         2,
 		},
 		{

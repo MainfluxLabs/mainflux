@@ -55,7 +55,7 @@ func (cr commandRepository) RetrieveByRecipient(ctx context.Context, recipientTy
 		payload, created, status
 		FROM commands
 		%s
-		ORDER BY created %s %s;`, whereClause, dq, olq)
+		ORDER BY created %s, id %s %s;`, whereClause, dq, dq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM commands %s;`, whereClause)
 
 	params := map[string]any{
