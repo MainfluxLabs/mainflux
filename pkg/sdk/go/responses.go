@@ -80,6 +80,12 @@ type UsersPage struct {
 	pageRes
 }
 
+// PlatformInvitesPage contains list of platform invites in a page with proper metadata.
+type PlatformInvitesPage struct {
+	Invites []PlatformInvite `json:"invites"`
+	pageRes
+}
+
 type KeyRes struct {
 	ID        string     `json:"id,omitempty"`
 	Value     string     `json:"value,omitempty"`

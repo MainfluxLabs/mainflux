@@ -40,6 +40,54 @@ func (sdk mfSDK) UpdateUser(u User, token string) error
 func (sdk mfSDK) UpdatePassword(oldPass, newPass, token string) error
     UpdatePassword - update user password
 
+func (sdk mfSDK) GetUserProfile(token string) (User, error)
+    GetUserProfile - returns the user identified by the provided token
+
+func (sdk mfSDK) SearchUsers(pm PageMetadata, token string) (UsersPage, error)
+    SearchUsers - returns page of users that match the provided criteria
+
+func (sdk mfSDK) VerifyEmail(emailToken string) (string, error)
+    VerifyEmail - completes self-registration and returns the ID of the registered user
+
+func (sdk mfSDK) RequestPasswordReset(email string) error
+    RequestPasswordReset - sends a password reset link to the provided email
+
+func (sdk mfSDK) ResetPassword(resetToken, password, confPassword string) error
+    ResetPassword - sets a new password using the provided password reset token
+
+func (sdk mfSDK) RefreshToken(token string) (string, error)
+    RefreshToken - returns a new login token for the session of the provided token
+
+func (sdk mfSDK) EnableUser(id, token string) error
+    EnableUser - enables the specified user
+
+func (sdk mfSDK) DisableUser(id, token string) error
+    DisableUser - disables the specified user
+
+func (sdk mfSDK) AssignAdminRole(id, token string) error
+    AssignAdminRole - assigns the platform admin role to the specified user
+
+func (sdk mfSDK) UnassignAdminRole(id, token string) error
+    UnassignAdminRole - unassigns the platform admin role from the specified user
+
+func (sdk mfSDK) ImpersonateUser(id, token string) (string, error)
+    ImpersonateUser - returns a login token that acts on behalf of the specified user
+
+func (sdk mfSDK) CreatePlatformInvite(pi PlatformInvite, token string) (string, error)
+    CreatePlatformInvite - creates and sends a new platform invite and returns its ID
+
+func (sdk mfSDK) GetPlatformInvite(inviteID string) (PlatformInvite, error)
+    GetPlatformInvite - retrieves the specified platform invite
+
+func (sdk mfSDK) ListPlatformInvites(pm PageMetadata, token string) (PlatformInvitesPage, error)
+    ListPlatformInvites - returns page of platform invites
+
+func (sdk mfSDK) RevokePlatformInvite(inviteID, token string) error
+    RevokePlatformInvite - revokes the specified platform invite
+
+func (sdk mfSDK) RegisterByInvite(u User, inviteID string) (string, error)
+    RegisterByInvite - registers a user by the specified platform invite and returns the user ID
+
 func (sdk mfSDK) CreateThing(t Thing, profileID, token string) (string, error)
     CreateThing - creates new thing and generates thing UUID
 

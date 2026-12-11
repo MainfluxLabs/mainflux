@@ -3,10 +3,40 @@
 
 package sdk
 
+import "github.com/MainfluxLabs/mainflux/pkg/domain"
+
 // UserPasswordReq contains old and new passwords
 type UserPasswordReq struct {
 	OldPassword string `json:"old_password,omitempty"`
 	Password    string `json:"password,omitempty"`
+}
+
+// passwordResetReq contains the email of the user who requests a password reset
+type passwordResetReq struct {
+	Email        string `json:"email"`
+	RedirectPath string `json:"redirect_path"`
+}
+
+// resetPasswordReq contains the password reset token and the new password
+type resetPasswordReq struct {
+	Token        string `json:"token"`
+	Password     string `json:"password"`
+	ConfPassword string `json:"confirm_password"`
+}
+
+// createPlatformInviteReq contains the platform invite to be created
+type createPlatformInviteReq struct {
+	Email        string               `json:"email"`
+	OrgID        string               `json:"org_id,omitempty"`
+	Role         string               `json:"role,omitempty"`
+	GroupInvites []domain.GroupInvite `json:"group_invites,omitempty"`
+	RedirectPath string               `json:"redirect_path"`
+}
+
+// registerByInviteReq contains the user to be registered by platform invite
+type registerByInviteReq struct {
+	User         User   `json:"user"`
+	RedirectPath string `json:"redirect_path"`
 }
 
 // deleteProfilesReq contains IDs of profiles to be deleted

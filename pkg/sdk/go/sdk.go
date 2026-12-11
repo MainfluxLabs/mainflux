@@ -89,6 +89,7 @@ type PageMetadata struct {
 	State       string         `json:"state,omitempty"`
 	Type        string         `json:"type,omitempty"`
 	ContentType string         `json:"content_type,omitempty"`
+	Status      string         `json:"status,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
@@ -213,6 +214,25 @@ type Invite struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 }
 
+// PlatformInvite represents an invite to register on the platform.
+type PlatformInvite struct {
+	ID           string            `json:"id,omitempty"`
+	InviteeEmail string            `json:"invitee_email,omitempty"`
+	CreatedAt    time.Time         `json:"created_at,omitempty"`
+	ExpiresAt    time.Time         `json:"expires_at,omitempty"`
+	State        string            `json:"state,omitempty"`
+	OrgInvite    *DormantOrgInvite `json:"org_invite,omitempty"`
+}
+
+// DormantOrgInvite represents an org invite that is activated when the invitee registers.
+type DormantOrgInvite struct {
+	ID           string               `json:"id,omitempty"`
+	OrgID        string               `json:"org_id,omitempty"`
+	OrgName      string               `json:"org_name,omitempty"`
+	InviteeRole  string               `json:"invitee_role,omitempty"`
+	GroupInvites []domain.GroupInvite `json:"group_invites,omitempty"`
+}
+
 type Webhook struct {
 	ID      string            `json:"id"`
 	GroupID string            `json:"group_id"`
@@ -332,6 +352,54 @@ type SDK interface {
 
 	// UpdatePassword updates user password.
 	UpdatePassword(oldPass, newPass, token string) error
+
+	// GetUserProfile returns the user identified by the provided token.
+	GetUserProfile(token string) (User, error)
+
+	// SearchUsers returns page of users that match the provided criteria.
+	SearchUsers(pm PageMetadata, token string) (UsersPage, error)
+
+	// VerifyEmail completes self-registration and returns the ID of the registered user.
+	VerifyEmail(emailToken string) (string, error)
+
+	// RequestPasswordReset sends a password reset link to the provided email.
+	RequestPasswordReset(email string) error
+
+	// ResetPassword sets a new password using the provided password reset token.
+	ResetPassword(resetToken, password, confPassword string) error
+
+	// RefreshToken returns a new login token for the session of the provided token.
+	RefreshToken(token string) (string, error)
+
+	// EnableUser enables the specified user.
+	EnableUser(id, token string) error
+
+	// DisableUser disables the specified user.
+	DisableUser(id, token string) error
+
+	// AssignAdminRole assigns the platform admin role to the specified user.
+	AssignAdminRole(id, token string) error
+
+	// UnassignAdminRole unassigns the platform admin role from the specified user.
+	UnassignAdminRole(id, token string) error
+
+	// ImpersonateUser returns a login token that acts on behalf of the specified user.
+	ImpersonateUser(id, token string) (string, error)
+
+	// CreatePlatformInvite creates and sends a new platform invite and returns its ID.
+	CreatePlatformInvite(invite PlatformInvite, token string) (string, error)
+
+	// GetPlatformInvite retrieves the specified platform invite.
+	GetPlatformInvite(inviteID string) (PlatformInvite, error)
+
+	// ListPlatformInvites returns page of platform invites.
+	ListPlatformInvites(pm PageMetadata, token string) (PlatformInvitesPage, error)
+
+	// RevokePlatformInvite revokes the specified platform invite.
+	RevokePlatformInvite(inviteID, token string) error
+
+	// RegisterByInvite registers a user by the specified platform invite and returns the user ID.
+	RegisterByInvite(user User, inviteID string) (string, error)
 
 	// CreateThing registers new thing and returns its id.
 	CreateThing(thing Thing, profileID, token string) (string, error)
@@ -779,6 +847,10 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.ContentType != "" {
 		q.Add("content_type", pm.ContentType)
+	}
+
+	if pm.Status != "" {
+		q.Add("status", pm.Status)
 	}
 
 	if pm.Metadata != nil {
