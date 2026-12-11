@@ -93,6 +93,9 @@ type PageMetadata struct {
 	Method    string         `json:"method,omitempty"`
 	URL       string         `json:"url,omitempty"`
 	Frequency string         `json:"frequency,omitempty"`
+	IPAddress string         `json:"ip_address,omitempty"`
+	Port      string         `json:"port,omitempty"`
+	SlaveID   *uint8         `json:"slave_id,omitempty"`
 	Metadata  map[string]any `json:"metadata,omitempty"`
 }
 
@@ -340,6 +343,23 @@ type ModbusClient struct {
 	Scheduler    cron.Scheduler `json:"scheduler"`
 	DataFields   []ModbusField  `json:"data_fields"`
 	Metadata     map[string]any `json:"metadata,omitempty"`
+}
+
+// ModbusRegister represents a Modbus register that is read or written on request.
+type ModbusRegister struct {
+	ThingID      string  `json:"thing_id"`
+	Name         string  `json:"name,omitempty"`
+	Unit         string  `json:"unit,omitempty"`
+	IPAddress    string  `json:"ip_address"`
+	Port         string  `json:"port"`
+	SlaveID      uint8   `json:"slave_id,omitempty"`
+	FunctionCode string  `json:"function_code,omitempty"`
+	Address      uint16  `json:"address"`
+	Type         string  `json:"type,omitempty"`
+	ByteOrder    string  `json:"byte_order,omitempty"`
+	Scale        float64 `json:"scale,omitempty"`
+	Length       uint16  `json:"length,omitempty"`
+	Value        any     `json:"value,omitempty"`
 }
 
 type Metadata map[string]any
@@ -676,6 +696,33 @@ type SDK interface {
 
 	// CreateModbusClients creates new Modbus clients for the specified thing.
 	CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
+
+	// ImportModbusClientFromCSV creates a Modbus client with data fields from a CSV file.
+	ImportModbusClientFromCSV(client ModbusClient, fields []byte, thingID, token string) (ModbusClient, error)
+
+	// ImportModbusClientFromJSON creates a Modbus client with data fields from a JSON file.
+	ImportModbusClientFromJSON(client ModbusClient, fields []byte, thingID, token string) (ModbusClient, error)
+
+	// ListModbusClientsByThing lists Modbus clients of the specified thing.
+	ListModbusClientsByThing(thingID string, pm PageMetadata, token string) (ModbusClientsPage, error)
+
+	// ListModbusClientsByGroup lists Modbus clients that belong to the specified group.
+	ListModbusClientsByGroup(groupID string, pm PageMetadata, token string) (ModbusClientsPage, error)
+
+	// GetModbusClient returns Modbus client data by id.
+	GetModbusClient(id, token string) (ModbusClient, error)
+
+	// UpdateModbusClient updates existing Modbus client.
+	UpdateModbusClient(client ModbusClient, clientID, token string) error
+
+	// DeleteModbusClients removes existing Modbus clients.
+	DeleteModbusClients(ids []string, token string) error
+
+	// ReadModbusRegister reads the value of a Modbus register.
+	ReadModbusRegister(register ModbusRegister, token string) (any, error)
+
+	// WriteModbusRegister writes a value to a Modbus register.
+	WriteModbusRegister(register ModbusRegister, token string) error
 }
 
 type mfSDK struct {
@@ -829,6 +876,18 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.Frequency != "" {
 		q.Add("frequency", pm.Frequency)
+	}
+
+	if pm.IPAddress != "" {
+		q.Add("ip_address", pm.IPAddress)
+	}
+
+	if pm.Port != "" {
+		q.Add("port", pm.Port)
+	}
+
+	if pm.SlaveID != nil {
+		q.Add("slave_id", strconv.FormatUint(uint64(*pm.SlaveID), 10))
 	}
 
 	if pm.Metadata != nil {

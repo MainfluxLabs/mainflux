@@ -255,6 +255,33 @@ func (sdk mfSDK) DeleteDownlinks(ids []string, token string) error
 
 func (sdk mfSDK) CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
     CreateModbusClients - creates new Modbus clients for the specified thing
+
+func (sdk mfSDK) ImportModbusClientFromCSV(client ModbusClient, fields []byte, thingID, token string) (ModbusClient, error)
+    ImportModbusClientFromCSV - creates a Modbus client with data fields from a CSV file
+
+func (sdk mfSDK) ImportModbusClientFromJSON(client ModbusClient, fields []byte, thingID, token string) (ModbusClient, error)
+    ImportModbusClientFromJSON - creates a Modbus client with data fields from a JSON file
+
+func (sdk mfSDK) ListModbusClientsByThing(thingID string, pm PageMetadata, token string) (ModbusClientsPage, error)
+    ListModbusClientsByThing - lists Modbus clients of the specified thing
+
+func (sdk mfSDK) ListModbusClientsByGroup(groupID string, pm PageMetadata, token string) (ModbusClientsPage, error)
+    ListModbusClientsByGroup - lists Modbus clients that belong to the specified group
+
+func (sdk mfSDK) GetModbusClient(id, token string) (ModbusClient, error)
+    GetModbusClient - returns Modbus client data by id
+
+func (sdk mfSDK) UpdateModbusClient(client ModbusClient, clientID, token string) error
+    UpdateModbusClient - updates existing Modbus client
+
+func (sdk mfSDK) DeleteModbusClients(ids []string, token string) error
+    DeleteModbusClients - removes existing Modbus clients
+
+func (sdk mfSDK) ReadModbusRegister(register ModbusRegister, token string) (any, error)
+    ReadModbusRegister - reads the value of a Modbus register
+
+func (sdk mfSDK) WriteModbusRegister(register ModbusRegister, token string) error
+    WriteModbusRegister - writes a value to a Modbus register
     
 func (sdk mfSDK) SendMessage(subtopic, msg string, key things.ThingKey) error
     SendMessage - sends a message authorized by the thing key

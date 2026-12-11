@@ -73,3 +73,8 @@ type deleteScriptsReq struct {
 type deleteDownlinksReq struct {
 	DownlinkIDs []string `json:"downlink_ids"`
 }
+
+// deleteModbusClientsReq contains IDs of Modbus clients to be deleted
+type deleteModbusClientsReq struct {
+	ClientIDs []string `json:"client_ids"`
+}

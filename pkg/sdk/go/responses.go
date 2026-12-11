@@ -148,6 +148,10 @@ type createModbusClientsRes struct {
 	Clients []ModbusClient `json:"clients"`
 }
 
+type readModbusRegisterRes struct {
+	Value any `json:"value"`
+}
+
 // WebhooksPage contains list of webhooks in a page with proper metadata.
 type WebhooksPage struct {
 	Webhooks []Webhook `json:"webhooks"`
@@ -157,6 +161,12 @@ type WebhooksPage struct {
 // DownlinksPage contains list of downlinks in a page with proper metadata.
 type DownlinksPage struct {
 	Downlinks []Downlink `json:"downlinks"`
+	pageRes
+}
+
+// ModbusClientsPage contains list of Modbus clients in a page with proper metadata.
+type ModbusClientsPage struct {
+	Clients []ModbusClient `json:"clients"`
 	pageRes
 }
 
