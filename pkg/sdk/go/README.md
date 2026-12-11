@@ -187,8 +187,53 @@ func (sdk mfSDK) DeleteWebhooks(ids []string, token string) error
 func (sdk mfSDK) CreateRules(rules []Rule, groupID, token string) ([]Rule, error)
     CreateRules - creates new rules in the specified group
 
+func (sdk mfSDK) GetRule(id, token string) (Rule, error)
+    GetRule - returns rule data by id
+
+func (sdk mfSDK) ListRulesByThing(thingID string, pm PageMetadata, token string) (RulesPage, error)
+    ListRulesByThing - lists rules that are assigned to the specified thing
+
+func (sdk mfSDK) ListRulesByGroup(groupID string, pm PageMetadata, token string) (RulesPage, error)
+    ListRulesByGroup - lists rules that belong to the specified group
+
+func (sdk mfSDK) ListThingIDsByRule(ruleID, token string) ([]string, error)
+    ListThingIDsByRule - lists IDs of things that are assigned to the specified rule
+
+func (sdk mfSDK) UpdateRule(rule Rule, ruleID, token string) error
+    UpdateRule - updates existing rule
+
+func (sdk mfSDK) AssignThingsToRule(thingIDs []string, ruleID, token string) error
+    AssignThingsToRule - assigns things to the specified rule
+
+func (sdk mfSDK) UnassignThingsFromRule(thingIDs []string, ruleID, token string) error
+    UnassignThingsFromRule - unassigns things from the specified rule
+
+func (sdk mfSDK) DeleteRules(ids []string, token string) error
+    DeleteRules - removes existing rules
+
+func (sdk mfSDK) ListRuleRunsByRule(ruleID string, pm PageMetadata, token string) (RuleRunsPage, error)
+    ListRuleRunsByRule - lists runs of the specified rule
+
+func (sdk mfSDK) ListRuleRunsByThing(thingID string, pm PageMetadata, token string) (RuleRunsPage, error)
+    ListRuleRunsByThing - lists rule runs triggered by the specified thing
+
+func (sdk mfSDK) DeleteRuleRuns(ids []string, token string) error
+    DeleteRuleRuns - removes existing rule runs
+
 func (sdk mfSDK) CreateScripts(scripts []Script, groupID, token string) ([]Script, error)
     CreateScripts - creates new Lua scripts in the specified group
+
+func (sdk mfSDK) ListScriptsByGroup(groupID string, pm PageMetadata, token string) (ScriptsPage, error)
+    ListScriptsByGroup - lists Lua scripts that belong to the specified group
+
+func (sdk mfSDK) GetScript(id, token string) (Script, error)
+    GetScript - returns Lua script data by id
+
+func (sdk mfSDK) UpdateScript(script Script, scriptID, token string) error
+    UpdateScript - updates existing Lua script
+
+func (sdk mfSDK) DeleteScripts(ids []string, token string) error
+    DeleteScripts - removes existing Lua scripts
 
 func (sdk mfSDK) CreateDownlinks(dls []Downlink, thingID, token string) ([]Downlink, error)
     CreateDownlinks - creates new downlinks for the specified thing

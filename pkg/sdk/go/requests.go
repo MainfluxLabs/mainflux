@@ -48,3 +48,23 @@ type createRulesReq struct {
 type createScriptsReq struct {
 	Scripts []Script `json:"scripts"`
 }
+
+// ruleThingsReq contains IDs of things to be assigned to or unassigned from a rule
+type ruleThingsReq struct {
+	ThingIDs []string `json:"thing_ids"`
+}
+
+// deleteRulesReq contains IDs of rules to be deleted
+type deleteRulesReq struct {
+	RuleIDs []string `json:"rule_ids"`
+}
+
+// deleteRuleRunsReq contains IDs of rule runs to be deleted
+type deleteRuleRunsReq struct {
+	RunIDs []string `json:"run_ids"`
+}
+
+// deleteScriptsReq contains IDs of Lua scripts to be deleted
+type deleteScriptsReq struct {
+	ScriptIDs []string `json:"script_ids"`
+}

@@ -77,16 +77,20 @@ type User struct {
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 type PageMetadata struct {
-	Total    uint64         `json:"total"`
-	Offset   uint64         `json:"offset"`
-	Limit    uint64         `json:"limit"`
-	Order    string         `json:"order"`
-	Dir      string         `json:"dir"`
-	Subtopic string         `json:"subtopic,omitempty"`
-	Format   string         `json:"format,omitempty"`
-	Email    string         `json:"email,omitempty"`
-	Name     string         `json:"name,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Total     uint64         `json:"total"`
+	Offset    uint64         `json:"offset"`
+	Limit     uint64         `json:"limit"`
+	Order     string         `json:"order"`
+	Dir       string         `json:"dir"`
+	Subtopic  string         `json:"subtopic,omitempty"`
+	Format    string         `json:"format,omitempty"`
+	Email     string         `json:"email,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	InputType string         `json:"input_type,omitempty"`
+	Status    string         `json:"status,omitempty"`
+	From      int64          `json:"from,omitempty"`
+	To        int64          `json:"to,omitempty"`
+	Metadata  map[string]any `json:"metadata,omitempty"`
 }
 
 // JSONPageMetadata represents query parameters for JSON message endpoints.
@@ -251,6 +255,36 @@ type Script struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Script      string `json:"script"`
+}
+
+// RuleRunCondition represents the outcome of a rule condition evaluation.
+type RuleRunCondition struct {
+	Type     string   `json:"type"`
+	ScriptID string   `json:"script_id,omitempty"`
+	Met      bool     `json:"met"`
+	Result   any      `json:"result,omitempty"`
+	Logs     []string `json:"logs,omitempty"`
+	Error    string   `json:"error,omitempty"`
+}
+
+// RuleRunAction represents the outcome of a rule action execution.
+type RuleRunAction struct {
+	Type  string `json:"type"`
+	ID    string `json:"id,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// RuleRun represents an execution of a rule.
+type RuleRun struct {
+	ID         string             `json:"id"`
+	RuleID     string             `json:"rule_id"`
+	ThingID    string             `json:"thing_id"`
+	StartedAt  time.Time          `json:"started_at"`
+	FinishedAt time.Time          `json:"finished_at"`
+	Status     string             `json:"status"`
+	Error      string             `json:"error,omitempty"`
+	Conditions []RuleRunCondition `json:"conditions,omitempty"`
+	Actions    []RuleRunAction    `json:"actions,omitempty"`
 }
 
 // TimeFilter represents the time range that a downlink adds to its URL query.
@@ -571,8 +605,53 @@ type SDK interface {
 	// CreateRules creates new rules in the specified group.
 	CreateRules(rules []Rule, groupID, token string) ([]Rule, error)
 
+	// GetRule returns rule data by id.
+	GetRule(id, token string) (Rule, error)
+
+	// ListRulesByThing lists rules that are assigned to the specified thing.
+	ListRulesByThing(thingID string, pm PageMetadata, token string) (RulesPage, error)
+
+	// ListRulesByGroup lists rules that belong to the specified group.
+	ListRulesByGroup(groupID string, pm PageMetadata, token string) (RulesPage, error)
+
+	// ListThingIDsByRule lists IDs of things that are assigned to the specified rule.
+	ListThingIDsByRule(ruleID, token string) ([]string, error)
+
+	// UpdateRule updates existing rule.
+	UpdateRule(rule Rule, ruleID, token string) error
+
+	// AssignThingsToRule assigns things to the specified rule.
+	AssignThingsToRule(thingIDs []string, ruleID, token string) error
+
+	// UnassignThingsFromRule unassigns things from the specified rule.
+	UnassignThingsFromRule(thingIDs []string, ruleID, token string) error
+
+	// DeleteRules removes existing rules.
+	DeleteRules(ids []string, token string) error
+
+	// ListRuleRunsByRule lists runs of the specified rule.
+	ListRuleRunsByRule(ruleID string, pm PageMetadata, token string) (RuleRunsPage, error)
+
+	// ListRuleRunsByThing lists rule runs triggered by the specified thing.
+	ListRuleRunsByThing(thingID string, pm PageMetadata, token string) (RuleRunsPage, error)
+
+	// DeleteRuleRuns removes existing rule runs.
+	DeleteRuleRuns(ids []string, token string) error
+
 	// CreateScripts creates new Lua scripts in the specified group.
 	CreateScripts(scripts []Script, groupID, token string) ([]Script, error)
+
+	// ListScriptsByGroup lists Lua scripts that belong to the specified group.
+	ListScriptsByGroup(groupID string, pm PageMetadata, token string) (ScriptsPage, error)
+
+	// GetScript returns Lua script data by id.
+	GetScript(id, token string) (Script, error)
+
+	// UpdateScript updates existing Lua script.
+	UpdateScript(script Script, scriptID, token string) error
+
+	// DeleteScripts removes existing Lua scripts.
+	DeleteScripts(ids []string, token string) error
 
 	// CreateDownlinks creates new downlinks for the specified thing.
 	CreateDownlinks(dls []Downlink, thingID, token string) ([]Downlink, error)
@@ -704,6 +783,22 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.Dir != "" {
 		q.Add("dir", pm.Dir)
+	}
+
+	if pm.InputType != "" {
+		q.Add("input_type", pm.InputType)
+	}
+
+	if pm.Status != "" {
+		q.Add("status", pm.Status)
+	}
+
+	if pm.From != 0 {
+		q.Add("from", strconv.FormatInt(pm.From, 10))
+	}
+
+	if pm.To != 0 {
+		q.Add("to", strconv.FormatInt(pm.To, 10))
 	}
 
 	if pm.Metadata != nil {
