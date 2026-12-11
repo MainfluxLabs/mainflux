@@ -77,16 +77,26 @@ type User struct {
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 type PageMetadata struct {
-	Total    uint64         `json:"total"`
-	Offset   uint64         `json:"offset"`
-	Limit    uint64         `json:"limit"`
-	Order    string         `json:"order"`
-	Dir      string         `json:"dir"`
-	Subtopic string         `json:"subtopic,omitempty"`
-	Format   string         `json:"format,omitempty"`
-	Email    string         `json:"email,omitempty"`
-	Name     string         `json:"name,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Total     uint64         `json:"total"`
+	Offset    uint64         `json:"offset"`
+	Limit     uint64         `json:"limit"`
+	Order     string         `json:"order"`
+	Dir       string         `json:"dir"`
+	Subtopic  string         `json:"subtopic,omitempty"`
+	Format    string         `json:"format,omitempty"`
+	Email     string         `json:"email,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	InputType string         `json:"input_type,omitempty"`
+	Status    string         `json:"status,omitempty"`
+	From      int64          `json:"from,omitempty"`
+	To        int64          `json:"to,omitempty"`
+	Method    string         `json:"method,omitempty"`
+	URL       string         `json:"url,omitempty"`
+	Frequency string         `json:"frequency,omitempty"`
+	IPAddress string         `json:"ip_address,omitempty"`
+	Port      string         `json:"port,omitempty"`
+	SlaveID   *uint8         `json:"slave_id,omitempty"`
+	Metadata  map[string]any `json:"metadata,omitempty"`
 }
 
 // JSONPageMetadata represents query parameters for JSON message endpoints.
@@ -253,6 +263,36 @@ type Script struct {
 	Script      string `json:"script"`
 }
 
+// RuleRunCondition represents the outcome of a rule condition evaluation.
+type RuleRunCondition struct {
+	Type     string   `json:"type"`
+	ScriptID string   `json:"script_id,omitempty"`
+	Met      bool     `json:"met"`
+	Result   any      `json:"result,omitempty"`
+	Logs     []string `json:"logs,omitempty"`
+	Error    string   `json:"error,omitempty"`
+}
+
+// RuleRunAction represents the outcome of a rule action execution.
+type RuleRunAction struct {
+	Type  string `json:"type"`
+	ID    string `json:"id,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// RuleRun represents an execution of a rule.
+type RuleRun struct {
+	ID         string             `json:"id"`
+	RuleID     string             `json:"rule_id"`
+	ThingID    string             `json:"thing_id"`
+	StartedAt  time.Time          `json:"started_at"`
+	FinishedAt time.Time          `json:"finished_at"`
+	Status     string             `json:"status"`
+	Error      string             `json:"error,omitempty"`
+	Conditions []RuleRunCondition `json:"conditions,omitempty"`
+	Actions    []RuleRunAction    `json:"actions,omitempty"`
+}
+
 // TimeFilter represents the time range that a downlink adds to its URL query.
 type TimeFilter struct {
 	StartParam string `json:"start_param"`
@@ -303,6 +343,23 @@ type ModbusClient struct {
 	Scheduler    cron.Scheduler `json:"scheduler"`
 	DataFields   []ModbusField  `json:"data_fields"`
 	Metadata     map[string]any `json:"metadata,omitempty"`
+}
+
+// ModbusRegister represents a Modbus register that is read or written on request.
+type ModbusRegister struct {
+	ThingID      string  `json:"thing_id"`
+	Name         string  `json:"name,omitempty"`
+	Unit         string  `json:"unit,omitempty"`
+	IPAddress    string  `json:"ip_address"`
+	Port         string  `json:"port"`
+	SlaveID      uint8   `json:"slave_id,omitempty"`
+	FunctionCode string  `json:"function_code,omitempty"`
+	Address      uint16  `json:"address"`
+	Type         string  `json:"type,omitempty"`
+	ByteOrder    string  `json:"byte_order,omitempty"`
+	Scale        float64 `json:"scale,omitempty"`
+	Length       uint16  `json:"length,omitempty"`
+	Value        any     `json:"value,omitempty"`
 }
 
 type Metadata map[string]any
@@ -571,14 +628,101 @@ type SDK interface {
 	// CreateRules creates new rules in the specified group.
 	CreateRules(rules []Rule, groupID, token string) ([]Rule, error)
 
+	// GetRule returns rule data by id.
+	GetRule(id, token string) (Rule, error)
+
+	// ListRulesByThing lists rules that are assigned to the specified thing.
+	ListRulesByThing(thingID string, pm PageMetadata, token string) (RulesPage, error)
+
+	// ListRulesByGroup lists rules that belong to the specified group.
+	ListRulesByGroup(groupID string, pm PageMetadata, token string) (RulesPage, error)
+
+	// ListThingIDsByRule lists IDs of things that are assigned to the specified rule.
+	ListThingIDsByRule(ruleID, token string) ([]string, error)
+
+	// UpdateRule updates existing rule.
+	UpdateRule(rule Rule, ruleID, token string) error
+
+	// AssignThingsToRule assigns things to the specified rule.
+	AssignThingsToRule(thingIDs []string, ruleID, token string) error
+
+	// UnassignThingsFromRule unassigns things from the specified rule.
+	UnassignThingsFromRule(thingIDs []string, ruleID, token string) error
+
+	// DeleteRules removes existing rules.
+	DeleteRules(ids []string, token string) error
+
+	// ListRuleRunsByRule lists runs of the specified rule.
+	ListRuleRunsByRule(ruleID string, pm PageMetadata, token string) (RuleRunsPage, error)
+
+	// ListRuleRunsByThing lists rule runs triggered by the specified thing.
+	ListRuleRunsByThing(thingID string, pm PageMetadata, token string) (RuleRunsPage, error)
+
+	// DeleteRuleRuns removes existing rule runs.
+	DeleteRuleRuns(ids []string, token string) error
+
 	// CreateScripts creates new Lua scripts in the specified group.
 	CreateScripts(scripts []Script, groupID, token string) ([]Script, error)
+
+	// ListScriptsByGroup lists Lua scripts that belong to the specified group.
+	ListScriptsByGroup(groupID string, pm PageMetadata, token string) (ScriptsPage, error)
+
+	// GetScript returns Lua script data by id.
+	GetScript(id, token string) (Script, error)
+
+	// UpdateScript updates existing Lua script.
+	UpdateScript(script Script, scriptID, token string) error
+
+	// DeleteScripts removes existing Lua scripts.
+	DeleteScripts(ids []string, token string) error
 
 	// CreateDownlinks creates new downlinks for the specified thing.
 	CreateDownlinks(dls []Downlink, thingID, token string) ([]Downlink, error)
 
+	// ListDownlinksByThing lists downlinks of the specified thing.
+	ListDownlinksByThing(thingID string, pm PageMetadata, token string) (DownlinksPage, error)
+
+	// ListDownlinksByGroup lists downlinks that belong to the specified group.
+	ListDownlinksByGroup(groupID string, pm PageMetadata, token string) (DownlinksPage, error)
+
+	// GetDownlink returns downlink data by id.
+	GetDownlink(id, token string) (Downlink, error)
+
+	// UpdateDownlink updates existing downlink.
+	UpdateDownlink(downlink Downlink, downlinkID, token string) error
+
+	// DeleteDownlinks removes existing downlinks.
+	DeleteDownlinks(ids []string, token string) error
+
 	// CreateModbusClients creates new Modbus clients for the specified thing.
 	CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
+
+	// ImportModbusClientFromCSV creates a Modbus client with data fields from a CSV file.
+	ImportModbusClientFromCSV(client ModbusClient, fields []byte, thingID, token string) (ModbusClient, error)
+
+	// ImportModbusClientFromJSON creates a Modbus client with data fields from a JSON file.
+	ImportModbusClientFromJSON(client ModbusClient, fields []byte, thingID, token string) (ModbusClient, error)
+
+	// ListModbusClientsByThing lists Modbus clients of the specified thing.
+	ListModbusClientsByThing(thingID string, pm PageMetadata, token string) (ModbusClientsPage, error)
+
+	// ListModbusClientsByGroup lists Modbus clients that belong to the specified group.
+	ListModbusClientsByGroup(groupID string, pm PageMetadata, token string) (ModbusClientsPage, error)
+
+	// GetModbusClient returns Modbus client data by id.
+	GetModbusClient(id, token string) (ModbusClient, error)
+
+	// UpdateModbusClient updates existing Modbus client.
+	UpdateModbusClient(client ModbusClient, clientID, token string) error
+
+	// DeleteModbusClients removes existing Modbus clients.
+	DeleteModbusClients(ids []string, token string) error
+
+	// ReadModbusRegister reads the value of a Modbus register.
+	ReadModbusRegister(register ModbusRegister, token string) (any, error)
+
+	// WriteModbusRegister writes a value to a Modbus register.
+	WriteModbusRegister(register ModbusRegister, token string) error
 }
 
 type mfSDK struct {
@@ -704,6 +848,46 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.Dir != "" {
 		q.Add("dir", pm.Dir)
+	}
+
+	if pm.InputType != "" {
+		q.Add("input_type", pm.InputType)
+	}
+
+	if pm.Status != "" {
+		q.Add("status", pm.Status)
+	}
+
+	if pm.From != 0 {
+		q.Add("from", strconv.FormatInt(pm.From, 10))
+	}
+
+	if pm.To != 0 {
+		q.Add("to", strconv.FormatInt(pm.To, 10))
+	}
+
+	if pm.Method != "" {
+		q.Add("method", pm.Method)
+	}
+
+	if pm.URL != "" {
+		q.Add("url", pm.URL)
+	}
+
+	if pm.Frequency != "" {
+		q.Add("frequency", pm.Frequency)
+	}
+
+	if pm.IPAddress != "" {
+		q.Add("ip_address", pm.IPAddress)
+	}
+
+	if pm.Port != "" {
+		q.Add("port", pm.Port)
+	}
+
+	if pm.SlaveID != nil {
+		q.Add("slave_id", strconv.FormatUint(uint64(*pm.SlaveID), 10))
 	}
 
 	if pm.Metadata != nil {

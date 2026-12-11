@@ -187,14 +187,101 @@ func (sdk mfSDK) DeleteWebhooks(ids []string, token string) error
 func (sdk mfSDK) CreateRules(rules []Rule, groupID, token string) ([]Rule, error)
     CreateRules - creates new rules in the specified group
 
+func (sdk mfSDK) GetRule(id, token string) (Rule, error)
+    GetRule - returns rule data by id
+
+func (sdk mfSDK) ListRulesByThing(thingID string, pm PageMetadata, token string) (RulesPage, error)
+    ListRulesByThing - lists rules that are assigned to the specified thing
+
+func (sdk mfSDK) ListRulesByGroup(groupID string, pm PageMetadata, token string) (RulesPage, error)
+    ListRulesByGroup - lists rules that belong to the specified group
+
+func (sdk mfSDK) ListThingIDsByRule(ruleID, token string) ([]string, error)
+    ListThingIDsByRule - lists IDs of things that are assigned to the specified rule
+
+func (sdk mfSDK) UpdateRule(rule Rule, ruleID, token string) error
+    UpdateRule - updates existing rule
+
+func (sdk mfSDK) AssignThingsToRule(thingIDs []string, ruleID, token string) error
+    AssignThingsToRule - assigns things to the specified rule
+
+func (sdk mfSDK) UnassignThingsFromRule(thingIDs []string, ruleID, token string) error
+    UnassignThingsFromRule - unassigns things from the specified rule
+
+func (sdk mfSDK) DeleteRules(ids []string, token string) error
+    DeleteRules - removes existing rules
+
+func (sdk mfSDK) ListRuleRunsByRule(ruleID string, pm PageMetadata, token string) (RuleRunsPage, error)
+    ListRuleRunsByRule - lists runs of the specified rule
+
+func (sdk mfSDK) ListRuleRunsByThing(thingID string, pm PageMetadata, token string) (RuleRunsPage, error)
+    ListRuleRunsByThing - lists rule runs triggered by the specified thing
+
+func (sdk mfSDK) DeleteRuleRuns(ids []string, token string) error
+    DeleteRuleRuns - removes existing rule runs
+
 func (sdk mfSDK) CreateScripts(scripts []Script, groupID, token string) ([]Script, error)
     CreateScripts - creates new Lua scripts in the specified group
+
+func (sdk mfSDK) ListScriptsByGroup(groupID string, pm PageMetadata, token string) (ScriptsPage, error)
+    ListScriptsByGroup - lists Lua scripts that belong to the specified group
+
+func (sdk mfSDK) GetScript(id, token string) (Script, error)
+    GetScript - returns Lua script data by id
+
+func (sdk mfSDK) UpdateScript(script Script, scriptID, token string) error
+    UpdateScript - updates existing Lua script
+
+func (sdk mfSDK) DeleteScripts(ids []string, token string) error
+    DeleteScripts - removes existing Lua scripts
 
 func (sdk mfSDK) CreateDownlinks(dls []Downlink, thingID, token string) ([]Downlink, error)
     CreateDownlinks - creates new downlinks for the specified thing
 
+func (sdk mfSDK) ListDownlinksByThing(thingID string, pm PageMetadata, token string) (DownlinksPage, error)
+    ListDownlinksByThing - lists downlinks of the specified thing
+
+func (sdk mfSDK) ListDownlinksByGroup(groupID string, pm PageMetadata, token string) (DownlinksPage, error)
+    ListDownlinksByGroup - lists downlinks that belong to the specified group
+
+func (sdk mfSDK) GetDownlink(id, token string) (Downlink, error)
+    GetDownlink - returns downlink data by id
+
+func (sdk mfSDK) UpdateDownlink(downlink Downlink, downlinkID, token string) error
+    UpdateDownlink - updates existing downlink
+
+func (sdk mfSDK) DeleteDownlinks(ids []string, token string) error
+    DeleteDownlinks - removes existing downlinks
+
 func (sdk mfSDK) CreateModbusClients(clients []ModbusClient, thingID, token string) ([]ModbusClient, error)
     CreateModbusClients - creates new Modbus clients for the specified thing
+
+func (sdk mfSDK) ImportModbusClientFromCSV(client ModbusClient, fields []byte, thingID, token string) (ModbusClient, error)
+    ImportModbusClientFromCSV - creates a Modbus client with data fields from a CSV file
+
+func (sdk mfSDK) ImportModbusClientFromJSON(client ModbusClient, fields []byte, thingID, token string) (ModbusClient, error)
+    ImportModbusClientFromJSON - creates a Modbus client with data fields from a JSON file
+
+func (sdk mfSDK) ListModbusClientsByThing(thingID string, pm PageMetadata, token string) (ModbusClientsPage, error)
+    ListModbusClientsByThing - lists Modbus clients of the specified thing
+
+func (sdk mfSDK) ListModbusClientsByGroup(groupID string, pm PageMetadata, token string) (ModbusClientsPage, error)
+    ListModbusClientsByGroup - lists Modbus clients that belong to the specified group
+
+func (sdk mfSDK) GetModbusClient(id, token string) (ModbusClient, error)
+    GetModbusClient - returns Modbus client data by id
+
+func (sdk mfSDK) UpdateModbusClient(client ModbusClient, clientID, token string) error
+    UpdateModbusClient - updates existing Modbus client
+
+func (sdk mfSDK) DeleteModbusClients(ids []string, token string) error
+    DeleteModbusClients - removes existing Modbus clients
+
+func (sdk mfSDK) ReadModbusRegister(register ModbusRegister, token string) (any, error)
+    ReadModbusRegister - reads the value of a Modbus register
+
+func (sdk mfSDK) WriteModbusRegister(register ModbusRegister, token string) error
+    WriteModbusRegister - writes a value to a Modbus register
     
 func (sdk mfSDK) SendMessage(subtopic, msg string, key things.ThingKey) error
     SendMessage - sends a message authorized by the thing key

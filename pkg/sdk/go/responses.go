@@ -136,6 +136,10 @@ type createScriptsRes struct {
 	Scripts []Script `json:"scripts"`
 }
 
+type thingIDsRes struct {
+	ThingIDs []string `json:"thing_ids"`
+}
+
 type createDownlinksRes struct {
 	Downlinks []Downlink `json:"downlinks"`
 }
@@ -144,8 +148,42 @@ type createModbusClientsRes struct {
 	Clients []ModbusClient `json:"clients"`
 }
 
+type readModbusRegisterRes struct {
+	Value any `json:"value"`
+}
+
 // WebhooksPage contains list of webhooks in a page with proper metadata.
 type WebhooksPage struct {
 	Webhooks []Webhook `json:"webhooks"`
+	pageRes
+}
+
+// DownlinksPage contains list of downlinks in a page with proper metadata.
+type DownlinksPage struct {
+	Downlinks []Downlink `json:"downlinks"`
+	pageRes
+}
+
+// ModbusClientsPage contains list of Modbus clients in a page with proper metadata.
+type ModbusClientsPage struct {
+	Clients []ModbusClient `json:"clients"`
+	pageRes
+}
+
+// RulesPage contains list of rules in a page with proper metadata.
+type RulesPage struct {
+	Rules []Rule `json:"rules"`
+	pageRes
+}
+
+// RuleRunsPage contains list of rule runs in a page with proper metadata.
+type RuleRunsPage struct {
+	Runs []RuleRun `json:"runs"`
+	pageRes
+}
+
+// ScriptsPage contains list of Lua scripts in a page with proper metadata.
+type ScriptsPage struct {
+	Scripts []Script `json:"scripts"`
 	pageRes
 }
