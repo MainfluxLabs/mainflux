@@ -62,6 +62,9 @@ var (
 
 	// ErrDisabledUser indicates that the operation is not allowed for a disabled user.
 	ErrDisabledUser = errors.New("the user is disabled")
+
+	// ErrRateLimited indicates that too many failed login attempts were made for an account.
+	ErrRateLimited = errors.New("too many failed login attempts, retry later")
 )
 
 type (
@@ -201,6 +204,7 @@ type usersService struct {
 	oidc                *oidcClient
 	urls                ConfigURLs
 	passMinLength       int
+	loginRateLimit      LoginRateLimitConfig
 	logger              logger.Logger
 }
 
@@ -214,6 +218,34 @@ type Config struct {
 	OIDC                OIDCConfig
 	URLs                ConfigURLs
 	PassMinLength       int
+	LoginRateLimit      LoginRateLimitConfig
+}
+
+// RateLimitError is returned when failed login attempts exceed the configured limit.
+type RateLimitError struct {
+	RetryAfter time.Duration
+}
+
+// Error returns the rate-limit error message.
+func (e *RateLimitError) Error() string {
+	return ErrRateLimited.Error()
+}
+
+// Msg returns the Mainflux error message.
+func (e *RateLimitError) Msg() string {
+	return ErrRateLimited.Msg()
+}
+
+// Err returns the wrapped Mainflux error.
+func (e *RateLimitError) Err() errors.Error {
+	return nil
+}
+
+// LoginRateLimitConfig configures failed-login rate limiting.
+type LoginRateLimitConfig struct {
+	MaxAttempts int
+	Window      time.Duration
+	Now         func() time.Time
 }
 
 // New instantiates the users service implementation
@@ -236,6 +268,7 @@ func New(users UserRepository, verifications EmailVerificationRepository, invite
 		oidc:                newOIDCClient(c.OIDC),
 		urls:                c.URLs,
 		passMinLength:       c.PassMinLength,
+		loginRateLimit:      c.LoginRateLimit,
 		logger:              logger,
 	}
 }
@@ -492,9 +525,14 @@ func (svc usersService) Register(ctx context.Context, token string, user User) (
 }
 
 func (svc usersService) Login(ctx context.Context, user User) (string, error) {
-	dbUser, err := svc.users.RetrieveByEmail(ctx, user.Email)
+	now := svc.loginRateLimit.Now()
+	dbUser, failedCount, windowStartedAt, err := svc.users.RegisterLoginAttempt(ctx, user.Email, svc.loginRateLimit.Window, now)
 	if err != nil {
 		return "", errors.Wrap(errors.ErrAuthentication, err)
+	}
+	if failedCount > svc.loginRateLimit.MaxAttempts {
+		retryAfter := windowStartedAt.Add(svc.loginRateLimit.Window).Sub(now)
+		return "", &RateLimitError{RetryAfter: retryAfter}
 	}
 	if dbUser.Password == "" {
 		return "", errors.ErrAuthentication
@@ -502,6 +540,10 @@ func (svc usersService) Login(ctx context.Context, user User) (string, error) {
 	if err := svc.comparePassword(ctx, dbUser, user.Password); err != nil {
 		return "", errors.Wrap(errors.ErrAuthentication, err)
 	}
+	if err := svc.users.ClearFailedLogins(ctx, dbUser.Email); err != nil {
+		return "", err
+	}
+
 	return svc.issue(ctx, dbUser.ID, dbUser.Email, domain.LoginKey)
 }
 

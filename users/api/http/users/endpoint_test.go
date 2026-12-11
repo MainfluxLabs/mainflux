@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,12 +21,14 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	"github.com/MainfluxLabs/mainflux/pkg/events"
 	"github.com/MainfluxLabs/mainflux/pkg/mocks"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"github.com/MainfluxLabs/mainflux/users"
 	httpapi "github.com/MainfluxLabs/mainflux/users/api/http"
 	svcusers "github.com/MainfluxLabs/mainflux/users/api/http/users"
 	usmocks "github.com/MainfluxLabs/mainflux/users/mocks"
+	rediscache "github.com/MainfluxLabs/mainflux/users/redis"
 	"github.com/opentracing/opentracing-go/mocktracer"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -164,6 +167,11 @@ func newServiceWithUsers(userList []users.User) users.Service {
 		GoogleOAuth:         oauthGoogleCfg,
 		GitHubOAuth:         oauthGithubCfg,
 		URLs:                cfgURLs,
+		LoginRateLimit: users.LoginRateLimitConfig{
+			MaxAttempts: 5,
+			Window:      15 * time.Minute,
+			Now:         time.Now,
+		},
 	}
 	return users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, usmocks.NewLegacyHasher(), auth, email, idProvider, logger.NewMock(), c)
 }
@@ -1470,4 +1478,99 @@ type pageRes struct {
 type userRes struct {
 	pageRes
 	Users []viewUserRes `json:"users"`
+}
+
+type recordingPublisher struct {
+	mu     sync.Mutex
+	events []events.Event
+}
+
+func (p *recordingPublisher) Publish(_ context.Context, e events.Event) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = append(p.events, e)
+}
+
+func (p *recordingPublisher) Close() error { return nil }
+
+func (p *recordingPublisher) count() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.events)
+}
+
+func TestLoginRateLimit(t *testing.T) {
+	rateLimitedRes := toJSON(apiutil.ErrorRes{Err: users.ErrRateLimited.Error()})
+
+	newEnv := func(rlCfg users.LoginRateLimitConfig) (*httptest.Server, *recordingPublisher) {
+		usersRepo := usmocks.NewUserRepository(usersList)
+		verificationsRepo := usmocks.NewEmailVerificationRepository(verificationsList)
+		invitesRepo := usmocks.NewPlatformInvitesRepository()
+		identityRepo := usmocks.NewIdentityRepository()
+		hasher := usmocks.NewHasher()
+		ac := mocks.NewAuthService(platformOwner.ID, usersList, nil)
+		c := users.Config{
+			InviteDuration:      inviteDuration,
+			EmailVerifyEnabled:  true,
+			SelfRegisterEnabled: true,
+			LoginRateLimit:      rlCfg,
+		}
+		pub := &recordingPublisher{}
+		svc := users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, usmocks.NewLegacyHasher(), ac, usmocks.NewEmailer(), idProvider, logger.NewMock(), c)
+		svc = rediscache.NewEventStoreMiddleware(svc, ac, pub, false)
+		mux := httpapi.MakeHandler(svc, ac, mocktracer.New(), logger.NewMock())
+		return httptest.NewServer(mux), pub
+	}
+
+	postLogin := func(t *testing.T, client *http.Client, url, email, pass string) (*http.Response, string) {
+		t.Helper()
+		payload := toJSON(users.User{Email: email, Password: pass})
+		req, err := http.NewRequest(http.MethodPost, url+"/tokens", strings.NewReader(payload))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", contentType)
+		res, err := client.Do(req)
+		require.NoError(t, err)
+		defer res.Body.Close()
+		body, err := io.ReadAll(res.Body)
+		require.NoError(t, err)
+		return res, strings.TrimSpace(string(body))
+	}
+
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	ts, pub := newEnv(users.LoginRateLimitConfig{
+		MaxAttempts: 3,
+		Window:      5 * time.Minute,
+		Now:         func() time.Time { return now },
+	})
+	defer ts.Close()
+
+	// Attempts under limit for an existing user return 401 and publish user.login_fail.
+	for i := 0; i < 3; i++ {
+		res, body := postLogin(t, ts.Client(), ts.URL, validEmail, "wrong-pass")
+		assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
+		assert.Equal(t, unauthRes, body)
+		assert.Empty(t, res.Header.Get("Retry-After"))
+		assert.Equal(t, i+1, pub.count(), "attempts under limit must keep publishing user.login_fail")
+	}
+
+	// Unknown e-mails are not tracked or rate-limited.
+	for i := 0; i < 5; i++ {
+		res, body := postLogin(t, ts.Client(), ts.URL, "unknown@example.com", "wrong-pass")
+		assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
+		assert.Equal(t, unauthRes, body)
+	}
+
+	// Advance 30.5s: remaining window is 269.5s -> Retry-After ceiling is 270.
+	now = now.Add(30*time.Second + 500*time.Millisecond)
+	res, body := postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
+	assert.Equal(t, http.StatusTooManyRequests, res.StatusCode)
+	assert.Equal(t, apiutil.ContentTypeJSON, res.Header.Get("Content-Type"))
+	assert.Equal(t, "270", res.Header.Get("Retry-After"))
+	assert.Equal(t, rateLimitedRes, body)
+	assert.Equal(t, 8, pub.count(), "rate-limited attempt must not publish user.login_fail")
+
+	// Window expiry restores valid login.
+	now = now.Add(5 * time.Minute)
+	res, _ = postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
+	assert.Equal(t, http.StatusCreated, res.StatusCode)
 }
