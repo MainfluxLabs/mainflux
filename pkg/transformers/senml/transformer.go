@@ -32,7 +32,7 @@ var formats = map[string]senml.Format{
 
 // TransformPayload converts a SenML pack into one record per normalized SenML record.
 // Records without a time value are assigned the created timestamp.
-// The location of a time is set on all records with that time.
+// Records sharing a time get the location read from the coordinate records at that time.
 func TransformPayload(transformer domain.Transformer, contentType string, payload []byte, created int64) ([]*protomfx.Record, error) {
 	format, ok := formats[contentType]
 	if !ok {

@@ -123,6 +123,14 @@ func TestListSenMLMessages(t *testing.T) {
 		payload, err := json.Marshal(pyd)
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+		var location *protomfx.Location
+		if m.Lat != nil && m.Lon != nil {
+			location = &protomfx.Location{
+				Lat: *m.Lat,
+				Lon: *m.Lon,
+			}
+		}
+
 		pm := protomfx.Message{
 			ThingId:     m.ThingID,
 			Subtopic:    m.Subtopic,
@@ -131,7 +139,7 @@ func TestListSenMLMessages(t *testing.T) {
 			Records: []*protomfx.Record{
 				{
 					Payload:  payload,
-					Location: m.Location(),
+					Location: location,
 				},
 			},
 		}

@@ -167,9 +167,8 @@ func encodeListSenMLMessagesResponse(_ context.Context, grpcRes any) (any, error
 			ContentType: "application/senml+json",
 			Records: []*protomfx.Record{
 				{
-					Payload:  payload,
-					Time:     sm.Time,
-					Location: sm.Location(),
+					Payload: payload,
+					Time:    sm.Time,
 				},
 			},
 		})

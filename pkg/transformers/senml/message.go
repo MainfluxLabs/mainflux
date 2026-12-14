@@ -1,7 +1,5 @@
 package senml
 
-import protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
-
 // Message represents a resolved (normalized) SenML record.
 type Message struct {
 	Subtopic    string   `json:"subtopic,omitempty" db:"subtopic" bson:"subtopic,omitempty"`
@@ -18,16 +16,4 @@ type Message struct {
 	Sum         *float64 `json:"sum,omitempty" db:"sum" bson:"sum,omitempty"`
 	Lat         *float64 `json:"lat,omitempty" db:"lat" bson:"lat,omitempty"`
 	Lon         *float64 `json:"lon,omitempty" db:"lon" bson:"lon,omitempty"`
-}
-
-// Location returns the message position, or nil when it has none.
-func (msg Message) Location() *protomfx.Location {
-	if msg.Lat == nil || msg.Lon == nil {
-		return nil
-	}
-
-	return &protomfx.Location{
-		Lat: *msg.Lat,
-		Lon: *msg.Lon,
-	}
 }
