@@ -11,6 +11,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
+	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	pkgmock "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/things"
@@ -48,6 +49,27 @@ var cmd = protomfx.Command{
 
 func newService(tc domain.ThingsClient) (ws.Service, mocks.MockPubSub) {
 	pubsub := mocks.NewPubSub()
+	return ws.New(tc, pubsub), pubsub
+}
+
+// recordingPubSub records the subject of the last subscribe or unsubscribe.
+type recordingPubSub struct {
+	mocks.MockPubSub
+	subject string
+}
+
+func (ps *recordingPubSub) Subscribe(id, subject string, handler messaging.MessageHandler) error {
+	ps.subject = subject
+	return ps.MockPubSub.Subscribe(id, subject, handler)
+}
+
+func (ps *recordingPubSub) Unsubscribe(id, subject string) error {
+	ps.subject = subject
+	return ps.MockPubSub.Unsubscribe(id, subject)
+}
+
+func newRecordingService(tc domain.ThingsClient) (ws.Service, *recordingPubSub) {
+	pubsub := &recordingPubSub{MockPubSub: mocks.NewPubSub()}
 	return ws.New(tc, pubsub), pubsub
 }
 
@@ -107,7 +129,7 @@ func TestPublish(t *testing.T) {
 
 func TestSubscribe(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
-	svc, pubsub := newService(tc)
+	svc, pubsub := newRecordingService(tc)
 
 	c := ws.NewClient(nil)
 
@@ -116,6 +138,7 @@ func TestSubscribe(t *testing.T) {
 		thingKey things.ThingKey
 		subtopic string
 		fail     bool
+		subject  string
 		err      error
 	}{
 		{
@@ -123,6 +146,7 @@ func TestSubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
 			err:      nil,
 		},
 		{
@@ -130,6 +154,31 @@ func TestSubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
+			err:      nil,
+		},
+		{
+			desc:     "subscribe with valid thing key and empty subtopic",
+			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
+			subtopic: "",
+			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, ""),
+			err:      nil,
+		},
+		{
+			desc:     "subscribe with another thing's messages subject as subtopic",
+			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
+			subtopic: "things." + otherThingID + ".messages",
+			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, "things."+otherThingID+".messages"),
+			err:      nil,
+		},
+		{
+			desc:     "subscribe with wildcard subtopic",
+			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
+			subtopic: ">",
+			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, ">"),
 			err:      nil,
 		},
 		{
@@ -137,6 +186,7 @@ func TestSubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     true,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
 			err:      messaging.ErrFailedSubscribe,
 		},
 		{
@@ -157,20 +207,23 @@ func TestSubscribe(t *testing.T) {
 
 	for _, tc := range cases {
 		pubsub.SetFail(tc.fail)
+		pubsub.subject = ""
 		err := svc.Subscribe(context.Background(), tc.thingKey, tc.subtopic, c)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		assert.Equal(t, tc.subject, pubsub.subject, fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.subject))
 	}
 }
 
 func TestUnsubscribe(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
-	svc, pubsub := newService(tc)
+	svc, pubsub := newRecordingService(tc)
 
 	cases := []struct {
 		desc     string
 		thingKey things.ThingKey
 		subtopic string
 		fail     bool
+		subject  string
 		err      error
 	}{
 		{
@@ -178,6 +231,7 @@ func TestUnsubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
 			err:      nil,
 		},
 		{
@@ -185,6 +239,7 @@ func TestUnsubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: "",
 			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, ""),
 			err:      nil,
 		},
 		{
@@ -192,6 +247,7 @@ func TestUnsubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     true,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
 			err:      messaging.ErrFailedUnsubscribe,
 		},
 		{
@@ -205,8 +261,10 @@ func TestUnsubscribe(t *testing.T) {
 
 	for _, tc := range cases {
 		pubsub.SetFail(tc.fail)
+		pubsub.subject = ""
 		err := svc.Unsubscribe(context.Background(), tc.thingKey, tc.subtopic)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		assert.Equal(t, tc.subject, pubsub.subject, fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.subject))
 	}
 }
 

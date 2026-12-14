@@ -23,7 +23,7 @@ func NewClient(c *websocket.Conn) *Client {
 	}
 }
 
-// Cancel handles the websocket connection after unsubscribing
+// Cancel closes the websocket connection.
 func (c *Client) Cancel() error {
 	if c.conn == nil {
 		return nil
@@ -31,7 +31,7 @@ func (c *Client) Cancel() error {
 	return c.conn.Close()
 }
 
-// Handle handles the sending and receiving of messages via the broker
+// Handle writes the message received from the broker to the websocket connection.
 func (c *Client) Handle(_ string, msg protomfx.Message) error {
 	// To prevent a thing from receiving its own published message
 	if msg.GetThingId() == c.id {

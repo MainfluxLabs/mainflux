@@ -4,6 +4,7 @@
 package ws_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	pkgmock "github.com/MainfluxLabs/mainflux/pkg/mocks"
+	"github.com/MainfluxLabs/mainflux/things"
 	"github.com/MainfluxLabs/mainflux/ws"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
@@ -65,6 +68,12 @@ func TestHandle(t *testing.T) {
 
 	c = ws.NewClient(wsConn)
 
+	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
+	svc, _ := newService(tc)
+	key := things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey}
+	err = svc.Subscribe(context.Background(), key, subtopic, c)
+	assert.Nil(t, err, fmt.Sprintf("expected nil error from subscribe, got: %s", err))
+
 	cases := []struct {
 		desc            string
 		thingID         string
@@ -72,14 +81,14 @@ func TestHandle(t *testing.T) {
 		expectMsg       bool
 	}{
 		{
-			desc:            "handling with different id from ws.Client",
-			thingID:         msg.ThingId,
+			desc:            "handling message from another thing",
+			thingID:         otherThingID,
 			expectedPayload: msg.Records[0].Payload,
 			expectMsg:       true,
 		},
 		{
-			desc:            "handling with same id as ws.Client (empty by default) drops message",
-			thingID:         "",
+			desc:            "handling message from the subscribed thing drops message",
+			thingID:         thingID,
 			expectedPayload: []byte{},
 			expectMsg:       false,
 		},
