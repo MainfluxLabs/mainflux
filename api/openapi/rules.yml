@@ -470,10 +470,12 @@ components:
           example: "456e4567-e89b-12d3-a456-426614174abc"
         mode:
           type: string
-          enum: [inside, outside]
+          enum: [inside, outside, enter, exit]
           description: |
-            Matches a record positioned inside or outside the area. A position on an edge
-            is inside. A record without a position matches neither mode.
+            "inside" and "outside" match every record positioned inside or outside the area.
+            "enter" matches a record inside the area when the previous position of the thing
+            is outside it, and "exit" matches the reverse. A position on an edge is inside.
+            A record without a position matches no mode.
           example: "inside"
         area:
           type: array
