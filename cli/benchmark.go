@@ -93,6 +93,13 @@ const (
 )
 
 const (
+	benchMQTTPort  = "1883"
+	benchMQTTSPort = "8883"
+	benchCoAPPort  = "5683"
+	benchCoAPSPort = "5684"
+)
+
+const (
 	benchRuleScript    = "return mfx.message.payload.co2 > 1400"
 	benchMaxAlarmLevel = 5
 )
@@ -135,9 +142,6 @@ var benchVariants = []benchVariant{
 		},
 	},
 }
-
-// benchPorts holds the default adapter port of every scheme that does not share the HTTP port.
-var benchPorts = map[string]string{"tcp": "1883", "ssl": "8883", "coap": "5683", "coaps": "5684"}
 
 // benchSentPattern matches the send time that every message carries.
 var benchSentPattern = regexp.MustCompile(`"` + benchSentField + `":(\d+)`)
@@ -439,13 +443,15 @@ func benchAssignProtocols(publishers []benchPublisher) {
 		benchProtoWS:   benchWS,
 		benchProtoCoAP: benchCoAP,
 	}
-	eligible := len(candidates)
+	assigned, share := 0, 0
 	for proto := benchProtoMQTT; proto < benchProtoCount; proto++ {
-		n := eligible * shares[proto] / 100
-		for _, i := range candidates[:n] {
+		share += shares[proto]
+		// The cumulative share is rounded so that small runs still cover the protocols.
+		end := (len(candidates)*share + 50) / 100
+		for _, i := range candidates[assigned:end] {
 			publishers[i].protocol = proto
 		}
-		candidates = candidates[n:]
+		assigned = end
 	}
 }
 
@@ -788,9 +794,11 @@ func (bl *benchLatencies) sorted() []time.Duration {
 func benchSender(p benchPublisher, latencies *benchLatencies) (func(string) string, func()) {
 	switch p.protocol {
 	case benchProtoMQTT:
-		return benchMQTTSender(p, benchURL(benchMQTTURL, "tcp", "ssl", ""), latencies)
+		brokerURL := benchURL(benchMQTTURL, "tcp", benchMQTTPort, "ssl", benchMQTTSPort, "")
+		return benchMQTTSender(p, brokerURL, latencies)
 	case benchProtoWS:
-		return benchMQTTSender(p, benchURL(benchWSURL, "ws", "wss", benchWSPath), latencies)
+		brokerURL := benchURL(benchWSURL, "ws", "", "wss", "", benchWSPath)
+		return benchMQTTSender(p, brokerURL, latencies)
 	case benchProtoCoAP:
 		return benchCoAPSender(p)
 	default:
@@ -999,8 +1007,9 @@ func benchAuthorization(p benchPublisher) string {
 	return apiutil.ThingKeyPrefixInternal + p.keyValue
 }
 
-// benchURL returns the flag URL, or the HTTP adapter host with the scheme that matches its TLS use.
-func benchURL(flagURL, scheme, secureScheme, path string) string {
+// benchURL returns the flag URL, or a URL on the HTTP adapter host with the scheme and port that
+// match its TLS use, where an empty port keeps the HTTP adapter port.
+func benchURL(flagURL, scheme, port, secureScheme, securePort, path string) string {
 	if flagURL != "" {
 		return flagURL
 	}
@@ -1009,10 +1018,10 @@ func benchURL(flagURL, scheme, secureScheme, path string) string {
 		return ""
 	}
 	if u.Scheme == "https" {
-		scheme = secureScheme
+		scheme, port = secureScheme, securePort
 	}
 	host := u.Host
-	if port, ok := benchPorts[scheme]; ok {
+	if port != "" {
 		host = net.JoinHostPort(u.Hostname(), port)
 	}
 	return scheme + "://" + host + path
@@ -1020,7 +1029,7 @@ func benchURL(flagURL, scheme, secureScheme, path string) string {
 
 // benchCoAPAddr returns the host and port of the CoAP adapter and whether it uses DTLS.
 func benchCoAPAddr() (string, bool) {
-	u, err := url.Parse(benchURL(benchCoAPURL, "coap", "coaps", ""))
+	u, err := url.Parse(benchURL(benchCoAPURL, "coap", benchCoAPPort, "coaps", benchCoAPSPort, ""))
 	if err != nil {
 		return "", false
 	}
