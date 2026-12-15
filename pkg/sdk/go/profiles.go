@@ -223,3 +223,87 @@ func (sdk mfSDK) DeleteProfiles(ids []string, token string) error {
 
 	return nil
 }
+
+func (sdk mfSDK) ListProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error) {
+	endpoint := fmt.Sprintf("orgs/%s/profiles", orgID)
+	url, err := sdk.withQueryParams(sdk.thingsURL, endpoint, pm)
+	if err != nil {
+		return ProfilesPage{}, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return ProfilesPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return ProfilesPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return ProfilesPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return ProfilesPage{}, err
+	}
+
+	var pp ProfilesPage
+	if err := json.Unmarshal(body, &pp); err != nil {
+		return ProfilesPage{}, err
+	}
+
+	return pp, nil
+}
+
+func (sdk mfSDK) SearchProfiles(pm PageMetadata, token string) (ProfilesPage, error) {
+	url := fmt.Sprintf("%s/%s/search", sdk.thingsURL, profilesEndpoint)
+	return sdk.searchProfiles(url, pm, token)
+}
+
+func (sdk mfSDK) SearchProfilesByGroup(groupID string, pm PageMetadata, token string) (ProfilesPage, error) {
+	url := fmt.Sprintf("%s/groups/%s/%s/search", sdk.thingsURL, groupID, profilesEndpoint)
+	return sdk.searchProfiles(url, pm, token)
+}
+
+func (sdk mfSDK) SearchProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error) {
+	url := fmt.Sprintf("%s/orgs/%s/%s/search", sdk.thingsURL, orgID, profilesEndpoint)
+	return sdk.searchProfiles(url, pm, token)
+}
+
+func (sdk mfSDK) searchProfiles(url string, pm PageMetadata, token string) (ProfilesPage, error) {
+	data, err := json.Marshal(pm)
+	if err != nil {
+		return ProfilesPage{}, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return ProfilesPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return ProfilesPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return ProfilesPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return ProfilesPage{}, err
+	}
+
+	var pp ProfilesPage
+	if err := json.Unmarshal(body, &pp); err != nil {
+		return ProfilesPage{}, err
+	}
+
+	return pp, nil
+}
