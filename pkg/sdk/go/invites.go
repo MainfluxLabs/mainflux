@@ -175,3 +175,38 @@ func (sdk mfSDK) ListInvitesByUser(userID string, userType string, pm PageMetada
 
 	return ip, nil
 }
+
+func (sdk mfSDK) ListInvitesByOrg(orgID string, pm PageMetadata, token string) (InvitesPage, error) {
+	endpoint := fmt.Sprintf("%s/%s/invites", orgsEndpoint, orgID)
+	url, err := sdk.withQueryParams(sdk.authURL, endpoint, pm)
+	if err != nil {
+		return InvitesPage{}, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return InvitesPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return InvitesPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return InvitesPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return InvitesPage{}, err
+	}
+
+	var ip InvitesPage
+	if err := json.Unmarshal(body, &ip); err != nil {
+		return InvitesPage{}, err
+	}
+
+	return ip, nil
+}

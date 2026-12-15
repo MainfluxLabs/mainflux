@@ -78,24 +78,27 @@ type User struct {
 	Metadata map[string]any `json:"metadata,omitempty"`
 }
 type PageMetadata struct {
-	Total      uint64         `json:"total"`
-	Offset     uint64         `json:"offset"`
-	Limit      uint64         `json:"limit"`
-	Order      string         `json:"order"`
-	Dir        string         `json:"dir"`
-	Subtopic   string         `json:"subtopic,omitempty"`
-	Format     string         `json:"format,omitempty"`
-	Email      string         `json:"email,omitempty"`
-	Name       string         `json:"name,omitempty"`
-	Levels     []int32        `json:"levels,omitempty"`
-	Status     string         `json:"status,omitempty"`
-	Protocol   string         `json:"protocol,omitempty"`
-	From       int64          `json:"from,omitempty"`
-	To         int64          `json:"to,omitempty"`
-	Contact    string         `json:"contact,omitempty"`
-	Operation  string         `json:"operation,omitempty"`
-	ActionData map[string]any `json:"action_data,omitempty"`
-	Metadata   map[string]any `json:"metadata,omitempty"`
+	Total       uint64         `json:"total"`
+	Offset      uint64         `json:"offset"`
+	Limit       uint64         `json:"limit"`
+	Order       string         `json:"order"`
+	Dir         string         `json:"dir"`
+	Subtopic    string         `json:"subtopic,omitempty"`
+	Format      string         `json:"format,omitempty"`
+	Email       string         `json:"email,omitempty"`
+	Name        string         `json:"name,omitempty"`
+	State       string         `json:"state,omitempty"`
+	Type        string         `json:"type,omitempty"`
+	ContentType string         `json:"content_type,omitempty"`
+	Levels      []int32        `json:"levels,omitempty"`
+	Status      string         `json:"status,omitempty"`
+	Protocol    string         `json:"protocol,omitempty"`
+	From        int64          `json:"from,omitempty"`
+	To          int64          `json:"to,omitempty"`
+	Contact     string         `json:"contact,omitempty"`
+	Operation   string         `json:"operation,omitempty"`
+	ActionData  map[string]any `json:"action_data,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
 // JSONPageMetadata represents query parameters for JSON message endpoints.
@@ -217,6 +220,25 @@ type Invite struct {
 	InviteeRole  string    `json:"invitee_role"`
 	CreatedAt    time.Time `json:"created_at"`
 	ExpiresAt    time.Time `json:"expires_at"`
+}
+
+// PlatformInvite represents an invite to register on the platform.
+type PlatformInvite struct {
+	ID           string            `json:"id,omitempty"`
+	InviteeEmail string            `json:"invitee_email,omitempty"`
+	CreatedAt    time.Time         `json:"created_at,omitempty"`
+	ExpiresAt    time.Time         `json:"expires_at,omitempty"`
+	State        string            `json:"state,omitempty"`
+	OrgInvite    *DormantOrgInvite `json:"org_invite,omitempty"`
+}
+
+// DormantOrgInvite represents an org invite that is activated when the invitee registers.
+type DormantOrgInvite struct {
+	ID           string               `json:"id,omitempty"`
+	OrgID        string               `json:"org_id,omitempty"`
+	OrgName      string               `json:"org_name,omitempty"`
+	InviteeRole  string               `json:"invitee_role,omitempty"`
+	GroupInvites []domain.GroupInvite `json:"group_invites,omitempty"`
 }
 
 type Webhook struct {
@@ -374,6 +396,54 @@ type SDK interface {
 	// UpdatePassword updates user password.
 	UpdatePassword(oldPass, newPass, token string) error
 
+	// GetUserProfile returns the user identified by the provided token.
+	GetUserProfile(token string) (User, error)
+
+	// SearchUsers returns page of users that match the provided criteria.
+	SearchUsers(pm PageMetadata, token string) (UsersPage, error)
+
+	// VerifyEmail completes self-registration and returns the ID of the registered user.
+	VerifyEmail(emailToken string) (string, error)
+
+	// RequestPasswordReset sends a password reset link to the provided email.
+	RequestPasswordReset(email string) error
+
+	// ResetPassword sets a new password using the provided password reset token.
+	ResetPassword(resetToken, password, confPassword string) error
+
+	// RefreshToken returns a new login token for the session of the provided token.
+	RefreshToken(token string) (string, error)
+
+	// EnableUser enables the specified user.
+	EnableUser(id, token string) error
+
+	// DisableUser disables the specified user.
+	DisableUser(id, token string) error
+
+	// AssignAdminRole assigns the platform admin role to the specified user.
+	AssignAdminRole(id, token string) error
+
+	// UnassignAdminRole unassigns the platform admin role from the specified user.
+	UnassignAdminRole(id, token string) error
+
+	// ImpersonateUser returns a login token that acts on behalf of the specified user.
+	ImpersonateUser(id, token string) (string, error)
+
+	// CreatePlatformInvite creates and sends a new platform invite and returns its ID.
+	CreatePlatformInvite(invite PlatformInvite, token string) (string, error)
+
+	// GetPlatformInvite retrieves the specified platform invite.
+	GetPlatformInvite(inviteID string) (PlatformInvite, error)
+
+	// ListPlatformInvites returns page of platform invites.
+	ListPlatformInvites(pm PageMetadata, token string) (PlatformInvitesPage, error)
+
+	// RevokePlatformInvite revokes the specified platform invite.
+	RevokePlatformInvite(inviteID, token string) error
+
+	// RegisterByInvite registers a user by the specified platform invite and returns the user ID.
+	RegisterByInvite(user User, inviteID string) (string, error)
+
 	// CreateThing registers new thing and returns its id.
 	CreateThing(thing Thing, profileID, token string) (string, error)
 
@@ -407,6 +477,30 @@ type SDK interface {
 	// UpdateExternalThingKey sets the external key of the Thing identified by `thingID`.`
 	UpdateExternalThingKey(key, thingID, token string) error
 
+	// ListThingsByOrg returns page of things that belong to the specified org.
+	ListThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error)
+
+	// SearchThings returns page of things that match the provided criteria.
+	SearchThings(pm PageMetadata, token string) (ThingsPage, error)
+
+	// SearchThingsByProfile returns page of matching things assigned to the specified profile.
+	SearchThingsByProfile(profileID string, pm PageMetadata, token string) (ThingsPage, error)
+
+	// SearchThingsByGroup returns page of matching things that belong to the specified group.
+	SearchThingsByGroup(groupID string, pm PageMetadata, token string) (ThingsPage, error)
+
+	// SearchThingsByOrg returns page of matching things that belong to the specified org.
+	SearchThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error)
+
+	// UpdateThingGroupAndProfile assigns the provided group and profile to the specified thing.
+	UpdateThingGroupAndProfile(thing Thing, thingID, token string) error
+
+	// UpdateThingsMetadata updates metadata of existing things.
+	UpdateThingsMetadata(things []Thing, token string) error
+
+	// DeleteExternalThingKey removes the external key of the specified thing.
+	DeleteExternalThingKey(thingID, token string) error
+
 	// CreateGroup creates new group and returns its id.
 	CreateGroup(group Group, orgID, token string) (string, error)
 
@@ -424,6 +518,12 @@ type SDK interface {
 
 	// ListGroupsByOrg returns a page of all Groups belonging to the spcified Org.
 	ListGroupsByOrg(orgID string, meta PageMetadata, token string) (GroupsPage, error)
+
+	// SearchGroups returns page of groups that match the provided criteria.
+	SearchGroups(pm PageMetadata, token string) (GroupsPage, error)
+
+	// SearchGroupsByOrg returns page of matching groups that belong to the specified org.
+	SearchGroupsByOrg(orgID string, pm PageMetadata, token string) (GroupsPage, error)
 
 	// GetGroup returns users group object by id.
 	GetGroup(id, token string) (Group, error)
@@ -467,6 +567,18 @@ type SDK interface {
 	// GetGroupByProfile retrieves a group that the specified profile is a member of.
 	GetGroupByProfile(profileID, token string) (Group, error)
 
+	// ListProfilesByOrg returns page of profiles that belong to the specified org.
+	ListProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error)
+
+	// SearchProfiles returns page of profiles that match the provided criteria.
+	SearchProfiles(pm PageMetadata, token string) (ProfilesPage, error)
+
+	// SearchProfilesByGroup returns page of matching profiles that belong to the specified group.
+	SearchProfilesByGroup(groupID string, pm PageMetadata, token string) (ProfilesPage, error)
+
+	// SearchProfilesByOrg returns page of matching profiles that belong to the specified org.
+	SearchProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error)
+
 	// CreateGroupMemberships creates memberships to the specified group.
 	CreateGroupMemberships(gms []GroupMembership, groupID, token string) error
 
@@ -493,6 +605,12 @@ type SDK interface {
 
 	// ListOrgs returns page of orgs.
 	ListOrgs(meta PageMetadata, token string) (OrgsPage, error)
+
+	// SearchOrgs returns page of orgs that match the provided criteria.
+	SearchOrgs(pm PageMetadata, token string) (OrgsPage, error)
+
+	// DeleteOrgs removes existing orgs.
+	DeleteOrgs(ids []string, token string) error
 
 	// CreateOrgMemberships creates memberships to the specified org.
 	CreateOrgMemberships(oms []OrgMembership, orgID, token string) error
@@ -578,6 +696,15 @@ type SDK interface {
 	// RetrieveKey retrieves data for the key identified by the provided ID, that is issued by the user identified by the provided key.
 	RetrieveKey(id, token string) (retrieveKeyRes, error)
 
+	// ListAPIKeys returns page of API keys issued by the user identified by the provided key.
+	ListAPIKeys(pm PageMetadata, token string) (KeysPage, error)
+
+	// Logout terminates the session of the provided login key.
+	Logout(token string) error
+
+	// LogoutAll terminates all sessions of the user identified by the provided login key.
+	LogoutAll(token string) error
+
 	// CreateInvite creates and sends a new Invite.
 	CreateInvite(orgID string, om OrgMembership, token string) (Invite, error)
 
@@ -593,6 +720,9 @@ type SDK interface {
 	// ListInvitesByUser retrieves a list of Invites either sent out by, or sent to the user identifed by
 	// the specific userID.
 	ListInvitesByUser(userID string, userType string, pm PageMetadata, token string) (InvitesPage, error)
+
+	// ListInvitesByOrg retrieves a list of Invites sent for the specified org.
+	ListInvitesByOrg(orgID string, pm PageMetadata, token string) (InvitesPage, error)
 
 	// CreateWebhooks creates new webhooks.
 	CreateWebhooks(whs []Webhook, groupID, token string) ([]Webhook, error)
@@ -830,6 +960,18 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.Dir != "" {
 		q.Add("dir", pm.Dir)
+	}
+
+	if pm.State != "" {
+		q.Add("state", pm.State)
+	}
+
+	if pm.Type != "" {
+		q.Add("type", pm.Type)
+	}
+
+	if pm.ContentType != "" {
+		q.Add("content_type", pm.ContentType)
 	}
 
 	if len(pm.Levels) > 0 {
