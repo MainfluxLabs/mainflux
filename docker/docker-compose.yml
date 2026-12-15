@@ -92,7 +92,7 @@ services:
 
   ## AUTH SERVICE
   auth-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-auth-db
     restart: unless-stopped
     environment:
@@ -154,7 +154,7 @@ services:
 
   ## AUDIT SERVICE
   audit-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-audit-db
     restart: unless-stopped
     environment:
@@ -196,7 +196,7 @@ services:
       - mainfluxlabs-base-net
 
   users-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-users-db
     restart: unless-stopped
     environment:
@@ -272,7 +272,7 @@ services:
       - mainfluxlabs-base-net
 
   things-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-things-db
     restart: unless-stopped
     environment:
@@ -361,7 +361,7 @@ services:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
 
   mqtt-adapter-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-mqtt-adapter-db
     restart: unless-stopped
     environment:
@@ -551,7 +551,7 @@ services:
       - mainfluxlabs-base-net
 
   filestore-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-filestore-db
     restart: unless-stopped
     environment:
@@ -675,7 +675,7 @@ services:
 
   ## WEBHOOKS
   webhooks-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-webhooks-db
     restart: unless-stopped
     environment:
@@ -720,7 +720,7 @@ services:
       - mainfluxlabs-base-net
 
   pyscripts-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-pyscripts-db
     restart: unless-stopped
     environment:
@@ -785,7 +785,7 @@ services:
       - ALL
 
   smtp-notifier-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-smtp-notifier-db
     restart: unless-stopped
     environment:
@@ -846,7 +846,7 @@ services:
       - ./templates/smtp/alarm.tmpl:/alarm.tmpl
 
   downlinks-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-downlinks-db
     restart: unless-stopped
     environment:
@@ -891,7 +891,7 @@ services:
       - mainfluxlabs-base-net
 
   shadows-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-shadows-db
     restart: unless-stopped
     environment:
@@ -936,7 +936,7 @@ services:
       - mainfluxlabs-base-net
 
   ota-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-ota-db
     restart: unless-stopped
     environment:
@@ -985,7 +985,7 @@ services:
       - mainfluxlabs-base-net
 
   modbus-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-modbus-db
     restart: unless-stopped
     environment:
@@ -1053,7 +1053,7 @@ services:
       - mainfluxlabs-base-net
 
   alarms-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-alarms-db
     restart: unless-stopped
     environment:
@@ -1097,7 +1097,7 @@ services:
       - mainfluxlabs-base-net
 
   rules-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-rules-db
     restart: unless-stopped
     environment:
@@ -1141,7 +1141,7 @@ services:
       - mainfluxlabs-base-net
 
   certs-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-certs-db
     restart: unless-stopped
     environment:
@@ -1200,7 +1200,7 @@ services:
       - ./ssl/certs/ca.crt:/etc/ssl/certs/ca.crt
       - mainfluxlabs-crl-volume:/etc/ssl/certs/crl
   uiconfigs-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-uiconfigs-db
     restart: unless-stopped
     environment:
