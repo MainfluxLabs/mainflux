@@ -296,7 +296,18 @@ func firstLastSelectedFields(qp queryParams) string {
 
 func buildSenMLFirstLastExpr(col, dir string) string {
 	order := fmt.Sprintf("ORDER BY m.%s %s", col, dir)
-	fields := []string{"name", "unit", "value", "string_value", "bool_value", "data_value", "sum", "update_time"}
+	fields := []string{
+		"name",
+		"unit",
+		"value",
+		"string_value",
+		"bool_value",
+		"data_value",
+		"sum",
+		"update_time",
+		"lat",
+		"lon",
+	}
 
 	lines := []string{fmt.Sprintf("(array_agg(m.%s %s))[1] AS agg_time", col, order)}
 	for _, f := range fields {
@@ -311,7 +322,8 @@ func senmlFirstLastSelected() string {
 		ia.agg_value AS value,
 		ia.agg_string_value AS string_value, ia.agg_bool_value AS bool_value,
 		ia.agg_data_value AS data_value, ia.agg_sum AS sum,
-		ia.agg_update_time AS update_time`
+		ia.agg_update_time AS update_time,
+		ia.agg_lat AS lat, ia.agg_lon AS lon`
 }
 
 func (f sqlAggFunc) selectedFields(qp queryParams) string {

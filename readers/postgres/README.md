@@ -27,7 +27,9 @@ CREATE TABLE senml (
     data_value   TEXT,
     sum          DOUBLE PRECISION,
     time         DOUBLE PRECISION NOT NULL,
-    update_time  DOUBLE PRECISION
+    update_time  DOUBLE PRECISION,
+    lat          DOUBLE PRECISION,
+    lon          DOUBLE PRECISION
 );
 ```
 

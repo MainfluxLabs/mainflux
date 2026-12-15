@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/transformers"
 	"github.com/MainfluxLabs/mainflux/pkg/transformers/senml"
@@ -71,7 +72,8 @@ func TestTransformPayloadTime(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		records, err := senml.TransformPayload(senml.JSON, senmlPayload(t, tc.time), created)
+		payload := senmlPayload(t, tc.time)
+		records, err := senml.TransformPayload(domain.Transformer{}, senml.JSON, payload, created)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s, got %s", tc.desc, tc.err, err))
 		if tc.err != nil {
 			continue
@@ -84,7 +86,7 @@ func TestTransformPayloadTime(t *testing.T) {
 }
 
 func TestTransformPayloadTimeOutOfRange(t *testing.T) {
-	_, err := senml.TransformPayload(senml.JSON, senmlPayload(t, 1e10), 0)
+	_, err := senml.TransformPayload(domain.Transformer{}, senml.JSON, senmlPayload(t, 1e10), 0)
 
 	assert.True(t, errors.Contains(err, errors.ErrMalformedEntity), "out-of-range timestamp should map to a 400")
 	assert.Equal(t, transformers.ErrTimestampOutOfRange.Error(), err.(errors.Error).Msg(), "specific reason should survive to the response body")

@@ -62,6 +62,14 @@ func TestSaveSenML(t *testing.T) {
 		payload, err := json.Marshal(msg)
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+		var location *protomfx.Location
+		if i == 0 {
+			location = &protomfx.Location{
+				Lat: 45.07,
+				Lon: 7.68,
+			}
+		}
+
 		pm := protomfx.Message{
 			ThingId:     thingID.String(),
 			Subtopic:    subtopic,
@@ -70,8 +78,9 @@ func TestSaveSenML(t *testing.T) {
 			Created:     now + int64(i),
 			Records: []*protomfx.Record{
 				{
-					Payload: payload,
-					Time:    now + int64(i),
+					Payload:  payload,
+					Time:     now + int64(i),
+					Location: location,
 				},
 			},
 		}
@@ -79,6 +88,17 @@ func TestSaveSenML(t *testing.T) {
 		err = repo.ConsumeMessage(subject, pm)
 		assert.Nil(t, err, fmt.Sprintf("expected no error got %s\n", err))
 	}
+
+	var locations []struct {
+		Lat float64 `db:"lat"`
+		Lon float64 `db:"lon"`
+	}
+	q := `SELECT lat, lon FROM senml WHERE thing_id = $1 AND lat IS NOT NULL`
+	err = db.Select(&locations, q, thingID.String())
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	require.Len(t, locations, 1, "expected one stored location")
+	assert.Equal(t, 45.07, locations[0].Lat, "expected stored latitude")
+	assert.Equal(t, 7.68, locations[0].Lon, "expected stored longitude")
 }
 
 func TestSaveJSON(t *testing.T) {
