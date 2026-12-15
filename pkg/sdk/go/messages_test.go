@@ -25,6 +25,11 @@ var (
 	atoken       = "auth_token"
 	invalidValue = "invalid"
 	msg          = `[{"n":"current","t":-1,"v":1.6}]`
+	area         = domain.Area{
+		{Lat: 45, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46.5, Lon: 8},
+	}
 )
 
 func newMessageService(tc domain.ThingsClient) adapter.Service {
@@ -121,4 +126,66 @@ func TestValidateContentType(t *testing.T) {
 		err := mainfluxSDK.ValidateContentType(tc.cType)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
 	}
+}
+
+func TestListMessagesByArea(t *testing.T) {
+	var sentArea []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sentArea = r.URL.Query()["area"]
+		fmt.Fprint(w, "{}")
+	}))
+	defer ts.Close()
+
+	mainfluxSDK := sdk.NewSDK(sdk.Config{
+		ReaderURL:      ts.URL,
+		MsgContentType: contentType,
+	})
+
+	cases := map[string]func() error{
+		"list json messages with area": func() error {
+			_, err := mainfluxSDK.ListJSONMessages(sdk.JSONPageMetadata{Area: area}, atoken, things.ThingKey{})
+			return err
+		},
+		"list senml messages with area": func() error {
+			_, err := mainfluxSDK.ListSenMLMessages(sdk.SenMLPageMetadata{Area: area}, atoken, things.ThingKey{})
+			return err
+		},
+	}
+
+	expectedArea := []string{"45,7", "46,7", "46.5,8"}
+	for desc, list := range cases {
+		sentArea = nil
+		err := list()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", desc, err))
+		assert.Equal(t, expectedArea, sentArea, fmt.Sprintf("%s: expected %v got %v", desc, expectedArea, sentArea))
+	}
+}
+
+func TestDeleteMessagesByArea(t *testing.T) {
+	requests := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer ts.Close()
+
+	mainfluxSDK := sdk.NewSDK(sdk.Config{
+		ReaderURL:      ts.URL,
+		MsgContentType: contentType,
+	})
+
+	jsonPageMeta := sdk.JSONPageMetadata{Area: area}
+	senmlPageMeta := sdk.SenMLPageMetadata{Area: area}
+
+	cases := map[string]error{
+		"delete json messages with area":      mainfluxSDK.DeleteJSONMessages(thingID, atoken, jsonPageMeta),
+		"delete senml messages with area":     mainfluxSDK.DeleteSenMLMessages(thingID, atoken, senmlPageMeta),
+		"delete all json messages with area":  mainfluxSDK.DeleteAllJSONMessages(atoken, jsonPageMeta),
+		"delete all senml messages with area": mainfluxSDK.DeleteAllSenMLMessages(atoken, senmlPageMeta),
+	}
+
+	for desc, err := range cases {
+		assert.Equal(t, sdk.ErrAreaNotSupported, err, fmt.Sprintf("%s: expected error %s, got %s", desc, sdk.ErrAreaNotSupported, err))
+	}
+	assert.Zero(t, requests, "delete messages with area: expected no requests")
 }

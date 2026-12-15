@@ -471,6 +471,62 @@ func TestListSenMLMessages(t *testing.T) {
 				},
 			},
 		},
+		"read messages in area": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationArea,
+				},
+			},
+			page: readers.SenMLMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(valueMsgs)),
+					Messages: fromSenml(valueMsgs),
+				},
+			},
+		},
+		"read messages on area edge": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationEdgeArea,
+				},
+			},
+			page: readers.SenMLMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(valueMsgs)),
+					Messages: fromSenml(valueMsgs),
+				},
+			},
+		},
+		"read messages in area without messages": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  emptyArea,
+				},
+			},
+			page: readers.SenMLMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    0,
+					Messages: []readers.Message{},
+				},
+			},
+		},
+		"read messages in area with positions only inside its bounding box": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationTriangleArea,
+				},
+			},
+			page: readers.SenMLMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    0,
+					Messages: []readers.Message{},
+				},
+			},
+		},
 	}
 
 	for desc, tc := range cases {

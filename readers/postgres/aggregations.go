@@ -77,20 +77,7 @@ func (as *aggregationService) readAggregatedJSONMessages(ctx context.Context, rp
 
 func (as *aggregationService) readAggregatedSenMLMessages(ctx context.Context, rpm readers.SenMLPageMetadata) ([]readers.Message, uint64, error) {
 	input := aggInput{
-		params: map[string]any{
-			"limit":        rpm.Limit,
-			"offset":       rpm.Offset,
-			"subtopic":     rpm.Subtopic,
-			"thing_id":     rpm.ThingID,
-			"name":         rpm.Name,
-			"protocol":     rpm.Protocol,
-			"value":        rpm.Value,
-			"bool_value":   rpm.BoolValue,
-			"string_value": rpm.StringValue,
-			"data_value":   rpm.DataValue,
-			"from":         rpm.From,
-			"to":           rpm.To,
-		},
+		params: mfreaders.SenMLQueryParams(rpm),
 		qp: queryParams{
 			table:       mfreaders.SenMLTable,
 			timeColumn:  mfreaders.SenMLOrder,

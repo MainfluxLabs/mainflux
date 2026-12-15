@@ -11,12 +11,29 @@ import (
 	"time"
 
 	twriter "github.com/MainfluxLabs/mainflux/consumers/writers/timescale"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/readers"
 	treader "github.com/MainfluxLabs/mainflux/readers/timescale"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+)
+
+// Stored positions are at 45.07, 7.68.
+var (
+	locationArea = domain.Area{
+		{Lat: 45, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46, Lon: 8},
+		{Lat: 45, Lon: 8},
+	}
+	// locationTriangleArea has the locationArea bounding box but excludes the stored positions.
+	locationTriangleArea = domain.Area{
+		{Lat: 45, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46, Lon: 8},
+	}
 )
 
 func TestListAllMessagesJSON(t *testing.T) {
@@ -87,6 +104,10 @@ func TestListAllMessagesJSON(t *testing.T) {
 		}
 		if i%2 == 0 {
 			msg.Protocol = httpProt
+			msg.Records[0].Location = &protomfx.Location{
+				Lat: 45.07,
+				Lon: 7.68,
+			}
 		}
 
 		messages = append(messages, msg)
@@ -134,6 +155,34 @@ func TestListAllMessagesJSON(t *testing.T) {
 				MessagesPage: readers.MessagesPage{
 					Total:    uint64(len(httpMsgs)),
 					Messages: fromJSON(httpMsgs),
+				},
+			},
+		},
+		"read json messages in area": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationArea,
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(httpMsgs)),
+					Messages: fromJSON(httpMsgs),
+				},
+			},
+		},
+		"read json messages in area with positions only inside its bounding box": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationTriangleArea,
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    0,
+					Messages: nil,
 				},
 			},
 		},
@@ -453,11 +502,18 @@ func toMap(msg protomfx.Message) (map[string]any, error) {
 		return nil, err
 	}
 
-	return map[string]any{
+	m := map[string]any{
 		"created":  msg.Created,
 		"subtopic": msg.Subtopic,
 		"thing_id": msg.ThingId,
 		"protocol": msg.Protocol,
 		"payload":  payload,
-	}, nil
+	}
+
+	if location := msg.Records[0].Location; location != nil {
+		m["lat"] = location.Lat
+		m["lon"] = location.Lon
+	}
+
+	return m, nil
 }

@@ -32,6 +32,7 @@ paths:
         - $ref: "#/components/parameters/AggType"
         - $ref: "#/components/parameters/AggField"
         - $ref: "#/components/parameters/NoTotal"
+        - $ref: "#/components/parameters/Area"
       responses:
         '200':
           $ref: "#/components/responses/JSONMessagesPageRes"
@@ -193,6 +194,7 @@ paths:
         - $ref: "#/components/parameters/AggType"
         - $ref: "#/components/parameters/AggField"
         - $ref: "#/components/parameters/NoTotal"
+        - $ref: "#/components/parameters/Area"
       responses:
         '200':
           $ref: "#/components/responses/SenMLMessagesPageRes"
@@ -336,6 +338,7 @@ paths:
         - $ref: "#/components/parameters/AggType"
         - $ref: "#/components/parameters/AggField"
         - $ref: "#/components/parameters/NoTotal"
+        - $ref: "#/components/parameters/Area"
       responses:
         '200':
           description: Export file created successfully.
@@ -377,6 +380,7 @@ paths:
         - $ref: "#/components/parameters/AggType"
         - $ref: "#/components/parameters/AggField"
         - $ref: "#/components/parameters/NoTotal"
+        - $ref: "#/components/parameters/Area"
       responses:
         '200':
           description: Export file created successfully.
@@ -488,6 +492,22 @@ paths:
 
 components:
   schemas:
+    Point:
+      type: object
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          example: 45.25
+        lon:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          example: 19.82
+      required: [lat, lon]
     SenMLMessage:
       type: object
       properties:
@@ -678,6 +698,17 @@ components:
           description: |
             Skip computing the total count of matching messages. The result
             item's `total` field will be omitted.
+        area:
+          type: array
+          minItems: 3
+          maxItems: 100
+          description: |
+            Polygon points in order; the last point connects to the first. Edges must not
+            cross or touch. Only messages positioned inside the polygon or on its edge are
+            returned. A polygon crossing the 180th meridian is not rejected, but covers the
+            opposite side of the world.
+          items:
+            $ref: "#/components/schemas/Point"
 
     SenMLSearchRequest:
       type: object
@@ -740,6 +771,17 @@ components:
           description: |
             Skip computing the total count of matching messages. The result
             item's `total` field will be omitted.
+        area:
+          type: array
+          minItems: 3
+          maxItems: 100
+          description: |
+            Polygon points in order; the last point connects to the first. Edges must not
+            cross or touch. Only messages positioned inside the polygon or on its edge are
+            returned. A polygon crossing the 180th meridian is not rejected, but covers the
+            opposite side of the world.
+          items:
+            $ref: "#/components/schemas/Point"
 
     JSONSearchResultItem:
       type: object
@@ -938,6 +980,24 @@ components:
         type: boolean
         default: false
       required: false
+    Area:
+      name: area
+      description: |
+        Polygon point as `lat,lon`, repeated once per point in order; the last point
+        connects to the first. Edges must not cross or touch. Only messages positioned
+        inside the polygon or on its edge are returned. A polygon crossing the 180th
+        meridian is not rejected, but covers the opposite side of the world.
+      in: query
+      schema:
+        type: array
+        minItems: 3
+        maxItems: 100
+        items:
+          type: string
+      style: form
+      explode: true
+      required: false
+      example: ["45.25,19.82", "45.27,19.82", "45.27,19.85"]
 
   responses:
     JSONMessagesPageRes:

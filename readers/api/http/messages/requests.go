@@ -45,6 +45,10 @@ func (req listSenMLMessagesReq) validate() error {
 		return err
 	}
 
+	if err := mfreaders.ValidateArea(req.pageMeta.Area); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -69,6 +73,10 @@ func (req listJSONMessagesReq) validate() error {
 	}
 
 	if err := validateAggregation(req.pageMeta.AggType, req.pageMeta.AggInterval, req.pageMeta.AggValue); err != nil {
+		return err
+	}
+
+	if err := mfreaders.ValidateArea(req.pageMeta.Area); err != nil {
 		return err
 	}
 
@@ -99,6 +107,10 @@ func (req exportSenMLMessagesReq) validate() error {
 		return err
 	}
 
+	if err := mfreaders.ValidateArea(req.pageMeta.Area); err != nil {
+		return err
+	}
+
 	if err := validateDir(req.pageMeta.Dir); err != nil {
 		return err
 	}
@@ -123,6 +135,10 @@ func (req exportJSONMessagesReq) validate() error {
 	}
 
 	if err := validateAggregation(req.pageMeta.AggType, req.pageMeta.AggInterval, req.pageMeta.AggValue); err != nil {
+		return err
+	}
+
+	if err := mfreaders.ValidateArea(req.pageMeta.Area); err != nil {
 		return err
 	}
 
@@ -259,6 +275,10 @@ func validateSearchParams(pm readers.MessagesPageMetadata) error {
 	}
 
 	if err := validateDir(pm.Dir); err != nil {
+		return err
+	}
+
+	if err := mfreaders.ValidateArea(pm.Area); err != nil {
 		return err
 	}
 

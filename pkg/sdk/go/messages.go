@@ -118,6 +118,10 @@ func (sdk mfSDK) ListSenMLMessages(pm SenMLPageMetadata, token string, key thing
 }
 
 func (sdk mfSDK) DeleteJSONMessages(thingID, token string, pm JSONPageMetadata) error {
+	if len(pm.Area) > 0 {
+		return ErrAreaNotSupported
+	}
+
 	u := fmt.Sprintf("%s/json/%s?%s", sdk.readerURL, thingID, pm.query())
 
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
@@ -138,6 +142,10 @@ func (sdk mfSDK) DeleteJSONMessages(thingID, token string, pm JSONPageMetadata) 
 }
 
 func (sdk mfSDK) DeleteSenMLMessages(thingID, token string, pm SenMLPageMetadata) error {
+	if len(pm.Area) > 0 {
+		return ErrAreaNotSupported
+	}
+
 	u := fmt.Sprintf("%s/senml/%s?%s", sdk.readerURL, thingID, pm.query())
 
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
@@ -158,6 +166,10 @@ func (sdk mfSDK) DeleteSenMLMessages(thingID, token string, pm SenMLPageMetadata
 }
 
 func (sdk mfSDK) DeleteAllJSONMessages(token string, pm JSONPageMetadata) error {
+	if len(pm.Area) > 0 {
+		return ErrAreaNotSupported
+	}
+
 	u := fmt.Sprintf("%s/json?%s", sdk.readerURL, pm.query())
 
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
@@ -178,6 +190,10 @@ func (sdk mfSDK) DeleteAllJSONMessages(token string, pm JSONPageMetadata) error 
 }
 
 func (sdk mfSDK) DeleteAllSenMLMessages(token string, pm SenMLPageMetadata) error {
+	if len(pm.Area) > 0 {
+		return ErrAreaNotSupported
+	}
+
 	u := fmt.Sprintf("%s/senml?%s", sdk.readerURL, pm.query())
 
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
@@ -401,6 +417,10 @@ func (pm JSONPageMetadata) query() string {
 		q.Add("dir", pm.Dir)
 	}
 
+	for _, point := range pm.Area {
+		q.Add("area", point.String())
+	}
+
 	return q.Encode()
 }
 
@@ -470,6 +490,10 @@ func (pm SenMLPageMetadata) query() string {
 
 	if pm.Dir != "" {
 		q.Add("dir", pm.Dir)
+	}
+
+	for _, point := range pm.Area {
+		q.Add("area", point.String())
 	}
 
 	return q.Encode()

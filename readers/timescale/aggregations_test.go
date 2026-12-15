@@ -6,6 +6,7 @@ package timescale
 import (
 	"testing"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/readers"
 	"github.com/stretchr/testify/assert"
@@ -345,6 +346,12 @@ func TestJsonHaving(t *testing.T) {
 }
 
 func TestBaseConditions(t *testing.T) {
+	area := domain.Area{
+		{Lat: 45, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46, Lon: 8},
+	}
+
 	cases := []struct {
 		desc       string
 		subtopic   string
@@ -352,6 +359,7 @@ func TestBaseConditions(t *testing.T) {
 		protocol   string
 		from       int64
 		to         int64
+		area       domain.Area
 		timeColumn string
 		res        []string
 	}{
@@ -386,6 +394,16 @@ func TestBaseConditions(t *testing.T) {
 				"created >= :from",
 			},
 		},
+		{
+			desc:       "area",
+			area:       area,
+			timeColumn: "created",
+			res: []string{
+				"lat BETWEEN :min_lat AND :max_lat",
+				"lon BETWEEN :min_lon AND :max_lon",
+				"CAST(:area AS polygon) @> point(lon * 1000, lat * 1000)",
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -396,6 +414,7 @@ func TestBaseConditions(t *testing.T) {
 				Protocol: tc.protocol,
 				From:     tc.from,
 				To:       tc.to,
+				Area:     tc.area,
 			}, tc.timeColumn)
 			assert.Equal(t, tc.res, result)
 		})

@@ -306,6 +306,12 @@ func main() {
 		"Aggregation fields (comma-separated)",
 	)
 
+	rootCmd.PersistentFlags().Var(
+		&cli.Area,
+		"area",
+		"Area point as lat,lon, repeated for each point",
+	)
+
 	rootCmd.PersistentFlags().StringVar(
 		&cli.SenMLName,
 		"senml-name",

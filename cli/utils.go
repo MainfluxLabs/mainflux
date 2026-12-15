@@ -71,7 +71,37 @@ var (
 	ConvertFormat string = "json"
 	// TimeFormat export time format
 	TimeFormat string = ""
+	// Area area filter points written as lat,lon pairs
+	Area AreaFlag
 )
+
+// AreaFlag is a repeatable area point flag written as a lat,lon pair.
+type AreaFlag struct {
+	Value domain.Area
+}
+
+func (f *AreaFlag) Set(s string) error {
+	point, err := domain.ParsePoint(s)
+	if err != nil {
+		return err
+	}
+
+	f.Value = append(f.Value, point)
+	return nil
+}
+
+func (f *AreaFlag) String() string {
+	points := make([]string, 0, len(f.Value))
+	for _, point := range f.Value {
+		points = append(points, point.String())
+	}
+
+	return strings.Join(points, " ")
+}
+
+func (f *AreaFlag) Type() string {
+	return "lat,lon"
+}
 
 func logJSON(iList ...any) {
 	for _, i := range iList {
@@ -152,6 +182,7 @@ func buildJSONPageMetadata() mfxsdk.JSONPageMetadata {
 		AggType:     AggType,
 		AggFields:   aggFields,
 		Dir:         Dir,
+		Area:        Area.Value,
 	}
 }
 
@@ -180,5 +211,6 @@ func buildSenMLPageMetadata() mfxsdk.SenMLPageMetadata {
 		AggType:     AggType,
 		AggFields:   aggFields,
 		Dir:         Dir,
+		Area:        Area.Value,
 	}
 }

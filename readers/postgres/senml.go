@@ -162,14 +162,7 @@ func (sr *senmlRepository) fmtCondition(rpm readers.SenMLPageMetadata) string {
 }
 
 func (sr *senmlRepository) buildQueryParams(rpm readers.SenMLPageMetadata) map[string]any {
-	params := mfreaders.BaseQueryParams(rpm.MessagesPageMetadata)
-	params["name"] = rpm.Name
-	params["value"] = rpm.Value
-	params["bool_value"] = rpm.BoolValue
-	params["string_value"] = rpm.StringValue
-	params["data_value"] = rpm.DataValue
-
-	return params
+	return mfreaders.SenMLQueryParams(rpm)
 }
 
 func (sr *senmlRepository) Restore(ctx context.Context, messages ...readers.Message) error {

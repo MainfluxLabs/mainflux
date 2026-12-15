@@ -11,6 +11,7 @@ import (
 	"time"
 
 	pwriter "github.com/MainfluxLabs/mainflux/consumers/writers/postgres"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/readers"
@@ -22,6 +23,40 @@ import (
 const (
 	fromIndex = 20
 	toIndex   = 50
+)
+
+// Stored positions are at 45.07, 7.68.
+var (
+	locationArea = domain.Area{
+		{Lat: 45, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46, Lon: 8},
+		{Lat: 45, Lon: 8},
+	}
+	locationEdgeArea = domain.Area{
+		{Lat: 45.07, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46, Lon: 8},
+		{Lat: 45.07, Lon: 8},
+	}
+	// locationTriangleArea has the locationArea bounding box but excludes the stored positions.
+	locationTriangleArea = domain.Area{
+		{Lat: 45, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46, Lon: 8},
+	}
+	// smallTriangleArea is about 50 m wide. It excludes the stored positions, its bounding box holds them.
+	smallTriangleArea = domain.Area{
+		{Lat: 45.0699, Lon: 7.6796},
+		{Lat: 45.0704, Lon: 7.6796},
+		{Lat: 45.0704, Lon: 7.6801},
+	}
+	emptyArea = domain.Area{
+		{Lat: 0, Lon: 0},
+		{Lat: 1, Lon: 0},
+		{Lat: 1, Lon: 1},
+		{Lat: 0, Lon: 1},
+	}
 )
 
 func TestListJSONMessages(t *testing.T) {
@@ -146,6 +181,76 @@ func TestListJSONMessages(t *testing.T) {
 				},
 			},
 		},
+		"read messages in area": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationArea,
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(httpMsgs)),
+					Messages: fromJSON(httpMsgs),
+				},
+			},
+		},
+		"read messages on area edge": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationEdgeArea,
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(httpMsgs)),
+					Messages: fromJSON(httpMsgs),
+				},
+			},
+		},
+		"read messages in area without messages": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  emptyArea,
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    0,
+					Messages: nil,
+				},
+			},
+		},
+		"read messages in area with positions only inside its bounding box": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationTriangleArea,
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    0,
+					Messages: nil,
+				},
+			},
+		},
+		"read messages in small area with positions only inside its bounding box": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  smallTriangleArea,
+				},
+			},
+			page: readers.JSONMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    0,
+					Messages: nil,
+				},
+			},
+		},
 	}
 
 	for desc, tc := range cases {
@@ -186,8 +291,8 @@ func TestJSONAggregation(t *testing.T) {
 					Payload: payload,
 					Time:    now + int64(i),
 					Location: &protomfx.Location{
-						Lat: float64(i),
-						Lon: float64(i),
+						Lat: 45 + float64(i)/10,
+						Lon: 7 + float64(i)/10,
 					},
 				},
 			},
@@ -256,17 +361,36 @@ func TestJSONAggregation(t *testing.T) {
 		assert.GreaterOrEqual(t, result.Total, uint64(1), fmt.Sprintf("%s: expected total >= 1", desc))
 	}
 
+	outsideAreaPageMeta := readers.JSONPageMetadata{
+		MessagesPageMetadata: readers.MessagesPageMetadata{
+			Limit:       noLimit,
+			ThingID:     thingID,
+			AggType:     countAgg,
+			AggInterval: "hour",
+			AggValue:    1,
+			AggFields:   []string{"temperature"},
+			Area:        emptyArea,
+		},
+	}
+	result, err := reader.Retrieve(context.Background(), outsideAreaPageMeta)
+	assert.Nil(t, err, fmt.Sprintf("count aggregation outside area: expected no error got %s", err))
+	assert.Empty(t, result.Messages, "count aggregation outside area: expected no messages")
+	assert.Equal(t, uint64(0), result.Total, "count aggregation outside area: expected total 0")
+
 	positionCases := map[string]struct {
-		aggType  string
-		position float64
+		aggType string
+		lat     float64
+		lon     float64
 	}{
 		"first aggregation returns the position of the first message": {
-			aggType:  firstAgg,
-			position: 0,
+			aggType: firstAgg,
+			lat:     45,
+			lon:     7,
 		},
 		"last aggregation returns the position of the last message": {
-			aggType:  lastAgg,
-			position: 9,
+			aggType: lastAgg,
+			lat:     45 + float64(9)/10,
+			lon:     7 + float64(9)/10,
 		},
 	}
 
@@ -285,10 +409,10 @@ func TestJSONAggregation(t *testing.T) {
 		require.Len(t, result.Messages, 1, fmt.Sprintf("%s: expected one bucket", desc))
 
 		msg := result.Messages[0].(map[string]any)
-		latMsg := fmt.Sprintf("%s: expected lat %v got %v", desc, tc.position, msg["lat"])
-		assert.Equal(t, tc.position, msg["lat"], latMsg)
-		lonMsg := fmt.Sprintf("%s: expected lon %v got %v", desc, tc.position, msg["lon"])
-		assert.Equal(t, tc.position, msg["lon"], lonMsg)
+		latMsg := fmt.Sprintf("%s: expected lat %v got %v", desc, tc.lat, msg["lat"])
+		assert.Equal(t, tc.lat, msg["lat"], latMsg)
+		lonMsg := fmt.Sprintf("%s: expected lon %v got %v", desc, tc.lon, msg["lon"])
+		assert.Equal(t, tc.lon, msg["lon"], lonMsg)
 	}
 }
 
