@@ -50,6 +50,8 @@ const (
 	defFromAddr          = ""
 	defJaegerURL         = ""
 	defBrokerURL         = "nats://localhost:4222"
+	defJetStreamMaxAge   = "168h"
+	defJetStreamMaxBytes = "8589934592"
 	defDBHost            = "localhost"
 	defDBPort            = "5432"
 	defDBUser            = "mainflux"
@@ -88,6 +90,8 @@ const (
 	envFromAddr          = "MF_SMTP_NOTIFIER_FROM_ADDR"
 	envJaegerURL         = "MF_JAEGER_URL"
 	envBrokerURL         = "MF_BROKER_URL"
+	envJetStreamMaxAge   = "MF_JETSTREAM_MAX_AGE"
+	envJetStreamMaxBytes = "MF_JETSTREAM_MAX_BYTES"
 	envDBHost            = "MF_SMTP_NOTIFIER_DB_HOST"
 	envDBPort            = "MF_SMTP_NOTIFIER_DB_PORT"
 	envDBUser            = "MF_SMTP_NOTIFIER_DB_USER"
@@ -125,6 +129,7 @@ const (
 
 type config struct {
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
@@ -151,7 +156,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
+	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -308,9 +313,20 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		emailConf:         emailConf,
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,

@@ -76,6 +76,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_CONVERTERS_PORT`          | Converters service HTTP port                                               | 8180                  |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                       |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |
+| `MF_JETSTREAM_MAX_AGE`        | Max age of JetStream stream messages, same in every service                | 168h                  |
+| `MF_JETSTREAM_MAX_BYTES`      | Max size of the JetStream stream in bytes, same in every service           | 8589934592            |
 | `MF_CONVERTERS_CLIENT_TLS`    | Flag that indicates if TLS should be turned on                             | false                 |
 | `MF_CONVERTERS_CA_CERTS`      | Path to trusted CAs in PEM format                                          |                       |
 | `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183        |
@@ -103,6 +105,8 @@ make install
 MF_CONVERTERS_LOG_LEVEL=[Converters log level] \
 MF_CONVERTERS_PORT=[Converters service HTTP port] \
 MF_BROKER_URL=[Message broker instance URL] \
+MF_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 $GOBIN/mainfluxlabs-converters

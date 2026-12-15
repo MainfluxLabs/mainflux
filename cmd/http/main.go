@@ -38,6 +38,8 @@ const (
 	defPort              = "8180"
 	defJaegerURL         = ""
 	defBrokerURL         = "nats://localhost:4222"
+	defJetStreamMaxAge   = "168h"
+	defJetStreamMaxBytes = "8589934592"
 	defThingsGRPCURL     = "localhost:8183"
 	defThingsGRPCTimeout = "1s"
 
@@ -47,6 +49,8 @@ const (
 	envPort              = "MF_HTTP_ADAPTER_PORT"
 	envJaegerURL         = "MF_JAEGER_URL"
 	envBrokerURL         = "MF_BROKER_URL"
+	envJetStreamMaxAge   = "MF_JETSTREAM_MAX_AGE"
+	envJetStreamMaxBytes = "MF_JETSTREAM_MAX_BYTES"
 	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
 	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
 )
@@ -56,6 +60,7 @@ type config struct {
 	thingsConfig      clients.Config
 	logLevel          string
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	jaegerURL         string
 	thingsGRPCTimeout time.Duration
 }
@@ -79,7 +84,7 @@ func main() {
 	thingsTracer, thingsCloser := jaeger.Init("http_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()
 
-	pub, err := nats.NewPublisher(cfg.brokerURL)
+	pub, err := nats.NewPublisher(cfg.brokerURL, cfg.jetStreamConfig)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -147,10 +152,21 @@ func loadConfig() config {
 		ClientName: clients.Things,
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		httpConfig:        httpConfig,
 		thingsConfig:      thingsConfig,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,

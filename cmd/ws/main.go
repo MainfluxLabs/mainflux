@@ -34,6 +34,8 @@ const (
 
 	defPort              = "8190"
 	defBrokerURL         = "nats://localhost:4222"
+	defJetStreamMaxAge   = "168h"
+	defJetStreamMaxBytes = "8589934592"
 	defLogLevel          = "error"
 	defClientTLS         = "false"
 	defCACerts           = ""
@@ -43,6 +45,8 @@ const (
 
 	envPort              = "MF_WS_ADAPTER_PORT"
 	envBrokerURL         = "MF_BROKER_URL"
+	envJetStreamMaxAge   = "MF_JETSTREAM_MAX_AGE"
+	envJetStreamMaxBytes = "MF_JETSTREAM_MAX_BYTES"
 	envLogLevel          = "MF_WS_ADAPTER_LOG_LEVEL"
 	envClientTLS         = "MF_WS_ADAPTER_CLIENT_TLS"
 	envCACerts           = "MF_WS_ADAPTER_CA_CERTS"
@@ -55,6 +59,7 @@ type config struct {
 	thingsConfig      clients.Config
 	port              string
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	logLevel          string
 	jaegerURL         string
 	thingsGRPCTimeout time.Duration
@@ -79,7 +84,7 @@ func main() {
 
 	tc := thingsapi.NewClient(tConn, thingsTracer, cfg.thingsGRPCTimeout)
 
-	nps, err := nats.NewPubSub(cfg.brokerURL, "", logger)
+	nps, err := nats.NewPubSub(cfg.brokerURL, "", cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -124,9 +129,20 @@ func loadConfig() config {
 		ClientName: clients.Things,
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		thingsConfig:      thingsConfig,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		port:              mainflux.Env(envPort, defPort),
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),

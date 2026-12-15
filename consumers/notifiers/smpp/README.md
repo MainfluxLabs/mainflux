@@ -13,6 +13,8 @@ default values.
 | `MF_SMPP_NOTIFIER_LOG_LEVEL`        | Log level for SMPP Notifier (debug, info, warn, error)                     | error                    |
 | `MF_JAEGER_URL`                     | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_BROKER_URL`                     | Message broker URL                                                         | nats://localhost:4222    |
+| `MF_JETSTREAM_MAX_AGE`              | Max age of JetStream stream messages, same in every service                | 168h                     |
+| `MF_JETSTREAM_MAX_BYTES`            | Max size of the JetStream stream in bytes, same in every service           | 8589934592               |
 | `MF_SMPP_ADDRESS`                   | SMPP address [host:port]                                                   |                          |
 | `MF_SMPP_USERNAME`                  | SMPP Username                                                              |                          |
 | `MF_SMPP_PASSWORD`                  | SMPP Password                                                              |                          |

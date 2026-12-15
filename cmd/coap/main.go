@@ -44,6 +44,8 @@ const (
 	defDTLSPort          = "5684"
 	defDTLSIdleTimeout   = "5m"
 	defBrokerURL         = "nats://localhost:4222"
+	defJetStreamMaxAge   = "168h"
+	defJetStreamMaxBytes = "8589934592"
 	defLogLevel          = "error"
 	defClientTLS         = "false"
 	defCACerts           = ""
@@ -56,6 +58,8 @@ const (
 	envDTLSPort          = "MF_COAP_ADAPTER_DTLS_PORT"
 	envDTLSIdleTimeout   = "MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT"
 	envBrokerURL         = "MF_BROKER_URL"
+	envJetStreamMaxAge   = "MF_JETSTREAM_MAX_AGE"
+	envJetStreamMaxBytes = "MF_JETSTREAM_MAX_BYTES"
 	envLogLevel          = "MF_COAP_ADAPTER_LOG_LEVEL"
 	envClientTLS         = "MF_COAP_ADAPTER_CLIENT_TLS"
 	envCACerts           = "MF_COAP_ADAPTER_CA_CERTS"
@@ -71,6 +75,7 @@ type config struct {
 	dtlsIdleTimeout   time.Duration
 	thingsConfig      clients.Config
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	logLevel          string
 	jaegerURL         string
 	thingsGRPCTimeout time.Duration
@@ -94,7 +99,7 @@ func main() {
 
 	tc := thingsapi.NewClient(tConn, thingsTracer, cfg.thingsGRPCTimeout)
 
-	nps, err := nats.NewPubSub(cfg.brokerURL, "", logger)
+	nps, err := nats.NewPubSub(cfg.brokerURL, "", cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -174,6 +179,16 @@ func loadConfig() config {
 		ClientName: clients.Things,
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		coapConfig:        coapConfig,
 		plainEnabled:      plainEnabled,
@@ -181,6 +196,7 @@ func loadConfig() config {
 		dtlsIdleTimeout:   dtlsIdleTimeout,
 		thingsConfig:      thingsConfig,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,

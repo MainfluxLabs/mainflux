@@ -59,6 +59,8 @@ default values.
 |---------------------------------|----------------------------------------------------------------------------|--------------------------|
 | `MF_DOWNLINKS_LOG_LEVEL`        | Log level for the Downlinks service (debug, info, warn, error)             | error                    |
 | `MF_BROKER_URL`                 | Message broker instance URL                                                | nats://localhost:4222    |
+| `MF_JETSTREAM_MAX_AGE`          | Max age of JetStream stream messages, same in every service                | 168h                     |
+| `MF_JETSTREAM_MAX_BYTES`        | Max size of the JetStream stream in bytes, same in every service           | 8589934592               |
 | `MF_DOWNLINKS_HTTP_PORT`        | Downlinks service HTTP port                                                | 9025                     |
 | `MF_JAEGER_URL`                 | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_DOWNLINKS_DB_HOST`          | Database host address                                                      | localhost                |
@@ -103,6 +105,8 @@ make install
 # Set the environment variables and run the service
 MF_DOWNLINKS_LOG_LEVEL=[Downlinks log level] \
 MF_BROKER_URL=[Message broker instance URL] \
+MF_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_DOWNLINKS_HTTP_PORT=[Downlinks service HTTP port] \
 MF_DOWNLINKS_DB_HOST=[Database host address] \
 MF_DOWNLINKS_DB_PORT=[Database host port] \

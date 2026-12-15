@@ -73,6 +73,8 @@ const (
 	defESStreamMaxLen    = "100000"
 	defESBufferSize      = "10000"
 	defBrokerURL         = "nats://localhost:4222"
+	defJetStreamMaxAge   = "168h"
+	defJetStreamMaxBytes = "8589934592"
 
 	envLogLevel          = "MF_DOWNLINKS_LOG_LEVEL"
 	envDBHost            = "MF_DOWNLINKS_DB_HOST"
@@ -98,6 +100,8 @@ const (
 	envESStreamMaxLen    = "MF_DOWNLINKS_ES_STREAM_MAXLEN"
 	envESBufferSize      = "MF_DOWNLINKS_ES_BUFFER_SIZE"
 	envBrokerURL         = "MF_BROKER_URL"
+	envJetStreamMaxAge   = "MF_JETSTREAM_MAX_AGE"
+	envJetStreamMaxBytes = "MF_JETSTREAM_MAX_BYTES"
 )
 
 type config struct {
@@ -113,6 +117,7 @@ type config struct {
 	esStreamMaxLen    int64
 	esBufferSize      int
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 }
 
 func main() {
@@ -150,7 +155,7 @@ func main() {
 	db := connectToDB(cfg.dbConfig, logger)
 	defer db.Close()
 
-	pub, err := nats.NewPublisher(cfg.brokerURL)
+	pub, err := nats.NewPublisher(cfg.brokerURL, cfg.jetStreamConfig)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -265,6 +270,16 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
@@ -272,6 +287,7 @@ func loadConfig() config {
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,

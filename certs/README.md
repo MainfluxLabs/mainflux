@@ -47,6 +47,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_THINGS_GRPC_TIMEOUT`    | Things service gRPC request timeout                                        | 1s                         |
 | `MF_SDK_CERTS_URL`          | Base URL of the Certs service, used by the SDK client                      | http://localhost           |
 | `MF_BROKER_URL`             | Message broker URL, used to send renewed certificates to things            | nats://localhost:4222      |
+| `MF_JETSTREAM_MAX_AGE`      | Max age of JetStream stream messages, same in every service                | 168h                       |
+| `MF_JETSTREAM_MAX_BYTES`    | Max size of the JetStream stream in bytes, same in every service           | 8589934592                 |
 | `MF_CERTS_CHECK_TIME`       | Daily UTC time of the expiring certificates renewal                        | 02:00                      |
 | `MF_CERTS_CRL_PATH`         | Path of the generated certificate revocation list (CRL)                    | /etc/ssl/certs/crl/crl.pem |
 | `MF_CERTS_ES_URL`           | Event store (Redis) URL                                                    | redis://localhost:6379/0   |
