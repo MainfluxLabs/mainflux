@@ -35,7 +35,8 @@ envsubst '
     ${MF_AUDIT_HTTP_PORT}
     ${MF_SHADOWS_HTTP_PORT}
     ${MF_OTA_HTTP_PORT}
-    ${MF_PYSCRIPTS_HTTP_PORT}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
+    ${MF_PYSCRIPTS_HTTP_PORT}
+    ${MF_WEBRTC_HTTP_PORT}' < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
 
 
 
