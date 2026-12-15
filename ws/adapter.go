@@ -84,7 +84,6 @@ func (svc *adapterService) Subscribe(ctx context.Context, key domain.ThingKey, s
 		return err
 	}
 
-	c.id = thingID
 	return svc.pubsub.Subscribe(thingID, nats.GetMessagesSubject(thingID, subtopic), c)
 }
 

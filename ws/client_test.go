@@ -4,17 +4,13 @@
 package ws_test
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
-	pkgmock "github.com/MainfluxLabs/mainflux/pkg/mocks"
-	"github.com/MainfluxLabs/mainflux/things"
 	"github.com/MainfluxLabs/mainflux/ws"
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
@@ -68,29 +64,15 @@ func TestHandle(t *testing.T) {
 
 	c = ws.NewClient(wsConn)
 
-	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
-	svc, _ := newService(tc)
-	key := things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey}
-	err = svc.Subscribe(context.Background(), key, subtopic, c)
-	assert.Nil(t, err, fmt.Sprintf("expected nil error from subscribe, got: %s", err))
-
 	cases := []struct {
 		desc            string
 		thingID         string
 		expectedPayload []byte
-		expectMsg       bool
 	}{
 		{
-			desc:            "handling message from another thing",
-			thingID:         otherThingID,
-			expectedPayload: msg.Records[0].Payload,
-			expectMsg:       true,
-		},
-		{
-			desc:            "handling message from the subscribed thing drops message",
+			desc:            "handling message",
 			thingID:         thingID,
-			expectedPayload: []byte{},
-			expectMsg:       false,
+			expectedPayload: msg.Records[0].Payload,
 		},
 	}
 
@@ -98,14 +80,7 @@ func TestHandle(t *testing.T) {
 		msg.ThingId = tc.thingID
 		err = c.Handle(subject, msg)
 		assert.Nil(t, err, fmt.Sprintf("expected nil error from handle, got: %s", err))
-		receivedMsg := []byte{}
-		switch tc.expectMsg {
-		case true:
-			rec := <-msgChan // Wait for the message to be received.
-			receivedMsg = rec
-		case false:
-			time.Sleep(100 * time.Millisecond) // Give time to server to process c.Handle call.
-		}
+		receivedMsg := <-msgChan // Wait for the message to be received.
 		assert.Equal(t, tc.expectedPayload, receivedMsg, fmt.Sprintf("%s: expected %+v, got %+v", tc.desc, msg, receivedMsg))
 	}
 	c := atomic.LoadUint64(&count)

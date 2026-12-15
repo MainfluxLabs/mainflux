@@ -12,14 +12,12 @@ import (
 // Client handles messaging and websocket connection
 type Client struct {
 	conn *websocket.Conn
-	id   string
 }
 
 // NewClient returns a new Client object
 func NewClient(c *websocket.Conn) *Client {
 	return &Client{
 		conn: c,
-		id:   "",
 	}
 }
 
@@ -33,10 +31,6 @@ func (c *Client) Cancel() error {
 
 // Handle writes the message received from the broker to the websocket connection.
 func (c *Client) Handle(_ string, msg protomfx.Message) error {
-	// To prevent a thing from receiving its own published message
-	if msg.GetThingId() == c.id {
-		return nil
-	}
 	payload, err := messaging.ToPayload(msg)
 	if err != nil {
 		return err
