@@ -52,27 +52,6 @@ func newService(tc domain.ThingsClient) (ws.Service, mocks.MockPubSub) {
 	return ws.New(tc, pubsub), pubsub
 }
 
-// recordingPubSub records the subject of the last subscribe or unsubscribe.
-type recordingPubSub struct {
-	mocks.MockPubSub
-	subject string
-}
-
-func (ps *recordingPubSub) Subscribe(id, subject string, handler messaging.MessageHandler) error {
-	ps.subject = subject
-	return ps.MockPubSub.Subscribe(id, subject, handler)
-}
-
-func (ps *recordingPubSub) Unsubscribe(id, subject string) error {
-	ps.subject = subject
-	return ps.MockPubSub.Unsubscribe(id, subject)
-}
-
-func newRecordingService(tc domain.ThingsClient) (ws.Service, *recordingPubSub) {
-	pubsub := &recordingPubSub{MockPubSub: mocks.NewPubSub()}
-	return ws.New(tc, pubsub), pubsub
-}
-
 func TestPublish(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc, _ := newService(tc)
@@ -129,7 +108,7 @@ func TestPublish(t *testing.T) {
 
 func TestSubscribe(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
-	svc, pubsub := newRecordingService(tc)
+	svc, pubsub := newService(tc)
 
 	c := ws.NewClient(nil)
 
@@ -207,16 +186,16 @@ func TestSubscribe(t *testing.T) {
 
 	for _, tc := range cases {
 		pubsub.SetFail(tc.fail)
-		pubsub.subject = ""
+		pubsub.ResetSubjects()
 		err := svc.Subscribe(context.Background(), tc.thingKey, tc.subtopic, c)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
-		assert.Equal(t, tc.subject, pubsub.subject, fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.subject))
+		assert.Equal(t, tc.subject, pubsub.SubscribedSubject(), fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.SubscribedSubject()))
 	}
 }
 
 func TestUnsubscribe(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
-	svc, pubsub := newRecordingService(tc)
+	svc, pubsub := newService(tc)
 
 	cases := []struct {
 		desc     string
@@ -261,10 +240,10 @@ func TestUnsubscribe(t *testing.T) {
 
 	for _, tc := range cases {
 		pubsub.SetFail(tc.fail)
-		pubsub.subject = ""
+		pubsub.ResetSubjects()
 		err := svc.Unsubscribe(context.Background(), tc.thingKey, tc.subtopic)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
-		assert.Equal(t, tc.subject, pubsub.subject, fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.subject))
+		assert.Equal(t, tc.subject, pubsub.UnsubscribedSubject(), fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.UnsubscribedSubject()))
 	}
 }
 
