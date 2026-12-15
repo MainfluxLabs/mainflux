@@ -40,6 +40,54 @@ func (sdk mfSDK) UpdateUser(u User, token string) error
 func (sdk mfSDK) UpdatePassword(oldPass, newPass, token string) error
     UpdatePassword - update user password
 
+func (sdk mfSDK) GetUserProfile(token string) (User, error)
+    GetUserProfile - returns the user identified by the provided token
+
+func (sdk mfSDK) SearchUsers(pm PageMetadata, token string) (UsersPage, error)
+    SearchUsers - returns page of users that match the provided criteria
+
+func (sdk mfSDK) VerifyEmail(emailToken string) (string, error)
+    VerifyEmail - completes self-registration and returns the ID of the registered user
+
+func (sdk mfSDK) RequestPasswordReset(email string) error
+    RequestPasswordReset - sends a password reset link to the provided email
+
+func (sdk mfSDK) ResetPassword(resetToken, password, confPassword string) error
+    ResetPassword - sets a new password using the provided password reset token
+
+func (sdk mfSDK) RefreshToken(token string) (string, error)
+    RefreshToken - returns a new login token for the session of the provided token
+
+func (sdk mfSDK) EnableUser(id, token string) error
+    EnableUser - enables the specified user
+
+func (sdk mfSDK) DisableUser(id, token string) error
+    DisableUser - disables the specified user
+
+func (sdk mfSDK) AssignAdminRole(id, token string) error
+    AssignAdminRole - assigns the platform admin role to the specified user
+
+func (sdk mfSDK) UnassignAdminRole(id, token string) error
+    UnassignAdminRole - unassigns the platform admin role from the specified user
+
+func (sdk mfSDK) ImpersonateUser(id, token string) (string, error)
+    ImpersonateUser - returns a login token that acts on behalf of the specified user
+
+func (sdk mfSDK) CreatePlatformInvite(pi PlatformInvite, token string) (string, error)
+    CreatePlatformInvite - creates and sends a new platform invite and returns its ID
+
+func (sdk mfSDK) GetPlatformInvite(inviteID string) (PlatformInvite, error)
+    GetPlatformInvite - retrieves the specified platform invite
+
+func (sdk mfSDK) ListPlatformInvites(pm PageMetadata, token string) (PlatformInvitesPage, error)
+    ListPlatformInvites - returns page of platform invites
+
+func (sdk mfSDK) RevokePlatformInvite(inviteID, token string) error
+    RevokePlatformInvite - revokes the specified platform invite
+
+func (sdk mfSDK) RegisterByInvite(u User, inviteID string) (string, error)
+    RegisterByInvite - registers a user by the specified platform invite and returns the user ID
+
 func (sdk mfSDK) CreateThing(t Thing, profileID, token string) (string, error)
     CreateThing - creates new thing and generates thing UUID
 
@@ -126,6 +174,18 @@ func (sdk mfSDK) ListProfilesByGroup(groupID string, meta PageMetadata, token st
     
 func (sdk mfSDK) GetGroupByProfile(profileID, token string) (Group, error)
     GetGroupByProfile - retrieves a group by profile
+
+func (sdk mfSDK) ListProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error)
+    ListProfilesByOrg - returns page of profiles that belong to the specified org
+
+func (sdk mfSDK) SearchProfiles(pm PageMetadata, token string) (ProfilesPage, error)
+    SearchProfiles - returns page of profiles that match the provided criteria
+
+func (sdk mfSDK) SearchProfilesByGroup(groupID string, pm PageMetadata, token string) (ProfilesPage, error)
+    SearchProfilesByGroup - returns page of matching profiles that belong to the specified group
+
+func (sdk mfSDK) SearchProfilesByOrg(orgID string, pm PageMetadata, token string) (ProfilesPage, error)
+    SearchProfilesByOrg - returns page of matching profiles that belong to the specified org
     
 func (sdk mfSDK) CreateGroupMemberships(gms []GroupMembership, groupID, token string) error
     CreateGroupMemberships - creates memberships to the specified group
@@ -153,6 +213,12 @@ func (sdk mfSDK) DeleteOrg(id, token string) error
 
 func (sdk mfSDK) ListOrgs(meta PageMetadata, token string) (OrgsPage, error)
     ListOrgs - returns page of orgs
+
+func (sdk mfSDK) SearchOrgs(pm PageMetadata, token string) (OrgsPage, error)
+    SearchOrgs - returns page of orgs that match the provided criteria
+
+func (sdk mfSDK) DeleteOrgs(ids []string, token string) error
+    DeleteOrgs - removes existing orgs
 
 func (sdk mfSDK) GetOrgMembership(memberID, orgID, token string) (OrgMembership, error)
     GetOrgMembership - retrieves a membership for the specified org and member
@@ -226,11 +292,50 @@ func (sdk mfSDK) Revoke(id, token string) error
 func (sdk mfSDK) RetrieveKey(id, token string) (retrieveKeyRes, error)
 	RetrieveKey - retrieves data for the key identified by the provided ID
 
+func (sdk mfSDK) ListAPIKeys(pm PageMetadata, token string) (KeysPage, error)
+    ListAPIKeys - returns page of API keys issued by the user identified by the provided key
+
+func (sdk mfSDK) Logout(token string) error
+    Logout - terminates the session of the provided login key
+
+func (sdk mfSDK) LogoutAll(token string) error
+    LogoutAll - terminates all sessions of the user identified by the provided login key
+
 func (sdk mfSDK) UpdateExternalThingKey(key, thingID, token string) error
     UpdateExternalThingKey - sets the external key of the thing identified by `thingID`
 
+func (sdk mfSDK) ListThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error)
+    ListThingsByOrg - returns page of things that belong to the specified org
+
+func (sdk mfSDK) SearchThings(pm PageMetadata, token string) (ThingsPage, error)
+    SearchThings - returns page of things that match the provided criteria
+
+func (sdk mfSDK) SearchThingsByProfile(profileID string, pm PageMetadata, token string) (ThingsPage, error)
+    SearchThingsByProfile - returns page of matching things assigned to the specified profile
+
+func (sdk mfSDK) SearchThingsByGroup(groupID string, pm PageMetadata, token string) (ThingsPage, error)
+    SearchThingsByGroup - returns page of matching things that belong to the specified group
+
+func (sdk mfSDK) SearchThingsByOrg(orgID string, pm PageMetadata, token string) (ThingsPage, error)
+    SearchThingsByOrg - returns page of matching things that belong to the specified org
+
+func (sdk mfSDK) UpdateThingGroupAndProfile(t Thing, thingID, token string) error
+    UpdateThingGroupAndProfile - assigns the provided group and profile to the specified thing
+
+func (sdk mfSDK) UpdateThingsMetadata(things []Thing, token string) error
+    UpdateThingsMetadata - updates metadata of existing things
+
+func (sdk mfSDK) DeleteExternalThingKey(thingID, token string) error
+    DeleteExternalThingKey - removes the external key of the specified thing
+
 func (sdk mfSDK) ListGroupsByOrg(orgID string, meta PageMetadata, token string) (GroupsPage, error)
     ListGroupsByOrg - returns a page of all Groups belonging to the specified Org
+
+func (sdk mfSDK) SearchGroups(pm PageMetadata, token string) (GroupsPage, error)
+    SearchGroups - returns page of groups that match the provided criteria
+
+func (sdk mfSDK) SearchGroupsByOrg(orgID string, pm PageMetadata, token string) (GroupsPage, error)
+    SearchGroupsByOrg - returns page of matching groups that belong to the specified org
 
 func (sdk mfSDK) ListJSONMessages(pm JSONPageMetadata, token string, key things.ThingKey) (map[string]any, error)
     ListJSONMessages - lists JSON messages with filtering
@@ -285,6 +390,9 @@ func (sdk mfSDK) GetInvite(inviteID string, token string) (Invite, error)
 
 func (sdk mfSDK) ListInvitesByUser(userID string, userType string, pm PageMetadata, token string) (InvitesPage, error)
     ListInvitesByUser - retrieves a list of Invites either sent out by, or sent to the user identified by the specific userID
+
+func (sdk mfSDK) ListInvitesByOrg(orgID string, pm PageMetadata, token string) (InvitesPage, error)
+    ListInvitesByOrg - retrieves a list of Invites sent for the specified org
 
 func (sdk mfSDK) ListWebhooksByThing(thingID, token string) (WebhooksPage, error)
     ListWebhooksByThing - lists webhooks by thing
