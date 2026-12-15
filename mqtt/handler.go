@@ -450,14 +450,19 @@ func (h *handler) getSubscriptions(c *session.Client, topics *[]string) ([]Subsc
 	return subs, nil
 }
 
-// validateCustomTopic rejects subscriptions whose topic can match another thing's
-// or group's custom topics (things/thingID/commands, groups/groupID/commands,
-// things/thingID/messages, things/thingID/ota).
+// validateCustomTopic rejects subscriptions to broker-reserved topics and those whose
+// topic can match another thing's or group's custom topics (things/thingID/commands,
+// groups/groupID/commands, things/thingID/messages, things/thingID/ota).
 func validateCustomTopic(topic, thingID, groupID string) error {
 	filter := topic
 	// A shared subscription "$share/<name>/<filter>" receives what the filter matches.
 	if rest, ok := strings.CutPrefix(topic, sharedSubscriptionPrefix); ok {
 		_, filter, _ = strings.Cut(rest, "/")
+	}
+
+	// Topics starting with "$" are reserved for the broker, e.g. "$SYS".
+	if strings.HasPrefix(filter, "$") {
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (reserved topic)", topic))
 	}
 
 	// Reject leading-slash variants of the custom topic patterns.
