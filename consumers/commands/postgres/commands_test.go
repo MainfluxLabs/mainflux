@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/MainfluxLabs/mainflux/consumers/commands"
@@ -85,6 +86,15 @@ func TestSaveCommand(t *testing.T) {
 			cmd: func() commands.Command {
 				cmd := newCommand(t, commands.RecipientGroup, newID(t), senderID, 3)
 				cmd.Payload = nil
+				return cmd
+			}(),
+			err: nil,
+		},
+		{
+			desc: "save command with long subtopic",
+			cmd: func() commands.Command {
+				cmd := newCommand(t, commands.RecipientThing, thingID, senderID, 6)
+				cmd.Subtopic = strings.Repeat("a", 300)
 				return cmd
 			}(),
 			err: nil,

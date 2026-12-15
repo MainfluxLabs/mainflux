@@ -57,7 +57,7 @@ func migrateDB(db *sqlx.DB) error {
 						recipient_id   UUID NOT NULL,
 						sender_type    VARCHAR(16) NOT NULL,
 						sender_id      UUID,
-						subtopic       VARCHAR(254) NOT NULL DEFAULT '',
+						subtopic       TEXT NOT NULL DEFAULT '',
 						protocol       TEXT NOT NULL DEFAULT '',
 						payload        BYTEA,
 						created        BIGINT NOT NULL,

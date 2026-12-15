@@ -35,6 +35,8 @@ paths:
           description: Missing or invalid access token provided.
         '403':
           description: Failed to perform authorization over the entity.
+        '404':
+          description: Thing does not exist.
         '500':
           $ref: "#/components/responses/ServiceError"
   /groups/{groupId}/commands:
@@ -65,6 +67,8 @@ paths:
           description: Missing or invalid access token provided.
         '403':
           description: Failed to perform authorization over the entity.
+        '404':
+          description: Group does not exist.
         '500':
           $ref: "#/components/responses/ServiceError"
   /health:
@@ -117,9 +121,9 @@ components:
           type: string
           enum: [json, text, base64]
           description: |
-            `json` for a JSON payload returned as JSON, `text` for a UTF-8 payload returned
-            as a string, `base64` for any other payload returned as a base64 string. Omitted
-            when the payload is omitted.
+            `json` for a UTF-8 JSON payload returned as JSON, `text` for another UTF-8
+            payload returned as a string, `base64` for any other payload returned as a base64
+            string. Omitted when the payload is omitted.
           example: json
         created:
           type: integer

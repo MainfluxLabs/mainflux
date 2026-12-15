@@ -123,6 +123,20 @@ func TestConsumeCommand(t *testing.T) {
 			},
 		},
 		{
+			desc:    "consume thing command sent by certs without its payload",
+			subject: nats.GetThingCommandsSubject(thingID, subtopic),
+			cmd:     protomfx.Command{RecipientId: thingID, Subtopic: subtopic, Protocol: "certs", Payload: payload, Created: 6},
+			command: commands.Command{
+				RecipientType: commands.RecipientThing,
+				RecipientID:   thingID,
+				SenderType:    commands.SenderSystem,
+				Subtopic:      subtopic,
+				Protocol:      "certs",
+				Created:       6,
+				Status:        commands.StatusSent,
+			},
+		},
+		{
 			desc:     "consume group command sent by thing",
 			subject:  nats.GetGroupCommandsSubject(groupID, subtopic),
 			cmd:      protomfx.Command{ThingId: senderID, Subtopic: subtopic, Protocol: protocol, Payload: payload, Created: 3},

@@ -311,6 +311,7 @@ func TestCommandPayload(t *testing.T) {
 	consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), protomfx.Command{Payload: []byte(`{"command":"reboot"}`), Created: 1})
 	consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), protomfx.Command{Payload: []byte("reboot"), Created: 2})
 	consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), protomfx.Command{Payload: []byte{0xe9, 0x06, 0xff}, Created: 3})
+	consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), protomfx.Command{Payload: []byte("{\"name\":\"caf\xe9\"}"), Created: 4})
 
 	req := testRequest{
 		client: ts.Client(),
@@ -329,7 +330,7 @@ func TestCommandPayload(t *testing.T) {
 		} `json:"commands"`
 	}
 	require.Nil(t, json.NewDecoder(res.Body).Decode(&body), "invalid response body")
-	require.Len(t, body.Commands, 3, "expected three commands")
+	require.Len(t, body.Commands, 4, "expected four commands")
 
 	assert.JSONEq(t, `{"command":"reboot"}`, string(body.Commands[0].Payload), "expected JSON payload returned as JSON")
 	assert.Equal(t, "json", body.Commands[0].PayloadEncoding, "expected json payload encoding")
@@ -337,4 +338,6 @@ func TestCommandPayload(t *testing.T) {
 	assert.Equal(t, "text", body.Commands[1].PayloadEncoding, "expected text payload encoding")
 	assert.JSONEq(t, `"6Qb/"`, string(body.Commands[2].Payload), "expected binary payload returned as base64")
 	assert.Equal(t, "base64", body.Commands[2].PayloadEncoding, "expected base64 payload encoding")
+	assert.JSONEq(t, `"eyJuYW1lIjoiY2Fm6SJ9"`, string(body.Commands[3].Payload), "expected JSON payload with invalid UTF-8 returned as base64")
+	assert.Equal(t, "base64", body.Commands[3].PayloadEncoding, "expected base64 payload encoding")
 }

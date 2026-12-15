@@ -91,11 +91,11 @@ func payloadRes(payload []byte) (any, string) {
 	switch {
 	case len(payload) == 0:
 		return nil, ""
+	case !utf8.Valid(payload):
+		return base64.StdEncoding.EncodeToString(payload), payloadEncodingBase64
 	case json.Valid(payload):
 		return json.RawMessage(payload), payloadEncodingJSON
-	case utf8.Valid(payload):
-		return string(payload), payloadEncodingText
 	default:
-		return base64.StdEncoding.EncodeToString(payload), payloadEncodingBase64
+		return string(payload), payloadEncodingText
 	}
 }
