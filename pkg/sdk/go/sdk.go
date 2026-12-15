@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux"
@@ -99,6 +100,11 @@ type PageMetadata struct {
 	IPAddress   string         `json:"ip_address,omitempty"`
 	Port        string         `json:"port,omitempty"`
 	SlaveID     *uint8         `json:"slave_id,omitempty"`
+	Levels      []int32        `json:"levels,omitempty"`
+	Protocol    string         `json:"protocol,omitempty"`
+	Contact     string         `json:"contact,omitempty"`
+	Operation   string         `json:"operation,omitempty"`
+	ActionData  map[string]any `json:"action_data,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
@@ -382,6 +388,41 @@ type ModbusRegister struct {
 	Scale        float64 `json:"scale,omitempty"`
 	Length       uint16  `json:"length,omitempty"`
 	Value        any     `json:"value,omitempty"`
+}
+
+// Alarm represents mainflux alarm.
+type Alarm struct {
+	ID       string           `json:"id"`
+	ThingID  string           `json:"thing_id"`
+	GroupID  string           `json:"group_id"`
+	RuleID   string           `json:"rule_id,omitempty"`
+	ScriptID string           `json:"script_id,omitempty"`
+	Subtopic string           `json:"subtopic"`
+	Protocol string           `json:"protocol"`
+	Rule     *domain.RuleInfo `json:"rule,omitempty"`
+	Level    int32            `json:"level"`
+	Status   string           `json:"status"`
+	Created  int64            `json:"created"`
+}
+
+// Notifier represents mainflux notifier.
+type Notifier struct {
+	ID       string         `json:"id,omitempty"`
+	GroupID  string         `json:"group_id,omitempty"`
+	Name     string         `json:"name"`
+	Contacts []string       `json:"contacts"`
+	Metadata map[string]any `json:"metadata,omitempty"`
+}
+
+// Event represents mainflux audit event.
+type Event struct {
+	ID         string          `json:"id"`
+	OccurredAt time.Time       `json:"occurred_at"`
+	Operation  string          `json:"operation"`
+	Actor      domain.Identity `json:"actor"`
+	OrgID      string          `json:"org_id,omitempty"`
+	GroupID    string          `json:"group_id,omitempty"`
+	ActionData map[string]any  `json:"action_data,omitempty"`
 }
 
 type Metadata map[string]any
@@ -853,19 +894,89 @@ type SDK interface {
 
 	// WriteModbusRegister writes a value to a Modbus register.
 	WriteModbusRegister(register ModbusRegister, token string) error
+
+	// ListAlarmsByThing lists alarms of the specified thing.
+	ListAlarmsByThing(thingID string, pm PageMetadata, token string) (AlarmsPage, error)
+
+	// ListAlarmsByGroup lists alarms that belong to the specified group.
+	ListAlarmsByGroup(groupID string, pm PageMetadata, token string) (AlarmsPage, error)
+
+	// ListAlarmsByOrg lists alarms that belong to the specified organization.
+	ListAlarmsByOrg(orgID string, pm PageMetadata, token string) (AlarmsPage, error)
+
+	// GetAlarm returns alarm data by id.
+	GetAlarm(id, token string) (Alarm, error)
+
+	// UpdateAlarmStatus updates the status of existing alarm.
+	UpdateAlarmStatus(status, alarmID, token string) error
+
+	// DeleteAlarms removes existing alarms.
+	DeleteAlarms(ids []string, token string) error
+
+	// ExportAlarmsByThing exports alarms of the specified thing in the requested file format.
+	ExportAlarmsByThing(thingID string, pm PageMetadata, convert, timeFormat, token string) ([]byte, error)
+
+	// CreateSMTPNotifiers creates new SMTP notifiers in the specified group.
+	CreateSMTPNotifiers(notifiers []Notifier, groupID, token string) ([]Notifier, error)
+
+	// ListSMTPNotifiersByGroup lists SMTP notifiers that belong to the specified group.
+	ListSMTPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+
+	// SearchSMTPNotifiersByGroup searches SMTP notifiers that belong to the specified group.
+	SearchSMTPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+
+	// GetSMTPNotifier returns SMTP notifier data by id.
+	GetSMTPNotifier(id, token string) (Notifier, error)
+
+	// UpdateSMTPNotifier updates existing SMTP notifier.
+	UpdateSMTPNotifier(notifier Notifier, notifierID, token string) error
+
+	// DeleteSMTPNotifiers removes existing SMTP notifiers.
+	DeleteSMTPNotifiers(ids []string, token string) error
+
+	// CreateSMPPNotifiers creates new SMPP notifiers in the specified group.
+	CreateSMPPNotifiers(notifiers []Notifier, groupID, token string) ([]Notifier, error)
+
+	// ListSMPPNotifiersByGroup lists SMPP notifiers that belong to the specified group.
+	ListSMPPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+
+	// SearchSMPPNotifiersByGroup searches SMPP notifiers that belong to the specified group.
+	SearchSMPPNotifiersByGroup(groupID string, pm PageMetadata, token string) (NotifiersPage, error)
+
+	// GetSMPPNotifier returns SMPP notifier data by id.
+	GetSMPPNotifier(id, token string) (Notifier, error)
+
+	// UpdateSMPPNotifier updates existing SMPP notifier.
+	UpdateSMPPNotifier(notifier Notifier, notifierID, token string) error
+
+	// DeleteSMPPNotifiers removes existing SMPP notifiers.
+	DeleteSMPPNotifiers(ids []string, token string) error
+
+	// ListEvents lists audit events of the platform.
+	ListEvents(pm PageMetadata, token string) (EventsPage, error)
+
+	// ListEventsByOrg lists audit events that belong to the specified organization.
+	ListEventsByOrg(orgID string, pm PageMetadata, token string) (EventsPage, error)
+
+	// ListEventsByGroup lists audit events that belong to the specified group.
+	ListEventsByGroup(groupID string, pm PageMetadata, token string) (EventsPage, error)
 }
 
 type mfSDK struct {
-	authURL        string
-	certsURL       string
-	downlinksURL   string
-	httpAdapterURL string
-	modbusURL      string
-	readerURL      string
-	rulesURL       string
-	thingsURL      string
-	usersURL       string
-	webhooksURL    string
+	alarmsURL       string
+	auditURL        string
+	authURL         string
+	certsURL        string
+	downlinksURL    string
+	httpAdapterURL  string
+	modbusURL       string
+	readerURL       string
+	rulesURL        string
+	smppNotifierURL string
+	smtpNotifierURL string
+	thingsURL       string
+	usersURL        string
+	webhooksURL     string
 
 	msgContentType ContentType
 	client         *http.Client
@@ -873,16 +984,20 @@ type mfSDK struct {
 
 // Config contains sdk configuration parameters.
 type Config struct {
-	AuthURL        string
-	CertsURL       string
-	DownlinksURL   string
-	HTTPAdapterURL string
-	ModbusURL      string
-	ReaderURL      string
-	RulesURL       string
-	ThingsURL      string
-	UsersURL       string
-	WebhooksURL    string
+	AlarmsURL       string
+	AuditURL        string
+	AuthURL         string
+	CertsURL        string
+	DownlinksURL    string
+	HTTPAdapterURL  string
+	ModbusURL       string
+	ReaderURL       string
+	RulesURL        string
+	SMPPNotifierURL string
+	SMTPNotifierURL string
+	ThingsURL       string
+	UsersURL        string
+	WebhooksURL     string
 
 	MsgContentType  ContentType
 	TLSVerification bool
@@ -891,16 +1006,20 @@ type Config struct {
 // NewSDK returns new mainflux SDK instance.
 func NewSDK(conf Config) SDK {
 	return &mfSDK{
-		authURL:        conf.AuthURL,
-		certsURL:       conf.CertsURL,
-		downlinksURL:   conf.DownlinksURL,
-		httpAdapterURL: conf.HTTPAdapterURL,
-		modbusURL:      conf.ModbusURL,
-		readerURL:      conf.ReaderURL,
-		rulesURL:       conf.RulesURL,
-		thingsURL:      conf.ThingsURL,
-		usersURL:       conf.UsersURL,
-		webhooksURL:    conf.WebhooksURL,
+		alarmsURL:       conf.AlarmsURL,
+		auditURL:        conf.AuditURL,
+		authURL:         conf.AuthURL,
+		certsURL:        conf.CertsURL,
+		downlinksURL:    conf.DownlinksURL,
+		httpAdapterURL:  conf.HTTPAdapterURL,
+		modbusURL:       conf.ModbusURL,
+		readerURL:       conf.ReaderURL,
+		rulesURL:        conf.RulesURL,
+		smppNotifierURL: conf.SMPPNotifierURL,
+		smtpNotifierURL: conf.SMTPNotifierURL,
+		thingsURL:       conf.ThingsURL,
+		usersURL:        conf.UsersURL,
+		webhooksURL:     conf.WebhooksURL,
 
 		msgContentType: conf.MsgContentType,
 		client: &http.Client{
@@ -964,6 +1083,10 @@ func (pm PageMetadata) query() (string, error) {
 		q.Add("name", pm.Name)
 	}
 
+	if pm.Contact != "" {
+		q.Add("contact", pm.Contact)
+	}
+
 	if pm.Subtopic != "" {
 		q.Add("subtopic", pm.Subtopic)
 	}
@@ -996,8 +1119,20 @@ func (pm PageMetadata) query() (string, error) {
 		q.Add("input_type", pm.InputType)
 	}
 
+	if len(pm.Levels) > 0 {
+		levels := make([]string, 0, len(pm.Levels))
+		for _, l := range pm.Levels {
+			levels = append(levels, strconv.FormatInt(int64(l), 10))
+		}
+		q.Add("level", strings.Join(levels, ","))
+	}
+
 	if pm.Status != "" {
 		q.Add("status", pm.Status)
+	}
+
+	if pm.Protocol != "" {
+		q.Add("protocol", pm.Protocol)
 	}
 
 	if pm.From != 0 {
@@ -1030,6 +1165,18 @@ func (pm PageMetadata) query() (string, error) {
 
 	if pm.SlaveID != nil {
 		q.Add("slave_id", strconv.FormatUint(uint64(*pm.SlaveID), 10))
+	}
+
+	if pm.Operation != "" {
+		q.Add("operation", pm.Operation)
+	}
+
+	if pm.ActionData != nil {
+		ad, err := json.Marshal(pm.ActionData)
+		if err != nil {
+			return "", err
+		}
+		q.Add("action_data", string(ad))
 	}
 
 	if pm.Metadata != nil {

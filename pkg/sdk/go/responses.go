@@ -164,6 +164,10 @@ type readModbusRegisterRes struct {
 	Value any `json:"value"`
 }
 
+type createNotifiersRes struct {
+	Notifiers []Notifier `json:"notifiers"`
+}
+
 // WebhooksPage contains list of webhooks in a page with proper metadata.
 type WebhooksPage struct {
 	Webhooks []Webhook `json:"webhooks"`
@@ -197,5 +201,23 @@ type RuleRunsPage struct {
 // ScriptsPage contains list of Lua scripts in a page with proper metadata.
 type ScriptsPage struct {
 	Scripts []Script `json:"scripts"`
+	pageRes
+}
+
+// AlarmsPage contains list of alarms in a page with proper metadata.
+type AlarmsPage struct {
+	Alarms []Alarm `json:"alarms"`
+	pageRes
+}
+
+// NotifiersPage contains list of notifiers in a page with proper metadata.
+type NotifiersPage struct {
+	Notifiers []Notifier `json:"notifiers"`
+	pageRes
+}
+
+// EventsPage contains list of audit events in a page with proper metadata.
+type EventsPage struct {
+	Events []Event `json:"events"`
 	pageRes
 }
