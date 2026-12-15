@@ -2,6 +2,24 @@
 
 This directory contains GitHub Actions workflows for automated building, testing, and releasing of MainfluxLabs Docker images.
 
+## Security Workflow
+
+The `security.yml` workflow scans the code for known vulnerabilities in its dependencies and in the Go standard library using [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck).
+
+### Trigger
+
+The workflow runs on every pull request to `master` and on every push to `master`. The pull request run blocks a vulnerable dependency before it is merged. The push run publishes the security status of `master`.
+
+### Jobs
+
+#### govulncheck
+
+Runs on `ubuntu-latest` with the same Go version as the release images, so that the scanned standard library matches the one that builds the shipped binaries. It reports only the vulnerabilities that are reachable from the code and fails when any is found.
+
+### Dependency updates
+
+The `dependabot.yml` configuration opens weekly pull requests that update the Go modules, the GitHub Actions, and the Docker base images, and the security workflow then scans each of those pull requests.
+
 ## Release Workflow
 
 The `release.yml` workflow automates the process of building and pushing Docker images to Docker Hub when a new version tag is pushed.

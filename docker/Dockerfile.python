@@ -1,4 +1,4 @@
-FROM golang:1.26.10-alpine AS builder
+FROM golang:1.26.12-alpine AS builder
 ARG SVC
 ARG VERSION
 ARG COMMIT
