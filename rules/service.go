@@ -194,7 +194,7 @@ func (rs *rulesService) CreateRules(ctx context.Context, token, groupID string, 
 // exists and belongs to groupID (the rule's group).
 func (rs *rulesService) authorizeScripts(ctx context.Context, groupID string, conditions []Condition) error {
 	for _, c := range conditions {
-		if c.Type != ConditionTypeScript {
+		if c.Type != domain.ConditionTypeScript {
 			continue
 		}
 

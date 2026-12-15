@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/Shopify/go-lua"
@@ -267,7 +268,7 @@ func (c *resultConverter) table(idx int) (any, error) {
 
 // runScriptCondition runs the script identified by scriptID as a fail-closed condition.
 func (rs *rulesService) runScriptCondition(ctx context.Context, msg *protomfx.Message, payload map[string]any, scriptID string) RuleRunCondition {
-	result := RuleRunCondition{Type: ConditionTypeScript, ScriptID: scriptID}
+	result := RuleRunCondition{Type: domain.ConditionTypeScript, ScriptID: scriptID}
 
 	script, err := rs.rules.RetrieveScriptByID(ctx, scriptID)
 	if err != nil {

@@ -426,17 +426,34 @@ components:
           example:
             subtopic: "sensors.room1"
       required: [type]
+    Point:
+      type: object
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          example: 45.25
+        lon:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          example: 19.85
+      required: [lat, lon]
     Condition:
       type: object
       description: |
         `type` selects how the condition is evaluated. "threshold": `field`, `comparator`,
         and `threshold` are required. "script": `script_id` is required instead, referencing
-        a script whose boolean return value is the condition's result. Script conditions
-        are only supported on message-input rules.
+        a script whose boolean return value is the condition's result. "geofence": `mode`
+        and `area` are required. Script and geofence conditions are only supported on
+        message-input rules.
       properties:
         type:
           type: string
-          enum: [threshold, script]
+          enum: [threshold, script, geofence]
           example: "threshold"
         field:
           type: string
@@ -451,6 +468,23 @@ components:
           type: string
           format: uuid
           example: "456e4567-e89b-12d3-a456-426614174abc"
+        mode:
+          type: string
+          enum: [inside, outside]
+          description: |
+            Matches a record positioned inside or outside the area. A position on an edge
+            is inside. A record without a position matches neither mode.
+          example: "inside"
+        area:
+          type: array
+          minItems: 3
+          maxItems: 100
+          description: |
+            Polygon points in order; the last point connects to the first. Edges must not
+            cross or touch. A polygon crossing the 180th meridian is not rejected, but covers
+            the opposite side of the world.
+          items:
+            $ref: "#/components/schemas/Point"
       required: [type]
     Action:
       type: object
@@ -596,7 +630,7 @@ components:
       properties:
         type:
           type: string
-          enum: [threshold, script]
+          enum: [threshold, script, geofence]
           example: "script"
         script_id:
           type: string

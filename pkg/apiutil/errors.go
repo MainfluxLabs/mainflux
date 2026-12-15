@@ -201,6 +201,12 @@ var (
 	// ErrInvalidConditionType indicates an invalid condition type
 	ErrInvalidConditionType = errors.New("missing or invalid condition type")
 
+	// ErrInvalidConditionMode indicates an invalid geofence condition mode
+	ErrInvalidConditionMode = errors.New("missing or invalid condition mode")
+
+	// ErrInvalidConditionArea indicates an invalid geofence condition area
+	ErrInvalidConditionArea = errors.New("missing or invalid condition area")
+
 	// ErrInviteExpired indicates that an invite has expired
 	ErrInviteExpired = errors.New("invite expired")
 
