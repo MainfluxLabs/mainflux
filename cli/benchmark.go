@@ -182,7 +182,7 @@ type benchPublisher struct {
 	groupID  string
 	external bool
 	keyValue string
-	// internalKey is the key from which the DTLS pre-shared key is derived.
+	// internalKey derives the DTLS pre-shared key and matches the certificate common name.
 	internalKey  string
 	variant      int
 	subtopicPath string
@@ -429,26 +429,40 @@ func benchSubtopicPath(i int) string {
 	}
 }
 
-// benchAssignProtocols assigns the protocol shares to random things without certificates.
+// benchAssignProtocols assigns the protocol shares to random things. Under mutual TLS, MQTT is
+// assigned to things with certificates because the proxy then requires one on every MQTT
+// connection, and the other protocols are assigned to things without certificates.
 func benchAssignProtocols(publishers []benchPublisher) {
-	var candidates []int
+	var plain, certified []int
 	for _, i := range mathrand.Perm(len(publishers)) {
 		if publishers[i].cert == nil {
-			candidates = append(candidates, i)
+			plain = append(plain, i)
+			continue
 		}
+		certified = append(certified, i)
 	}
 
+	if benchMTLS {
+		benchAssignShares(publishers, certified, benchProtoMQTT)
+		benchAssignShares(publishers, plain, benchProtoWS, benchProtoCoAP)
+		return
+	}
+	benchAssignShares(publishers, plain, benchProtoMQTT, benchProtoWS, benchProtoCoAP)
+}
+
+// benchAssignShares assigns the shares of the protocols to consecutive things of the pool.
+func benchAssignShares(publishers []benchPublisher, pool []int, protos ...benchProto) {
 	shares := [benchProtoCount]int{
 		benchProtoMQTT: benchMQTT,
 		benchProtoWS:   benchWS,
 		benchProtoCoAP: benchCoAP,
 	}
 	assigned, share := 0, 0
-	for proto := benchProtoMQTT; proto < benchProtoCount; proto++ {
+	for _, proto := range protos {
 		share += shares[proto]
 		// The cumulative share is rounded so that small runs still cover the protocols.
-		end := (len(candidates)*share + 50) / 100
-		for _, i := range candidates[assigned:end] {
+		end := (len(pool)*share + 50) / 100
+		for _, i := range pool[assigned:end] {
 			publishers[i].protocol = proto
 		}
 		assigned = end
@@ -859,13 +873,23 @@ func benchMQTTSender(p benchPublisher, brokerURL string,
 	topic := benchMessagesTopic(p)
 	var published, delivered atomic.Int64
 
+	username, password := benchKeyType(p), p.keyValue
+	tlsConf := &tls.Config{
+		InsecureSkipVerify: !TLSVerification,
+	}
+	// The proxy requires the internal key from the certificate common name as the password.
+	if p.cert != nil {
+		username, password = domain.KeyTypeInternal, p.internalKey
+		tlsConf.Certificates = []tls.Certificate{*p.cert}
+	}
+
 	opts := mqtt.NewClientOptions().
 		AddBroker(brokerURL).
 		SetClientID("bench-" + p.thingID).
-		SetUsername(benchKeyType(p)).
-		SetPassword(p.keyValue).
+		SetUsername(username).
+		SetPassword(password).
 		SetAutoReconnect(false).
-		SetTLSConfig(&tls.Config{InsecureSkipVerify: !TLSVerification})
+		SetTLSConfig(tlsConf)
 	// The proxy admits a WebSocket upgrade without a client certificate only with the thing key.
 	if p.protocol == benchProtoWS {
 		opts.SetHTTPHeaders(http.Header{"Authorization": {benchAuthorization(p)}})
