@@ -11,6 +11,7 @@ import (
 
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
 	"github.com/MainfluxLabs/mainflux/kafka-forwarder/mocks"
+	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
@@ -22,11 +23,17 @@ import (
 )
 
 const (
-	thingID      = "5384fb1c-d0ae-4cbe-be52-c54223150fe0"
-	otherThingID = "a0f5ec1b-c1a5-4a3e-a2b1-3f6d0b7e1c11"
-	subtopic     = "engine.temp"
-	protocol     = "mqtt"
-	created      = int64(1700000000000000000)
+	thingID        = "5384fb1c-d0ae-4cbe-be52-c54223150fe0"
+	otherThingID   = "a0f5ec1b-c1a5-4a3e-a2b1-3f6d0b7e1c11"
+	unknownThingID = "f3b2c1d0-9e8f-4a7b-8c6d-5e4f3a2b1c00"
+	groupID        = "1d4b6c3a-2f8e-4b9a-9c7d-6e5f4a3b2c10"
+	otherGroupID   = "7a8b9c0d-1e2f-4a3b-8c5d-6e7f8a9b0c21"
+	orgID          = "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e32"
+	otherOrgID     = "e5f6a7b8-c9d0-4e1f-8a3b-4c5d6e7f8a43"
+	topicPrefix    = "mainflux.messages"
+	subtopic       = "engine.temp"
+	protocol       = "mqtt"
+	created        = int64(1700000000000000000)
 )
 
 var (
@@ -55,7 +62,23 @@ var (
 		ContentType: messaging.SenMLContentType,
 		Records:     []*protomfx.Record{{Payload: []byte("invalid")}},
 	}
+	unknownThingMsg = protomfx.Message{
+		ThingId:     unknownThingID,
+		ContentType: messaging.JSONContentType,
+		Records:     []*protomfx.Record{{Payload: []byte(`{"temp":20}`)}},
+	}
+	thingGroups = map[string]string{thingID: groupID, otherThingID: otherGroupID}
+	groupOrgs   = map[string]string{groupID: orgID, otherGroupID: otherOrgID}
+	topic       = topicPrefix + "." + orgID
+	otherTopic  = topicPrefix + "." + otherOrgID
 )
+
+func newService(t *testing.T, writer forwarder.Writer, creator forwarder.TopicCreator, things forwarder.Things, format string, orgs ...string) forwarder.Service {
+	svc, err := forwarder.New(writer, creator, things, forwarder.Routing{Format: format, TopicPrefix: topicPrefix, Orgs: orgs}, logger.NewMock())
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	return svc
+}
 
 func TestNew(t *testing.T) {
 	cases := []struct {
@@ -86,53 +109,81 @@ func TestNew(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		_, err := forwarder.New(mocks.NewWriter(0), tc.format)
+		routing := forwarder.Routing{Format: tc.format, TopicPrefix: topicPrefix}
+		_, err := forwarder.New(mocks.NewWriter(0), mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, 0), routing, logger.NewMock())
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 	}
 }
 
 func TestForward(t *testing.T) {
 	cases := []struct {
-		desc     string
-		format   string
-		failures int
-		msgs     []protomfx.Message
-		records  []kafka.Message
-		err      error
+		desc           string
+		format         string
+		orgs           []string
+		failures       int
+		thingsFailures int
+		failCreate     bool
+		msgs           []protomfx.Message
+		records        []kafka.Message
+		topics         []string
+		err            error
 	}{
 		{
 			desc:    "forward json message as one record per measurement",
 			format:  forwarder.FormatJSON,
 			msgs:    []protomfx.Message{jsonMsg},
-			records: jsonRecords(t, jsonMsg),
+			records: jsonRecords(t, topic, jsonMsg),
+			topics:  []string{topic},
 			err:     nil,
 		},
 		{
 			desc:    "forward senml message as json",
 			format:  forwarder.FormatJSON,
 			msgs:    []protomfx.Message{senmlMsg},
-			records: senmlRecords(t, senmlMsg),
+			records: senmlRecords(t, otherTopic, senmlMsg),
+			topics:  []string{otherTopic},
 			err:     nil,
 		},
 		{
-			desc:    "forward batch of messages keyed by their things",
+			desc:    "forward batch of messages to the topics of their orgs",
 			format:  forwarder.FormatJSON,
 			msgs:    []protomfx.Message{jsonMsg, senmlMsg},
-			records: append(jsonRecords(t, jsonMsg), senmlRecords(t, senmlMsg)...),
+			records: append(jsonRecords(t, topic, jsonMsg), senmlRecords(t, otherTopic, senmlMsg)...),
+			topics:  []string{topic, otherTopic},
+			err:     nil,
+		},
+		{
+			desc:    "forward messages of selected orgs only",
+			format:  forwarder.FormatJSON,
+			orgs:    []string{orgID},
+			msgs:    []protomfx.Message{jsonMsg, senmlMsg},
+			records: jsonRecords(t, topic, jsonMsg),
+			topics:  []string{topic},
+			err:     nil,
+		},
+		{
+			desc:    "forward messages of no selected org",
+			format:  forwarder.FormatJSON,
+			orgs:    []string{"unselected"},
+			msgs:    []protomfx.Message{jsonMsg, senmlMsg},
+			records: nil,
+			topics:  nil,
 			err:     nil,
 		},
 		{
 			desc:    "forward message as protobuf",
 			format:  forwarder.FormatProtobuf,
 			msgs:    []protomfx.Message{jsonMsg, senmlMsg},
-			records: append(protobufRecords(t, jsonMsg), protobufRecords(t, senmlMsg)...),
+			records: append(protobufRecords(t, topic, jsonMsg), protobufRecords(t, otherTopic, senmlMsg)...),
+			topics:  []string{topic, otherTopic},
 			err:     nil,
 		},
 		{
 			desc:    "forward invalid senml message as protobuf",
 			format:  forwarder.FormatProtobuf,
 			msgs:    []protomfx.Message{invalidSenMLMsg},
-			records: protobufRecords(t, invalidSenMLMsg),
+			records: protobufRecords(t, topic, invalidSenMLMsg),
+			topics:  []string{topic},
 			err:     nil,
 		},
 		{
@@ -140,14 +191,42 @@ func TestForward(t *testing.T) {
 			format:  forwarder.FormatJSON,
 			msgs:    []protomfx.Message{},
 			records: nil,
+			topics:  nil,
 			err:     nil,
+		},
+		{
+			desc:       "forward message when topic creation fails",
+			format:     forwarder.FormatJSON,
+			failCreate: true,
+			msgs:       []protomfx.Message{jsonMsg},
+			records:    jsonRecords(t, topic, jsonMsg),
+			topics:     nil,
+			err:        nil,
 		},
 		{
 			desc:    "forward invalid senml message as json",
 			format:  forwarder.FormatJSON,
 			msgs:    []protomfx.Message{jsonMsg, invalidSenMLMsg},
 			records: nil,
+			topics:  nil,
 			err:     forwarder.ErrEncode,
+		},
+		{
+			desc:    "forward message of unknown thing",
+			format:  forwarder.FormatJSON,
+			msgs:    []protomfx.Message{jsonMsg, unknownThingMsg},
+			records: nil,
+			topics:  nil,
+			err:     forwarder.ErrUnknownThing,
+		},
+		{
+			desc:           "forward message with failing things service",
+			format:         forwarder.FormatJSON,
+			thingsFailures: 1,
+			msgs:           []protomfx.Message{jsonMsg},
+			records:        nil,
+			topics:         nil,
+			err:            forwarder.ErrResolveOrg,
 		},
 		{
 			desc:     "forward message with failing writer",
@@ -155,22 +234,40 @@ func TestForward(t *testing.T) {
 			failures: 1,
 			msgs:     []protomfx.Message{jsonMsg},
 			records:  nil,
+			topics:   []string{topic},
 			err:      forwarder.ErrForward,
 		},
 	}
 
 	for _, tc := range cases {
 		writer := mocks.NewWriter(tc.failures)
-		svc, err := forwarder.New(writer, tc.format)
-		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		creator := mocks.NewTopicCreator(tc.failCreate)
+		svc := newService(t, writer, creator, mocks.NewThings(thingGroups, groupOrgs, tc.thingsFailures), tc.format, tc.orgs...)
 
-		err = svc.Forward(context.Background(), tc.msgs)
+		err := svc.Forward(context.Background(), tc.msgs)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 		assert.Equal(t, tc.records, writer.Records(), fmt.Sprintf("%s: unexpected records", tc.desc))
+		assert.ElementsMatch(t, tc.topics, creator.Topics(), fmt.Sprintf("%s: unexpected created topics", tc.desc))
 	}
 }
 
-func jsonRecords(t *testing.T, msg protomfx.Message) []kafka.Message {
+func TestForwardReusesLookups(t *testing.T) {
+	writer := mocks.NewWriter(0)
+	creator := mocks.NewTopicCreator(false)
+	things := mocks.NewThings(thingGroups, groupOrgs, 0)
+	svc := newService(t, writer, creator, things, forwarder.FormatJSON)
+
+	for i := 0; i < 3; i++ {
+		err := svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	}
+
+	assert.Equal(t, 1, things.GroupCalls(), "unexpected number of group lookups")
+	assert.Equal(t, []string{topic}, creator.Topics(), "unexpected created topics")
+	assert.Len(t, writer.Records(), 3*len(jsonMsg.Records), "unexpected number of records")
+}
+
+func jsonRecords(t *testing.T, topic string, msg protomfx.Message) []kafka.Message {
 	var records []kafka.Message
 	for _, record := range msg.Records {
 		value, err := json.Marshal(mfjson.Message{
@@ -181,13 +278,13 @@ func jsonRecords(t *testing.T, msg protomfx.Message) []kafka.Message {
 			Payload:  record.Payload,
 		})
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
-		records = append(records, kafka.Message{Key: []byte(msg.ThingId), Value: value})
+		records = append(records, kafka.Message{Topic: topic, Key: []byte(msg.ThingId), Value: value})
 	}
 
 	return records
 }
 
-func senmlRecords(t *testing.T, msg protomfx.Message) []kafka.Message {
+func senmlRecords(t *testing.T, topic string, msg protomfx.Message) []kafka.Message {
 	var records []kafka.Message
 	for _, record := range msg.Records {
 		var m senml.Message
@@ -197,15 +294,15 @@ func senmlRecords(t *testing.T, msg protomfx.Message) []kafka.Message {
 
 		value, err := json.Marshal(m)
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
-		records = append(records, kafka.Message{Key: []byte(msg.ThingId), Value: value})
+		records = append(records, kafka.Message{Topic: topic, Key: []byte(msg.ThingId), Value: value})
 	}
 
 	return records
 }
 
-func protobufRecords(t *testing.T, msg protomfx.Message) []kafka.Message {
+func protobufRecords(t *testing.T, topic string, msg protomfx.Message) []kafka.Message {
 	value, err := msg.Marshal()
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
-	return []kafka.Message{{Key: []byte(msg.ThingId), Value: value}}
+	return []kafka.Message{{Topic: topic, Key: []byte(msg.ThingId), Value: value}}
 }

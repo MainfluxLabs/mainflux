@@ -1,12 +1,30 @@
 # Kafka forwarder
 
 Kafka forwarder consumes every message published on the Mainflux message broker and
-forwards it to a topic of an external Apache Kafka cluster.
+forwards it to an external Apache Kafka cluster, with a separate topic for every org.
+
+## Topics
+
+The forwarder looks up the org of the thing that published each message through the things
+service, and writes the message to the topic `<MF_KAFKA_FORWARDER_TOPIC_PREFIX>.<org_id>`.
+`MF_KAFKA_FORWARDER_ORGS` limits forwarding to the listed org IDs; messages of other orgs are
+acknowledged and skipped. When it is empty, the messages of all orgs are forwarded.
+
+Because every org has its own topic, access can be split with Kafka ACLs: grant each org's
+Kafka principal read access to its own topic only, and grant the operator a prefixed ACL on
+`<MF_KAFKA_FORWARDER_TOPIC_PREFIX>.` to read every org, for example with a consumer subscribed
+to the pattern `mainflux\.messages\..*`.
+
+The forwarder creates a missing topic the first time it forwards a message of its org, with
+`MF_KAFKA_FORWARDER_TOPIC_PARTITIONS` partitions and `MF_KAFKA_FORWARDER_TOPIC_REPLICATION_FACTOR`
+replicas (-1 uses the broker defaults). This needs permission to create topics; on clusters
+where the forwarder's principal lacks it, the failure is logged, the topics must be created by
+the operator, and messages are retried until they are.
 
 ## Records
 
 Every record is keyed by the ID of the thing that published the message, so all records of
-one thing land on the same partition and keep their order.
+one thing land on the same partition of its org's topic and keep their order.
 
 The record value depends on `MF_KAFKA_FORWARDER_FORMAT`:
 
@@ -24,8 +42,9 @@ acknowledged on the broker; if the write fails they are redelivered after
 `MF_KAFKA_FORWARDER_RETRY_DELAY`, so no message is lost while Kafka is unreachable.
 
 Delivery is at-least-once: a batch that Kafka partially accepted is retried as a whole, so
-Kafka consumers may see duplicates. A message that cannot be decoded or encoded is logged and
-dropped without blocking the rest of its batch.
+Kafka consumers may see duplicates. Messages are also redelivered while the things service is
+unreachable. A message that cannot be decoded or encoded, or whose thing no longer exists, is
+logged and dropped without blocking the rest of its batch.
 
 ## Configuration
 
@@ -33,31 +52,38 @@ The service is configured using the environment variables presented in the
 following table. Note that any unset variables will be replaced with their
 default values.
 
-| Variable                             | Description                                                          | Default               |
-|--------------------------------------|----------------------------------------------------------------------|-----------------------|
-| `MF_BROKER_URL`                      | Message broker instance URL                                          | nats://localhost:4222 |
-| `MF_KAFKA_FORWARDER_LOG_LEVEL`       | Log level for the service (debug, info, warn, error)                 | error                 |
-| `MF_KAFKA_FORWARDER_HTTP_PORT`       | Service HTTP port (health check and metrics)                         | 9034                  |
-| `MF_KAFKA_FORWARDER_BROKERS`         | Comma-separated bootstrap servers of the Kafka cluster               | localhost:9092        |
-| `MF_KAFKA_FORWARDER_TOPIC`           | Kafka topic the records are written to                               | mainflux.messages     |
-| `MF_KAFKA_FORWARDER_FORMAT`          | Record value format (json, protobuf)                                 | json                  |
-| `MF_KAFKA_FORWARDER_BATCH_SIZE`      | Maximum number of broker messages forwarded in one batch             | 100                   |
-| `MF_KAFKA_FORWARDER_BATCH_TIMEOUT`   | Time after which an incomplete batch is sent                         | 100ms                 |
-| `MF_KAFKA_FORWARDER_RETRY_DELAY`     | Delay before a batch that Kafka rejected is redelivered              | 5s                    |
-| `MF_KAFKA_FORWARDER_WRITE_TIMEOUT`   | Timeout of a single batch write                                      | 10s                   |
-| `MF_KAFKA_FORWARDER_DIAL_TIMEOUT`    | Timeout of a connection attempt to a Kafka broker                    | 10s                   |
-| `MF_KAFKA_FORWARDER_SASL_MECHANISM`  | SASL mechanism (none, plain, scram-sha-256, scram-sha-512)           | none                  |
-| `MF_KAFKA_FORWARDER_USERNAME`        | SASL username                                                        |                       |
-| `MF_KAFKA_FORWARDER_PASSWORD`        | SASL password                                                        |                       |
-| `MF_KAFKA_FORWARDER_CLIENT_TLS`      | Flag that indicates if TLS should be turned on for Kafka connections | false                 |
-| `MF_KAFKA_FORWARDER_CA_CERTS`        | Path to trusted CAs in PEM format; system CAs are used when unset    |                       |
-| `MF_KAFKA_FORWARDER_TLS_SKIP_VERIFY` | Flag that disables verification of the Kafka broker certificate      | false                 |
+| Variable                                      | Description                                                           | Default               |
+|-----------------------------------------------|-----------------------------------------------------------------------|-----------------------|
+| `MF_BROKER_URL`                               | Message broker instance URL                                           | nats://localhost:4222 |
+| `MF_KAFKA_FORWARDER_LOG_LEVEL`                | Log level for the service (debug, info, warn, error)                  | error                 |
+| `MF_KAFKA_FORWARDER_HTTP_PORT`                | Service HTTP port (health check and metrics)                          | 9034                  |
+| `MF_JAEGER_URL`                               | Jaeger server URL                                                     |                       |
+| `MF_KAFKA_FORWARDER_CLIENT_TLS`               | Flag that indicates if TLS should be turned on for gRPC connections   | false                 |
+| `MF_KAFKA_FORWARDER_CA_CERTS`                 | Path to trusted CAs in PEM format for gRPC connections                |                       |
+| `MF_THINGS_AUTH_GRPC_URL`                     | Things service gRPC URL                                               | localhost:8183        |
+| `MF_THINGS_AUTH_GRPC_TIMEOUT`                 | Things service gRPC request timeout                                   | 1s                    |
+| `MF_KAFKA_FORWARDER_BROKERS`                  | Comma-separated bootstrap servers of the Kafka cluster                | localhost:9092        |
+| `MF_KAFKA_FORWARDER_TOPIC_PREFIX`             | Prefix of the per-org topics, which are named `<prefix>.<org_id>`     | mainflux.messages     |
+| `MF_KAFKA_FORWARDER_TOPIC_PARTITIONS`         | Partitions of topics created by the forwarder (-1 for broker default) | -1                    |
+| `MF_KAFKA_FORWARDER_TOPIC_REPLICATION_FACTOR` | Replication factor of created topics (-1 for broker default)          | -1                    |
+| `MF_KAFKA_FORWARDER_ORGS`                     | Comma-separated IDs of the orgs to forward; empty forwards all orgs   |                       |
+| `MF_KAFKA_FORWARDER_FORMAT`                   | Record value format (json, protobuf)                                  | json                  |
+| `MF_KAFKA_FORWARDER_BATCH_SIZE`               | Maximum number of broker messages forwarded in one batch              | 100                   |
+| `MF_KAFKA_FORWARDER_BATCH_TIMEOUT`            | Time after which an incomplete batch is sent                          | 100ms                 |
+| `MF_KAFKA_FORWARDER_RETRY_DELAY`              | Delay before a batch that Kafka rejected is redelivered               | 5s                    |
+| `MF_KAFKA_FORWARDER_WRITE_TIMEOUT`            | Timeout of a single batch write                                       | 10s                   |
+| `MF_KAFKA_FORWARDER_DIAL_TIMEOUT`             | Timeout of a connection attempt to a Kafka broker                     | 10s                   |
+| `MF_KAFKA_FORWARDER_SASL_MECHANISM`           | SASL mechanism (none, plain, scram-sha-256, scram-sha-512)            | none                  |
+| `MF_KAFKA_FORWARDER_USERNAME`                 | SASL username                                                         |                       |
+| `MF_KAFKA_FORWARDER_PASSWORD`                 | SASL password                                                         |                       |
+| `MF_KAFKA_FORWARDER_KAFKA_TLS`                | Flag that indicates if TLS should be turned on for Kafka connections  | false                 |
+| `MF_KAFKA_FORWARDER_KAFKA_CA_CERTS`           | Path to trusted CAs in PEM format; system CAs are used when unset     |                       |
+| `MF_KAFKA_FORWARDER_KAFKA_TLS_SKIP_VERIFY`    | Flag that disables verification of the Kafka broker certificate       | false                 |
 
 ## Deployment
 
 The service is distributed as a Docker container. The addon composition starts it together with a
-single-node Kafka broker and a one-shot `kafka-init` job that creates the topic with
-`MF_KAFKA_PARTITIONS` partitions before the forwarder starts:
+single-node Kafka broker, whose topics get `MF_KAFKA_PARTITIONS` partitions by default:
 
 ```bash
 docker-compose -f docker/docker-compose.yml -f docker/addons/kafka-forwarder/docker-compose.yml up
@@ -68,7 +94,7 @@ The broker is reachable from other containers on `kafka:${MF_KAFKA_PORT}` and fr
 
 ```bash
 docker exec mainfluxlabs-kafka /opt/kafka/bin/kafka-console-consumer.sh \
-  --bootstrap-server localhost:9094 --topic mainflux.messages --from-beginning --property print.key=true
+  --bootstrap-server localhost:9094 --include 'mainflux\.messages\..*' --from-beginning --property print.key=true
 ```
 
 | Variable                 | Description                                                    | Default |
@@ -76,10 +102,10 @@ docker exec mainfluxlabs-kafka /opt/kafka/bin/kafka-console-consumer.sh \
 | `MF_KAFKA_VERSION`       | `apache/kafka` image tag                                       | 3.9.0   |
 | `MF_KAFKA_PORT`          | Broker port inside the Docker network                          | 9092    |
 | `MF_KAFKA_EXTERNAL_PORT` | Broker port exposed to the host                                | 9094    |
-| `MF_KAFKA_PARTITIONS`    | Number of partitions of the topic created by `kafka-init`     | 3       |
+| `MF_KAFKA_PARTITIONS`    | Default number of partitions of new topics                     | 3       |
 
-To forward to an existing cluster instead, point `MF_KAFKA_FORWARDER_BROKERS` at it, make sure the
-topic exists there, and start only the forwarder:
+To forward to an existing cluster instead, point `MF_KAFKA_FORWARDER_BROKERS` at it and start only
+the forwarder:
 
 ```bash
 docker-compose -f docker/docker-compose.yml -f docker/addons/kafka-forwarder/docker-compose.yml up --no-deps kafka-forwarder
@@ -102,10 +128,11 @@ make install
 # Set the environment variables and run the service
 MF_BROKER_URL=[Message broker instance URL] \
 MF_KAFKA_FORWARDER_BROKERS=[Kafka bootstrap servers] \
-MF_KAFKA_FORWARDER_TOPIC=[Kafka topic] \
+MF_THINGS_AUTH_GRPC_URL=[Things service gRPC URL] \
+MF_KAFKA_FORWARDER_ORGS=[Comma-separated org IDs, empty for all orgs] \
 $GOBIN/mainfluxlabs-kafka-forwarder
 ```
 
 ## Usage
 
-Starting the service will start consuming messages and forwarding them to the configured topic.
+Starting the service will start consuming messages and forwarding them to the topics of their orgs.

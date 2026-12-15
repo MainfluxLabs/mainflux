@@ -83,18 +83,22 @@ func (c consumer) forward(ctx context.Context, msgs []*broker.Msg) {
 		for _, m := range pending {
 			c.settle(m.Ack())
 		}
-	case errors.Contains(err, ErrEncode) && len(pending) > 1:
+	case undeliverable(err) && len(pending) > 1:
 		for _, m := range pending {
 			c.forward(ctx, []*broker.Msg{m})
 		}
-	case errors.Contains(err, ErrEncode):
-		c.logger.Warn(fmt.Sprintf("Failed to encode message from subject %s, dropping it: %s", pending[0].Subject, err))
+	case undeliverable(err):
+		c.logger.Warn(fmt.Sprintf("Failed to forward message from subject %s, dropping it: %s", pending[0].Subject, err))
 		c.settle(pending[0].Term())
 	default:
 		for _, m := range pending {
 			c.settle(m.NakWithDelay(c.cfg.RetryDelay))
 		}
 	}
+}
+
+func undeliverable(err error) bool {
+	return errors.Contains(err, ErrEncode) || errors.Contains(err, ErrUnknownThing)
 }
 
 func (c consumer) settle(err error) {

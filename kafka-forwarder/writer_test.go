@@ -26,7 +26,6 @@ import (
 
 const (
 	brokerAddr = "localhost:9092"
-	topic      = "mainflux.messages"
 	username   = "mainflux"
 	password   = "secret"
 )
@@ -121,7 +120,6 @@ func TestNewWriter(t *testing.T) {
 	for _, tc := range cases {
 		cfg := forwarder.Config{
 			Brokers:       []string{brokerAddr},
-			Topic:         topic,
 			BatchSize:     100,
 			WriteTimeout:  time.Second,
 			DialTimeout:   time.Second,
@@ -140,12 +138,64 @@ func TestNewWriter(t *testing.T) {
 
 		transport, ok := writer.Transport.(*kafka.Transport)
 		require.True(t, ok, fmt.Sprintf("%s: unexpected transport %T", tc.desc, writer.Transport))
-		assert.Equal(t, topic, writer.Topic, fmt.Sprintf("%s: unexpected topic", tc.desc))
+		assert.Empty(t, writer.Topic, fmt.Sprintf("%s: unexpected topic", tc.desc))
 		assert.Equal(t, kafka.RequireAll, writer.RequiredAcks, fmt.Sprintf("%s: unexpected required acks", tc.desc))
 		assert.IsType(t, &kafka.Hash{}, writer.Balancer, fmt.Sprintf("%s: unexpected balancer", tc.desc))
 		assert.Equal(t, tc.saslName, saslName(transport), fmt.Sprintf("%s: unexpected SASL mechanism", tc.desc))
 		assert.Equal(t, tc.tls, transport.TLS != nil, fmt.Sprintf("%s: unexpected TLS config", tc.desc))
 		assert.Equal(t, tc.rootCAs, transport.TLS != nil && transport.TLS.RootCAs != nil, fmt.Sprintf("%s: unexpected root CAs", tc.desc))
+	}
+}
+
+func TestNewTopicCreator(t *testing.T) {
+	dir := t.TempDir()
+	validCA := writeCA(t, dir)
+
+	cases := []struct {
+		desc      string
+		mechanism string
+		clientTLS bool
+		caCerts   string
+		err       error
+	}{
+		{
+			desc:      "create topic creator without SASL and TLS",
+			mechanism: forwarder.SASLNone,
+			err:       nil,
+		},
+		{
+			desc:      "create topic creator with SASL SCRAM-SHA-512 and TLS",
+			mechanism: forwarder.SASLScramSHA512,
+			clientTLS: true,
+			caCerts:   validCA,
+			err:       nil,
+		},
+		{
+			desc:      "create topic creator with invalid SASL mechanism",
+			mechanism: "kerberos",
+			err:       forwarder.ErrInvalidSASLMechanism,
+		},
+		{
+			desc:      "create topic creator with missing CA file",
+			mechanism: forwarder.SASLNone,
+			clientTLS: true,
+			caCerts:   filepath.Join(dir, "missing.pem"),
+			err:       forwarder.ErrInvalidCACerts,
+		},
+	}
+
+	for _, tc := range cases {
+		cfg := forwarder.Config{
+			Brokers:       []string{brokerAddr},
+			SASLMechanism: tc.mechanism,
+			Username:      username,
+			Password:      password,
+			ClientTLS:     tc.clientTLS,
+			CACerts:       tc.caCerts,
+		}
+
+		_, err := forwarder.NewTopicCreator(cfg)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 	}
 }
 

@@ -36,6 +36,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_NUM_PARTITIONS: ${MF_KAFKA_PARTITIONS}
     ports:
       - ${MF_KAFKA_EXTERNAL_PORT}:${MF_KAFKA_EXTERNAL_PORT}
     networks:
@@ -43,40 +44,26 @@ services:
     volumes:
       - mainfluxlabs-kafka-volume:/var/lib/kafka/data
 
-  kafka-init:
-    image: apache/kafka:${MF_KAFKA_VERSION}
-    container_name: mainfluxlabs-kafka-init
-    depends_on:
-      - kafka
-    restart: on-failure
-    entrypoint:
-      - /opt/kafka/bin/kafka-topics.sh
-      - --bootstrap-server
-      - kafka:${MF_KAFKA_PORT}
-      - --create
-      - --if-not-exists
-      - --topic
-      - ${MF_KAFKA_FORWARDER_TOPIC}
-      - --partitions
-      - ${MF_KAFKA_PARTITIONS}
-      - --replication-factor
-      - "1"
-    networks:
-      - docker_mainfluxlabs-base-net
-
   kafka-forwarder:
     image: mainfluxlabs/kafka-forwarder:${MF_RELEASE_TAG}
     container_name: mainfluxlabs-kafka-forwarder
     depends_on:
-      kafka-init:
-        condition: service_completed_successfully
+      - kafka
     restart: on-failure
     environment:
       MF_BROKER_URL: ${MF_BROKER_URL}
       MF_KAFKA_FORWARDER_LOG_LEVEL: ${MF_KAFKA_FORWARDER_LOG_LEVEL}
       MF_KAFKA_FORWARDER_HTTP_PORT: ${MF_KAFKA_FORWARDER_HTTP_PORT}
+      MF_KAFKA_FORWARDER_CLIENT_TLS: ${MF_KAFKA_FORWARDER_CLIENT_TLS}
+      MF_KAFKA_FORWARDER_CA_CERTS: ${MF_KAFKA_FORWARDER_CA_CERTS}
+      MF_JAEGER_URL: ${MF_JAEGER_URL}
+      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
+      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
       MF_KAFKA_FORWARDER_BROKERS: ${MF_KAFKA_FORWARDER_BROKERS}
-      MF_KAFKA_FORWARDER_TOPIC: ${MF_KAFKA_FORWARDER_TOPIC}
+      MF_KAFKA_FORWARDER_TOPIC_PREFIX: ${MF_KAFKA_FORWARDER_TOPIC_PREFIX}
+      MF_KAFKA_FORWARDER_TOPIC_PARTITIONS: ${MF_KAFKA_FORWARDER_TOPIC_PARTITIONS}
+      MF_KAFKA_FORWARDER_TOPIC_REPLICATION_FACTOR: ${MF_KAFKA_FORWARDER_TOPIC_REPLICATION_FACTOR}
+      MF_KAFKA_FORWARDER_ORGS: ${MF_KAFKA_FORWARDER_ORGS}
       MF_KAFKA_FORWARDER_FORMAT: ${MF_KAFKA_FORWARDER_FORMAT}
       MF_KAFKA_FORWARDER_BATCH_SIZE: ${MF_KAFKA_FORWARDER_BATCH_SIZE}
       MF_KAFKA_FORWARDER_BATCH_TIMEOUT: ${MF_KAFKA_FORWARDER_BATCH_TIMEOUT}
@@ -86,9 +73,9 @@ services:
       MF_KAFKA_FORWARDER_SASL_MECHANISM: ${MF_KAFKA_FORWARDER_SASL_MECHANISM}
       MF_KAFKA_FORWARDER_USERNAME: ${MF_KAFKA_FORWARDER_USERNAME}
       MF_KAFKA_FORWARDER_PASSWORD: ${MF_KAFKA_FORWARDER_PASSWORD}
-      MF_KAFKA_FORWARDER_CLIENT_TLS: ${MF_KAFKA_FORWARDER_CLIENT_TLS}
-      MF_KAFKA_FORWARDER_CA_CERTS: ${MF_KAFKA_FORWARDER_CA_CERTS}
-      MF_KAFKA_FORWARDER_TLS_SKIP_VERIFY: ${MF_KAFKA_FORWARDER_TLS_SKIP_VERIFY}
+      MF_KAFKA_FORWARDER_KAFKA_TLS: ${MF_KAFKA_FORWARDER_KAFKA_TLS}
+      MF_KAFKA_FORWARDER_KAFKA_CA_CERTS: ${MF_KAFKA_FORWARDER_KAFKA_CA_CERTS}
+      MF_KAFKA_FORWARDER_KAFKA_TLS_SKIP_VERIFY: ${MF_KAFKA_FORWARDER_KAFKA_TLS_SKIP_VERIFY}
     ports:
       - ${MF_KAFKA_FORWARDER_HTTP_PORT}:${MF_KAFKA_FORWARDER_HTTP_PORT}
     networks:

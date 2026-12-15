@@ -36,36 +36,50 @@ var (
 
 func TestConsume(t *testing.T) {
 	cases := []struct {
-		desc      string
-		failures  int
-		payloads  [][]byte
-		records   []kafka.Message
-		minWrites int
+		desc           string
+		failures       int
+		thingsFailures int
+		payloads       [][]byte
+		records        []kafka.Message
+		minWrites      int
 	}{
 		{
 			desc:      "forward batch of messages",
 			payloads:  [][]byte{marshal(t, jsonMsg), marshal(t, senmlMsg)},
-			records:   append(jsonRecords(t, jsonMsg), senmlRecords(t, senmlMsg)...),
+			records:   append(jsonRecords(t, topic, jsonMsg), senmlRecords(t, otherTopic, senmlMsg)...),
 			minWrites: 1,
 		},
 		{
 			desc:      "redeliver messages after failed writes",
 			failures:  2,
 			payloads:  [][]byte{marshal(t, jsonMsg)},
-			records:   jsonRecords(t, jsonMsg),
+			records:   jsonRecords(t, topic, jsonMsg),
 			minWrites: 3,
+		},
+		{
+			desc:           "redeliver messages after failed org lookups",
+			thingsFailures: 2,
+			payloads:       [][]byte{marshal(t, jsonMsg)},
+			records:        jsonRecords(t, topic, jsonMsg),
+			minWrites:      1,
 		},
 		{
 			desc:      "drop message that cannot be decoded",
 			payloads:  [][]byte{invalidData, marshal(t, senmlMsg)},
-			records:   senmlRecords(t, senmlMsg),
+			records:   senmlRecords(t, otherTopic, senmlMsg),
 			minWrites: 1,
 		},
 		{
 			desc:      "drop message that cannot be encoded without blocking its batch",
 			payloads:  [][]byte{marshal(t, invalidSenMLMsg), marshal(t, jsonMsg), marshal(t, senmlMsg)},
-			records:   append(jsonRecords(t, jsonMsg), senmlRecords(t, senmlMsg)...),
+			records:   append(jsonRecords(t, topic, jsonMsg), senmlRecords(t, otherTopic, senmlMsg)...),
 			minWrites: 2,
+		},
+		{
+			desc:      "drop message of unknown thing without blocking its batch",
+			payloads:  [][]byte{marshal(t, unknownThingMsg), marshal(t, jsonMsg)},
+			records:   jsonRecords(t, topic, jsonMsg),
+			minWrites: 1,
 		},
 	}
 
@@ -78,8 +92,7 @@ func TestConsume(t *testing.T) {
 		}
 
 		writer := mocks.NewWriter(tc.failures)
-		svc, err := forwarder.New(writer, forwarder.FormatJSON)
-		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		svc := newService(t, writer, mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, tc.thingsFailures), forwarder.FormatJSON)
 
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error)
@@ -104,10 +117,9 @@ func TestConsume(t *testing.T) {
 }
 
 func TestConsumeInvalidSubject(t *testing.T) {
-	svc, err := forwarder.New(mocks.NewWriter(0), forwarder.FormatJSON)
-	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	svc := newService(t, mocks.NewWriter(0), mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, 0), forwarder.FormatJSON)
 
-	err = forwarder.Consume(context.Background(), js, "unknown.subject", durablePrefix+"-invalid", svc, consumerConfig, logger.NewMock())
+	err := forwarder.Consume(context.Background(), js, "unknown.subject", durablePrefix+"-invalid", svc, consumerConfig, logger.NewMock())
 	assert.NotNil(t, err, "consume on a subject outside the stream: expected error got nil")
 }
 

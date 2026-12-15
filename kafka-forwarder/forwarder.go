@@ -6,11 +6,17 @@ package forwarder
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"sync"
 
+	"github.com/MainfluxLabs/mainflux/logger"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/segmentio/kafka-go"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -21,6 +27,8 @@ const (
 var (
 	ErrInvalidFormat = errors.New("invalid record format")
 	ErrEncode        = errors.New("failed to encode message")
+	ErrUnknownThing  = errors.New("failed to find org of thing")
+	ErrResolveOrg    = errors.New("failed to resolve org of thing")
 	ErrForward       = errors.New("failed to forward messages")
 )
 
@@ -30,6 +38,21 @@ type Service interface {
 
 type Writer interface {
 	WriteMessages(ctx context.Context, msgs ...kafka.Message) error
+}
+
+type TopicCreator interface {
+	CreateTopics(ctx context.Context, topics ...string) error
+}
+
+type Things interface {
+	GetGroupIDByThing(ctx context.Context, thingID string) (string, error)
+	GetGroup(ctx context.Context, groupID string) (domain.Group, error)
+}
+
+type Routing struct {
+	Format      string
+	TopicPrefix string
+	Orgs        []string
 }
 
 type encoder func(msg protomfx.Message) ([][]byte, error)
@@ -42,37 +65,144 @@ var encoders = map[string]encoder{
 var _ Service = (*forwarder)(nil)
 
 type forwarder struct {
-	writer Writer
-	encode encoder
+	writer      Writer
+	creator     TopicCreator
+	things      Things
+	encode      encoder
+	topicPrefix string
+	orgs        map[string]bool
+	logger      logger.Logger
+
+	mu     sync.Mutex
+	groups map[string]string
+	topics map[string]bool
 }
 
-func New(writer Writer, format string) (Service, error) {
-	encode, ok := encoders[format]
+func New(writer Writer, creator TopicCreator, things Things, routing Routing, logger logger.Logger) (Service, error) {
+	encode, ok := encoders[routing.Format]
 	if !ok {
 		return nil, ErrInvalidFormat
 	}
 
-	return &forwarder{writer: writer, encode: encode}, nil
+	orgs := make(map[string]bool, len(routing.Orgs))
+	for _, org := range routing.Orgs {
+		orgs[org] = true
+	}
+
+	return &forwarder{
+		writer:      writer,
+		creator:     creator,
+		things:      things,
+		encode:      encode,
+		topicPrefix: routing.TopicPrefix,
+		orgs:        orgs,
+		logger:      logger,
+		groups:      make(map[string]string),
+		topics:      make(map[string]bool),
+	}, nil
 }
 
 func (f *forwarder) Forward(ctx context.Context, msgs []protomfx.Message) error {
+	thingOrgs := make(map[string]string)
+	topics := make(map[string]bool)
+
 	var records []kafka.Message
 	for _, msg := range msgs {
+		orgID, ok := thingOrgs[msg.ThingId]
+		if !ok {
+			var err error
+			if orgID, err = f.orgID(ctx, msg.ThingId); err != nil {
+				return err
+			}
+			thingOrgs[msg.ThingId] = orgID
+		}
+
+		if len(f.orgs) > 0 && !f.orgs[orgID] {
+			continue
+		}
+
 		values, err := f.encode(msg)
 		if err != nil {
 			return errors.Wrap(ErrEncode, err)
 		}
 
+		topic := f.topicPrefix + "." + orgID
+		topics[topic] = true
 		for _, value := range values {
-			records = append(records, kafka.Message{Key: []byte(msg.ThingId), Value: value})
+			records = append(records, kafka.Message{Topic: topic, Key: []byte(msg.ThingId), Value: value})
 		}
 	}
+
+	if len(records) == 0 {
+		return nil
+	}
+
+	f.createTopics(ctx, topics)
 
 	if err := f.writer.WriteMessages(ctx, records...); err != nil {
 		return errors.Wrap(ErrForward, err)
 	}
 
 	return nil
+}
+
+func (f *forwarder) orgID(ctx context.Context, thingID string) (string, error) {
+	groupID, err := f.things.GetGroupIDByThing(ctx, thingID)
+	if err != nil {
+		return "", lookupError(err)
+	}
+
+	f.mu.Lock()
+	orgID, ok := f.groups[groupID]
+	f.mu.Unlock()
+	if ok {
+		return orgID, nil
+	}
+
+	group, err := f.things.GetGroup(ctx, groupID)
+	if err != nil {
+		return "", lookupError(err)
+	}
+
+	f.mu.Lock()
+	f.groups[groupID] = group.OrgID
+	f.mu.Unlock()
+
+	return group.OrgID, nil
+}
+
+func (f *forwarder) createTopics(ctx context.Context, topics map[string]bool) {
+	f.mu.Lock()
+	var missing []string
+	for topic := range topics {
+		if !f.topics[topic] {
+			missing = append(missing, topic)
+		}
+	}
+	f.mu.Unlock()
+
+	if len(missing) == 0 {
+		return
+	}
+
+	if err := f.creator.CreateTopics(ctx, missing...); err != nil {
+		f.logger.Warn(fmt.Sprintf("Failed to create Kafka topics %v: %s", missing, err))
+		return
+	}
+
+	f.mu.Lock()
+	for _, topic := range missing {
+		f.topics[topic] = true
+	}
+	f.mu.Unlock()
+}
+
+func lookupError(err error) error {
+	if status.Code(err) == codes.NotFound {
+		return errors.Wrap(ErrUnknownThing, err)
+	}
+
+	return errors.Wrap(ErrResolveOrg, err)
 }
 
 func encodeProtobuf(msg protomfx.Message) ([][]byte, error) {

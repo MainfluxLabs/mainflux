@@ -16,10 +16,14 @@ import (
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
 	"github.com/MainfluxLabs/mainflux/kafka-forwarder/api"
 	"github.com/MainfluxLabs/mainflux/logger"
+	"github.com/MainfluxLabs/mainflux/pkg/clients"
+	clientsgrpc "github.com/MainfluxLabs/mainflux/pkg/clients/grpc"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	"github.com/MainfluxLabs/mainflux/pkg/jaeger"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	"github.com/MainfluxLabs/mainflux/pkg/servers"
 	servershttp "github.com/MainfluxLabs/mainflux/pkg/servers/http"
+	thingsapi "github.com/MainfluxLabs/mainflux/things/api/grpc"
 	kitprometheus "github.com/go-kit/kit/metrics/prometheus"
 	stdprometheus "github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/sync/errgroup"
@@ -29,41 +33,57 @@ const (
 	svcName      = "kafka-forwarder"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel      = "error"
-	defBrokerURL     = "nats://localhost:4222"
-	defHTTPPort      = "9034"
-	defBrokers       = "localhost:9092"
-	defTopic         = "mainflux.messages"
-	defFormat        = forwarder.FormatJSON
-	defBatchSize     = "100"
-	defBatchTimeout  = "100ms"
-	defRetryDelay    = "5s"
-	defWriteTimeout  = "10s"
-	defDialTimeout   = "10s"
-	defSASLMechanism = forwarder.SASLNone
-	defUsername      = ""
-	defPassword      = ""
-	defClientTLS     = "false"
-	defCACerts       = ""
-	defTLSSkipVerify = "false"
+	defLogLevel               = "error"
+	defBrokerURL              = "nats://localhost:4222"
+	defHTTPPort               = "9034"
+	defJaegerURL              = ""
+	defClientTLS              = "false"
+	defCACerts                = ""
+	defThingsGRPCURL          = "localhost:8183"
+	defThingsGRPCTimeout      = "1s"
+	defBrokers                = "localhost:9092"
+	defTopicPrefix            = "mainflux.messages"
+	defTopicPartitions        = "-1"
+	defTopicReplicationFactor = "-1"
+	defOrgs                   = ""
+	defFormat                 = forwarder.FormatJSON
+	defBatchSize              = "100"
+	defBatchTimeout           = "100ms"
+	defRetryDelay             = "5s"
+	defWriteTimeout           = "10s"
+	defDialTimeout            = "10s"
+	defSASLMechanism          = forwarder.SASLNone
+	defUsername               = ""
+	defPassword               = ""
+	defKafkaTLS               = "false"
+	defKafkaCACerts           = ""
+	defKafkaTLSSkipVerify     = "false"
 
-	envBrokerURL     = "MF_BROKER_URL"
-	envLogLevel      = "MF_KAFKA_FORWARDER_LOG_LEVEL"
-	envHTTPPort      = "MF_KAFKA_FORWARDER_HTTP_PORT"
-	envBrokers       = "MF_KAFKA_FORWARDER_BROKERS"
-	envTopic         = "MF_KAFKA_FORWARDER_TOPIC"
-	envFormat        = "MF_KAFKA_FORWARDER_FORMAT"
-	envBatchSize     = "MF_KAFKA_FORWARDER_BATCH_SIZE"
-	envBatchTimeout  = "MF_KAFKA_FORWARDER_BATCH_TIMEOUT"
-	envRetryDelay    = "MF_KAFKA_FORWARDER_RETRY_DELAY"
-	envWriteTimeout  = "MF_KAFKA_FORWARDER_WRITE_TIMEOUT"
-	envDialTimeout   = "MF_KAFKA_FORWARDER_DIAL_TIMEOUT"
-	envSASLMechanism = "MF_KAFKA_FORWARDER_SASL_MECHANISM"
-	envUsername      = "MF_KAFKA_FORWARDER_USERNAME"
-	envPassword      = "MF_KAFKA_FORWARDER_PASSWORD"
-	envClientTLS     = "MF_KAFKA_FORWARDER_CLIENT_TLS"
-	envCACerts       = "MF_KAFKA_FORWARDER_CA_CERTS"
-	envTLSSkipVerify = "MF_KAFKA_FORWARDER_TLS_SKIP_VERIFY"
+	envBrokerURL              = "MF_BROKER_URL"
+	envLogLevel               = "MF_KAFKA_FORWARDER_LOG_LEVEL"
+	envHTTPPort               = "MF_KAFKA_FORWARDER_HTTP_PORT"
+	envJaegerURL              = "MF_JAEGER_URL"
+	envClientTLS              = "MF_KAFKA_FORWARDER_CLIENT_TLS"
+	envCACerts                = "MF_KAFKA_FORWARDER_CA_CERTS"
+	envThingsGRPCURL          = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsGRPCTimeout      = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envBrokers                = "MF_KAFKA_FORWARDER_BROKERS"
+	envTopicPrefix            = "MF_KAFKA_FORWARDER_TOPIC_PREFIX"
+	envTopicPartitions        = "MF_KAFKA_FORWARDER_TOPIC_PARTITIONS"
+	envTopicReplicationFactor = "MF_KAFKA_FORWARDER_TOPIC_REPLICATION_FACTOR"
+	envOrgs                   = "MF_KAFKA_FORWARDER_ORGS"
+	envFormat                 = "MF_KAFKA_FORWARDER_FORMAT"
+	envBatchSize              = "MF_KAFKA_FORWARDER_BATCH_SIZE"
+	envBatchTimeout           = "MF_KAFKA_FORWARDER_BATCH_TIMEOUT"
+	envRetryDelay             = "MF_KAFKA_FORWARDER_RETRY_DELAY"
+	envWriteTimeout           = "MF_KAFKA_FORWARDER_WRITE_TIMEOUT"
+	envDialTimeout            = "MF_KAFKA_FORWARDER_DIAL_TIMEOUT"
+	envSASLMechanism          = "MF_KAFKA_FORWARDER_SASL_MECHANISM"
+	envUsername               = "MF_KAFKA_FORWARDER_USERNAME"
+	envPassword               = "MF_KAFKA_FORWARDER_PASSWORD"
+	envKafkaTLS               = "MF_KAFKA_FORWARDER_KAFKA_TLS"
+	envKafkaCACerts           = "MF_KAFKA_FORWARDER_KAFKA_CA_CERTS"
+	envKafkaTLSSkipVerify     = "MF_KAFKA_FORWARDER_KAFKA_TLS_SKIP_VERIFY"
 )
 
 var subscriptions = map[string]string{
@@ -72,12 +92,15 @@ var subscriptions = map[string]string{
 }
 
 type config struct {
-	httpConfig     servers.Config
-	brokerURL      string
-	logLevel       string
-	format         string
-	kafkaConfig    forwarder.Config
-	consumerConfig forwarder.ConsumerConfig
+	httpConfig        servers.Config
+	brokerURL         string
+	logLevel          string
+	jaegerURL         string
+	thingsConfig      clients.Config
+	thingsGRPCTimeout time.Duration
+	routing           forwarder.Routing
+	kafkaConfig       forwarder.Config
+	consumerConfig    forwarder.ConsumerConfig
 }
 
 func main() {
@@ -97,7 +120,21 @@ func main() {
 	}
 	defer writer.Close()
 
-	svc, err := newService(writer, cfg.format, logger)
+	creator, err := forwarder.NewTopicCreator(cfg.kafkaConfig)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to create Kafka topic creator: %s", err))
+		os.Exit(1)
+	}
+
+	thingsTracer, thingsCloser := jaeger.Init("kafka_forwarder_things", cfg.jaegerURL, logger)
+	defer thingsCloser.Close()
+
+	thingsConn := clientsgrpc.Connect(cfg.thingsConfig, logger)
+	defer thingsConn.Close()
+
+	things := thingsapi.NewClient(thingsConn, thingsTracer, cfg.thingsGRPCTimeout)
+
+	svc, err := newService(writer, creator, things, cfg.routing, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to create Kafka forwarder: %s", err))
 		os.Exit(1)
@@ -134,23 +171,34 @@ func main() {
 }
 
 func loadConfig() config {
-	batchSize, err := strconv.Atoi(mainflux.Env(envBatchSize, defBatchSize))
-	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envBatchSize, err.Error())
-	}
+	batchSize := envInt(envBatchSize, defBatchSize)
 
 	kafkaConfig := forwarder.Config{
-		Brokers:       strings.Split(mainflux.Env(envBrokers, defBrokers), ","),
-		Topic:         mainflux.Env(envTopic, defTopic),
-		BatchSize:     batchSize,
-		WriteTimeout:  envDuration(envWriteTimeout, defWriteTimeout),
-		DialTimeout:   envDuration(envDialTimeout, defDialTimeout),
-		SASLMechanism: mainflux.Env(envSASLMechanism, defSASLMechanism),
-		Username:      mainflux.Env(envUsername, defUsername),
-		Password:      mainflux.Env(envPassword, defPassword),
-		ClientTLS:     envBool(envClientTLS, defClientTLS),
-		CACerts:       mainflux.Env(envCACerts, defCACerts),
-		TLSSkipVerify: envBool(envTLSSkipVerify, defTLSSkipVerify),
+		Brokers:                strings.Split(mainflux.Env(envBrokers, defBrokers), ","),
+		BatchSize:              batchSize,
+		WriteTimeout:           envDuration(envWriteTimeout, defWriteTimeout),
+		DialTimeout:            envDuration(envDialTimeout, defDialTimeout),
+		TopicPartitions:        envInt(envTopicPartitions, defTopicPartitions),
+		TopicReplicationFactor: envInt(envTopicReplicationFactor, defTopicReplicationFactor),
+		SASLMechanism:          mainflux.Env(envSASLMechanism, defSASLMechanism),
+		Username:               mainflux.Env(envUsername, defUsername),
+		Password:               mainflux.Env(envPassword, defPassword),
+		ClientTLS:              envBool(envKafkaTLS, defKafkaTLS),
+		CACerts:                mainflux.Env(envKafkaCACerts, defKafkaCACerts),
+		TLSSkipVerify:          envBool(envKafkaTLSSkipVerify, defKafkaTLSSkipVerify),
+	}
+
+	routing := forwarder.Routing{
+		Format:      mainflux.Env(envFormat, defFormat),
+		TopicPrefix: mainflux.Env(envTopicPrefix, defTopicPrefix),
+		Orgs:        strings.FieldsFunc(mainflux.Env(envOrgs, defOrgs), func(r rune) bool { return r == ',' || r == ' ' }),
+	}
+
+	thingsConfig := clients.Config{
+		ClientTLS:  envBool(envClientTLS, defClientTLS),
+		CaCerts:    mainflux.Env(envCACerts, defCACerts),
+		URL:        mainflux.Env(envThingsGRPCURL, defThingsGRPCURL),
+		ClientName: clients.Things,
 	}
 
 	consumerConfig := forwarder.ConsumerConfig{
@@ -166,13 +214,25 @@ func loadConfig() config {
 	}
 
 	return config{
-		brokerURL:      mainflux.Env(envBrokerURL, defBrokerURL),
-		logLevel:       mainflux.Env(envLogLevel, defLogLevel),
-		format:         mainflux.Env(envFormat, defFormat),
-		kafkaConfig:    kafkaConfig,
-		consumerConfig: consumerConfig,
-		httpConfig:     httpConfig,
+		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
+		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
+		thingsConfig:      thingsConfig,
+		thingsGRPCTimeout: envDuration(envThingsGRPCTimeout, defThingsGRPCTimeout),
+		routing:           routing,
+		kafkaConfig:       kafkaConfig,
+		consumerConfig:    consumerConfig,
+		httpConfig:        httpConfig,
 	}
+}
+
+func envInt(key, fallback string) int {
+	i, err := strconv.Atoi(mainflux.Env(key, fallback))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", key, err.Error())
+	}
+
+	return i
 }
 
 func envDuration(key, fallback string) time.Duration {
@@ -193,8 +253,8 @@ func envBool(key, fallback string) bool {
 	return b
 }
 
-func newService(writer forwarder.Writer, format string, logger logger.Logger) (forwarder.Service, error) {
-	svc, err := forwarder.New(writer, format)
+func newService(writer forwarder.Writer, creator forwarder.TopicCreator, things forwarder.Things, routing forwarder.Routing, logger logger.Logger) (forwarder.Service, error) {
+	svc, err := forwarder.New(writer, creator, things, routing, logger)
 	if err != nil {
 		return nil, err
 	}
