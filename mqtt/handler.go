@@ -460,19 +460,19 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 		_, filter, _ = strings.Cut(rest, "/")
 	}
 
-	level, rest, nested := strings.Cut(filter, "/")
+	firstLevel, rest, _ := strings.Cut(filter, "/")
 	switch {
 	// Topics starting with "$" are reserved for the broker, e.g. "$SYS".
-	case strings.HasPrefix(level, "$"):
+	case strings.HasPrefix(firstLevel, "$"):
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (reserved topic)", topic))
 	// A first-level wildcard matches the custom topics of every thing and group.
-	case level == "#", level == "+" && nested:
+	case firstLevel == "#", strings.HasPrefix(filter, "+/"):
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
 	// Reject leading-slash variants of the custom topic patterns.
-	case level == "" && (strings.HasPrefix(rest, messaging.TopicPrefixThings+"/") ||
+	case firstLevel == "" && (strings.HasPrefix(rest, messaging.TopicPrefixThings+"/") ||
 		strings.HasPrefix(rest, messaging.TopicPrefixGroups+"/")):
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
-	case level != messaging.TopicPrefixThings && level != messaging.TopicPrefixGroups:
+	case firstLevel != messaging.TopicPrefixThings && firstLevel != messaging.TopicPrefixGroups:
 		return nil
 	}
 
