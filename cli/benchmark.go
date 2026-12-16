@@ -728,7 +728,7 @@ func benchReport(stats *[benchProtoCount]benchStats, total *benchStats, failures
 			return samples[(len(samples)-1)*p/100].Round(time.Microsecond)
 		}
 		fmt.Printf("  delivered MQTT requests     %d\n", len(samples))
-		fmt.Printf("  latency p50 / p95 / p99     %s / %s / %s\n", pct(50), pct(95), pct(99))
+		fmt.Printf("  broker delivery p50/p95/p99 %s / %s / %s\n", pct(50), pct(95), pct(99))
 		fmt.Println(rule)
 	}
 
