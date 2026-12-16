@@ -108,6 +108,9 @@ type ServiceRules interface {
 
 	// RemoveRuns removes the Rule Runs identified by the provided IDs and returns the removed ones.
 	RemoveRuns(ctx context.Context, token string, ids ...string) ([]RuleRun, error)
+
+	// RemoveRunsByThing removes all Rule Runs associated with a specific Thing.
+	RemoveRunsByThing(ctx context.Context, thingID string) error
 }
 
 const (
@@ -446,6 +449,10 @@ func (rs *rulesService) RemoveRuns(ctx context.Context, token string, ids ...str
 	return rs.rules.RemoveRuns(ctx, ids...)
 }
 
+func (rs *rulesService) RemoveRunsByThing(ctx context.Context, thingID string) error {
+	return rs.rules.RemoveRunsByThing(ctx, thingID)
+}
+
 func (rs *rulesService) ConsumeMessage(_ string, msg protomfx.Message) error {
 	ctx := context.Background()
 
@@ -666,4 +673,7 @@ type RepositoryRuns interface {
 
 	// RemoveRuns removes one or more rule runs by IDs and returns the removed ones.
 	RemoveRuns(ctx context.Context, ids ...string) ([]RuleRun, error)
+
+	// RemoveRunsByThing removes all rule runs associated with a specific Thing.
+	RemoveRunsByThing(ctx context.Context, thingID string) error
 }

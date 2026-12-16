@@ -329,3 +329,16 @@ func (lm loggingMiddleware) RemoveRuns(ctx context.Context, token string, ids ..
 
 	return lm.svc.RemoveRuns(ctx, token, ids...)
 }
+
+func (lm loggingMiddleware) RemoveRunsByThing(ctx context.Context, thingID string) (err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method remove_runs_by_thing for thing id %s took %s to complete", thingID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.RemoveRunsByThing(ctx, thingID)
+}

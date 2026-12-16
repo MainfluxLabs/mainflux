@@ -14,6 +14,7 @@ const (
 	retrieveRunsByThing = "retrieve_runs_by_thing"
 	retrieveRunsByRule  = "retrieve_runs_by_rule"
 	removeRuns          = "remove_runs"
+	removeRunsByThing   = "remove_runs_by_thing"
 )
 
 func (rpm ruleRepositoryMiddleware) SaveRuns(ctx context.Context, runs ...rules.RuleRun) ([]rules.RuleRun, error) {
@@ -54,4 +55,12 @@ func (rpm ruleRepositoryMiddleware) RemoveRuns(ctx context.Context, ids ...strin
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return rpm.repo.RemoveRuns(ctx, ids...)
+}
+
+func (rpm ruleRepositoryMiddleware) RemoveRunsByThing(ctx context.Context, thingID string) error {
+	span := dbutil.CreateSpan(ctx, rpm.tracer, removeRunsByThing)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return rpm.repo.RemoveRunsByThing(ctx, thingID)
 }

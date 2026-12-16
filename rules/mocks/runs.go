@@ -103,3 +103,16 @@ func (rrm *ruleRepositoryMock) RemoveRuns(_ context.Context, ids ...string) ([]r
 
 	return removed, nil
 }
+
+func (rrm *ruleRepositoryMock) RemoveRunsByThing(_ context.Context, thingID string) error {
+	rrm.mu.Lock()
+	defer rrm.mu.Unlock()
+
+	for id, run := range rrm.runs {
+		if run.ThingID == thingID {
+			delete(rrm.runs, id)
+		}
+	}
+
+	return nil
+}

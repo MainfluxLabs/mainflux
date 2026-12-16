@@ -1035,6 +1035,43 @@ func TestRemoveRuns(t *testing.T) {
 	}
 }
 
+func TestRemoveRunsByThing(t *testing.T) {
+	repo := mocks.NewRuleRepository()
+	svc := newServiceWithRepo(repo, mocks.NewPublisher())
+	saved := saveRules(t, svc, 1)
+	n := 3
+	saveRuns(t, repo, saved[0].ID, n)
+
+	cases := []struct {
+		desc    string
+		thingID string
+		total   uint64
+		err     error
+	}{
+		{
+			desc:    "remove rule runs by non-existing thing",
+			thingID: wrongValue,
+			total:   uint64(n),
+			err:     nil,
+		},
+		{
+			desc:    "remove rule runs by thing",
+			thingID: thingID,
+			total:   0,
+			err:     nil,
+		},
+	}
+
+	for _, tc := range cases {
+		err := svc.RemoveRunsByThing(context.Background(), tc.thingID)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+
+		page, err := repo.RetrieveRunsByThing(context.Background(), thingID, rules.PageMetadata{})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		assert.Equal(t, tc.total, page.Total, fmt.Sprintf("%s: expected total %d got %d", tc.desc, tc.total, page.Total))
+	}
+}
+
 func TestConsumeMessageScriptLogLimit(t *testing.T) {
 	svc := newService()
 
