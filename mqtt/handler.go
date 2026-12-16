@@ -23,6 +23,8 @@ var _ session.Handler = (*handler)(nil)
 
 const (
 	protocol = "mqtt"
+
+	sharedSubscriptionPrefix = "$share/"
 )
 
 var (
@@ -121,14 +123,16 @@ func (h *handler) authorizePublish(thingID, topic string) error {
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
-	if id == "" {
-		return nil
+
+	topicType := messaging.TopicTypeOf(prefix, suffix)
+	if topicType != messaging.DefaultTopic && id == "" {
+		return errors.Wrap(ErrUnauthorizedPublishTopic, fmt.Errorf("%s (empty ID)", topic))
 	}
 
 	// Messages are unrestricted — any authenticated thing may publish to any messages topic.
 	// Commands carry authority and require explicit authorization.
 	var err error
-	switch messaging.TopicTypeOf(prefix, suffix) {
+	switch topicType {
 	case messaging.ThingCommandsTopic:
 		err = h.authorizeThingCommand(thingID, id)
 	case messaging.GroupCommandsTopic:
@@ -300,10 +304,6 @@ func parseTopic(topic, thingID string) (subject, subtopic string, err error) {
 		return "", "", err
 	}
 
-	if t.Type != messaging.DefaultTopic && t.ID == "" {
-		return defaultTopicRoute(topic, thingID)
-	}
-
 	switch t.Type {
 	case messaging.ThingCommandsTopic:
 		return nats.GetThingCommandsSubject(t.ID, t.Subtopic), t.Subtopic, nil
@@ -450,22 +450,33 @@ func (h *handler) getSubscriptions(c *session.Client, topics *[]string) ([]Subsc
 	return subs, nil
 }
 
-// validateCustomTopic enforces authorization only for topics that match custom patterns
-// (things/thingID/commands, groups/groupID/commands, things/thingID/messages,
-// things/thingID/ota).
+// validateCustomTopic rejects subscriptions whose topic can match another thing's
+// or group's custom topics (things/thingID/commands, groups/groupID/commands,
+// things/thingID/messages, things/thingID/ota).
 func validateCustomTopic(topic, thingID, groupID string) error {
+	filter := topic
+	// A shared subscription "$share/<name>/<filter>" receives what the filter matches.
+	if rest, ok := strings.CutPrefix(topic, sharedSubscriptionPrefix); ok {
+		_, filter, _ = strings.Cut(rest, "/")
+	}
+
 	// Reject leading-slash variants of the custom topic patterns.
-	if strings.HasPrefix(topic, "/"+messaging.TopicPrefixThings+"/") ||
-		strings.HasPrefix(topic, "/"+messaging.TopicPrefixGroups+"/") {
+	if strings.HasPrefix(filter, "/"+messaging.TopicPrefixThings+"/") ||
+		strings.HasPrefix(filter, "/"+messaging.TopicPrefixGroups+"/") {
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
 	}
 
-	if !strings.HasPrefix(topic, messaging.TopicPrefixThings+"/") &&
-		!strings.HasPrefix(topic, messaging.TopicPrefixGroups+"/") {
+	// A first-level wildcard matches the custom topics of every thing and group.
+	if filter == "#" || strings.HasPrefix(filter, "+/") {
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
+	}
+
+	if !strings.HasPrefix(filter, messaging.TopicPrefixThings+"/") &&
+		!strings.HasPrefix(filter, messaging.TopicPrefixGroups+"/") {
 		return nil
 	}
 
-	parts := strings.Split(topic, "/")
+	parts := strings.Split(filter, "/")
 	if len(parts) < 3 {
 		// Forbid multi-level wildcard at ID position, e.g. "things/#", "groups/#".
 		if len(parts) == 2 && parts[1] == "#" {
@@ -475,11 +486,18 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
-	switch id {
-	case "":
-		return nil
-	case "+", "#":
+	if id == "+" || id == "#" {
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
+	}
+
+	// A wildcard suffix matches every custom topic of the ID, so it requires ownership.
+	if suffix == "+" || suffix == "#" {
+		if prefix == messaging.TopicPrefixThings && id != thingID {
+			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
+		}
+		if prefix == messaging.TopicPrefixGroups && id != groupID {
+			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
+		}
 	}
 
 	switch messaging.TopicTypeOf(prefix, suffix) {

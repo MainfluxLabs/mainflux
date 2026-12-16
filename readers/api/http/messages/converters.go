@@ -27,6 +27,8 @@ var senmlHeader = []string{
 	"sum",
 	"time",
 	"update_time",
+	"lat",
+	"lon",
 }
 
 var jsonHeader = []string{
@@ -61,6 +63,8 @@ func ConvertSenMLToCSVFile(page readers.SenMLMessagesPage, timeFormat string) ([
 				getValue(m.Sum, ""),
 				fmt.Sprintf("%v", formatTime(m.Time, timeFormat)),
 				fmt.Sprintf("%v", m.UpdateTime),
+				getValue(m.Lat, ""),
+				getValue(m.Lon, ""),
 			}
 
 			if err := writer.Write(row); err != nil {
@@ -295,6 +299,10 @@ func ConvertSenMLToJSONFile(page readers.SenMLMessagesPage, timeFormat string) (
 			if m.Sum != nil {
 				msgMap["sum"] = *m.Sum
 			}
+			if m.Lat != nil && m.Lon != nil {
+				msgMap["lat"] = *m.Lat
+				msgMap["lon"] = *m.Lon
+			}
 
 			out = append(out, msgMap)
 		}
@@ -354,5 +362,10 @@ func ConvertJSONToSenMLMessages(data []byte) ([]senml.Message, error) {
 	if err := json.Unmarshal(data, &messages); err != nil {
 		return nil, err
 	}
+
+	for i := range messages {
+		messages[i].Lat, messages[i].Lon = completeCoordinates(messages[i].Lat, messages[i].Lon)
+	}
+
 	return messages, nil
 }

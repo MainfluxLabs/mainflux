@@ -201,6 +201,41 @@ func TestAuthPublish(t *testing.T) {
 			topic:   new("groups/" + groupID + "/commands"),
 			payload: payload,
 		},
+		{
+			desc:    "publish to thing commands topic with empty ID",
+			client:  &sessionClient,
+			err:     mqtt.ErrUnauthorizedPublishTopic,
+			topic:   new("things//commands/x"),
+			payload: payload,
+		},
+		{
+			desc:    "publish to group commands topic with empty ID",
+			client:  &sessionClient,
+			err:     mqtt.ErrUnauthorizedPublishTopic,
+			topic:   new("groups//commands"),
+			payload: payload,
+		},
+		{
+			desc:    "publish to thing messages topic with empty ID",
+			client:  &sessionClient,
+			err:     mqtt.ErrUnauthorizedPublishTopic,
+			topic:   new("things//messages"),
+			payload: payload,
+		},
+		{
+			desc:    "publish OTA status with empty ID",
+			client:  &sessionClient,
+			err:     mqtt.ErrUnauthorizedPublishTopic,
+			topic:   new("things//ota/status"),
+			payload: payload,
+		},
+		{
+			desc:    "publish to plain topic with empty ID",
+			client:  &sessionClient,
+			err:     nil,
+			topic:   new("things//room/temp"),
+			payload: payload,
+		},
 	}
 
 	for _, tc := range cases {
@@ -218,6 +253,21 @@ func TestAuthSubscribe(t *testing.T) {
 	multiLevelWildcardTopic := []string{"things/#"}
 	otaUpdateTopic := []string{"things/" + thingID + "/ota/update"}
 	unauthorizedOTAUpdateTopic := []string{"things/" + otherThingID + "/ota/update"}
+	ownSuffixWildcardTopic := []string{"things/" + thingID + "/#"}
+	thingSuffixMultiLevelWildcardTopic := []string{"things/" + otherThingID + "/#"}
+	thingSuffixSingleLevelWildcardTopic := []string{"things/" + otherThingID + "/+"}
+	thingSuffixWildcardSubtopic := []string{"things/" + otherThingID + "/+/led"}
+	groupSuffixWildcardTopic := []string{"groups/other-group/#"}
+	rootMultiLevelWildcardTopic := []string{"#"}
+	rootSingleLevelWildcardTopic := []string{"+/" + otherThingID + "/commands"}
+	rootWildcardsTopic := []string{"+/+/#"}
+	sharedOwnTopic := []string{"$share/group/things/" + thingID + "/commands"}
+	sharedRootWildcardTopic := []string{"$share/group/#"}
+	sharedUnauthorizedThingTopic := []string{"$share/group/things/" + otherThingID + "/commands"}
+	sharedGroupWildcardTopic := []string{"$share/group/groups/other-group/#"}
+	emptyIDThingTopic := []string{"things//commands"}
+	emptyIDGroupTopic := []string{"groups//commands"}
+	emptyIDPlainTopic := []string{"things//room/temp"}
 
 	cases := []struct {
 		desc   string
@@ -278,6 +328,96 @@ func TestAuthSubscribe(t *testing.T) {
 			client: &sessionClient,
 			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
 			topic:  &unauthorizedOTAUpdateTopic,
+		},
+		{
+			desc:   "subscribe to own topics with suffix wildcard",
+			client: &sessionClient,
+			err:    nil,
+			topic:  &ownSuffixWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's topics with multi-level suffix wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &thingSuffixMultiLevelWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's topics with single-level suffix wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &thingSuffixSingleLevelWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's subtopic with suffix wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &thingSuffixWildcardSubtopic,
+		},
+		{
+			desc:   "subscribe to another group's topics with suffix wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &groupSuffixWildcardTopic,
+		},
+		{
+			desc:   "subscribe to all topics with multi-level wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &rootMultiLevelWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's commands with first-level wildcard",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &rootSingleLevelWildcardTopic,
+		},
+		{
+			desc:   "subscribe to all topics with first-level wildcards",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &rootWildcardsTopic,
+		},
+		{
+			desc:   "subscribe to own commands with shared subscription",
+			client: &sessionClient,
+			err:    nil,
+			topic:  &sharedOwnTopic,
+		},
+		{
+			desc:   "subscribe to all topics with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedRootWildcardTopic,
+		},
+		{
+			desc:   "subscribe to another thing's commands with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedUnauthorizedThingTopic,
+		},
+		{
+			desc:   "subscribe to another group's topics with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedGroupWildcardTopic,
+		},
+		{
+			desc:   "subscribe to thing commands topic with empty ID",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &emptyIDThingTopic,
+		},
+		{
+			desc:   "subscribe to group commands topic with empty ID",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &emptyIDGroupTopic,
+		},
+		{
+			desc:   "subscribe to plain topic with empty ID",
+			client: &sessionClient,
+			err:    nil,
+			topic:  &emptyIDPlainTopic,
 		},
 	}
 
@@ -388,6 +528,13 @@ func TestPublish(t *testing.T) {
 			topic:          "things/" + thingID + "/ota/status",
 			payload:        payload,
 			publishSubject: nats.GetOTASubject(thingID, nats.OTAStatusSubtopic),
+		},
+		{
+			desc:    "publish to thing messages topic with empty ID",
+			client:  &sessionClient,
+			topic:   "things//messages",
+			payload: payload,
+			logMsg:  logFailedPublish,
 		},
 	}
 
