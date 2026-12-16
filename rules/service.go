@@ -599,21 +599,6 @@ type RepositoryScripts interface {
 
 	// RemoveScriptsByGroup removes all Lua scripts belonging to a specific Group.
 	RemoveScriptsByGroup(ctx context.Context, groupID string) error
-
-	// SaveScriptRuns preserves multiple ScriptRuns.
-	SaveScriptRuns(ctx context.Context, runs ...ScriptRun) ([]ScriptRun, error)
-
-	// RetrieveScriptRunByID retrieves a single ScriptRun based on its ID.
-	RetrieveScriptRunByID(ctx context.Context, id string) (ScriptRun, error)
-
-	// RetrieveScriptRunsByThing retrieves a list of Script runs by Thing ID.
-	RetrieveScriptRunsByThing(ctx context.Context, thingID string, pm PageMetadata) (ScriptRunsPage, error)
-
-	// RetrieveScriptRunsByRule retrieves a list of Script runs by Rule ID.
-	RetrieveScriptRunsByRule(ctx context.Context, ruleID string, pm PageMetadata) (ScriptRunsPage, error)
-
-	// RemoveScriptRuns removes one or more Script runs by IDs.
-	RemoveScriptRuns(ctx context.Context, ids ...string) error
 }
 
 type RepositoryRules interface {
