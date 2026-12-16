@@ -6,19 +6,32 @@ package ws
 import (
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
+	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"github.com/gorilla/websocket"
 )
 
 // Client handles messaging and websocket connection
 type Client struct {
+	id   string
 	conn *websocket.Conn
 }
 
-// NewClient returns a new Client object
-func NewClient(c *websocket.Conn) *Client {
-	return &Client{
-		conn: c,
+// NewClient returns a new Client object with a unique ID.
+func NewClient(c *websocket.Conn) (*Client, error) {
+	id, err := uuid.New().ID()
+	if err != nil {
+		return nil, err
 	}
+
+	return &Client{
+		id:   id,
+		conn: c,
+	}, nil
+}
+
+// ID returns the client's ID, unique per websocket connection.
+func (c *Client) ID() string {
+	return c.id
 }
 
 // Cancel closes the websocket connection.

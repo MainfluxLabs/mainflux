@@ -113,7 +113,8 @@ func TestSubscribe(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc, pubsub := newService(tc)
 
-	c := ws.NewClient(nil)
+	c, err := ws.NewClient(nil)
+	assert.Nil(t, err, fmt.Sprintf("unexpected error creating client: %s\n", err))
 
 	cases := []struct {
 		desc     string
@@ -200,6 +201,15 @@ func TestUnsubscribe(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc, pubsub := newService(tc)
 
+	c, err := ws.NewClient(nil)
+	assert.Nil(t, err, fmt.Sprintf("unexpected error creating client: %s\n", err))
+
+	key := things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey}
+	for _, st := range []string{subtopic, ""} {
+		err := svc.Subscribe(context.Background(), key, st, c)
+		assert.Nil(t, err, fmt.Sprintf("unexpected error subscribing to subtopic %s: %s\n", st, err))
+	}
+
 	cases := []struct {
 		desc     string
 		thingKey things.ThingKey
@@ -225,6 +235,14 @@ func TestUnsubscribe(t *testing.T) {
 			err:      nil,
 		},
 		{
+			desc:     "unsubscribe again with valid thing key and subtopic",
+			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
+			subtopic: subtopic,
+			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
+			err:      messaging.ErrNotSubscribed,
+		},
+		{
 			desc:     "unsubscribe with unsubscribe set to fail",
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
@@ -244,7 +262,7 @@ func TestUnsubscribe(t *testing.T) {
 	for _, tc := range cases {
 		pubsub.SetFail(tc.fail)
 		pubsub.ResetSubjects()
-		err := svc.Unsubscribe(context.Background(), tc.thingKey, tc.subtopic)
+		err := svc.Unsubscribe(context.Background(), tc.thingKey, tc.subtopic, c)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 		assert.Equal(t, tc.subject, pubsub.UnsubscribedSubject(), fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.UnsubscribedSubject()))
 	}

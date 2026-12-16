@@ -21,6 +21,7 @@ type MockPubSub interface {
 	SubscribedSubject() string
 	UnsubscribedSubject() string
 	Commands() []protomfx.Command
+	Subscriptions(subject string) int
 }
 
 type mockPubSub struct {
@@ -29,14 +30,17 @@ type mockPubSub struct {
 	subscribedSubject   string
 	unsubscribedSubject string
 	commands            []protomfx.Command
+	subscriptions       map[string]map[string]messaging.MessageHandler
 }
 
 // NewPubSub returns mock message publisher-subscriber
 func NewPubSub() MockPubSub {
-	return &mockPubSub{}
+	return &mockPubSub{
+		subscriptions: make(map[string]map[string]messaging.MessageHandler),
+	}
 }
 
-func (pubsub *mockPubSub) Subscribe(_, subject string, _ messaging.MessageHandler) error {
+func (pubsub *mockPubSub) Subscribe(id, subject string, handler messaging.MessageHandler) error {
 	pubsub.mu.Lock()
 	defer pubsub.mu.Unlock()
 
@@ -44,16 +48,47 @@ func (pubsub *mockPubSub) Subscribe(_, subject string, _ messaging.MessageHandle
 	if pubsub.fail {
 		return messaging.ErrFailedSubscribe
 	}
+
+	// Like NATS, a subscription with the same ID replaces and cancels the previous one.
+	if _, ok := pubsub.subscriptions[subject][id]; ok {
+		if err := pubsub.unsubscribe(id, subject); err != nil {
+			return err
+		}
+	}
+
+	if _, ok := pubsub.subscriptions[subject]; !ok {
+		pubsub.subscriptions[subject] = make(map[string]messaging.MessageHandler)
+	}
+	pubsub.subscriptions[subject][id] = handler
 	return nil
 }
 
-func (pubsub *mockPubSub) Unsubscribe(_, subject string) error {
+func (pubsub *mockPubSub) Unsubscribe(id, subject string) error {
 	pubsub.mu.Lock()
 	defer pubsub.mu.Unlock()
 
 	pubsub.unsubscribedSubject = subject
 	if pubsub.fail {
 		return messaging.ErrFailedUnsubscribe
+	}
+	return pubsub.unsubscribe(id, subject)
+}
+
+func (pubsub *mockPubSub) unsubscribe(id, subject string) error {
+	handler, ok := pubsub.subscriptions[subject][id]
+	if !ok {
+		return messaging.ErrNotSubscribed
+	}
+
+	if c, ok := handler.(messaging.Canceler); ok {
+		if err := c.Cancel(); err != nil {
+			return err
+		}
+	}
+
+	delete(pubsub.subscriptions[subject], id)
+	if len(pubsub.subscriptions[subject]) == 0 {
+		delete(pubsub.subscriptions, subject)
 	}
 	return nil
 }
@@ -117,6 +152,14 @@ func (pubsub *mockPubSub) UnsubscribedSubject() string {
 	defer pubsub.mu.Unlock()
 
 	return pubsub.unsubscribedSubject
+}
+
+// Subscriptions returns the number of subscriptions to the subject.
+func (pubsub *mockPubSub) Subscriptions(subject string) int {
+	pubsub.mu.Lock()
+	defer pubsub.mu.Unlock()
+
+	return len(pubsub.subscriptions[subject])
 }
 
 func (pubsub *mockPubSub) Close() error {
