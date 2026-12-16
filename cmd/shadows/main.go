@@ -171,7 +171,7 @@ func main() {
 		}
 	}()
 
-	svc := newService(things, pubSub, dbTracer, db, eventPub, logger)
+	svc := newService(things, auth, pubSub, dbTracer, db, eventPub, logger)
 
 	subjects := []string{nats.SubjectMessages, nats.SubjectMessagesWithSubtopic}
 	if err := consumers.Messages(svcName, pubSub, svc, subjects...); err != nil {
@@ -297,11 +297,11 @@ func subscribeToThingsES(ctx context.Context, svc shadows.Service, cfg config, l
 	return subscriber.Subscribe(ctx, events.NewEventHandler(svc))
 }
 
-func newService(things domain.ThingsClient, pub messaging.CommandPublisher, dbTracer opentracing.Tracer, db *sqlx.DB, eventPub mfevents.Publisher, logger logger.Logger) shadows.Service {
+func newService(things domain.ThingsClient, auth domain.AuthClient, pub messaging.CommandPublisher, dbTracer opentracing.Tracer, db *sqlx.DB, eventPub mfevents.Publisher, logger logger.Logger) shadows.Service {
 	repo := postgres.NewShadowRepository(dbutil.NewDatabase(db))
 	repo = tracing.ShadowRepositoryMiddleware(dbTracer, repo)
 
-	svc := shadows.New(things, repo, pub, logger)
+	svc := shadows.New(things, auth, repo, pub, logger)
 	svc = events.NewEventStoreMiddleware(svc, things, eventPub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(

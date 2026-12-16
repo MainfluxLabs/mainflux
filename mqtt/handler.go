@@ -450,9 +450,9 @@ func (h *handler) getSubscriptions(c *session.Client, topics *[]string) ([]Subsc
 	return subs, nil
 }
 
-// validateCustomTopic rejects subscriptions whose topic can match another thing's
-// or group's custom topics (things/thingID/commands, groups/groupID/commands,
-// things/thingID/messages, things/thingID/ota).
+// validateCustomTopic rejects subscriptions to broker-reserved topics and those whose
+// topic can match another thing's or group's custom topics (things/thingID/commands,
+// groups/groupID/commands, things/thingID/messages, things/thingID/ota).
 func validateCustomTopic(topic, thingID, groupID string) error {
 	filter := topic
 	// A shared subscription "$share/<name>/<filter>" receives what the filter matches.
@@ -460,19 +460,19 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 		_, filter, _ = strings.Cut(rest, "/")
 	}
 
-	// Reject leading-slash variants of the custom topic patterns.
-	if strings.HasPrefix(filter, "/"+messaging.TopicPrefixThings+"/") ||
-		strings.HasPrefix(filter, "/"+messaging.TopicPrefixGroups+"/") {
-		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
-	}
-
+	firstLevel, rest, _ := strings.Cut(filter, "/")
+	switch {
+	// Topics starting with "$" are reserved for the broker, e.g. "$SYS".
+	case strings.HasPrefix(firstLevel, "$"):
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (reserved topic)", topic))
 	// A first-level wildcard matches the custom topics of every thing and group.
-	if filter == "#" || strings.HasPrefix(filter, "+/") {
+	case firstLevel == "#", strings.HasPrefix(filter, "+/"):
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
-	}
-
-	if !strings.HasPrefix(filter, messaging.TopicPrefixThings+"/") &&
-		!strings.HasPrefix(filter, messaging.TopicPrefixGroups+"/") {
+	// Reject leading-slash variants of the custom topic patterns.
+	case firstLevel == "" && (strings.HasPrefix(rest, messaging.TopicPrefixThings+"/") ||
+		strings.HasPrefix(rest, messaging.TopicPrefixGroups+"/")):
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
+	case firstLevel != messaging.TopicPrefixThings && firstLevel != messaging.TopicPrefixGroups:
 		return nil
 	}
 
@@ -490,25 +490,16 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
 	}
 
-	// A wildcard suffix matches every custom topic of the ID, so it requires ownership.
-	if suffix == "+" || suffix == "#" {
-		if prefix == messaging.TopicPrefixThings && id != thingID {
-			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
-		}
-		if prefix == messaging.TopicPrefixGroups && id != groupID {
-			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
-		}
+	// Custom topics and wildcard suffixes, which match every custom topic of the ID, require ownership.
+	if suffix != "+" && suffix != "#" && messaging.TopicTypeOf(prefix, suffix) == messaging.DefaultTopic {
+		return nil
 	}
 
-	switch messaging.TopicTypeOf(prefix, suffix) {
-	case messaging.ThingCommandsTopic, messaging.ThingMessagesTopic, messaging.ThingOTATopic:
-		if id != thingID {
-			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
-		}
-	case messaging.GroupCommandsTopic:
-		if id != groupID {
-			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
-		}
+	if prefix == messaging.TopicPrefixThings && id != thingID {
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
+	}
+	if prefix == messaging.TopicPrefixGroups && id != groupID {
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
 	}
 
 	return nil

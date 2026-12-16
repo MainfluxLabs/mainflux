@@ -268,6 +268,9 @@ func TestAuthSubscribe(t *testing.T) {
 	emptyIDThingTopic := []string{"things//commands"}
 	emptyIDGroupTopic := []string{"groups//commands"}
 	emptyIDPlainTopic := []string{"things//room/temp"}
+	sysWildcardTopic := []string{"$SYS/#"}
+	sysTopic := []string{"$SYS/broker/version"}
+	sharedSysWildcardTopic := []string{"$share/group/$SYS/#"}
 
 	cases := []struct {
 		desc   string
@@ -418,6 +421,24 @@ func TestAuthSubscribe(t *testing.T) {
 			client: &sessionClient,
 			err:    nil,
 			topic:  &emptyIDPlainTopic,
+		},
+		{
+			desc:   "subscribe to all broker system topics",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sysWildcardTopic,
+		},
+		{
+			desc:   "subscribe to broker system topic",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sysTopic,
+		},
+		{
+			desc:   "subscribe to broker system topics with shared subscription",
+			client: &sessionClient,
+			err:    mqtt.ErrUnauthorizedSubscriptionTopic,
+			topic:  &sharedSysWildcardTopic,
 		},
 	}
 
