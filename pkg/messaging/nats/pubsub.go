@@ -73,8 +73,8 @@ type pubsub struct {
 // from ordinary subscribe. For more information, please take a look
 // here: https://docs.nats.io/developing-with-nats/receiving/queues.
 // If the queue is empty, Subscribe will be used.
-func NewPubSub(url, queue string, logger log.Logger) (*pubsub, error) {
-	conn, js, err := connect(url)
+func NewPubSub(url, queue string, cfg StreamConfig, logger log.Logger) (*pubsub, error) {
+	conn, js, err := connect(url, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -241,17 +241,41 @@ func (ps *pubsub) subscribeWithCancel(id, topic string, newFn func() proto.Messa
 		err error
 	)
 	durable := durableName(ps.queue, id, topic)
+	if err := ps.ensureDeliverNew(durable); err != nil {
+		return err
+	}
 	switch ps.queue {
 	case "":
-		sub, err = ps.js.Subscribe(topic, nh, broker.Durable(durable), broker.DeliverAll())
+		sub, err = ps.js.Subscribe(topic, nh, broker.Durable(durable), broker.DeliverNew())
 	default:
-		sub, err = ps.js.QueueSubscribe(topic, ps.queue, nh, broker.Durable(durable), broker.DeliverAll())
+		sub, err = ps.js.QueueSubscribe(topic, ps.queue, nh, broker.Durable(durable), broker.DeliverNew())
 	}
 	if err != nil {
 		return err
 	}
 
 	s[id] = subscription{Subscription: sub, cancel: cancelFn}
+	return nil
+}
+
+// ensureDeliverNew deletes the durable consumer if it was created with a
+// deliver policy other than DeliverNew, so that subscribing recreates it.
+func (ps *pubsub) ensureDeliverNew(durable string) error {
+	info, err := ps.js.ConsumerInfo(streamName, durable)
+	switch {
+	case errors.Is(err, broker.ErrConsumerNotFound):
+		return nil
+	case err != nil:
+		return err
+	case info.Config.DeliverPolicy == broker.DeliverNewPolicy:
+		return nil
+	}
+
+	ps.logger.Info(fmt.Sprintf("Recreating durable consumer %s with deliver policy new", durable))
+	if err := ps.js.DeleteConsumer(streamName, durable); err != nil && !errors.Is(err, broker.ErrConsumerNotFound) {
+		return err
+	}
+
 	return nil
 }
 

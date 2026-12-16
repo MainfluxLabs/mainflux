@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux"
@@ -29,37 +30,42 @@ const (
 	svcName      = "timescaledb-writer"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel      = "error"
-	defBrokerURL     = "nats://localhost:4222"
-	defPort          = "8180"
-	defDBHost        = "localhost"
-	defDBPort        = "5432"
-	defDBUser        = "mainflux"
-	defDBPass        = "mainflux"
-	defDB            = "mainflux"
-	defDBSSLMode     = "disable"
-	defDBSSLCert     = ""
-	defDBSSLKey      = ""
-	defDBSSLRootCert = ""
-	envBrokerURL     = "MF_BROKER_URL"
-	envLogLevel      = "MF_TIMESCALE_WRITER_LOG_LEVEL"
-	envPort          = "MF_TIMESCALE_WRITER_PORT"
-	envDBHost        = "MF_TIMESCALE_WRITER_DB_HOST"
-	envDBPort        = "MF_TIMESCALE_WRITER_DB_PORT"
-	envDBUser        = "MF_TIMESCALE_WRITER_DB_USER"
-	envDBPass        = "MF_TIMESCALE_WRITER_DB_PASS"
-	envDB            = "MF_TIMESCALE_WRITER_DB"
-	envDBSSLMode     = "MF_TIMESCALE_WRITER_DB_SSL_MODE"
-	envDBSSLCert     = "MF_TIMESCALE_WRITER_DB_SSL_CERT"
-	envDBSSLKey      = "MF_TIMESCALE_WRITER_DB_SSL_KEY"
-	envDBSSLRootCert = "MF_TIMESCALE_WRITER_DB_SSL_ROOT_CERT"
+	defLogLevel              = "error"
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
+	defPort                  = "8180"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = "mainflux"
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
+	envLogLevel              = "MF_TIMESCALE_WRITER_LOG_LEVEL"
+	envPort                  = "MF_TIMESCALE_WRITER_PORT"
+	envDBHost                = "MF_TIMESCALE_WRITER_DB_HOST"
+	envDBPort                = "MF_TIMESCALE_WRITER_DB_PORT"
+	envDBUser                = "MF_TIMESCALE_WRITER_DB_USER"
+	envDBPass                = "MF_TIMESCALE_WRITER_DB_PASS"
+	envDB                    = "MF_TIMESCALE_WRITER_DB"
+	envDBSSLMode             = "MF_TIMESCALE_WRITER_DB_SSL_MODE"
+	envDBSSLCert             = "MF_TIMESCALE_WRITER_DB_SSL_CERT"
+	envDBSSLKey              = "MF_TIMESCALE_WRITER_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_TIMESCALE_WRITER_DB_SSL_ROOT_CERT"
 )
 
 type config struct {
-	brokerURL  string
-	logLevel   string
-	dbConfig   timescale.Config
-	httpConfig servers.Config
+	brokerURL       string
+	jetStreamConfig nats.StreamConfig
+	logLevel        string
+	dbConfig        timescale.Config
+	httpConfig      servers.Config
 }
 
 func main() {
@@ -75,7 +81,7 @@ func main() {
 	db := connectToDB(cfg.dbConfig, logger)
 	defer db.Close()
 
-	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
+	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -125,11 +131,22 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
-		brokerURL:  mainflux.Env(envBrokerURL, defBrokerURL),
-		logLevel:   mainflux.Env(envLogLevel, defLogLevel),
-		dbConfig:   dbConfig,
-		httpConfig: httpConfig,
+		brokerURL:       mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig: nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
+		logLevel:        mainflux.Env(envLogLevel, defLogLevel),
+		dbConfig:        dbConfig,
+		httpConfig:      httpConfig,
 	}
 }
 

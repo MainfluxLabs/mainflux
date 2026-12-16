@@ -20,6 +20,7 @@ import (
 var (
 	publisher messaging.Publisher
 	pubsub    messaging.PubSub
+	address   string
 )
 
 func TestMain(m *testing.M) {
@@ -38,9 +39,9 @@ func TestMain(m *testing.M) {
 	}
 	handleInterrupt(pool, container)
 
-	address := fmt.Sprintf("%s:%s", "localhost", container.GetPort("4222/tcp"))
+	address = fmt.Sprintf("%s:%s", "localhost", container.GetPort("4222/tcp"))
 	if err := pool.Retry(func() error {
-		publisher, err = nats.NewPublisher(address)
+		publisher, err = nats.NewPublisher(address, nats.StreamConfig{})
 		return err
 	}); err != nil {
 		log.Fatalf("Could not connect to docker: %s", err)
@@ -51,7 +52,7 @@ func TestMain(m *testing.M) {
 		log.Fatal(err)
 	}
 	if err := pool.Retry(func() error {
-		pubsub, err = nats.NewPubSub(address, "", logger)
+		pubsub, err = nats.NewPubSub(address, "", nats.StreamConfig{}, logger)
 		return err
 	}); err != nil {
 		log.Fatalf("Could not connect to docker: %s", err)

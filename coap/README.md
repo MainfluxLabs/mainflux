@@ -16,6 +16,8 @@ default values.
 | `MF_COAP_ADAPTER_DTLS_PORT`         | DTLS (`coaps`) listening port                                              | 5684                  |
 | `MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT` | Time after which an idle DTLS session is closed                            | 5m                    |
 | `MF_BROKER_URL`                     | Message broker instance URL                                                | nats://localhost:4222 |
+| `MF_NATS_JETSTREAM_MAX_AGE`         | Max age of JetStream stream messages                                       | 168h                  |
+| `MF_NATS_JETSTREAM_MAX_BYTES`       | Max size of the JetStream stream in bytes                                  | 8589934592            |
 | `MF_COAP_ADAPTER_LOG_LEVEL`         | Service log level                                                          | error                 |
 | `MF_COAP_ADAPTER_CLIENT_TLS`        | Flag that indicates if TLS should be turned on                             | false                 |
 | `MF_COAP_ADAPTER_CA_CERTS`          | Path to trusted CAs in PEM format                                          |                       |
@@ -44,6 +46,8 @@ make install
 
 # set the environment variables and run the service
 MF_BROKER_URL=[Message broker instance URL] \
+MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_COAP_ADAPTER_PORT=[Service HTTP port] \
 MF_COAP_ADAPTER_PLAIN_ENABLED=[Flag that enables the plain CoAP listener] \
 MF_COAP_ADAPTER_DTLS_PORT=[DTLS listening port] \
