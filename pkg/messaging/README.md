@@ -12,10 +12,10 @@
 
 All NATS subjects are stored in a single JetStream stream named `mainflux`. Every service that connects to NATS creates the stream if it is missing, and updates it on start when its subjects or retention limits differ from the configured ones. The limits are set with these variables, which must have the same values in every service:
 
-| Variable                 | Description                                        | Default    |
-| ------------------------ | -------------------------------------------------- | ---------- |
-| `MF_NATS_JETSTREAM_MAX_AGE`| Max age of stream messages; `0` disables the limit | 168h       |
-| `MF_NATS_JETSTREAM_MAX_BYTES`| Max stream size in bytes; `0` disables the limit   | 8589934592 |
+| Variable                      | Description                                        | Default    |
+| ----------------------------- | -------------------------------------------------- | ---------- |
+| `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of stream messages; `0` disables the limit | 168h       |
+| `MF_NATS_JETSTREAM_MAX_BYTES` | Max stream size in bytes; `0` disables the limit   | 8589934592 |
 
 When a limit is reached the oldest messages are discarded, so publishing keeps working. `MF_NATS_JETSTREAM_MAX_BYTES` must stay below the server's `max_file_store`, or the stream cannot be created or updated.
 

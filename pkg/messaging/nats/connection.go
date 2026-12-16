@@ -25,6 +25,8 @@ var streamSubjects = []string{
 	SubjectRules,
 }
 
+// StreamConfig holds the retention limits of the JetStream stream.
+// A zero MaxAge or a non-positive MaxBytes disables that limit.
 type StreamConfig struct {
 	MaxAge   time.Duration
 	MaxBytes int64
