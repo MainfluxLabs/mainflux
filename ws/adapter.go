@@ -50,13 +50,15 @@ var _ Service = (*adapterService)(nil)
 
 type adapterService struct {
 	things domain.ThingsClient
+	auth   domain.AuthClient
 	pubsub PubSub
 }
 
 // New instantiates the WS adapter implementation
-func New(things domain.ThingsClient, pubsub PubSub) Service {
+func New(things domain.ThingsClient, auth domain.AuthClient, pubsub PubSub) Service {
 	return &adapterService{
 		things: things,
+		auth:   auth,
 		pubsub: pubsub,
 	}
 }
@@ -97,10 +99,16 @@ func (svc *adapterService) Unsubscribe(ctx context.Context, key domain.ThingKey,
 }
 
 func (svc *adapterService) SendCommandToThing(ctx context.Context, token, recipientID string, cmd protomfx.Command) error {
+	identity, err := svc.auth.Identify(ctx, token)
+	if err != nil {
+		return err
+	}
+
 	if err := svc.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: recipientID, Action: domain.GroupEditor}); err != nil {
 		return err
 	}
 
+	cmd.UserId = identity.ID
 	cmd.RecipientId = recipientID
 	return svc.pubsub.PublishCommand(nats.GetThingCommandsSubject(recipientID, cmd.Subtopic), cmd)
 }
@@ -121,10 +129,16 @@ func (svc *adapterService) SendCommandToThingByKey(ctx context.Context, key doma
 }
 
 func (svc *adapterService) SendCommandToGroup(ctx context.Context, token, groupID string, cmd protomfx.Command) error {
+	identity, err := svc.auth.Identify(ctx, token)
+	if err != nil {
+		return err
+	}
+
 	if err := svc.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: groupID, Action: domain.GroupEditor}); err != nil {
 		return err
 	}
 
+	cmd.UserId = identity.ID
 	return svc.pubsub.PublishCommand(nats.GetGroupCommandsSubject(groupID, cmd.Subtopic), cmd)
 }
 

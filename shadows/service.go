@@ -47,6 +47,7 @@ type Service interface {
 
 type shadowsService struct {
 	things    domain.ThingsClient
+	auth      domain.AuthClient
 	shadows   ShadowRepository
 	publisher messaging.CommandPublisher
 	logger    logger.Logger
@@ -55,9 +56,10 @@ type shadowsService struct {
 var _ Service = (*shadowsService)(nil)
 
 // New instantiates the shadows service.
-func New(things domain.ThingsClient, shadows ShadowRepository, pub messaging.CommandPublisher, logger logger.Logger) Service {
+func New(things domain.ThingsClient, auth domain.AuthClient, shadows ShadowRepository, pub messaging.CommandPublisher, logger logger.Logger) Service {
 	return &shadowsService{
 		things:    things,
+		auth:      auth,
 		shadows:   shadows,
 		publisher: pub,
 		logger:    logger,
@@ -65,6 +67,11 @@ func New(things domain.ThingsClient, shadows ShadowRepository, pub messaging.Com
 }
 
 func (ss *shadowsService) UpdateDesiredState(ctx context.Context, token, thingID string, desired State) (Shadow, error) {
+	identity, err := ss.auth.Identify(ctx, token)
+	if err != nil {
+		return Shadow{}, errors.Wrap(errors.ErrAuthorization, err)
+	}
+
 	if err := ss.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: thingID, Action: domain.GroupEditor}); err != nil {
 		return Shadow{}, errors.Wrap(errors.ErrAuthorization, err)
 	}
@@ -75,7 +82,7 @@ func (ss *shadowsService) UpdateDesiredState(ctx context.Context, token, thingID
 	}
 
 	stored.Delta = computeDelta(stored.Desired, stored.Reported)
-	if err := ss.publish(thingID, stored.Delta); err != nil {
+	if err := ss.publish(thingID, identity.ID, stored.Delta); err != nil {
 		ss.logger.Warn(fmt.Sprintf("failed to push delta to thing %s: %s", thingID, err))
 	}
 
@@ -136,7 +143,7 @@ func (ss *shadowsService) ConsumeMessage(_ string, msg protomfx.Message) error {
 	}
 
 	if delta := computeDelta(current.Desired, merged); len(delta) > 0 {
-		if err := ss.publish(msg.ThingId, delta); err != nil {
+		if err := ss.publish(msg.ThingId, "", delta); err != nil {
 			ss.logger.Warn(fmt.Sprintf("failed to push delta to thing %s: %s", msg.ThingId, err))
 		}
 	}
@@ -145,8 +152,8 @@ func (ss *shadowsService) ConsumeMessage(_ string, msg protomfx.Message) error {
 }
 
 // publish publishes the delta to the thing's command subject.
-// An empty delta is not published.
-func (ss *shadowsService) publish(thingID string, delta State) error {
+// An empty delta is not published. userID is empty when the platform re-publishes a pending delta.
+func (ss *shadowsService) publish(thingID, userID string, delta State) error {
 	if len(delta) == 0 {
 		return nil
 	}
@@ -158,6 +165,7 @@ func (ss *shadowsService) publish(thingID string, delta State) error {
 
 	cmd := protomfx.Command{
 		RecipientId: thingID,
+		UserId:      userID,
 		Subtopic:    shadowSubtopic,
 		Protocol:    "shadows",
 		Payload:     payload,

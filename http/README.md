@@ -26,6 +26,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                  | 8589934592            |
 | `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183        |
 | `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout                                        | 1s                    |
+| `MF_AUTH_GRPC_URL`            | Auth service gRPC URL                                                      | localhost:8181        |
+| `MF_AUTH_GRPC_TIMEOUT`        | Auth service gRPC request timeout in seconds                               | 1s                    |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                       |
 
 ## Deployment
@@ -55,6 +57,8 @@ MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
 MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
+MF_AUTH_GRPC_URL=[Auth service gRPC URL] \
+MF_AUTH_GRPC_TIMEOUT=[Auth service gRPC request timeout] \
 MF_JAEGER_URL=[Jaeger server URL] \
 $GOBIN/mainfluxlabs-http
 ```
