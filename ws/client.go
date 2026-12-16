@@ -12,8 +12,9 @@ import (
 
 // Client handles messaging and websocket connection
 type Client struct {
-	id   string
-	conn *websocket.Conn
+	id      string
+	subject string
+	conn    *websocket.Conn
 }
 
 // NewClient returns a new Client object with a unique ID.
@@ -32,6 +33,11 @@ func NewClient(c *websocket.Conn) (*Client, error) {
 // ID returns the client's ID, unique per websocket connection.
 func (c *Client) ID() string {
 	return c.id
+}
+
+// Subject returns the subject the client is subscribed to.
+func (c *Client) Subject() string {
+	return c.subject
 }
 
 // Cancel closes the websocket connection.

@@ -23,8 +23,8 @@ type Service interface {
 	// Subscribe subscribes the client to the thing's own messages with the specified subtopic.
 	Subscribe(ctx context.Context, key domain.ThingKey, subtopic string, client *Client) error
 
-	// Unsubscribe removes the client's subscription to the thing's own messages with the specified subtopic.
-	Unsubscribe(ctx context.Context, key domain.ThingKey, subtopic string, client *Client) error
+	// Unsubscribe removes the client's subscription.
+	Unsubscribe(ctx context.Context, client *Client) error
 
 	// SendCommandToThing publishes a command to the specified thing, authorized by user token.
 	SendCommandToThing(ctx context.Context, token, recipientID string, cmd protomfx.Command) error
@@ -86,16 +86,12 @@ func (svc *adapterService) Subscribe(ctx context.Context, key domain.ThingKey, s
 		return err
 	}
 
-	return svc.pubsub.Subscribe(c.ID(), nats.GetMessagesSubject(thingID, subtopic), c)
+	c.subject = nats.GetMessagesSubject(thingID, subtopic)
+	return svc.pubsub.Subscribe(c.id, c.subject, c)
 }
 
-func (svc *adapterService) Unsubscribe(ctx context.Context, key domain.ThingKey, subtopic string, c *Client) error {
-	thingID, err := svc.things.Identify(ctx, domain.ThingKey{Value: key.Value, Type: key.Type})
-	if err != nil {
-		return err
-	}
-
-	return svc.pubsub.Unsubscribe(c.ID(), nats.GetMessagesSubject(thingID, subtopic))
+func (svc *adapterService) Unsubscribe(_ context.Context, c *Client) error {
+	return svc.pubsub.Unsubscribe(c.id, c.subject)
 }
 
 func (svc *adapterService) SendCommandToThing(ctx context.Context, token, recipientID string, cmd protomfx.Command) error {

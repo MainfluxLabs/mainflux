@@ -50,13 +50,13 @@ func (mm *metricsMiddleware) Subscribe(ctx context.Context, key domain.ThingKey,
 	return mm.svc.Subscribe(ctx, key, subtopic, c)
 }
 
-func (mm *metricsMiddleware) Unsubscribe(ctx context.Context, key domain.ThingKey, subtopic string, c *ws.Client) error {
+func (mm *metricsMiddleware) Unsubscribe(ctx context.Context, c *ws.Client) error {
 	defer func(begin time.Time) {
 		mm.counter.With("method", "unsubscribe").Add(1)
 		mm.latency.With("method", "unsubscribe").Observe(time.Since(begin).Seconds())
 	}(time.Now())
 
-	return mm.svc.Unsubscribe(ctx, key, subtopic, c)
+	return mm.svc.Unsubscribe(ctx, c)
 }
 
 func (mm *metricsMiddleware) SendCommandToThing(ctx context.Context, token, recipientID string, cmd protomfx.Command) error {

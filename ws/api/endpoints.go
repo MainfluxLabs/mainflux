@@ -100,7 +100,7 @@ func processMessages(svc ws.Service, req getConnByKey, client *ws.Client, msgs <
 	for payload := range msgs {
 		svc.Publish(context.Background(), req.ThingKey, buildMessage(req.subtopic, payload))
 	}
-	if err := svc.Unsubscribe(context.Background(), req.ThingKey, req.subtopic, client); err != nil {
+	if err := svc.Unsubscribe(context.Background(), client); err != nil {
 		req.conn.Close()
 	}
 }

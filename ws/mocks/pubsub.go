@@ -64,6 +64,10 @@ func (pubsub *mockPubSub) Subscribe(id, subject string, handler messaging.Messag
 }
 
 func (pubsub *mockPubSub) Unsubscribe(id, subject string) error {
+	if subject == "" {
+		return messaging.ErrEmptyTopic
+	}
+
 	pubsub.mu.Lock()
 	defer pubsub.mu.Unlock()
 
