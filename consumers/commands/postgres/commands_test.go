@@ -117,6 +117,25 @@ func TestSaveCommand(t *testing.T) {
 	}
 }
 
+func TestSaveRedeliveredCommand(t *testing.T) {
+	repo := postgres.NewCommandRepository(dbutil.NewDatabase(db))
+
+	thingID := newID(t)
+	cmd := newCommand(t, commands.RecipientThing, thingID, newID(t), 1)
+	err := repo.Save(context.Background(), cmd)
+	require.Nil(t, err, fmt.Sprintf("saving command failed: %s", err))
+
+	redelivered := cmd
+	redelivered.ID = newID(t)
+	err = repo.Save(context.Background(), redelivered)
+	assert.Nil(t, err, fmt.Sprintf("saving redelivered command: expected no error got %s", err))
+
+	page, err := repo.RetrieveByRecipient(context.Background(), commands.RecipientThing, thingID, commands.PageMetadata{Limit: 10})
+	require.Nil(t, err, fmt.Sprintf("retrieving commands failed: %s", err))
+	assert.Equal(t, uint64(1), page.Total, "redelivered command must be stored once")
+	assert.Equal(t, []commands.Command{cmd}, page.Commands, "expected the first delivery to be kept")
+}
+
 func TestRetrieveCommandsByRecipient(t *testing.T) {
 	repo := postgres.NewCommandRepository(dbutil.NewDatabase(db))
 
@@ -151,8 +170,9 @@ func TestRetrieveCommandsByRecipient(t *testing.T) {
 	// Commands sent at the same time must still page in a stable order, by ID.
 	tiedThingID := newID(t)
 	var tiedCmds []commands.Command
-	for range 2 {
+	for i := range 2 {
 		cmd := newCommand(t, commands.RecipientThing, tiedThingID, senderID, 1)
+		cmd.Payload = []byte(fmt.Sprintf(`{"command":"reboot","attempt":%d}`, i))
 		err := repo.Save(context.Background(), cmd)
 		require.Nil(t, err, fmt.Sprintf("saving command failed: %s", err))
 		tiedCmds = append(tiedCmds, cmd)

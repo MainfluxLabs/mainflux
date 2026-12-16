@@ -11,6 +11,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/consumers/commands"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -29,10 +30,12 @@ func NewCommandRepository(db dbutil.Database) commands.CommandRepository {
 }
 
 func (cr commandRepository) Save(ctx context.Context, cmd commands.Command) error {
+	// A redelivered command is stored once.
 	q := `INSERT INTO commands (id, recipient_type, recipient_id, sender_type, sender_id, subtopic, protocol,
-		payload, created, status)
+		payload, payload_hash, created, status)
 		VALUES (:id, :recipient_type, :recipient_id, :sender_type, :sender_id, :subtopic, :protocol,
-		:payload, :created, :status);`
+		:payload, :payload_hash, :created, :status)
+		ON CONFLICT (recipient_type, recipient_id, created, subtopic, payload_hash) DO NOTHING;`
 
 	if _, err := cr.db.NamedExecContext(ctx, q, toDBCommand(cmd)); err != nil {
 		pgErr, ok := err.(*pgconn.PgError)
@@ -130,6 +133,7 @@ type dbCommand struct {
 	Subtopic      string         `db:"subtopic"`
 	Protocol      string         `db:"protocol"`
 	Payload       []byte         `db:"payload"`
+	PayloadHash   int32          `db:"payload_hash"`
 	Created       int64          `db:"created"`
 	Status        string         `db:"status"`
 }
@@ -144,6 +148,7 @@ func toDBCommand(cmd commands.Command) dbCommand {
 		Subtopic:      cmd.Subtopic,
 		Protocol:      cmd.Protocol,
 		Payload:       cmd.Payload,
+		PayloadHash:   messaging.PayloadHash(cmd.Payload),
 		Created:       cmd.Created,
 		Status:        cmd.Status,
 	}
