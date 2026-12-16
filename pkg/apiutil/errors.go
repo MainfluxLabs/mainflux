@@ -216,6 +216,9 @@ var (
 	// ErrInvalidThingType indicates an invalid or missing thing type
 	ErrInvalidThingType = errors.New("missing or invalid thing type")
 
+	// ErrInvalidSenderType indicates an invalid command sender type.
+	ErrInvalidSenderType = errors.New("invalid sender type")
+
 	// ErrInvalidContentType indicates an invalid profile configuration content type.
 	ErrInvalidContentType = errors.New("invalid profile content type")
 

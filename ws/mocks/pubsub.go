@@ -20,6 +20,7 @@ type MockPubSub interface {
 	ResetSubjects()
 	SubscribedSubject() string
 	UnsubscribedSubject() string
+	Commands() []protomfx.Command
 }
 
 type mockPubSub struct {
@@ -27,6 +28,7 @@ type mockPubSub struct {
 	fail                bool
 	subscribedSubject   string
 	unsubscribedSubject string
+	commands            []protomfx.Command
 }
 
 // NewPubSub returns mock message publisher-subscriber
@@ -56,14 +58,23 @@ func (pubsub *mockPubSub) Unsubscribe(_, subject string) error {
 	return nil
 }
 
-func (pubsub *mockPubSub) PublishCommand(string, protomfx.Command) error {
+func (pubsub *mockPubSub) PublishCommand(_ string, cmd protomfx.Command) error {
 	pubsub.mu.Lock()
 	defer pubsub.mu.Unlock()
 
 	if pubsub.fail {
 		return messaging.ErrPublishCommand
 	}
+	pubsub.commands = append(pubsub.commands, cmd)
 	return nil
+}
+
+// Commands returns the commands published so far.
+func (pubsub *mockPubSub) Commands() []protomfx.Command {
+	pubsub.mu.Lock()
+	defer pubsub.mu.Unlock()
+
+	return pubsub.commands
 }
 
 func (pubsub *mockPubSub) Dispatch(protomfx.Message, *domain.ProfileConfig) error {
