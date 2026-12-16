@@ -74,8 +74,7 @@ func (nr notifierRepository) RetrieveByGroup(ctx context.Context, groupID string
 		return notifiers.NotifiersPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, notifiers.NotifierOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, notifiers.NotifierOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	cq, contact := dbutil.GetLikeQuery("contacts", pm.Contact)
@@ -87,7 +86,7 @@ func (nr notifierRepository) RetrieveByGroup(ctx context.Context, groupID string
 	groupFilter := "group_id = :group_id"
 	whereClause := dbutil.BuildWhereClause(groupFilter, nq, cq, mq)
 
-	q := fmt.Sprintf(`SELECT id, group_id, name, contacts, metadata FROM notifiers %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	q := fmt.Sprintf(`SELECT id, group_id, name, contacts, metadata FROM notifiers %s ORDER BY %s %s;`, whereClause, oq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM notifiers %s;`, whereClause)
 
 	params := map[string]any{

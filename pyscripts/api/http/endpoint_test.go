@@ -82,7 +82,7 @@ func (tr testRequest) make() (*http.Response, error) {
 }
 
 func newService() pyscripts.Service {
-	things := pkgmocks.NewThingsServiceClient(
+	things := pkgmocks.NewThingsService(
 		nil,
 		map[string]domain.Thing{token: {ID: "thing", GroupID: groupID}},
 		map[string]domain.Group{token: {ID: groupID}},
@@ -571,7 +571,7 @@ func TestRunScriptRateLimited(t *testing.T) {
 }
 
 func TestRunScriptLargeInteger(t *testing.T) {
-	things := pkgmocks.NewThingsServiceClient(
+	things := pkgmocks.NewThingsService(
 		nil,
 		map[string]domain.Thing{token: {ID: "thing", GroupID: groupID}},
 		map[string]domain.Group{token: {ID: groupID}},

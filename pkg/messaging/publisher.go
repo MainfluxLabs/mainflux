@@ -5,8 +5,6 @@ package messaging
 
 import (
 	"errors"
-	"net/url"
-	"strings"
 
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
@@ -27,9 +25,6 @@ var (
 
 	// ErrPublishWebhook indicates that webhook publishing failed.
 	ErrPublishWebhook = errors.New("failed to publish webhook")
-
-	// ErrMalformedSubtopic indicates that the subtopic is malformed.
-	ErrMalformedSubtopic = errors.New("malformed subtopic")
 )
 
 // Publisher specifies message publishing API.
@@ -75,40 +70,4 @@ type NotificationPublisher interface {
 type WebhookPublisher interface {
 	// PublishWebhook publishes a webhook message to the message broker.
 	PublishWebhook(subject string, webhook protomfx.Webhook) error
-}
-
-// NormalizeSubtopic decodes a client-supplied subtopic and converts it into
-// the dot-separated form used in subjects, rejecting any element containing
-// a NATS wildcard token (* or >) so a subtopic can't smuggle one in.
-func NormalizeSubtopic(topic string) (string, error) {
-	if topic == "" {
-		return topic, nil
-	}
-
-	// URL decode if needed
-	decoded, err := url.QueryUnescape(topic)
-	if err != nil {
-		return "", ErrMalformedSubtopic
-	}
-
-	// Replace slashes with dots
-	normalized := strings.Replace(decoded, "/", ".", -1)
-
-	// Split and filter empty elements
-	elems := strings.Split(normalized, ".")
-	filteredElems := []string{}
-
-	for _, elem := range elems {
-		if elem == "" {
-			continue
-		}
-
-		if len(elem) > 1 && (strings.Contains(elem, "*") || strings.Contains(elem, ">")) {
-			return "", ErrMalformedSubtopic
-		}
-
-		filteredElems = append(filteredElems, elem)
-	}
-
-	return strings.Join(filteredElems, "."), nil
 }

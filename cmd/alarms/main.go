@@ -71,6 +71,8 @@ const (
 	defAuthGRPCURL       = "localhost:8181"
 	defAuthGRPCTimeout   = "1s"
 	defESURL             = "redis://localhost:6379/0"
+	defESStreamMaxLen    = "100000"
+	defESBufferSize      = "10000"
 
 	envBrokerURL         = "MF_BROKER_URL"
 	envLogLevel          = "MF_ALARMS_LOG_LEVEL"
@@ -89,11 +91,13 @@ const (
 	envServerCert        = "MF_ALARMS_SERVER_CERT"
 	envServerKey         = "MF_ALARMS_SERVER_KEY"
 	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
 	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL             = "MF_ALARMS_ES_URL"
+	envESStreamMaxLen    = "MF_ALARMS_ES_STREAM_MAXLEN"
+	envESBufferSize      = "MF_ALARMS_ES_BUFFER_SIZE"
 )
 
 type config struct {
@@ -107,6 +111,8 @@ type config struct {
 	thingsGRPCTimeout time.Duration
 	authGRPCTimeout   time.Duration
 	esURL             string
+	esStreamMaxLen    int64
+	esBufferSize      int
 }
 
 func main() {
@@ -119,6 +125,9 @@ func main() {
 		log.Fatal(err)
 	}
 
+	db := connectToDB(cfg.dbConfig, logger)
+	defer db.Close()
+
 	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
@@ -128,9 +137,6 @@ func main() {
 
 	alarmsTracer, alarmsCloser := jaeger.Init(svcName, cfg.jaegerURL, logger)
 	defer alarmsCloser.Close()
-
-	db := connectToDB(cfg.dbConfig, logger)
-	defer db.Close()
 
 	thingsTracer, thingsCloser := jaeger.Init("alarms_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()
@@ -151,7 +157,26 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("alarms_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(things, dbTracer, db, logger)
+	eventPub, err := mfevents.NewPublisher(mfevents.PublisherConfig{
+		URL:                  cfg.esURL,
+		Stream:               mfevents.AlarmsStream,
+		MaxLen:               cfg.esStreamMaxLen,
+		BufferSize:           cfg.esBufferSize,
+		DrainInitialInterval: mfevents.DefDrainInitialInterval,
+		DrainMaxBackoff:      mfevents.DefDrainMaxBackoff,
+		ShutdownDrainTimeout: mfevents.DefShutdownDrainTimeout,
+	}, logger)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to initialise event publisher: %s", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := eventPub.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close event publisher: %s", err))
+		}
+	}()
+
+	svc := newService(things, dbTracer, db, eventPub, logger)
 
 	if err = consumers.Alarms(svcName, pubSub, svc); err != nil {
 		logger.Error(fmt.Sprintf("Failed to subscribe to alarms: %s", err))
@@ -184,7 +209,7 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsAuthGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
 		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
@@ -228,6 +253,18 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
+	esStreamMaxLen, err := strconv.ParseInt(
+		mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64,
+	)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESStreamMaxLen, err.Error())
+	}
+
+	esBufferSize, err := strconv.Atoi(mainflux.Env(envESBufferSize, defESBufferSize))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
+	}
+
 	return config{
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
@@ -236,9 +273,11 @@ func loadConfig() config {
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
-		thingsGRPCTimeout: thingsAuthGRPCTimeout,
+		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
 		esURL:             mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:    esStreamMaxLen,
+		esBufferSize:      esBufferSize,
 	}
 }
 
@@ -272,13 +311,14 @@ func subscribeToThingsES(ctx context.Context, svc alarms.Service, cfg config, lo
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(ts domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, logger logger.Logger) alarms.Service {
+func newService(ts domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, eventPub mfevents.Publisher, logger logger.Logger) alarms.Service {
 	database := dbutil.NewDatabase(db)
 	alarmsRepo := postgres.NewAlarmRepository(database)
 	alarmsRepo = tracing.AlarmRepositoryMiddleware(dbTracer, alarmsRepo)
 	idProvider := uuid.New()
 
 	svc := alarms.New(ts, alarmsRepo, idProvider)
+	svc = events.NewEventStoreMiddleware(svc, ts, eventPub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
 		svc,

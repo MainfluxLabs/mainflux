@@ -47,7 +47,7 @@ const (
 	stopWaitTime = 5 * time.Second
 
 	defLogLevel          = "error"
-	defFrom              = ""
+	defFromAddr          = ""
 	defJaegerURL         = ""
 	defBrokerURL         = "nats://localhost:4222"
 	defDBHost            = "localhost"
@@ -85,7 +85,7 @@ const (
 	defRulePath  = ""
 
 	envLogLevel          = "MF_SMTP_NOTIFIER_LOG_LEVEL"
-	envFrom              = "MF_SMTP_NOTIFIER_FROM_ADDR"
+	envFromAddr          = "MF_SMTP_NOTIFIER_FROM_ADDR"
 	envJaegerURL         = "MF_JAEGER_URL"
 	envBrokerURL         = "MF_BROKER_URL"
 	envDBHost            = "MF_SMTP_NOTIFIER_DB_HOST"
@@ -102,8 +102,8 @@ const (
 	envHTTPPort          = "MF_SMTP_NOTIFIER_PORT"
 	envServerCert        = "MF_SMTP_NOTIFIER_SERVER_CERT"
 	envServerKey         = "MF_SMTP_NOTIFIER_SERVER_KEY"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
 	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL             = "MF_SMTP_NOTIFIER_ES_URL"
@@ -151,6 +151,9 @@ func main() {
 		log.Fatal(err)
 	}
 
+	db := connectToDB(cfg.dbConfig, logger)
+	defer db.Close()
+
 	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
@@ -160,9 +163,6 @@ func main() {
 
 	notifiersTracer, notifiersCloser := jaeger.Init(svcName, cfg.jaegerURL, logger)
 	defer notifiersCloser.Close()
-
-	db := connectToDB(cfg.dbConfig, logger)
-	defer db.Close()
 
 	thingsTracer, thingsCloser := jaeger.Init("smtp_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()
@@ -316,7 +316,7 @@ func loadConfig() config {
 		httpConfig:        httpConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
-		from:              mainflux.Env(envFrom, defFrom),
+		from:              mainflux.Env(envFromAddr, defFromAddr),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,

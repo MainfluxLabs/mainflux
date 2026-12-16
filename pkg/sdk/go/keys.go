@@ -112,3 +112,37 @@ func (sdk mfSDK) RetrieveKey(id, token string) (retrieveKeyRes, error) {
 
 	return key, nil
 }
+
+func (sdk mfSDK) ListAPIKeys(pm PageMetadata, token string) (KeysPage, error) {
+	url, err := sdk.withQueryParams(sdk.authURL, keysEndpoint, pm)
+	if err != nil {
+		return KeysPage{}, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return KeysPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return KeysPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return KeysPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return KeysPage{}, err
+	}
+
+	var kp KeysPage
+	if err := json.Unmarshal(body, &kp); err != nil {
+		return KeysPage{}, err
+	}
+
+	return kp, nil
+}

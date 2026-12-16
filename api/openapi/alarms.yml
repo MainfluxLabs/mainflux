@@ -295,11 +295,16 @@ components:
       name: level
       in: query
       required: false
-      description: Filter alarms by severity level (1-5).
+      description: Filter alarms by one or more comma-separated severity levels (1-5).
+      style: form
+      explode: false
       schema:
-        type: integer
-        minimum: 1
-        maximum: 5
+        type: array
+        items:
+          type: integer
+          minimum: 1
+          maximum: 5
+      example: [4, 5]
     Status:
       name: status
       in: query

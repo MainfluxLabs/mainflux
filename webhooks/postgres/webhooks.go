@@ -75,8 +75,7 @@ func (wr webhookRepository) RetrieveByGroup(ctx context.Context, groupID string,
 	}
 
 	gq := "group_id = :group_id"
-	oq := dbutil.GetOrderQuery(pm.Order, webhooks.WebhookOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, webhooks.WebhookOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	urlq, url := dbutil.GetLikeQuery("url", pm.URL)
@@ -86,7 +85,7 @@ func (wr webhookRepository) RetrieveByGroup(ctx context.Context, groupID string,
 	}
 	whereClause := dbutil.BuildWhereClause(gq, nq, urlq, mq)
 
-	q := fmt.Sprintf(`SELECT id, thing_id, group_id, name, url, headers, metadata FROM webhooks %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	q := fmt.Sprintf(`SELECT id, thing_id, group_id, name, url, headers, metadata FROM webhooks %s ORDER BY %s %s;`, whereClause, oq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM webhooks %s;`, whereClause)
 
 	params := map[string]any{
@@ -107,8 +106,7 @@ func (wr webhookRepository) RetrieveByThing(ctx context.Context, thingID string,
 	}
 
 	tq := "thing_id = :thing_id"
-	oq := dbutil.GetOrderQuery(pm.Order, webhooks.WebhookOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, webhooks.WebhookOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	urlq, url := dbutil.GetLikeQuery("url", pm.URL)
@@ -118,7 +116,7 @@ func (wr webhookRepository) RetrieveByThing(ctx context.Context, thingID string,
 	}
 	whereClause := dbutil.BuildWhereClause(tq, nq, urlq, mq)
 
-	q := fmt.Sprintf(`SELECT id, thing_id, group_id, name, url, headers, metadata FROM webhooks %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	q := fmt.Sprintf(`SELECT id, thing_id, group_id, name, url, headers, metadata FROM webhooks %s ORDER BY %s %s;`, whereClause, oq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM webhooks %s;`, whereClause)
 
 	params := map[string]any{

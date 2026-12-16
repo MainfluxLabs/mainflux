@@ -110,9 +110,20 @@ func (sr shadowRepository) RetrieveByThing(ctx context.Context, thingID string) 
 
 func (sr shadowRepository) Remove(ctx context.Context, thingID string) error {
 	q := `DELETE FROM shadows WHERE thing_id = :thing_id;`
-	if _, err := sr.db.NamedExecContext(ctx, q, dbShadow{ThingID: thingID}); err != nil {
+	res, err := sr.db.NamedExecContext(ctx, q, dbShadow{ThingID: thingID})
+	if err != nil {
 		return errors.Wrap(dbutil.ErrRemoveEntity, err)
 	}
+
+	cnt, err := res.RowsAffected()
+	if err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	if cnt == 0 {
+		return dbutil.ErrNotFound
+	}
+
 	return nil
 }
 

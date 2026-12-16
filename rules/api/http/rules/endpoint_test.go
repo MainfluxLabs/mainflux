@@ -91,7 +91,7 @@ func newService() rules.Service {
 }
 
 func newServiceWithRepo(rulesRepo rules.Repository) rules.Service {
-	ths := pkgmocks.NewThingsServiceClient(
+	ths := pkgmocks.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			token:    {ID: thingID, GroupID: groupID},

@@ -21,8 +21,10 @@ func validatePageMetadata(pm alarms.PageMetadata) error {
 		return err
 	}
 
-	if pm.Level != 0 && (pm.Level < minAlarmLevel || pm.Level > maxAlarmLevel) {
-		return apiutil.ErrInvalidAlarmLevel
+	for _, level := range pm.Levels {
+		if level < minAlarmLevel || level > maxAlarmLevel {
+			return apiutil.ErrInvalidAlarmLevel
+		}
 	}
 
 	if pm.Status != "" {

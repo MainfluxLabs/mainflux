@@ -9,12 +9,15 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
+	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	pkgmocks "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	"github.com/MainfluxLabs/mainflux/things"
+	"github.com/MainfluxLabs/mainflux/users"
 	"github.com/MainfluxLabs/mainflux/ws"
 	"github.com/MainfluxLabs/mainflux/ws/api"
 	"github.com/MainfluxLabs/mainflux/ws/mocks"
@@ -23,11 +26,13 @@ import (
 )
 
 const (
-	protocol  = "ws"
-	thingKey  = "c02ff576-ccd5-40f6-ba5f-c85377aad529"
-	thingID   = "513d02d2-16c1-4f23-98be-9e12f8fee898"
-	groupID   = "56d9df5e-6d36-11ef-b979-0242ac120002"
-	userToken = "user-auth-token"
+	protocol     = "ws"
+	thingKey     = "c02ff576-ccd5-40f6-ba5f-c85377aad529"
+	thingID      = "513d02d2-16c1-4f23-98be-9e12f8fee898"
+	otherThingID = "f1a2b3c4-6789-abcd-ef01-234567890123"
+	groupID      = "56d9df5e-6d36-11ef-b979-0242ac120002"
+	userToken    = "user-auth-token"
+	userID       = "f9e0f1a2-4567-89ab-def0-123456789013"
 )
 
 var (
@@ -37,8 +42,9 @@ var (
 )
 
 func newService(tc domain.ThingsClient) (ws.Service, mocks.MockPubSub) {
+	ac := pkgmocks.NewAuthService("", []users.User{{ID: userID, Email: userToken}}, nil)
 	pubsub := mocks.NewPubSub()
-	return ws.New(tc, pubsub), pubsub
+	return ws.New(tc, ac, pubsub), pubsub
 }
 
 func newHTTPServer(svc ws.Service) *httptest.Server {
@@ -86,8 +92,8 @@ func commandsHandshake(tsURL, commandType, id, subtopic, auth string) (*websocke
 }
 
 func TestHandshake(t *testing.T) {
-	thingsClient := pkgmocks.NewThingsServiceClient(nil, nil, nil)
-	svc, _ := newService(thingsClient)
+	thingsClient := pkgmocks.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
+	svc, pubsub := newService(thingsClient)
 	ts := newHTTPServer(svc)
 	defer ts.Close()
 
@@ -96,6 +102,7 @@ func TestHandshake(t *testing.T) {
 		subtopic string
 		auth     string
 		status   int
+		subject  string
 		msg      []byte
 	}{
 		{
@@ -103,6 +110,7 @@ func TestHandshake(t *testing.T) {
 			subtopic: "",
 			auth:     thingAuth,
 			status:   http.StatusSwitchingProtocols,
+			subject:  nats.GetMessagesSubject(thingID, ""),
 			msg:      msg,
 		},
 		{
@@ -110,6 +118,7 @@ func TestHandshake(t *testing.T) {
 			subtopic: "",
 			auth:     thingAuth,
 			status:   http.StatusSwitchingProtocols,
+			subject:  nats.GetMessagesSubject(thingID, ""),
 			msg:      msg,
 		},
 		{
@@ -117,6 +126,7 @@ func TestHandshake(t *testing.T) {
 			subtopic: "",
 			auth:     thingAuth,
 			status:   http.StatusSwitchingProtocols,
+			subject:  nats.GetMessagesSubject(thingID, ""),
 			msg:      []byte{},
 		},
 		{
@@ -124,6 +134,7 @@ func TestHandshake(t *testing.T) {
 			subtopic: "subtopic",
 			auth:     thingAuth,
 			status:   http.StatusSwitchingProtocols,
+			subject:  nats.GetMessagesSubject(thingID, "subtopic"),
 			msg:      msg,
 		},
 		{
@@ -131,6 +142,31 @@ func TestHandshake(t *testing.T) {
 			subtopic: "subtopic/nested",
 			auth:     thingAuth,
 			status:   http.StatusSwitchingProtocols,
+			subject:  nats.GetMessagesSubject(thingID, "subtopic.nested"),
+			msg:      msg,
+		},
+		{
+			desc:     "connect with wildcard subtopic",
+			subtopic: ">",
+			auth:     thingAuth,
+			status:   http.StatusSwitchingProtocols,
+			subject:  nats.GetMessagesSubject(thingID, ">"),
+			msg:      msg,
+		},
+		{
+			desc:     "connect with single token wildcard subtopic",
+			subtopic: "*",
+			auth:     thingAuth,
+			status:   http.StatusSwitchingProtocols,
+			subject:  nats.GetMessagesSubject(thingID, "*"),
+			msg:      msg,
+		},
+		{
+			desc:     "connect with another thing's messages topic as subtopic",
+			subtopic: "things/" + otherThingID + "/messages",
+			auth:     thingAuth,
+			status:   http.StatusSwitchingProtocols,
+			subject:  nats.GetMessagesSubject(thingID, "things."+otherThingID+".messages"),
 			msg:      msg,
 		},
 		{
@@ -138,6 +174,7 @@ func TestHandshake(t *testing.T) {
 			subtopic: "",
 			auth:     "",
 			status:   http.StatusUnauthorized,
+			subject:  "",
 			msg:      []byte{},
 		},
 		{
@@ -145,14 +182,25 @@ func TestHandshake(t *testing.T) {
 			subtopic: "sub/a*b/topic",
 			auth:     thingAuth,
 			status:   http.StatusBadRequest,
+			subject:  "",
 			msg:      msg,
 		},
 	}
 
 	for _, tc := range cases {
+		pubsub.ResetSubjects()
 		conn, res, _ := messagesHandshake(ts.URL, tc.subtopic, tc.auth)
 		if res != nil {
 			assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d\n", tc.desc, tc.status, res.StatusCode))
+		}
+		switch tc.subject {
+		case "":
+			assert.Empty(t, pubsub.SubscribedSubject(), fmt.Sprintf("%s: expected no subscription got %s\n", tc.desc, pubsub.SubscribedSubject()))
+		default:
+			// The server subscribes after writing the upgrade response.
+			subscribed := func() bool { return pubsub.SubscribedSubject() == tc.subject }
+			assert.Eventually(t, subscribed, time.Second, 10*time.Millisecond,
+				fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.SubscribedSubject()))
 		}
 		if conn != nil {
 			err := conn.WriteMessage(websocket.TextMessage, tc.msg)
@@ -163,7 +211,7 @@ func TestHandshake(t *testing.T) {
 }
 
 func TestCommandsHandshake(t *testing.T) {
-	thingsClient := pkgmocks.NewThingsServiceClient(nil, map[string]things.Thing{
+	thingsClient := pkgmocks.NewThingsService(nil, map[string]things.Thing{
 		thingID: {ID: thingID, GroupID: groupID, Type: things.ThingTypeController},
 	}, map[string]things.Group{
 		groupID: {ID: groupID},

@@ -330,3 +330,47 @@ func (sdk mfSDK) GetGroupByProfile(profileID, token string) (Group, error) {
 
 	return g, nil
 }
+
+func (sdk mfSDK) SearchGroups(pm PageMetadata, token string) (GroupsPage, error) {
+	url := fmt.Sprintf("%s/%s/search", sdk.thingsURL, groupsEndpoint)
+	return sdk.searchGroups(url, pm, token)
+}
+
+func (sdk mfSDK) SearchGroupsByOrg(orgID string, pm PageMetadata, token string) (GroupsPage, error) {
+	url := fmt.Sprintf("%s/orgs/%s/%s/search", sdk.thingsURL, orgID, groupsEndpoint)
+	return sdk.searchGroups(url, pm, token)
+}
+
+func (sdk mfSDK) searchGroups(url string, pm PageMetadata, token string) (GroupsPage, error) {
+	data, err := json.Marshal(pm)
+	if err != nil {
+		return GroupsPage{}, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return GroupsPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return GroupsPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return GroupsPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return GroupsPage{}, err
+	}
+
+	var gp GroupsPage
+	if err := json.Unmarshal(body, &gp); err != nil {
+		return GroupsPage{}, err
+	}
+
+	return gp, nil
+}

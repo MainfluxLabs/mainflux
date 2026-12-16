@@ -24,11 +24,7 @@ var _ session.Handler = (*handler)(nil)
 const (
 	protocol = "mqtt"
 
-	topicPrefixThings   = "things"
-	topicPrefixGroups   = "groups"
-	topicSuffixCommands = "commands"
-	topicSuffixMessages = "messages"
-	topicSuffixOTA      = "ota"
+	sharedSubscriptionPrefix = "$share/"
 )
 
 var (
@@ -116,7 +112,8 @@ func (h *handler) AuthPublish(c *session.Client, topic *string, _ *[]byte) error
 
 func (h *handler) authorizePublish(thingID, topic string) error {
 	// Reject leading-slash variants of the custom topic patterns.
-	if strings.HasPrefix(topic, "/"+topicPrefixThings+"/") || strings.HasPrefix(topic, "/"+topicPrefixGroups+"/") {
+	if strings.HasPrefix(topic, "/"+messaging.TopicPrefixThings+"/") ||
+		strings.HasPrefix(topic, "/"+messaging.TopicPrefixGroups+"/") {
 		return errors.Wrap(ErrUnauthorizedPublishTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
 	}
 
@@ -126,19 +123,21 @@ func (h *handler) authorizePublish(thingID, topic string) error {
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
-	if id == "" {
-		return nil
+
+	topicType := messaging.TopicTypeOf(prefix, suffix)
+	if topicType != messaging.DefaultTopic && id == "" {
+		return errors.Wrap(ErrUnauthorizedPublishTopic, fmt.Errorf("%s (empty ID)", topic))
 	}
 
 	// Messages are unrestricted — any authenticated thing may publish to any messages topic.
 	// Commands carry authority and require explicit authorization.
 	var err error
-	switch {
-	case prefix == topicPrefixThings && suffix == topicSuffixCommands:
+	switch topicType {
+	case messaging.ThingCommandsTopic:
 		err = h.authorizeThingCommand(thingID, id)
-	case prefix == topicPrefixGroups && suffix == topicSuffixCommands:
+	case messaging.GroupCommandsTopic:
 		err = h.authorizeGroupCommand(thingID, id)
-	case prefix == topicPrefixThings && suffix == topicSuffixOTA:
+	case messaging.ThingOTATopic:
 		err = authorizeOTAStatus(thingID, id, parts)
 	}
 
@@ -293,42 +292,34 @@ func (h *handler) publishCommand(subject string, msg protomfx.Message) error {
 // ("groups.<id>.commands[.subtopic]") have no single recipient thing.
 func extractRecipient(subject string) string {
 	parts := strings.SplitN(subject, ".", 3)
-	if len(parts) < 2 || parts[0] != topicPrefixThings {
+	if len(parts) < 2 || parts[0] != messaging.TopicPrefixThings {
 		return ""
 	}
 	return parts[1]
 }
 
 func parseTopic(topic, thingID string) (subject, subtopic string, err error) {
-	parts := strings.SplitN(topic, "/", 4)
-	if len(parts) < 3 {
-		return defaultTopicRoute(topic, thingID)
+	t, err := messaging.ParseTopic(topic)
+	if err != nil {
+		return "", "", err
 	}
 
-	prefix, id, suffix := parts[0], parts[1], parts[2]
-	if id == "" {
-		return defaultTopicRoute(topic, thingID)
-	}
-
-	if len(parts) > 3 {
-		if subtopic, err = messaging.NormalizeSubtopic(parts[3]); err != nil {
-			return "", "", err
+	switch t.Type {
+	case messaging.ThingCommandsTopic:
+		return nats.GetThingCommandsSubject(t.ID, t.Subtopic), t.Subtopic, nil
+	case messaging.GroupCommandsTopic:
+		return nats.GetGroupCommandsSubject(t.ID, t.Subtopic), t.Subtopic, nil
+	case messaging.ThingMessagesTopic:
+		return nats.GetMessagesSubject(t.ID, t.Subtopic), t.Subtopic, nil
+	case messaging.ThingOTATopic:
+		if t.Subtopic == nats.OTAStatusSubtopic {
+			return nats.GetOTASubject(t.ID, t.Subtopic), t.Subtopic, nil
 		}
+		// Only status is an OTA report; other OTA topics are plain messages.
+		return defaultTopicRoute(topic, thingID)
+	default:
+		return nats.GetMessagesSubject(thingID, t.Subtopic), t.Subtopic, nil
 	}
-
-	switch {
-	case prefix == topicPrefixThings && suffix == topicSuffixCommands:
-		return nats.GetThingCommandsSubject(id, subtopic), subtopic, nil
-	case prefix == topicPrefixGroups && suffix == topicSuffixCommands:
-		return nats.GetGroupCommandsSubject(id, subtopic), subtopic, nil
-	case prefix == topicPrefixThings && suffix == topicSuffixMessages:
-		return nats.GetMessagesSubject(id, subtopic), subtopic, nil
-	case prefix == topicPrefixThings && suffix == topicSuffixOTA &&
-		subtopic == nats.OTAStatusSubtopic:
-		return nats.GetOTASubject(id, subtopic), subtopic, nil
-	}
-
-	return defaultTopicRoute(topic, thingID)
 }
 
 // defaultTopicRoute normalizes the full topic as the subtopic and routes it
@@ -459,20 +450,33 @@ func (h *handler) getSubscriptions(c *session.Client, topics *[]string) ([]Subsc
 	return subs, nil
 }
 
-// validateCustomTopic enforces authorization only for topics that match custom patterns
-// (things/thingID/commands, groups/groupID/commands, things/thingID/messages,
-// things/thingID/ota).
+// validateCustomTopic rejects subscriptions to broker-reserved topics and those whose
+// topic can match another thing's or group's custom topics (things/thingID/commands,
+// groups/groupID/commands, things/thingID/messages, things/thingID/ota).
 func validateCustomTopic(topic, thingID, groupID string) error {
-	// Reject leading-slash variants of the custom topic patterns.
-	if strings.HasPrefix(topic, "/"+topicPrefixThings+"/") || strings.HasPrefix(topic, "/"+topicPrefixGroups+"/") {
-		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
+	filter := topic
+	// A shared subscription "$share/<name>/<filter>" receives what the filter matches.
+	if rest, ok := strings.CutPrefix(topic, sharedSubscriptionPrefix); ok {
+		_, filter, _ = strings.Cut(rest, "/")
 	}
 
-	if !strings.HasPrefix(topic, topicPrefixThings+"/") && !strings.HasPrefix(topic, topicPrefixGroups+"/") {
+	firstLevel, rest, _ := strings.Cut(filter, "/")
+	switch {
+	// Topics starting with "$" are reserved for the broker, e.g. "$SYS".
+	case strings.HasPrefix(firstLevel, "$"):
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (reserved topic)", topic))
+	// A first-level wildcard matches the custom topics of every thing and group.
+	case firstLevel == "#", strings.HasPrefix(filter, "+/"):
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
+	// Reject leading-slash variants of the custom topic patterns.
+	case firstLevel == "" && (strings.HasPrefix(rest, messaging.TopicPrefixThings+"/") ||
+		strings.HasPrefix(rest, messaging.TopicPrefixGroups+"/")):
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (leading slash not allowed)", topic))
+	case firstLevel != messaging.TopicPrefixThings && firstLevel != messaging.TopicPrefixGroups:
 		return nil
 	}
 
-	parts := strings.Split(topic, "/")
+	parts := strings.Split(filter, "/")
 	if len(parts) < 3 {
 		// Forbid multi-level wildcard at ID position, e.g. "things/#", "groups/#".
 		if len(parts) == 2 && parts[1] == "#" {
@@ -482,25 +486,20 @@ func validateCustomTopic(topic, thingID, groupID string) error {
 	}
 
 	prefix, id, suffix := parts[0], parts[1], parts[2]
-	switch id {
-	case "":
-		return nil
-	case "+", "#":
+	if id == "+" || id == "#" {
 		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s (wildcard not allowed)", topic))
 	}
 
-	switch suffix {
-	case topicSuffixCommands:
-		if prefix == topicPrefixThings && id != thingID {
-			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
-		}
-		if prefix == topicPrefixGroups && id != groupID {
-			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
-		}
-	case topicSuffixMessages, topicSuffixOTA:
-		if prefix == topicPrefixThings && id != thingID {
-			return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
-		}
+	// Custom topics and wildcard suffixes, which match every custom topic of the ID, require ownership.
+	if suffix != "+" && suffix != "#" && messaging.TopicTypeOf(prefix, suffix) == messaging.DefaultTopic {
+		return nil
+	}
+
+	if prefix == messaging.TopicPrefixThings && id != thingID {
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for thing %s", topic, thingID))
+	}
+	if prefix == messaging.TopicPrefixGroups && id != groupID {
+		return errors.Wrap(ErrUnauthorizedSubscriptionTopic, fmt.Errorf("%s for group %s", topic, groupID))
 	}
 
 	return nil

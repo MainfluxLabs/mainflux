@@ -109,22 +109,21 @@ func (ar *alarmRepository) RetrieveByThing(ctx context.Context, thingID string, 
 		return alarms.AlarmsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, alarms.AlarmOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, alarms.AlarmOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	sq, subtopic := dbutil.GetLikeQuery("subtopic", pm.Subtopic)
-	whereClause := dbutil.BuildWhereClause("thing_id = :thing_id", levelQuery(pm.Level), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
+	whereClause := dbutil.BuildWhereClause("thing_id = :thing_id", levelsQuery(pm.Levels), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
 
 	q := fmt.Sprintf(`SELECT id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created
-	                  FROM alarms %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	                  FROM alarms %s ORDER BY %s %s;`, whereClause, oq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM alarms %s;`, whereClause)
 
 	params := map[string]any{
 		"thing_id": thingID,
 		"limit":    pm.Limit,
 		"offset":   pm.Offset,
-		"level":    pm.Level,
+		"levels":   pm.Levels,
 		"status":   pm.Status,
 		"protocol": pm.Protocol,
 		"subtopic": subtopic,
@@ -140,22 +139,21 @@ func (ar *alarmRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 		return alarms.AlarmsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, alarms.AlarmOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, alarms.AlarmOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	sq, subtopic := dbutil.GetLikeQuery("subtopic", pm.Subtopic)
-	whereClause := dbutil.BuildWhereClause("group_id = :group_id", levelQuery(pm.Level), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
+	whereClause := dbutil.BuildWhereClause("group_id = :group_id", levelsQuery(pm.Levels), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
 
 	q := fmt.Sprintf(`SELECT id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created
-	                  FROM alarms %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	                  FROM alarms %s ORDER BY %s %s;`, whereClause, oq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM alarms %s;`, whereClause)
 
 	params := map[string]any{
 		"group_id": groupID,
 		"limit":    pm.Limit,
 		"offset":   pm.Offset,
-		"level":    pm.Level,
+		"levels":   pm.Levels,
 		"status":   pm.Status,
 		"protocol": pm.Protocol,
 		"subtopic": subtopic,
@@ -171,21 +169,20 @@ func (ar *alarmRepository) RetrieveByGroups(ctx context.Context, groupIDs []stri
 		return alarms.AlarmsPage{}, nil
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, alarms.AlarmOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, alarms.AlarmOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	sq, subtopic := dbutil.GetLikeQuery("subtopic", pm.Subtopic)
-	whereClause := dbutil.BuildWhereClause(dbutil.GetGroupIDsQuery(groupIDs), levelQuery(pm.Level), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
+	whereClause := dbutil.BuildWhereClause(dbutil.GetGroupIDsQuery(groupIDs), levelsQuery(pm.Levels), statusQuery(pm.Status), protocolQuery(pm.Protocol), sq, timeRangeQuery(pm.From, pm.To))
 
-	query := fmt.Sprintf(`SELECT id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created FROM alarms %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	query := fmt.Sprintf(`SELECT id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created FROM alarms %s ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM alarms %s;`, whereClause)
 
 	params := map[string]any{
 		"limit":     pm.Limit,
 		"offset":    pm.Offset,
 		"group_ids": groupIDs,
-		"level":     pm.Level,
+		"levels":    pm.Levels,
 		"status":    pm.Status,
 		"protocol":  pm.Protocol,
 		"subtopic":  subtopic,
@@ -196,18 +193,40 @@ func (ar *alarmRepository) RetrieveByGroups(ctx context.Context, groupIDs []stri
 	return ar.retrieve(ctx, query, cquery, params)
 }
 
-func (ar *alarmRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM alarms WHERE id = ANY(:ids);`
+func (ar *alarmRepository) Remove(ctx context.Context, ids ...string) ([]alarms.Alarm, error) {
+	q := `DELETE FROM alarms WHERE id = ANY(:ids)
+		RETURNING id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created;`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := ar.db.NamedExecContext(ctx, q, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := ar.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var als []alarms.Alarm
+	for rows.Next() {
+		dba := dbAlarm{}
+		if err := rows.StructScan(&dba); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		alarm, err := toAlarm(dba)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		als = append(als, alarm)
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return als, nil
 }
 
 func (ar *alarmRepository) RemoveByThing(ctx context.Context, thingID string) error {
@@ -237,12 +256,11 @@ func (ar *alarmRepository) ExportByThing(ctx context.Context, thingID string, pm
 		return alarms.AlarmsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, alarms.AlarmOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, alarms.AlarmOrderFields, "id")
 	whereClause := dbutil.BuildWhereClause("thing_id = :thing_id")
 
 	q := fmt.Sprintf(`SELECT id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created
-	                  FROM alarms %s ORDER BY %s %s;`, whereClause, oq, dq)
+	                  FROM alarms %s ORDER BY %s;`, whereClause, oq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM alarms %s;`, whereClause)
 
 	params := map[string]any{
@@ -346,11 +364,11 @@ func toAlarm(dbAlarm dbAlarm) (alarms.Alarm, error) {
 	}, nil
 }
 
-func levelQuery(level int32) string {
-	if level == 0 {
+func levelsQuery(levels []int32) string {
+	if len(levels) == 0 {
 		return ""
 	}
-	return "level = :level"
+	return "level = ANY(:levels)"
 }
 
 func statusQuery(status string) string {

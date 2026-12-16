@@ -106,7 +106,7 @@ func (ir invitesRepository) RetrievePlatformInviteByID(ctx context.Context, invi
 func (ir invitesRepository) RetrievePlatformInvites(ctx context.Context, pm users.PageMetadata) (users.PlatformInvitesPage, error) {
 	query := `
 		SELECT id, invitee_email, created_at, expires_at, state
-		FROM platform_invites %s ORDER BY %s %s %s
+		FROM platform_invites %s ORDER BY %s %s
 	`
 
 	queryCount := `SELECT COUNT(*) FROM platform_invites %s`
@@ -117,11 +117,10 @@ func (ir invitesRepository) RetrievePlatformInvites(ctx context.Context, pm user
 	}
 
 	whereClause := dbutil.BuildWhereClause(filterState)
-	oq := dbutil.GetOrderQuery(pm.Order, users.PlatformInviteOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, users.PlatformInviteOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
-	query = fmt.Sprintf(query, whereClause, oq, dq, olq)
+	query = fmt.Sprintf(query, whereClause, oq, olq)
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{

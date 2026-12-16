@@ -77,7 +77,7 @@ func newEnv(t *testing.T, crlPath string) testEnv {
 	groups := map[string]domain.Group{
 		groupID: {ID: groupID, OrgID: orgID},
 	}
-	tc := pkgmocks.NewThingsServiceClient(map[string]domain.Profile{}, ths, groups)
+	tc := pkgmocks.NewThingsService(map[string]domain.Profile{}, ths, groups)
 
 	pkiAgent, err := pki.NewAgent(newCA(t))
 	require.NoError(t, err)

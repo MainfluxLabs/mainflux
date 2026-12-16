@@ -24,6 +24,9 @@ func ProtoConfigToDomain(c *protomfx.Config) *domain.ProfileConfig {
 			TimeField:    c.Transformer.GetTimeField(),
 			TimeFormat:   c.Transformer.GetTimeFormat(),
 			TimeLocation: c.Transformer.GetTimeLocation(),
+			LatField:     c.Transformer.GetLatField(),
+			LonField:     c.Transformer.GetLonField(),
+			LatLonField:  c.Transformer.GetLatLonField(),
 		}
 	}
 
@@ -50,6 +53,9 @@ func DomainConfigToProto(c *domain.ProfileConfig) *protomfx.Config {
 			TimeField:    c.Transformer.TimeField,
 			TimeFormat:   c.Transformer.TimeFormat,
 			TimeLocation: c.Transformer.TimeLocation,
+			LatField:     c.Transformer.LatField,
+			LonField:     c.Transformer.LonField,
+			LatLonField:  c.Transformer.LatLonField,
 		},
 		WriteEnabled:   c.WriteEnabled,
 		WebhookEnabled: c.WebhookEnabled,
@@ -102,10 +108,28 @@ func JSONMapMessageToProto(msg map[string]any) *protomfx.Message {
 		Created:  created,
 		Records: []*protomfx.Record{
 			{
-				Payload: payload,
-				Time:    created,
+				Payload:  payload,
+				Time:     created,
+				Location: mapLocationToProto(msg),
 			},
 		},
+	}
+}
+
+func mapLocationToProto(msg map[string]any) *protomfx.Location {
+	lat, ok := msg["lat"].(float64)
+	if !ok {
+		return nil
+	}
+
+	lon, ok := msg["lon"].(float64)
+	if !ok {
+		return nil
+	}
+
+	return &protomfx.Location{
+		Lat: lat,
+		Lon: lon,
 	}
 }
 
@@ -120,11 +144,18 @@ func ProtoJSONMessageToMap(msg *protomfx.Message) (map[string]any, error) {
 		return nil, err
 	}
 
-	return map[string]any{
+	m := map[string]any{
 		"thing_id": msg.ThingId,
 		"subtopic": msg.Subtopic,
 		"protocol": msg.Protocol,
 		"created":  msg.Created,
 		"payload":  payload,
-	}, nil
+	}
+
+	if location := msg.GetRecords()[0].GetLocation(); location != nil {
+		m["lat"] = location.Lat
+		m["lon"] = location.Lon
+	}
+
+	return m, nil
 }

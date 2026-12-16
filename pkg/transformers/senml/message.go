@@ -14,4 +14,6 @@ type Message struct {
 	DataValue   *string  `json:"data_value,omitempty" db:"data_value" bson:"data_value,omitempty"`
 	BoolValue   *bool    `json:"bool_value,omitempty" db:"bool_value" bson:"bool_value,omitempty"`
 	Sum         *float64 `json:"sum,omitempty" db:"sum" bson:"sum,omitempty"`
+	Lat         *float64 `json:"lat,omitempty" db:"lat" bson:"lat,omitempty"`
+	Lon         *float64 `json:"lon,omitempty" db:"lon" bson:"lon,omitempty"`
 }

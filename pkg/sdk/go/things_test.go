@@ -964,3 +964,495 @@ func TestIdentifyThing(t *testing.T) {
 		assert.Equal(t, tc.response, thingID, fmt.Sprintf("%s: expected response id %s, got %s", tc.desc, tc.response, thingID))
 	}
 }
+
+func newThingsSDK(url string) sdk.SDK {
+	return sdk.NewSDK(sdk.Config{
+		ThingsURL:       url,
+		MsgContentType:  contentType,
+		TLSVerification: false,
+	})
+}
+
+func createTestThing(t *testing.T, mainfluxSDK sdk.SDK) sdk.Thing {
+	grID, err := mainfluxSDK.CreateGroup(group, orgID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	prID, err := mainfluxSDK.CreateProfile(profile, grID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	th := sdk.Thing{Name: "test", Type: thingTypeDevice, Metadata: metadata}
+	id, err := mainfluxSDK.CreateThing(th, prID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	th, err = mainfluxSDK.GetThing(id, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	return th
+}
+
+func TestListThingsByOrg(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+
+	cases := []struct {
+		desc  string
+		orgID string
+		pm    sdk.PageMetadata
+		token string
+		err   error
+		res   []sdk.Thing
+	}{
+		{
+			desc:  "list things by org",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: token,
+			err:   nil,
+			res:   []sdk.Thing{th},
+		},
+		{
+			desc:  "list things by org with limit greater than max",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token: token,
+			err:   createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:   nil,
+		},
+		{
+			desc:  "list things by org with empty token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: emptyValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+		{
+			desc:  "list things by org with invalid token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: wrongValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.ListThingsByOrg(tc.orgID, tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Things, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Things))
+	}
+}
+
+func TestSearchThings(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+
+	cases := []struct {
+		desc  string
+		pm    sdk.PageMetadata
+		token string
+		err   error
+		res   []sdk.Thing
+	}{
+		{
+			desc:  "search things",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: token,
+			err:   nil,
+			res:   []sdk.Thing{th},
+		},
+		{
+			desc:  "search things by non-existent name",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit, Name: wrongValue},
+			token: token,
+			err:   nil,
+			res:   []sdk.Thing{},
+		},
+		{
+			desc:  "search things with limit greater than max",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token: token,
+			err:   createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:   nil,
+		},
+		{
+			desc:  "search things with empty token",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: emptyValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+		{
+			desc:  "search things with invalid token",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: wrongValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchThings(tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Things, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Things))
+	}
+}
+
+func TestSearchThingsByProfile(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+
+	cases := []struct {
+		desc      string
+		profileID string
+		pm        sdk.PageMetadata
+		token     string
+		err       error
+		res       []sdk.Thing
+	}{
+		{
+			desc:      "search things by profile",
+			profileID: th.ProfileID,
+			pm:        sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:     token,
+			err:       nil,
+			res:       []sdk.Thing{th},
+		},
+		{
+			desc:      "search things by profile with limit greater than max",
+			profileID: th.ProfileID,
+			pm:        sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token:     token,
+			err:       createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:       nil,
+		},
+		{
+			desc:      "search things by profile with empty token",
+			profileID: th.ProfileID,
+			pm:        sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:     emptyValue,
+			err:       createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:       nil,
+		},
+		{
+			desc:      "search things by profile with invalid token",
+			profileID: th.ProfileID,
+			pm:        sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:     wrongValue,
+			err:       createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:       nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchThingsByProfile(tc.profileID, tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Things, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Things))
+	}
+}
+
+func TestSearchThingsByGroup(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+
+	cases := []struct {
+		desc    string
+		groupID string
+		pm      sdk.PageMetadata
+		token   string
+		err     error
+		res     []sdk.Thing
+	}{
+		{
+			desc:    "search things by group",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:   token,
+			err:     nil,
+			res:     []sdk.Thing{th},
+		},
+		{
+			desc:    "search things by non-existent name",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: limit, Name: wrongValue},
+			token:   token,
+			err:     nil,
+			res:     []sdk.Thing{},
+		},
+		{
+			desc:    "search things by group with limit greater than max",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token:   token,
+			err:     createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:     nil,
+		},
+		{
+			desc:    "search things by group with empty token",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:   emptyValue,
+			err:     createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:     nil,
+		},
+		{
+			desc:    "search things by group with invalid token",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:   wrongValue,
+			err:     createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:     nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchThingsByGroup(tc.groupID, tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Things, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Things))
+	}
+}
+
+func TestSearchThingsByOrg(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+
+	cases := []struct {
+		desc  string
+		orgID string
+		pm    sdk.PageMetadata
+		token string
+		err   error
+		res   []sdk.Thing
+	}{
+		{
+			desc:  "search things by org",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: token,
+			err:   nil,
+			res:   []sdk.Thing{th},
+		},
+		{
+			desc:  "search things by non-existent name",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit, Name: wrongValue},
+			token: token,
+			err:   nil,
+			res:   []sdk.Thing{},
+		},
+		{
+			desc:  "search things by org with limit greater than max",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token: token,
+			err:   createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:   nil,
+		},
+		{
+			desc:  "search things by org with empty token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: emptyValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+		{
+			desc:  "search things by org with invalid token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: wrongValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchThingsByOrg(tc.orgID, tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Things, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Things))
+	}
+}
+
+func TestUpdateThingGroupAndProfile(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+	prID, err := mainfluxSDK.CreateProfile(sdk.Profile{Name: "test2"}, th.GroupID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc    string
+		thing   sdk.Thing
+		thingID string
+		token   string
+		err     error
+	}{
+		{
+			desc:    "update group and profile of non-existent thing",
+			thing:   sdk.Thing{GroupID: th.GroupID, ProfileID: prID},
+			thingID: wrongID,
+			token:   token,
+			err:     createError(sdk.ErrFailedUpdate, http.StatusNotFound),
+		},
+		{
+			desc:    "update group and profile of thing without profile",
+			thing:   sdk.Thing{GroupID: th.GroupID},
+			thingID: th.ID,
+			token:   token,
+			err:     createError(sdk.ErrFailedUpdate, http.StatusBadRequest),
+		},
+		{
+			desc:    "update group and profile of thing with empty token",
+			thing:   sdk.Thing{GroupID: th.GroupID, ProfileID: prID},
+			thingID: th.ID,
+			token:   emptyValue,
+			err:     createError(sdk.ErrFailedUpdate, http.StatusUnauthorized),
+		},
+		{
+			desc:    "update group and profile of thing with invalid token",
+			thing:   sdk.Thing{GroupID: th.GroupID, ProfileID: prID},
+			thingID: th.ID,
+			token:   wrongValue,
+			err:     createError(sdk.ErrFailedUpdate, http.StatusUnauthorized),
+		},
+		{
+			desc:    "update group and profile of existing thing",
+			thing:   sdk.Thing{GroupID: th.GroupID, ProfileID: prID},
+			thingID: th.ID,
+			token:   token,
+			err:     nil,
+		},
+	}
+
+	for _, tc := range cases {
+		err := mainfluxSDK.UpdateThingGroupAndProfile(tc.thing, tc.thingID, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+	}
+
+	res, err := mainfluxSDK.GetThing(th.ID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	assert.Equal(t, prID, res.ProfileID, fmt.Sprintf("expected profile %s got %s", prID, res.ProfileID))
+}
+
+func TestUpdateThingsMetadata(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+
+	cases := []struct {
+		desc   string
+		things []sdk.Thing
+		token  string
+		err    error
+	}{
+		{
+			desc:   "update metadata of non-existent things",
+			things: []sdk.Thing{{ID: wrongID, Metadata: metadata2}},
+			token:  token,
+			err:    createError(sdk.ErrFailedUpdate, http.StatusNotFound),
+		},
+		{
+			desc:   "update metadata of things without id",
+			things: []sdk.Thing{{Metadata: metadata2}},
+			token:  token,
+			err:    createError(sdk.ErrFailedUpdate, http.StatusBadRequest),
+		},
+		{
+			desc:   "update metadata of things with empty token",
+			things: []sdk.Thing{{ID: th.ID, Metadata: metadata2}},
+			token:  emptyValue,
+			err:    createError(sdk.ErrFailedUpdate, http.StatusUnauthorized),
+		},
+		{
+			desc:   "update metadata of things with invalid token",
+			things: []sdk.Thing{{ID: th.ID, Metadata: metadata2}},
+			token:  wrongValue,
+			err:    createError(sdk.ErrFailedUpdate, http.StatusUnauthorized),
+		},
+		{
+			desc:   "update metadata of existing things",
+			things: []sdk.Thing{{ID: th.ID, Metadata: metadata2}},
+			token:  token,
+			err:    nil,
+		},
+	}
+
+	for _, tc := range cases {
+		err := mainfluxSDK.UpdateThingsMetadata(tc.things, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+	}
+
+	res, err := mainfluxSDK.GetThing(th.ID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	assert.Equal(t, metadata2, res.Metadata, fmt.Sprintf("expected metadata %v got %v", metadata2, res.Metadata))
+}
+
+func TestDeleteExternalThingKey(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+	err := mainfluxSDK.UpdateExternalThingKey(thingKey, th.ID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc    string
+		thingID string
+		token   string
+		err     error
+	}{
+		{
+			desc:    "delete external key of non-existent thing",
+			thingID: wrongID,
+			token:   token,
+			err:     createError(sdk.ErrFailedRemoval, http.StatusForbidden),
+		},
+		{
+			desc:    "delete external key with empty token",
+			thingID: th.ID,
+			token:   emptyValue,
+			err:     createError(sdk.ErrFailedRemoval, http.StatusUnauthorized),
+		},
+		{
+			desc:    "delete external key with invalid token",
+			thingID: th.ID,
+			token:   wrongValue,
+			err:     createError(sdk.ErrFailedRemoval, http.StatusUnauthorized),
+		},
+		{
+			desc:    "delete external key of existing thing",
+			thingID: th.ID,
+			token:   token,
+			err:     nil,
+		},
+	}
+
+	for _, tc := range cases {
+		err := mainfluxSDK.DeleteExternalThingKey(tc.thingID, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+	}
+
+	res, err := mainfluxSDK.GetThing(th.ID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	assert.Empty(t, res.ExternalKey, fmt.Sprintf("expected empty external key got %s", res.ExternalKey))
+}

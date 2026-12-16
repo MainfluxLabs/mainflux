@@ -149,7 +149,7 @@ func toJSON(data any) string {
 }
 
 func newService() modbus.Service {
-	thingsSvc := pkgmocks.NewThingsServiceClient(
+	thingsSvc := pkgmocks.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			token:   {ID: thingID, GroupID: groupID},

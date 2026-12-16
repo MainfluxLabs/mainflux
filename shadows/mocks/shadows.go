@@ -7,6 +7,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/shadows"
 )
 
@@ -67,6 +68,10 @@ func (srm *shadowRepositoryMock) RetrieveByThing(_ context.Context, thingID stri
 func (srm *shadowRepositoryMock) Remove(_ context.Context, thingID string) error {
 	srm.mu.Lock()
 	defer srm.mu.Unlock()
+
+	if _, ok := srm.shadows[thingID]; !ok {
+		return dbutil.ErrNotFound
+	}
 
 	delete(srm.shadows, thingID)
 	return nil

@@ -36,6 +36,8 @@ const (
 	maxAgg      = "max"
 	countAgg    = "count"
 	avgAgg      = "avg"
+	firstAgg    = "first"
+	lastAgg     = "last"
 	subject     = "things.fa9b4ead-4b5a-4d34-a6a0-b33dd2e5f5f3.messages"
 )
 
@@ -70,6 +72,8 @@ func TestListSenMLMessages(t *testing.T) {
 	dataMsgs := []senml.Message{}
 	queryMsgs := []senml.Message{}
 
+	lat := 45.07
+	lon := 7.68
 	now := int64(time.Now().Unix())
 	for i := 0; i < msgsNum; i++ {
 		// Mix possible values as well as value sum.
@@ -80,6 +84,8 @@ func TestListSenMLMessages(t *testing.T) {
 		switch count {
 		case 0:
 			msg.Value = &v
+			msg.Lat = &lat
+			msg.Lon = &lon
 			valueMsgs = append(valueMsgs, msg)
 		case 1:
 			msg.BoolValue = &vb
@@ -117,12 +123,25 @@ func TestListSenMLMessages(t *testing.T) {
 		payload, err := json.Marshal(pyd)
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+		var location *protomfx.Location
+		if m.Lat != nil && m.Lon != nil {
+			location = &protomfx.Location{
+				Lat: *m.Lat,
+				Lon: *m.Lon,
+			}
+		}
+
 		pm := protomfx.Message{
 			ThingId:     m.ThingID,
 			Subtopic:    m.Subtopic,
 			Protocol:    m.Protocol,
 			ContentType: senml.JSON,
-			Records:     []*protomfx.Record{{Payload: payload}},
+			Records: []*protomfx.Record{
+				{
+					Payload:  payload,
+					Location: location,
+				},
+			},
 		}
 
 		err = writer.ConsumeMessage(subject, pm)
@@ -484,7 +503,15 @@ func TestSenMLAggregation(t *testing.T) {
 			ThingId:     thingID,
 			Protocol:    mqttProt,
 			ContentType: senml.JSON,
-			Records:     []*protomfx.Record{{Payload: payload}},
+			Records: []*protomfx.Record{
+				{
+					Payload: payload,
+					Location: &protomfx.Location{
+						Lat: float64(i),
+						Lon: float64(i),
+					},
+				},
+			},
 		})
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	}
@@ -537,6 +564,43 @@ func TestSenMLAggregation(t *testing.T) {
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
 		assert.NotEmpty(t, result.Messages, fmt.Sprintf("%s: expected non-empty messages", desc))
 		assert.GreaterOrEqual(t, result.Total, uint64(1), fmt.Sprintf("%s: expected total >= 1", desc))
+	}
+
+	positionCases := map[string]struct {
+		aggType  string
+		position float64
+	}{
+		"first aggregation returns the position of the first message": {
+			aggType:  firstAgg,
+			position: 0,
+		},
+		"last aggregation returns the position of the last message": {
+			aggType:  lastAgg,
+			position: 9,
+		},
+	}
+
+	for desc, tc := range positionCases {
+		pageMeta := readers.SenMLPageMetadata{
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				Limit:       noLimit,
+				ThingID:     thingID,
+				AggType:     tc.aggType,
+				AggInterval: "hour",
+				AggValue:    1,
+			},
+		}
+		result, err := reader.Retrieve(context.Background(), pageMeta)
+		require.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
+		require.Len(t, result.Messages, 1, fmt.Sprintf("%s: expected one bucket", desc))
+
+		msg := result.Messages[0].(senml.Message)
+		require.NotNil(t, msg.Lat, fmt.Sprintf("%s: expected lat", desc))
+		require.NotNil(t, msg.Lon, fmt.Sprintf("%s: expected lon", desc))
+		latMsg := fmt.Sprintf("%s: expected lat %v got %v", desc, tc.position, *msg.Lat)
+		assert.Equal(t, tc.position, *msg.Lat, latMsg)
+		lonMsg := fmt.Sprintf("%s: expected lon %v got %v", desc, tc.position, *msg.Lon)
+		assert.Equal(t, tc.position, *msg.Lon, lonMsg)
 	}
 }
 

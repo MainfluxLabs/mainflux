@@ -92,6 +92,10 @@ func TestListJSONMessages(t *testing.T) {
 		}
 		if i%2 == 0 {
 			msg.Protocol = httpProt
+			msg.Records[0].Location = &protomfx.Location{
+				Lat: 45.07,
+				Lon: 7.68,
+			}
 		}
 
 		messages = append(messages, msg)
@@ -181,6 +185,10 @@ func TestJSONAggregation(t *testing.T) {
 				{
 					Payload: payload,
 					Time:    now + int64(i),
+					Location: &protomfx.Location{
+						Lat: float64(i),
+						Lon: float64(i),
+					},
 				},
 			},
 		}
@@ -246,6 +254,41 @@ func TestJSONAggregation(t *testing.T) {
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
 		assert.NotEmpty(t, result.Messages, fmt.Sprintf("%s: expected non-empty messages", desc))
 		assert.GreaterOrEqual(t, result.Total, uint64(1), fmt.Sprintf("%s: expected total >= 1", desc))
+	}
+
+	positionCases := map[string]struct {
+		aggType  string
+		position float64
+	}{
+		"first aggregation returns the position of the first message": {
+			aggType:  firstAgg,
+			position: 0,
+		},
+		"last aggregation returns the position of the last message": {
+			aggType:  lastAgg,
+			position: 9,
+		},
+	}
+
+	for desc, tc := range positionCases {
+		pageMeta := readers.JSONPageMetadata{
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				Limit:       noLimit,
+				ThingID:     thingID,
+				AggType:     tc.aggType,
+				AggInterval: "hour",
+				AggValue:    1,
+			},
+		}
+		result, err := reader.Retrieve(context.Background(), pageMeta)
+		require.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
+		require.Len(t, result.Messages, 1, fmt.Sprintf("%s: expected one bucket", desc))
+
+		msg := result.Messages[0].(map[string]any)
+		latMsg := fmt.Sprintf("%s: expected lat %v got %v", desc, tc.position, msg["lat"])
+		assert.Equal(t, tc.position, msg["lat"], latMsg)
+		lonMsg := fmt.Sprintf("%s: expected lon %v got %v", desc, tc.position, msg["lon"])
+		assert.Equal(t, tc.position, msg["lon"], lonMsg)
 	}
 }
 
@@ -754,11 +797,18 @@ func toMap(msg protomfx.Message) (map[string]any, error) {
 		return nil, err
 	}
 
-	return map[string]any{
+	m := map[string]any{
 		"created":  msg.Created,
 		"subtopic": msg.Subtopic,
 		"thing_id": msg.ThingId,
 		"protocol": msg.Protocol,
 		"payload":  payload,
-	}, nil
+	}
+
+	if location := msg.Records[0].Location; location != nil {
+		m["lat"] = location.Lat
+		m["lon"] = location.Lon
+	}
+
+	return m, nil
 }

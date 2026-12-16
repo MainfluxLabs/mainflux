@@ -7,9 +7,15 @@ package protomfx;
 
 import "google/protobuf/empty.proto";
 
+message Location {
+    double lat = 1;
+    double lon = 2;
+}
+
 message Record {
-    bytes payload = 1;
-    int64 time    = 2; // Unix timestamp in nanoseconds
+    bytes payload     = 1;
+    int64 time        = 2; // Unix timestamp in nanoseconds
+    Location location = 3;
 }
 
 message Message {
@@ -28,6 +34,7 @@ message Command {
     string recipient_id = 4;
     string protocol     = 5;
     int64 created       = 6; // Unix timestamp in nanoseconds
+    string user_id      = 7;
 }
 
 service ReadersService {
@@ -136,6 +143,9 @@ message Transformer {
     string time_field            = 3;
     string time_format           = 4;
     string time_location         = 5;
+    string lat_field             = 6;
+    string lon_field             = 7;
+    string lat_lon_field         = 8;
 }
 
 message ThingID {

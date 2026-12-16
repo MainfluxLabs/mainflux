@@ -5,7 +5,7 @@ MF_DOCKER_IMAGE_NAME_PREFIX ?= mainfluxlabs
 BUILD_DIR = build
 SERVICES = users things http coap ws postgres-writer postgres-reader timescale-writer timescale-reader cli \
 	auth mqtt certs smtp-notifier smpp-notifier alarms rules filestore downlinks modbus \
-	uiconfigs converters webhooks audit shadows ota pyscripts kafka-forwarder
+	uiconfigs converters webhooks audit shadows ota commands pyscripts kafka-forwarder
 
 GENERIC_SERVICES = $(filter-out pyscripts,$(SERVICES))
 DOCKERS = $(addprefix docker_,$(GENERIC_SERVICES))
@@ -17,15 +17,9 @@ VERSION ?= $(shell git describe --abbrev=0 --tags)
 COMMIT ?= $(shell git rev-parse HEAD)
 TIME ?= $(shell date +%F_%T)
 
-ifneq ($(MF_BROKER_TYPE),)
-    MF_BROKER_TYPE := $(MF_BROKER_TYPE)
-else
-    MF_BROKER_TYPE=nats
-endif
-
 define compile_service
 	CGO_ENABLED=$(CGO_ENABLED) GOOS=$(GOOS) GOARCH=$(GOARCH) GOARM=$(GOARM) \
-	go build -mod=vendor -tags $(MF_BROKER_TYPE) -ldflags "-s -w \
+	go build -mod=vendor -ldflags "-s -w \
 	-X 'github.com/MainfluxLabs/mainflux.BuildTime=$(TIME)' \
 	-X 'github.com/MainfluxLabs/mainflux.Version=$(VERSION)' \
 	-X 'github.com/MainfluxLabs/mainflux.Commit=$(COMMIT)'" \

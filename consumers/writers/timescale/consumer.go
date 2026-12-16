@@ -51,10 +51,10 @@ func (tr timescaleRepo) ConsumeMessage(_ string, msg protomfx.Message) error {
 func (tr timescaleRepo) saveSenML(msgs []senml.Message) (err error) {
 	q := `INSERT INTO senml (subtopic, thing_id, protocol,
           name, unit, value, string_value, bool_value, data_value, sum,
-          time, update_time)
+          time, update_time, lat, lon)
           VALUES (:subtopic, :thing_id, :protocol, :name, :unit,
           :value, :string_value, :bool_value, :data_value, :sum,
-          :time, :update_time);`
+          :time, :update_time, :lat, :lon);`
 
 	tx, err := tr.db.BeginTxx(context.Background(), nil)
 	if err != nil {
@@ -94,8 +94,8 @@ type jsonRow struct {
 }
 
 func (tr timescaleRepo) saveJSON(msgs []mfjson.Message) error {
-	q := `INSERT INTO json (created, subtopic, thing_id, protocol, payload, payload_hash)
-          VALUES (:created, :subtopic, :thing_id, :protocol, :payload, :payload_hash)
+	q := `INSERT INTO json (created, subtopic, thing_id, protocol, payload, payload_hash, lat, lon)
+          VALUES (:created, :subtopic, :thing_id, :protocol, :payload, :payload_hash, :lat, :lon)
           ON CONFLICT (created, thing_id, subtopic, payload_hash) DO NOTHING;`
 
 	tx, err := tr.db.BeginTxx(context.Background(), nil)

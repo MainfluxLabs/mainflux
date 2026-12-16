@@ -45,7 +45,7 @@ func newServiceWithPub(pub rules.Publisher) rules.Service {
 }
 
 func newServiceWithRepo(rulesRepo rules.Repository, pub rules.Publisher) rules.Service {
-	ths := authmock.NewThingsServiceClient(
+	ths := authmock.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			token:      {ID: thingID, GroupID: groupID},
