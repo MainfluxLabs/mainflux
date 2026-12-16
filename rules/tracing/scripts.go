@@ -9,17 +9,12 @@ import (
 )
 
 const (
-	saveScript                = "save_script"
-	retrieveScriptByID        = "retrieve_script_by_id"
-	retrieveScriptsByGroup    = "retrieve_scripts_by_group"
-	updateScript              = "update_script"
-	removeScripts             = "remove_scripts"
-	removeScriptsByGroup      = "remove_scripts_by_group"
-	saveScriptRuns            = "save_script_runs"
-	retrieveScriptRunsByThing = "retrieve_script_runs_by_thing"
-	retrieveScriptRunsByRule  = "retrieve_script_runs_by_rule"
-	removeScriptRuns          = "remove_script_runs"
-	retrieveScriptRunByID     = "retrieve_script_run_by_id"
+	saveScript             = "save_script"
+	retrieveScriptByID     = "retrieve_script_by_id"
+	retrieveScriptsByGroup = "retrieve_scripts_by_group"
+	updateScript           = "update_script"
+	removeScripts          = "remove_scripts"
+	removeScriptsByGroup   = "remove_scripts_by_group"
 )
 
 func (rpm ruleRepositoryMiddleware) SaveScripts(ctx context.Context, scripts ...rules.LuaScript) ([]rules.LuaScript, error) {
@@ -68,44 +63,4 @@ func (rpm ruleRepositoryMiddleware) RemoveScriptsByGroup(ctx context.Context, gr
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return rpm.repo.RemoveScriptsByGroup(ctx, groupID)
-}
-
-func (rpm ruleRepositoryMiddleware) SaveScriptRuns(ctx context.Context, runs ...rules.ScriptRun) ([]rules.ScriptRun, error) {
-	span := dbutil.CreateSpan(ctx, rpm.tracer, saveScriptRuns)
-	defer span.Finish()
-	ctx = opentracing.ContextWithSpan(ctx, span)
-
-	return rpm.repo.SaveScriptRuns(ctx, runs...)
-}
-
-func (rpm ruleRepositoryMiddleware) RetrieveScriptRunsByThing(ctx context.Context, thingID string, pm rules.PageMetadata) (rules.ScriptRunsPage, error) {
-	span := dbutil.CreateSpan(ctx, rpm.tracer, retrieveScriptRunsByThing)
-	defer span.Finish()
-	ctx = opentracing.ContextWithSpan(ctx, span)
-
-	return rpm.repo.RetrieveScriptRunsByThing(ctx, thingID, pm)
-}
-
-func (rpm ruleRepositoryMiddleware) RetrieveScriptRunsByRule(ctx context.Context, ruleID string, pm rules.PageMetadata) (rules.ScriptRunsPage, error) {
-	span := dbutil.CreateSpan(ctx, rpm.tracer, retrieveScriptRunsByRule)
-	defer span.Finish()
-	ctx = opentracing.ContextWithSpan(ctx, span)
-
-	return rpm.repo.RetrieveScriptRunsByRule(ctx, ruleID, pm)
-}
-
-func (rpm ruleRepositoryMiddleware) RemoveScriptRuns(ctx context.Context, ids ...string) error {
-	span := dbutil.CreateSpan(ctx, rpm.tracer, removeScriptRuns)
-	defer span.Finish()
-	ctx = opentracing.ContextWithSpan(ctx, span)
-
-	return rpm.repo.RemoveScriptRuns(ctx, ids...)
-}
-
-func (rpm ruleRepositoryMiddleware) RetrieveScriptRunByID(ctx context.Context, id string) (rules.ScriptRun, error) {
-	span := dbutil.CreateSpan(ctx, rpm.tracer, retrieveScriptRunByID)
-	defer span.Finish()
-	ctx = opentracing.ContextWithSpan(ctx, span)
-
-	return rpm.repo.RetrieveScriptRunByID(ctx, id)
 }
