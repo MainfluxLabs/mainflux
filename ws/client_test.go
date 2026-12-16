@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/MainfluxLabs/mainflux/ws"
 	"github.com/gorilla/websocket"
@@ -69,19 +68,11 @@ func TestHandle(t *testing.T) {
 		desc            string
 		thingID         string
 		expectedPayload []byte
-		expectMsg       bool
 	}{
 		{
-			desc:            "handling with different id from ws.Client",
-			thingID:         msg.ThingId,
+			desc:            "handling message",
+			thingID:         thingID,
 			expectedPayload: msg.Records[0].Payload,
-			expectMsg:       true,
-		},
-		{
-			desc:            "handling with same id as ws.Client (empty by default) drops message",
-			thingID:         "",
-			expectedPayload: []byte{},
-			expectMsg:       false,
 		},
 	}
 
@@ -89,14 +80,7 @@ func TestHandle(t *testing.T) {
 		msg.ThingId = tc.thingID
 		err = c.Handle(subject, msg)
 		assert.Nil(t, err, fmt.Sprintf("expected nil error from handle, got: %s", err))
-		receivedMsg := []byte{}
-		switch tc.expectMsg {
-		case true:
-			rec := <-msgChan // Wait for the message to be received.
-			receivedMsg = rec
-		case false:
-			time.Sleep(100 * time.Millisecond) // Give time to server to process c.Handle call.
-		}
+		receivedMsg := <-msgChan // Wait for the message to be received.
 		assert.Equal(t, tc.expectedPayload, receivedMsg, fmt.Sprintf("%s: expected %+v, got %+v", tc.desc, msg, receivedMsg))
 	}
 	c := atomic.LoadUint64(&count)

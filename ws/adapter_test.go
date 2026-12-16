@@ -11,6 +11,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
+	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	pkgmock "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/things"
@@ -116,6 +117,7 @@ func TestSubscribe(t *testing.T) {
 		thingKey things.ThingKey
 		subtopic string
 		fail     bool
+		subject  string
 		err      error
 	}{
 		{
@@ -123,6 +125,7 @@ func TestSubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
 			err:      nil,
 		},
 		{
@@ -130,6 +133,31 @@ func TestSubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
+			err:      nil,
+		},
+		{
+			desc:     "subscribe with valid thing key and empty subtopic",
+			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
+			subtopic: "",
+			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, ""),
+			err:      nil,
+		},
+		{
+			desc:     "subscribe with another thing's messages subject as subtopic",
+			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
+			subtopic: "things." + otherThingID + ".messages",
+			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, "things."+otherThingID+".messages"),
+			err:      nil,
+		},
+		{
+			desc:     "subscribe with wildcard subtopic",
+			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
+			subtopic: ">",
+			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, ">"),
 			err:      nil,
 		},
 		{
@@ -137,6 +165,7 @@ func TestSubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     true,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
 			err:      messaging.ErrFailedSubscribe,
 		},
 		{
@@ -157,8 +186,10 @@ func TestSubscribe(t *testing.T) {
 
 	for _, tc := range cases {
 		pubsub.SetFail(tc.fail)
+		pubsub.ResetSubjects()
 		err := svc.Subscribe(context.Background(), tc.thingKey, tc.subtopic, c)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		assert.Equal(t, tc.subject, pubsub.SubscribedSubject(), fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.SubscribedSubject()))
 	}
 }
 
@@ -171,6 +202,7 @@ func TestUnsubscribe(t *testing.T) {
 		thingKey things.ThingKey
 		subtopic string
 		fail     bool
+		subject  string
 		err      error
 	}{
 		{
@@ -178,6 +210,7 @@ func TestUnsubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
 			err:      nil,
 		},
 		{
@@ -185,6 +218,7 @@ func TestUnsubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: "",
 			fail:     false,
+			subject:  nats.GetMessagesSubject(thingID, ""),
 			err:      nil,
 		},
 		{
@@ -192,6 +226,7 @@ func TestUnsubscribe(t *testing.T) {
 			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
 			subtopic: subtopic,
 			fail:     true,
+			subject:  nats.GetMessagesSubject(thingID, subtopic),
 			err:      messaging.ErrFailedUnsubscribe,
 		},
 		{
@@ -205,8 +240,10 @@ func TestUnsubscribe(t *testing.T) {
 
 	for _, tc := range cases {
 		pubsub.SetFail(tc.fail)
+		pubsub.ResetSubjects()
 		err := svc.Unsubscribe(context.Background(), tc.thingKey, tc.subtopic)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		assert.Equal(t, tc.subject, pubsub.UnsubscribedSubject(), fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.UnsubscribedSubject()))
 	}
 }
 
