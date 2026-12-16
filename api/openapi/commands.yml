@@ -2,7 +2,7 @@ openapi: 3.0.1
 info:
   title: Mainflux commands service
   description: |
-    HTTP API for reading sent commands. The service stores every command published to
+    HTTP API for reading and deleting sent commands. The service stores every command published to
     a thing or a group, by users, by things over any protocol and by platform services.
   version: 1.0.0
 
@@ -39,6 +39,32 @@ paths:
           description: Thing does not exist.
         '500':
           $ref: "#/components/responses/ServiceError"
+    delete:
+      summary: Deletes commands sent to a thing
+      description: |
+        Deletes the commands sent to the thing that match the filters; without filters,
+        all of them. Requires admin access to the thing.
+      tags:
+        - commands
+      parameters:
+        - $ref: "#/components/parameters/ThingId"
+        - $ref: "#/components/parameters/Protocol"
+        - $ref: "#/components/parameters/Subtopic"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        '204':
+          description: Commands deleted.
+        '400':
+          description: Failed due to malformed query parameters.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '404':
+          description: Thing does not exist.
+        '500':
+          $ref: "#/components/responses/ServiceError"
   /groups/{groupId}/commands:
     get:
       summary: Retrieves commands sent to a group
@@ -61,6 +87,33 @@ paths:
       responses:
         '200':
           $ref: "#/components/responses/CommandsPageRes"
+        '400':
+          description: Failed due to malformed query parameters.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '404':
+          description: Group does not exist.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+    delete:
+      summary: Deletes commands sent to a group
+      description: |
+        Deletes the commands sent to the group that match the filters; without filters,
+        all of them. Commands sent to the group's things are not deleted. Requires admin
+        access to the group.
+      tags:
+        - commands
+      parameters:
+        - $ref: "#/components/parameters/GroupId"
+        - $ref: "#/components/parameters/Protocol"
+        - $ref: "#/components/parameters/Subtopic"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+      responses:
+        '204':
+          description: Commands deleted.
         '400':
           description: Failed due to malformed query parameters.
         '401':

@@ -5,6 +5,7 @@ package mocks
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 
@@ -39,28 +40,9 @@ func (crm *commandRepositoryMock) RetrieveByRecipient(_ context.Context, recipie
 
 	var items []commands.Command
 	for _, cmd := range crm.commands {
-		if cmd.RecipientType != recipientType || cmd.RecipientID != recipientID {
-			continue
+		if matches(cmd, recipientType, recipientID, pm) {
+			items = append(items, cmd)
 		}
-		if pm.Protocol != "" && cmd.Protocol != pm.Protocol {
-			continue
-		}
-		if pm.Subtopic != "" && cmd.Subtopic != pm.Subtopic {
-			continue
-		}
-		if pm.SenderType != "" && cmd.SenderType != pm.SenderType {
-			continue
-		}
-		if pm.SenderID != "" && cmd.SenderID != pm.SenderID {
-			continue
-		}
-		if pm.From != 0 && cmd.Created < pm.From {
-			continue
-		}
-		if pm.To != 0 && cmd.Created >= pm.To {
-			continue
-		}
-		items = append(items, cmd)
 	}
 
 	sort.SliceStable(items, func(i, j int) bool {
@@ -81,4 +63,54 @@ func (crm *commandRepositoryMock) RetrieveByRecipient(_ context.Context, recipie
 		Total:    total,
 		Commands: items[start:end],
 	}, nil
+}
+
+func (crm *commandRepositoryMock) Remove(_ context.Context, recipientType, recipientID string, pm commands.PageMetadata) error {
+	crm.mu.Lock()
+	defer crm.mu.Unlock()
+
+	crm.commands = slices.DeleteFunc(crm.commands, func(cmd commands.Command) bool {
+		return matches(cmd, recipientType, recipientID, pm)
+	})
+
+	return nil
+}
+
+func (crm *commandRepositoryMock) RemoveByGroup(_ context.Context, groupID string, thingIDs []string) error {
+	crm.mu.Lock()
+	defer crm.mu.Unlock()
+
+	crm.commands = slices.DeleteFunc(crm.commands, func(cmd commands.Command) bool {
+		switch cmd.RecipientType {
+		case commands.RecipientGroup:
+			return cmd.RecipientID == groupID
+		case commands.RecipientThing:
+			return slices.Contains(thingIDs, cmd.RecipientID)
+		default:
+			return false
+		}
+	})
+
+	return nil
+}
+
+func matches(cmd commands.Command, recipientType, recipientID string, pm commands.PageMetadata) bool {
+	switch {
+	case cmd.RecipientType != recipientType || cmd.RecipientID != recipientID:
+		return false
+	case pm.Protocol != "" && cmd.Protocol != pm.Protocol:
+		return false
+	case pm.Subtopic != "" && cmd.Subtopic != pm.Subtopic:
+		return false
+	case pm.SenderType != "" && cmd.SenderType != pm.SenderType:
+		return false
+	case pm.SenderID != "" && cmd.SenderID != pm.SenderID:
+		return false
+	case pm.From != 0 && cmd.Created < pm.From:
+		return false
+	case pm.To != 0 && cmd.Created >= pm.To:
+		return false
+	}
+
+	return true
 }

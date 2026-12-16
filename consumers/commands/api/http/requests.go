@@ -46,6 +46,42 @@ func (req listGroupCommandsReq) validate() error {
 	return validatePageMetadata(req.pageMetadata)
 }
 
+type removeThingCommandsReq struct {
+	token        string
+	thingID      string
+	pageMetadata commands.PageMetadata
+}
+
+func (req removeThingCommandsReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	if req.thingID == "" {
+		return apiutil.ErrMissingThingID
+	}
+
+	return nil
+}
+
+type removeGroupCommandsReq struct {
+	token        string
+	groupID      string
+	pageMetadata commands.PageMetadata
+}
+
+func (req removeGroupCommandsReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	if req.groupID == "" {
+		return apiutil.ErrMissingGroupID
+	}
+
+	return nil
+}
+
 func validatePageMetadata(pm commands.PageMetadata) error {
 	switch pm.SenderType {
 	case "", commands.SenderUser, commands.SenderThing, commands.SenderSystem:
