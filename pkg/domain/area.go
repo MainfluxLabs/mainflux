@@ -138,10 +138,10 @@ func (a Area) Bounds() (minLat, maxLat, minLon, maxLon float64) {
 	minLat, maxLat = math.Inf(1), math.Inf(-1)
 	minLon, maxLon = math.Inf(1), math.Inf(-1)
 	for _, point := range a {
-		minLat = math.Min(minLat, point.Lat)
-		maxLat = math.Max(maxLat, point.Lat)
-		minLon = math.Min(minLon, point.Lon)
-		maxLon = math.Max(maxLon, point.Lon)
+		minLat = min(minLat, point.Lat)
+		maxLat = max(maxLat, point.Lat)
+		minLon = min(minLon, point.Lon)
+		maxLon = max(maxLon, point.Lon)
 	}
 
 	return minLat, maxLat, minLon, maxLon
@@ -200,10 +200,8 @@ func isOnEdge(point, start, end Point) bool {
 		return false
 	}
 
-	isWithinLat := point.Lat >= math.Min(start.Lat, end.Lat) &&
-		point.Lat <= math.Max(start.Lat, end.Lat)
-	isWithinLon := point.Lon >= math.Min(start.Lon, end.Lon) &&
-		point.Lon <= math.Max(start.Lon, end.Lon)
+	isWithinLat := point.Lat >= min(start.Lat, end.Lat) && point.Lat <= max(start.Lat, end.Lat)
+	isWithinLon := point.Lon >= min(start.Lon, end.Lon) && point.Lon <= max(start.Lon, end.Lon)
 
 	return isWithinLat && isWithinLon
 }
