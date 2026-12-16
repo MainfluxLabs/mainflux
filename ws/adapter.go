@@ -17,13 +17,13 @@ import (
 
 // Service specifies web socket service API.
 type Service interface {
-	// Publish Message
+	// Publish publishes the message sent by the thing identified by the key.
 	Publish(ctx context.Context, key domain.ThingKey, msg protomfx.Message) error
 
-	// Subscribe  subscribes to a profile with specified id.
+	// Subscribe subscribes the thing to its own messages with the specified subtopic.
 	Subscribe(ctx context.Context, key domain.ThingKey, subtopic string, client *Client) error
 
-	// Unsubscribe method is used to stop observing resource.
+	// Unsubscribe removes the thing's subscription to its own messages with the specified subtopic.
 	Unsubscribe(ctx context.Context, key domain.ThingKey, subtopic string) error
 
 	// SendCommandToThing publishes a command to the specified thing, authorized by user token.
@@ -32,10 +32,10 @@ type Service interface {
 	// SendCommandToThingByKey publishes a command to the specified thing, authorized by thing key (M2M).
 	SendCommandToThingByKey(ctx context.Context, key domain.ThingKey, recipientID string, cmd protomfx.Command) error
 
-	// SendCommandToGroup publishes a command to things that belong to a specified group, authorized by user token.
+	// SendCommandToGroup publishes a command to the specified group, authorized by user token.
 	SendCommandToGroup(ctx context.Context, token, groupID string, cmd protomfx.Command) error
 
-	// SendCommandToGroupByKey publishes a command to a group, authorized by thing key (M2M).
+	// SendCommandToGroupByKey publishes a command to the specified group, authorized by thing key (M2M).
 	SendCommandToGroupByKey(ctx context.Context, key domain.ThingKey, groupID string, cmd protomfx.Command) error
 }
 
@@ -84,7 +84,7 @@ func (svc *adapterService) Subscribe(ctx context.Context, key domain.ThingKey, s
 		return err
 	}
 
-	return svc.pubsub.Subscribe(thingID, subtopic, c)
+	return svc.pubsub.Subscribe(thingID, nats.GetMessagesSubject(thingID, subtopic), c)
 }
 
 func (svc *adapterService) Unsubscribe(ctx context.Context, key domain.ThingKey, subtopic string) error {
@@ -93,7 +93,7 @@ func (svc *adapterService) Unsubscribe(ctx context.Context, key domain.ThingKey,
 		return err
 	}
 
-	return svc.pubsub.Unsubscribe(thingID, subtopic)
+	return svc.pubsub.Unsubscribe(thingID, nats.GetMessagesSubject(thingID, subtopic))
 }
 
 func (svc *adapterService) SendCommandToThing(ctx context.Context, token, recipientID string, cmd protomfx.Command) error {

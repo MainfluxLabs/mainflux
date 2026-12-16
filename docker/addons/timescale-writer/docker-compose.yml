@@ -19,7 +19,7 @@ volumes:
 
 services:
   timescale-db:
-    image: timescale/timescaledb:2.14.2-pg13
+    image: timescale/timescaledb:2.15.3-pg16
     container_name: mainfluxlabs-timescale-db
     restart: on-failure
     environment:
