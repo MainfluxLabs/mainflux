@@ -990,7 +990,7 @@ services:
       - mainfluxlabs-base-net
 
   commands-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-commands-db
     restart: unless-stopped
     environment:
