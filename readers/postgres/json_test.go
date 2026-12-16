@@ -485,6 +485,10 @@ func TestDeleteJSONMessages(t *testing.T) {
 		}
 		if i%2 == 0 {
 			msg.Protocol = httpProt
+			msg.Records[0].Location = &protomfx.Location{
+				Lat: 45.07,
+				Lon: 7.68,
+			}
 			httpMsgCount++
 		}
 		messages = append(messages, msg)
@@ -556,6 +560,26 @@ func TestDeleteJSONMessages(t *testing.T) {
 			},
 			expectedCount: uint64(toIndex - fromIndex + 1),
 			description:   "should delete JSON messages within time range",
+		},
+		"delete JSON messages in area": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID: id2,
+					Area:    locationArea,
+				},
+			},
+			expectedCount: uint64(httpMsgCount),
+			description:   "should delete only JSON messages positioned in area",
+		},
+		"delete JSON messages in area with positions only inside its bounding box": {
+			pageMeta: readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID: id2,
+					Area:    locationTriangleArea,
+				},
+			},
+			expectedCount: 0,
+			description:   "should not delete JSON messages positioned outside area",
 		},
 	}
 

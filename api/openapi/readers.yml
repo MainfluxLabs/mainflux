@@ -56,6 +56,7 @@ paths:
         - $ref: "#/components/parameters/ThingID"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Area"
       responses:
         '200':
           description: Messages successfully deleted.
@@ -86,6 +87,7 @@ paths:
         - $ref: "#/components/parameters/Protocol"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Area"
       responses:
         '200':
           description: Messages successfully deleted.
@@ -210,7 +212,7 @@ paths:
         - thingAuth: []
       summary: Delete SenML messages
       description: |
-        Deletes SenML messages for a thing within the specified time range.
+        Deletes SenML messages for a thing within the specified time range and optional filters.
       tags:
         - senml messages
       parameters:
@@ -218,6 +220,7 @@ paths:
         - $ref: "#/components/parameters/Subtopic"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Area"
       responses:
         '200':
           description: Messages successfully deleted.
@@ -234,7 +237,7 @@ paths:
       security:
         - bearerAuth: []
       description: |
-        Deletes SenML messages for a specific thing ID within the specified time range.
+        Deletes SenML messages for a specific thing ID within the specified time range and optional filters.
       tags:
         - senml messages
       parameters:
@@ -248,6 +251,7 @@ paths:
         - $ref: "#/components/parameters/Protocol"
         - $ref: "#/components/parameters/From"
         - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Area"
       responses:
         '200':
           description: Messages successfully deleted.
@@ -985,8 +989,8 @@ components:
       description: |
         Polygon point as `lat,lon`, repeated once per point in order; the last point
         connects to the first. Edges must not cross or touch. Only messages positioned
-        inside the polygon or on its edge are returned. A polygon crossing the 180th
-        meridian is not rejected, but covers the opposite side of the world.
+        inside the polygon or on its edge match. A polygon crossing the 180th meridian
+        is not rejected, but covers the opposite side of the world.
       in: query
       schema:
         type: array

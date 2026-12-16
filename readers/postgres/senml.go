@@ -51,18 +51,7 @@ func (sr *senmlRepository) RemoveByThing(ctx context.Context, thingID string) er
 func (sr *senmlRepository) Remove(ctx context.Context, rpm readers.SenMLPageMetadata) error {
 	condition := sr.fmtCondition(rpm)
 	q := fmt.Sprintf("DELETE FROM senml %s", condition)
-	params := map[string]any{
-		"subtopic":     rpm.Subtopic,
-		"thing_id":     rpm.ThingID,
-		"name":         rpm.Name,
-		"protocol":     rpm.Protocol,
-		"value":        rpm.Value,
-		"bool_value":   rpm.BoolValue,
-		"string_value": rpm.StringValue,
-		"data_value":   rpm.DataValue,
-		"from":         rpm.From,
-		"to":           rpm.To,
-	}
+	params := sr.buildQueryParams(rpm)
 
 	if _, err := sr.db.NamedExecContext(ctx, q, params); err != nil {
 		return sr.handlePgError(err, errors.ErrDeleteMessages)

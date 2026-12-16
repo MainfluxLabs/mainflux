@@ -488,6 +488,89 @@ func TestListJSONMessagesByKeyValue(t *testing.T) {
 	}
 }
 
+func TestDeleteJSONMessagesByArea(t *testing.T) {
+	reader := treader.NewJSONRepository(db)
+	writer := twriter.New(db)
+
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	locations := []*protomfx.Location{
+		{
+			Lat: 45.07,
+			Lon: 7.68,
+		},
+		{
+			Lat: 50,
+			Lon: 10,
+		},
+		nil,
+	}
+
+	created := time.Now().Unix()
+	for i, location := range locations {
+		msg := protomfx.Message{
+			ThingId:     thingID,
+			Subtopic:    subtopic,
+			Protocol:    httpProt,
+			ContentType: jsonCT,
+			Created:     created + int64(i),
+			Records: []*protomfx.Record{
+				{
+					Payload:  []byte(`{"temperature": 20}`),
+					Time:     created + int64(i),
+					Location: location,
+				},
+			},
+		}
+
+		err := writer.ConsumeMessage(subject, msg)
+		require.Nil(t, err, fmt.Sprintf("expected no error got %s", err))
+	}
+
+	// Each case deletes from the messages left by the previous one.
+	cases := []struct {
+		desc      string
+		area      domain.Area
+		remaining uint64
+	}{
+		{
+			desc:      "delete json messages in area with positions only inside its bounding box",
+			area:      locationTriangleArea,
+			remaining: 3,
+		},
+		{
+			desc:      "delete json messages in area",
+			area:      locationArea,
+			remaining: 2,
+		},
+		{
+			desc:      "delete json messages without area",
+			area:      nil,
+			remaining: 0,
+		},
+	}
+
+	for _, tc := range cases {
+		err := reader.Remove(context.Background(), readers.JSONPageMetadata{
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID: thingID,
+				Area:    tc.area,
+			},
+		})
+		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", tc.desc, err))
+
+		page, err := reader.Retrieve(context.Background(), readers.JSONPageMetadata{
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID: thingID,
+				Limit:   noLimit,
+			},
+		})
+		require.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", tc.desc, err))
+		assert.Equal(t, tc.remaining, page.Total, fmt.Sprintf("%s: expected %d remaining got %d", tc.desc, tc.remaining, page.Total))
+	}
+}
+
 func fromJSON(msg []map[string]any) []readers.Message {
 	var ret []readers.Message
 	for _, m := range msg {

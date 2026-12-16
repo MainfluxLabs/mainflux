@@ -149,13 +149,7 @@ func (jr *jsonRepository) RemoveByThing(ctx context.Context, thingID string) err
 func (jr *jsonRepository) Remove(ctx context.Context, rpm readers.JSONPageMetadata) error {
 	condition := jr.fmtCondition(rpm)
 	q := fmt.Sprintf("DELETE FROM json %s", condition)
-	params := map[string]any{
-		"subtopic": rpm.Subtopic,
-		"thing_id": rpm.ThingID,
-		"protocol": rpm.Protocol,
-		"from":     rpm.From,
-		"to":       rpm.To,
-	}
+	params := jr.buildQueryParams(rpm)
 
 	if _, err := jr.db.NamedExecContext(ctx, q, params); err != nil {
 		return jr.handlePgError(err, errors.ErrDeleteMessages)

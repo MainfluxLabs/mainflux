@@ -161,7 +161,7 @@ func (req deleteAllSenMLMessagesReq) validate() error {
 		return apiutil.ErrMissingAuth
 	}
 
-	return nil
+	return mfreaders.ValidateArea(req.pageMeta.Area)
 }
 
 type deleteAllJSONMessagesReq struct {
@@ -175,7 +175,8 @@ func (req deleteAllJSONMessagesReq) validate() error {
 	if req.token == "" && err != nil {
 		return apiutil.ErrMissingAuth
 	}
-	return nil
+
+	return mfreaders.ValidateArea(req.pageMeta.Area)
 }
 
 type deleteJSONMessagesReq struct {
@@ -192,7 +193,7 @@ func (req deleteJSONMessagesReq) validate() error {
 		return apiutil.ErrMissingThingID
 	}
 
-	return nil
+	return mfreaders.ValidateArea(req.pageMeta.Area)
 }
 
 type deleteSenMLMessagesReq struct {
@@ -209,7 +210,7 @@ func (req deleteSenMLMessagesReq) validate() error {
 		return apiutil.ErrMissingThingID
 	}
 
-	return nil
+	return mfreaders.ValidateArea(req.pageMeta.Area)
 }
 
 type searchJSONMessagesReq struct {

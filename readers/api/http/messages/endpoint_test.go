@@ -1117,6 +1117,193 @@ func TestDeleteJSONMessages(t *testing.T) {
 	}
 }
 
+func TestDeleteMessagesByArea(t *testing.T) {
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	authSvc := newAuthService()
+	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
+	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
+
+	thSvc := mocks.NewThingsService(nil, map[string]things.Thing{
+		platformOwnerToken: {ID: thingID},
+	}, nil)
+
+	lat, lon := 45.07, 7.68
+	outsideLat, outsideLon := 50.0, 10.0
+	jsonMessages := []mfjson.Message{
+		{
+			ThingID: thingID,
+			Lat:     &lat,
+			Lon:     &lon,
+		},
+		{
+			ThingID: thingID,
+			Lat:     &outsideLat,
+			Lon:     &outsideLon,
+		},
+		{
+			ThingID: thingID,
+		},
+	}
+	senmlMessages := []senml.Message{
+		{
+			ThingID: thingID,
+			Lat:     &lat,
+			Lon:     &lon,
+		},
+		{
+			ThingID: thingID,
+			Lat:     &outsideLat,
+			Lon:     &outsideLon,
+		},
+		{
+			ThingID: thingID,
+		},
+	}
+
+	cases := []struct {
+		desc      string
+		format    string
+		path      string
+		area      string
+		status    int
+		remaining uint64
+	}{
+		{
+			desc:      "delete json messages with area",
+			format:    "json",
+			path:      fmt.Sprintf("/json/%s", thingID),
+			area:      locationArea,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "delete json messages with area with crossing edges",
+			format:    "json",
+			path:      fmt.Sprintf("/json/%s", thingID),
+			area:      crossingEdgesArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete json messages with area with non-numeric point",
+			format:    "json",
+			path:      fmt.Sprintf("/json/%s", thingID),
+			area:      nonNumericArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete all json messages with area",
+			format:    "json",
+			path:      "/json",
+			area:      locationArea,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "delete all json messages with area with crossing edges",
+			format:    "json",
+			path:      "/json",
+			area:      crossingEdgesArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete all json messages with area with non-numeric point",
+			format:    "json",
+			path:      "/json",
+			area:      nonNumericArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete senml messages with area",
+			format:    "senml",
+			path:      fmt.Sprintf("/senml/%s", thingID),
+			area:      locationArea,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "delete senml messages with area with crossing edges",
+			format:    "senml",
+			path:      fmt.Sprintf("/senml/%s", thingID),
+			area:      crossingEdgesArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete senml messages with area with non-numeric point",
+			format:    "senml",
+			path:      fmt.Sprintf("/senml/%s", thingID),
+			area:      nonNumericArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete all senml messages with area",
+			format:    "senml",
+			path:      "/senml",
+			area:      locationArea,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "delete all senml messages with area with crossing edges",
+			format:    "senml",
+			path:      "/senml",
+			area:      crossingEdgesArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete all senml messages with area with non-numeric point",
+			format:    "senml",
+			path:      "/senml",
+			area:      nonNumericArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+	}
+
+	for _, tc := range cases {
+		ts := newServer(jsonMessages, senmlMessages, thSvc, authSvc)
+		defer ts.Close()
+
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodDelete,
+			url:    fmt.Sprintf("%s%s?%s", ts.URL, tc.path, tc.area),
+			token:  platformOwnerToken,
+		}
+
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		defer res.Body.Close()
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected %d got %d", tc.desc, tc.status, res.StatusCode))
+
+		listReq := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    fmt.Sprintf("%s/%s", ts.URL, tc.format),
+			token:  platformOwnerToken,
+		}
+
+		listRes, err := listReq.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		defer listRes.Body.Close()
+
+		var page struct {
+			Total uint64 `json:"total"`
+		}
+		err = json.NewDecoder(listRes.Body).Decode(&page)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.remaining, page.Total, fmt.Sprintf("%s: expected %d remaining got %d", tc.desc, tc.remaining, page.Total))
+	}
+}
+
 type accessCountingThings struct {
 	domain.ThingsClient
 	accessChecks atomic.Int64
