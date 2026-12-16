@@ -151,6 +151,9 @@ func main() {
 		log.Fatal(err)
 	}
 
+	db := connectToDB(cfg.dbConfig, logger)
+	defer db.Close()
+
 	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
@@ -160,9 +163,6 @@ func main() {
 
 	notifiersTracer, notifiersCloser := jaeger.Init(svcName, cfg.jaegerURL, logger)
 	defer notifiersCloser.Close()
-
-	db := connectToDB(cfg.dbConfig, logger)
-	defer db.Close()
 
 	thingsTracer, thingsCloser := jaeger.Init("smtp_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()

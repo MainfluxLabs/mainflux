@@ -127,6 +127,9 @@ func main() {
 		log.Fatal(err.Error())
 	}
 
+	db := connectToDB(cfg.dbConfig, logger)
+	defer db.Close()
+
 	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
@@ -136,9 +139,6 @@ func main() {
 
 	otaTracer, otaCloser := jaeger.Init(svcName, cfg.jaegerURL, logger)
 	defer otaCloser.Close()
-
-	db := connectToDB(cfg.dbConfig, logger)
-	defer db.Close()
 
 	thingsTracer, thingsCloser := jaeger.Init("ota_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()
