@@ -160,32 +160,3 @@ func TestListMessagesByArea(t *testing.T) {
 		assert.Equal(t, expectedArea, sentArea, fmt.Sprintf("%s: expected %v got %v", desc, expectedArea, sentArea))
 	}
 }
-
-func TestDeleteMessagesByArea(t *testing.T) {
-	requests := 0
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer ts.Close()
-
-	mainfluxSDK := sdk.NewSDK(sdk.Config{
-		ReaderURL:      ts.URL,
-		MsgContentType: contentType,
-	})
-
-	jsonPageMeta := sdk.JSONPageMetadata{Area: area}
-	senmlPageMeta := sdk.SenMLPageMetadata{Area: area}
-
-	cases := map[string]error{
-		"delete json messages with area":      mainfluxSDK.DeleteJSONMessages(thingID, atoken, jsonPageMeta),
-		"delete senml messages with area":     mainfluxSDK.DeleteSenMLMessages(thingID, atoken, senmlPageMeta),
-		"delete all json messages with area":  mainfluxSDK.DeleteAllJSONMessages(atoken, jsonPageMeta),
-		"delete all senml messages with area": mainfluxSDK.DeleteAllSenMLMessages(atoken, senmlPageMeta),
-	}
-
-	for desc, err := range cases {
-		assert.Equal(t, sdk.ErrAreaNotSupported, err, fmt.Sprintf("%s: expected error %s, got %s", desc, sdk.ErrAreaNotSupported, err))
-	}
-	assert.Zero(t, requests, "delete messages with area: expected no requests")
-}

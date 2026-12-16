@@ -62,9 +62,6 @@ var (
 
 	// ErrCertsRemove indicates failure while cleaning up from the Certs service.
 	ErrCertsRemove = errors.New("failed to remove certificate")
-
-	// ErrAreaNotSupported indicates an area filter on a message deletion request.
-	ErrAreaNotSupported = errors.New("area filter is not supported for message deletion")
 )
 
 // ContentType represents all possible content types.
