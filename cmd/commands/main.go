@@ -109,18 +109,18 @@ func main() {
 		log.Fatal(err.Error())
 	}
 
+	commandsTracer, commandsCloser := jaeger.Init(svcName, cfg.jaegerURL, logger)
+	defer commandsCloser.Close()
+
+	db := connectToDB(cfg.dbConfig, logger)
+	defer db.Close()
+
 	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
 	}
 	defer pubSub.Close()
-
-	commandsTracer, commandsCloser := jaeger.Init(svcName, cfg.jaegerURL, logger)
-	defer commandsCloser.Close()
-
-	db := connectToDB(cfg.dbConfig, logger)
-	defer db.Close()
 
 	thingsTracer, thingsCloser := jaeger.Init("commands_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()
