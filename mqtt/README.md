@@ -86,8 +86,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_AUTH_GRPC_URL`                         | Auth service gRPC URL                                                      | localhost:8181           |
 | `MF_AUTH_GRPC_TIMEOUT`                     | Auth service gRPC request timeout                                          | 1s                       |
 | `MF_BROKER_URL`                            | Internal message broker URL                                                | nats://localhost:4222    |
-| `MF_JETSTREAM_MAX_AGE`                     | Max age of JetStream stream messages, same in every service                | 168h                     |
-| `MF_JETSTREAM_MAX_BYTES`                   | Max size of the JetStream stream in bytes, same in every service           | 8589934592               |
+| `MF_NATS_JETSTREAM_MAX_AGE`                | Max age of JetStream stream messages                                       | 168h                     |
+| `MF_NATS_JETSTREAM_MAX_BYTES`              | Max size of the JetStream stream in bytes                                  | 8589934592               |
 | `MF_JAEGER_URL`                            | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 
 ## Deployment
@@ -123,8 +123,8 @@ MF_MQTT_ADAPTER_DB_USER=[Subscriptions database user] \
 MF_MQTT_ADAPTER_DB_PASS=[Subscriptions database password] \
 MF_MQTT_ADAPTER_DB=[Subscriptions database name] \
 MF_BROKER_URL=[Internal message broker URL] \
-MF_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
-MF_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
+MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 MF_AUTH_GRPC_URL=[Auth service gRPC URL] \

@@ -40,8 +40,8 @@ default values.
 | Variable                              | Description                        | Default               |
 |---------------------------------------|------------------------------------|-----------------------|
 | `MF_BROKER_URL`                       | Message broker instance URL        | nats://localhost:4222 |
-| `MF_JETSTREAM_MAX_AGE`                | Max age of JetStream messages      | 168h                  |
-| `MF_JETSTREAM_MAX_BYTES`              | Max JetStream size in bytes        | 8589934592            |
+| `MF_NATS_JETSTREAM_MAX_AGE`           | Max age of JetStream messages      | 168h                  |
+| `MF_NATS_JETSTREAM_MAX_BYTES`         | Max JetStream size in bytes        | 8589934592            |
 | `MF_POSTGRES_WRITER_LOG_LEVEL`        | Service log level                  | error                 |
 | `MF_POSTGRES_WRITER_PORT`             | Service HTTP port                  | 9104                  |
 | `MF_POSTGRES_WRITER_DB_HOST`          | Postgres DB host                   | postgres              |
@@ -74,8 +74,8 @@ make install
 
 # Set the environment variables and run the service
 MF_BROKER_URL=[Message broker instance URL] \
-MF_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
-MF_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
+MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_POSTGRES_WRITER_LOG_LEVEL=[Service log level] \
 MF_POSTGRES_WRITER_PORT=[Service HTTP port] \
 MF_POSTGRES_WRITER_DB_HOST=[Postgres host] \

@@ -49,59 +49,59 @@ const (
 	svcName      = "downlinks"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel          = "error"
-	defDBHost            = "localhost"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = svcName
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defHTTPPort          = "9025"
-	defJaegerURL         = ""
-	defServerCert        = ""
-	defServerKey         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defESURL             = "redis://localhost:6379/0"
-	defESStreamMaxLen    = "100000"
-	defESBufferSize      = "10000"
-	defBrokerURL         = "nats://localhost:4222"
-	defJetStreamMaxAge   = "168h"
-	defJetStreamMaxBytes = "8589934592"
+	defLogLevel              = "error"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = svcName
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defHTTPPort              = "9025"
+	defJaegerURL             = ""
+	defServerCert            = ""
+	defServerKey             = ""
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
+	defESStreamMaxLen        = "100000"
+	defESBufferSize          = "10000"
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
 
-	envLogLevel          = "MF_DOWNLINKS_LOG_LEVEL"
-	envDBHost            = "MF_DOWNLINKS_DB_HOST"
-	envDBPort            = "MF_DOWNLINKS_DB_PORT"
-	envDBUser            = "MF_DOWNLINKS_DB_USER"
-	envDBPass            = "MF_DOWNLINKS_DB_PASS"
-	envDB                = "MF_DOWNLINKS_DB"
-	envDBSSLMode         = "MF_DOWNLINKS_DB_SSL_MODE"
-	envDBSSLCert         = "MF_DOWNLINKS_DB_SSL_CERT"
-	envDBSSLKey          = "MF_DOWNLINKS_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_DOWNLINKS_DB_SSL_ROOT_CERT"
-	envClientTLS         = "MF_DOWNLINKS_CLIENT_TLS"
-	envCACerts           = "MF_DOWNLINKS_CA_CERTS"
-	envHTTPPort          = "MF_DOWNLINKS_HTTP_PORT"
-	envServerCert        = "MF_DOWNLINKS_SERVER_CERT"
-	envServerKey         = "MF_DOWNLINKS_SERVER_KEY"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL             = "MF_DOWNLINKS_ES_URL"
-	envESStreamMaxLen    = "MF_DOWNLINKS_ES_STREAM_MAXLEN"
-	envESBufferSize      = "MF_DOWNLINKS_ES_BUFFER_SIZE"
-	envBrokerURL         = "MF_BROKER_URL"
-	envJetStreamMaxAge   = "MF_JETSTREAM_MAX_AGE"
-	envJetStreamMaxBytes = "MF_JETSTREAM_MAX_BYTES"
+	envLogLevel              = "MF_DOWNLINKS_LOG_LEVEL"
+	envDBHost                = "MF_DOWNLINKS_DB_HOST"
+	envDBPort                = "MF_DOWNLINKS_DB_PORT"
+	envDBUser                = "MF_DOWNLINKS_DB_USER"
+	envDBPass                = "MF_DOWNLINKS_DB_PASS"
+	envDB                    = "MF_DOWNLINKS_DB"
+	envDBSSLMode             = "MF_DOWNLINKS_DB_SSL_MODE"
+	envDBSSLCert             = "MF_DOWNLINKS_DB_SSL_CERT"
+	envDBSSLKey              = "MF_DOWNLINKS_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_DOWNLINKS_DB_SSL_ROOT_CERT"
+	envClientTLS             = "MF_DOWNLINKS_CLIENT_TLS"
+	envCACerts               = "MF_DOWNLINKS_CA_CERTS"
+	envHTTPPort              = "MF_DOWNLINKS_HTTP_PORT"
+	envServerCert            = "MF_DOWNLINKS_SERVER_CERT"
+	envServerKey             = "MF_DOWNLINKS_SERVER_KEY"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_DOWNLINKS_ES_URL"
+	envESStreamMaxLen        = "MF_DOWNLINKS_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_DOWNLINKS_ES_BUFFER_SIZE"
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
 )
 
 type config struct {
@@ -270,14 +270,14 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
 	}
 
-	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
 	}
 
-	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
 	}
 
 	return config{

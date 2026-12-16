@@ -41,8 +41,8 @@ The service is configured using the environment variables from the following tab
 | `MF_WEBHOOKS_SERVER_KEY`       | Path to server key in pem format                                           |                          |
 | `MF_JAEGER_URL`                | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_BROKER_URL`                | Message broker URL                                                         | nats://localhost:4222    |
-| `MF_JETSTREAM_MAX_AGE`         | Max age of JetStream stream messages, same in every service                | 168h                     |
-| `MF_JETSTREAM_MAX_BYTES`       | Max size of the JetStream stream in bytes, same in every service           | 8589934592               |
+| `MF_NATS_JETSTREAM_MAX_AGE`    | Max age of JetStream stream messages                                       | 168h                     |
+| `MF_NATS_JETSTREAM_MAX_BYTES`  | Max size of the JetStream stream in bytes                                  | 8589934592               |
 | `MF_THINGS_GRPC_URL`           | Things service gRPC URL                                                    | localhost:8183           |
 | `MF_THINGS_GRPC_TIMEOUT`       | Things service gRPC request timeout                                        | 1s                       |
 | `MF_WEBHOOKS_ES_URL`           | Event store URL                                                            | redis://localhost:6379/0 |
@@ -76,8 +76,8 @@ MF_WEBHOOKS_DB_PASS=[Database password] \
 MF_WEBHOOKS_DB=[Name of the database used by the service] \
 MF_WEBHOOKS_HTTP_PORT=[Service HTTP port] \
 MF_BROKER_URL=[Message broker URL] \
-MF_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
-MF_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
+MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 $GOBIN/mainfluxlabs-webhooks

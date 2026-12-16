@@ -12,8 +12,8 @@ default values.
 |-------------------------------|----------------------------------------------------------------------------|-----------------------|
 | `MF_WS_ADAPTER_PORT`          | Service WS port                                                            | 8190                  |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |
-| `MF_JETSTREAM_MAX_AGE`        | Max age of JetStream stream messages, same in every service                | 168h                  |
-| `MF_JETSTREAM_MAX_BYTES`      | Max size of the JetStream stream in bytes, same in every service           | 8589934592            |
+| `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                       | 168h                  |
+| `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                  | 8589934592            |
 | `MF_WS_ADAPTER_LOG_LEVEL`     | Log level for the WS Adapter                                               | error                 |
 | `MF_WS_ADAPTER_CLIENT_TLS`    | Flag that indicates if TLS should be turned on                             | false                 |
 | `MF_WS_ADAPTER_CA_CERTS`      | Path to trusted CAs in PEM format                                          |                       |

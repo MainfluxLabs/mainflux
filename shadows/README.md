@@ -52,8 +52,8 @@ default values.
 | ----------------------------- | -------------------------------------------------------------------------- | ------------------------ |
 | `MF_SHADOWS_LOG_LEVEL`        | Log level for the Shadows service (debug, info, warn, error)               | error                    |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222    |
-| `MF_JETSTREAM_MAX_AGE`        | Max age of JetStream stream messages, same in every service                | 168h                     |
-| `MF_JETSTREAM_MAX_BYTES`      | Max size of the JetStream stream in bytes, same in every service           | 8589934592               |
+| `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                       | 168h                     |
+| `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                  | 8589934592               |
 | `MF_SHADOWS_HTTP_PORT`        | Shadows service HTTP port                                                  | 9031                     |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_SHADOWS_DB_HOST`          | Database host address                                                      | localhost                |
@@ -98,8 +98,8 @@ make install
 # Set the environment variables and run the service
 MF_SHADOWS_LOG_LEVEL=[Shadows log level] \
 MF_BROKER_URL=[Message broker instance URL] \
-MF_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
-MF_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
+MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_SHADOWS_HTTP_PORT=[Shadows service HTTP port] \
 MF_SHADOWS_DB_HOST=[Database host address] \
 MF_SHADOWS_DB_PORT=[Database host port] \

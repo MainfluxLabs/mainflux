@@ -32,27 +32,27 @@ import (
 const (
 	stopWaitTime = 5 * time.Second
 
-	defPort              = "8190"
-	defBrokerURL         = "nats://localhost:4222"
-	defJetStreamMaxAge   = "168h"
-	defJetStreamMaxBytes = "8589934592"
-	defLogLevel          = "error"
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defJaegerURL         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
+	defPort                  = "8190"
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
+	defLogLevel              = "error"
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defJaegerURL             = ""
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
 
-	envPort              = "MF_WS_ADAPTER_PORT"
-	envBrokerURL         = "MF_BROKER_URL"
-	envJetStreamMaxAge   = "MF_JETSTREAM_MAX_AGE"
-	envJetStreamMaxBytes = "MF_JETSTREAM_MAX_BYTES"
-	envLogLevel          = "MF_WS_ADAPTER_LOG_LEVEL"
-	envClientTLS         = "MF_WS_ADAPTER_CLIENT_TLS"
-	envCACerts           = "MF_WS_ADAPTER_CA_CERTS"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
+	envPort                  = "MF_WS_ADAPTER_PORT"
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
+	envLogLevel              = "MF_WS_ADAPTER_LOG_LEVEL"
+	envClientTLS             = "MF_WS_ADAPTER_CLIENT_TLS"
+	envCACerts               = "MF_WS_ADAPTER_CA_CERTS"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
 )
 
 type config struct {
@@ -129,14 +129,14 @@ func loadConfig() config {
 		ClientName: clients.Things,
 	}
 
-	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
 	}
 
-	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
 	}
 
 	return config{

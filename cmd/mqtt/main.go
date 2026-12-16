@@ -63,8 +63,8 @@ const (
 	defThingsGRPCURL         = "localhost:8183"
 	defThingsGRPCTimeout     = "1s"
 	defBrokerURL             = "nats://localhost:4222"
-	defJetStreamMaxAge       = "168h"
-	defJetStreamMaxBytes     = "8589934592"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
 	defJaegerURL             = ""
 	defClientTLS             = "false"
 	defCACerts               = ""
@@ -99,8 +99,8 @@ const (
 	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
 	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
 	envBrokerURL             = "MF_BROKER_URL"
-	envJetStreamMaxAge       = "MF_JETSTREAM_MAX_AGE"
-	envJetStreamMaxBytes     = "MF_JETSTREAM_MAX_BYTES"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
 	envJaegerURL             = "MF_JAEGER_URL"
 	envClientTLS             = "MF_MQTT_ADAPTER_CLIENT_TLS"
 	envCACerts               = "MF_MQTT_ADAPTER_CA_CERTS"
@@ -318,14 +318,14 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
-	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
 	}
 
-	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
 	}
 
 	return config{

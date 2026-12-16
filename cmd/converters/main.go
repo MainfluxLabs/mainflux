@@ -33,31 +33,31 @@ const (
 	stopWaitTime = 5 * time.Second
 	svcName      = "converters"
 
-	defLogLevel          = "error"
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defPort              = "8180"
-	defJaegerURL         = ""
-	defBrokerURL         = "nats://localhost:4222"
-	defJetStreamMaxAge   = "168h"
-	defJetStreamMaxBytes = "8589934592"
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
+	defLogLevel              = "error"
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defPort                  = "8180"
+	defJaegerURL             = ""
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
 
-	envLogLevel          = "MF_CONVERTERS_LOG_LEVEL"
-	envClientTLS         = "MF_CONVERTERS_CLIENT_TLS"
-	envCACerts           = "MF_CONVERTERS_CA_CERTS"
-	envPort              = "MF_CONVERTERS_PORT"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envBrokerURL         = "MF_BROKER_URL"
-	envJetStreamMaxAge   = "MF_JETSTREAM_MAX_AGE"
-	envJetStreamMaxBytes = "MF_JETSTREAM_MAX_BYTES"
-	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
+	envLogLevel              = "MF_CONVERTERS_LOG_LEVEL"
+	envClientTLS             = "MF_CONVERTERS_CLIENT_TLS"
+	envCACerts               = "MF_CONVERTERS_CA_CERTS"
+	envPort                  = "MF_CONVERTERS_PORT"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
 )
 
 type config struct {
@@ -186,14 +186,14 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
-	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envJetStreamMaxAge, defJetStreamMaxAge))
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envJetStreamMaxAge, err.Error())
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
 	}
 
-	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envJetStreamMaxBytes, defJetStreamMaxBytes), 10, 64)
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
 	if err != nil {
-		log.Fatalf("Invalid %s value: %s", envJetStreamMaxBytes, err.Error())
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
 	}
 
 	return config{

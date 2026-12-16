@@ -121,8 +121,8 @@ default values.
 | ------------------------------- | -------------------------------------------------------------------------- | ------------------------------- |
 | `MF_OTA_LOG_LEVEL`              | Log level for the OTA service (debug, info, warn, error)                   | error                           |
 | `MF_BROKER_URL`                 | Message broker instance URL                                                | nats://localhost:4222           |
-| `MF_JETSTREAM_MAX_AGE`          | Max age of JetStream stream messages, same in every service                | 168h                            |
-| `MF_JETSTREAM_MAX_BYTES`        | Max size of the JetStream stream in bytes, same in every service           | 8589934592                      |
+| `MF_NATS_JETSTREAM_MAX_AGE`     | Max age of JetStream stream messages                                       | 168h                            |
+| `MF_NATS_JETSTREAM_MAX_BYTES`   | Max size of the JetStream stream in bytes                                  | 8589934592                      |
 | `MF_OTA_HTTP_PORT`              | OTA service HTTP port                                                      | 9032                            |
 | `MF_JAEGER_URL`                 | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                                 |
 | `MF_OTA_DB_HOST`                | Database host address                                                      | localhost                       |
@@ -169,8 +169,8 @@ make install
 # Set the environment variables and run the service
 MF_OTA_LOG_LEVEL=[OTA log level] \
 MF_BROKER_URL=[Message broker instance URL] \
-MF_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
-MF_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
+MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_OTA_HTTP_PORT=[OTA service HTTP port] \
 MF_OTA_DB_HOST=[Database host address] \
 MF_OTA_DB_PORT=[Database host port] \
