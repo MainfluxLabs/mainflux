@@ -4,16 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"time"
 
 	"github.com/plgd-dev/go-coap/v3/message"
 	"github.com/plgd-dev/go-coap/v3/message/codes"
 	"github.com/plgd-dev/go-coap/v3/message/pool"
+	"github.com/plgd-dev/go-coap/v3/net/oscore"
 	"github.com/plgd-dev/go-coap/v3/net/responsewriter"
 	pkgErrors "github.com/plgd-dev/go-coap/v3/pkg/errors"
 	coapSync "github.com/plgd-dev/go-coap/v3/pkg/sync"
-	"go.uber.org/atomic"
+	"github.com/plgd-dev/go-coap/v3/pkg/sync/atomic"
 )
 
 type DoFunc = func(req *pool.Message) (*pool.Message, error)
@@ -34,18 +36,110 @@ type Handler[C Client] struct {
 	observations *coapSync.Map[uint64, *Observation[C]]
 	next         HandlerFunc[C]
 	do           DoFunc
+	debug        func(format string, args ...any)
+}
+
+type authenticatedSequenceNumberKey struct{}
+
+// SetAuthenticatedSequenceNumber marks a notification with its authenticated,
+// non-wrapping sequence number for ordering by the observation handler.
+func SetAuthenticatedSequenceNumber(r *pool.Message, sequence uint64) {
+	ctx := r.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	r.SetContext(context.WithValue(ctx, authenticatedSequenceNumberKey{}, sequence))
+}
+
+// CopyAuthenticatedSequenceNumber copies authenticated ordering metadata onto a message
+// without replacing the message's context.
+func CopyAuthenticatedSequenceNumber(ctx context.Context, r *pool.Message) {
+	if sequence, ok := AuthenticatedSequenceNumber(ctx); ok {
+		SetAuthenticatedSequenceNumber(r, sequence)
+	}
+}
+
+// AuthenticatedSequenceNumber returns the authenticated sequence number attached to a message.
+func AuthenticatedSequenceNumber(ctx context.Context) (uint64, bool) {
+	if ctx == nil {
+		return 0, false
+	}
+	sequence, ok := ctx.Value(authenticatedSequenceNumberKey{}).(uint64)
+	return sequence, ok
 }
 
 func (h *Handler[C]) Handle(w *responsewriter.ResponseWriter[C], r *pool.Message) {
+	h.HandleNotificationOrNext(w, r)
+}
+
+// HandleNotificationOrNext delivers a notification to its active observation,
+// or forwards the message to the next handler. It reports whether an
+// observation handled the message.
+func (h *Handler[C]) HandleNotificationOrNext(w *responsewriter.ResponseWriter[C], r *pool.Message) bool {
+	code, messageID, token := r.Code(), r.MessageID(), r.Token()
 	if o, ok := h.observations.Load(r.Token().Hash()); ok {
-		o.handle(r)
-		return
+		if o.handleNotification(r) {
+			return true
+		}
+	}
+	if h.debug != nil {
+		h.debugf("observation: unmatched notification code=%v mid=%d token=%x; forwarding to next handler", code, messageID, token)
 	}
 	h.next(w, r)
+	return false
+}
+
+// HandleNotification delivers a complete notification only while its observation exists.
+func (h *Handler[C]) HandleNotification(r *pool.Message) bool {
+	return h.handleNotification(r, nil, false)
+}
+
+// HandleNotificationFrom delivers a notification only when the observation
+// has a known peer endpoint that matches remoteAddr. An unknown endpoint or nil
+// remoteAddr fails closed. Use HandleNotification when endpoint validation is
+// not available for the transport.
+func (h *Handler[C]) HandleNotificationFrom(r *pool.Message, remoteAddr net.Addr) bool {
+	return h.handleNotification(r, remoteAddr, true)
+}
+
+func (h *Handler[C]) handleNotification(r *pool.Message, remoteAddr net.Addr, checkPeer bool) bool {
+	code, messageID, token := r.Code(), r.MessageID(), r.Token()
+	o, ok := h.observations.Load(r.Token().Hash())
+	if !ok {
+		if h.debug != nil {
+			h.debugf("observation: unknown token code=%v mid=%d token=%x", code, messageID, token)
+		}
+		return false
+	}
+	if checkPeer && !o.matchesPeerEndpoint(remoteAddr) {
+		if h.debug != nil {
+			h.debugf("observation: notification rejected for peer mismatch code=%v mid=%d token=%x", code, messageID, token)
+		}
+		return false
+	}
+	if h.debug != nil {
+		h.debugf("observation: notification dispatch code=%v mid=%d token=%x", code, messageID, token)
+	}
+	matched := o.handleNotification(r)
+	if h.debug != nil {
+		h.debugf("observation: notification matched=%t code=%v mid=%d token=%x", matched, code, messageID, token)
+	}
+	return matched
 }
 
 func (h *Handler[C]) client() C {
 	return h.cc
+}
+
+// SetDebug enables protocol diagnostics for observation matching.
+func (h *Handler[C]) SetDebug(debug func(format string, args ...any)) {
+	h.debug = debug
+}
+
+func (h *Handler[C]) debugf(format string, args ...any) {
+	if h.debug != nil {
+		h.debug(format, args...)
+	}
 }
 
 func (h *Handler[C]) NewObservation(req *pool.Message, observeFunc func(req *pool.Message)) (*Observation[C], error) {
@@ -70,6 +164,11 @@ func (h *Handler[C]) NewObservation(req *pool.Message, observeFunc func(req *poo
 		Code:    req.Code(),
 		Options: options,
 	}, h, observeFunc, respObservationChan)
+	if peerClient, ok := any(h.cc).(interface{ RemoteAddr() net.Addr }); ok {
+		if remoteAddr := peerClient.RemoteAddr(); remoteAddr != nil {
+			o.peerEndpoint = remoteAddr.String()
+		}
+	}
 	defer func(err *error) {
 		if *err != nil {
 			o.cleanUp()
@@ -84,27 +183,39 @@ func (h *Handler[C]) NewObservation(req *pool.Message, observeFunc func(req *poo
 	if err != nil {
 		return nil, err
 	}
+	resp, err := waitForInitialResponse(req.Context(), h.cc.Context(), respObservationChan)
+	if err != nil {
+		return nil, err
+	}
+	if resp.code != codes.Content && resp.code != codes.Valid {
+		err = fmt.Errorf("unexpected return code(%v)", resp.code)
+		return nil, err
+	}
+	if resp.notSupported {
+		o.cleanUp()
+	}
+	return o, nil
+}
+
+func waitForInitialResponse(requestContext, connectionContext context.Context, respObservationChan <-chan respObservationMessage) (respObservationMessage, error) {
 	select {
-	case <-req.Context().Done():
-		err = req.Context().Err()
-		return nil, err
-	case <-h.cc.Context().Done():
-		err = fmt.Errorf("connection was closed: %w", h.cc.Context().Err())
-		return nil, err
+	case <-requestContext.Done():
+		return respObservationMessage{}, requestContext.Err()
+	case <-connectionContext.Done():
+		return respObservationMessage{}, fmt.Errorf("connection was closed: %w", connectionContext.Err())
 	case resp := <-respObservationChan:
-		if resp.code != codes.Content && resp.code != codes.Valid {
-			err = fmt.Errorf("unexpected return code(%v)", resp.code)
-			return nil, err
-		}
-		if resp.notSupported {
-			o.cleanUp()
-		}
-		return o, nil
+		return resp, nil
 	}
 }
 
 func (h *Handler[C]) GetObservation(key uint64) (*Observation[C], bool) {
 	return h.observations.Load(key)
+}
+
+// ForgetObservation removes a local observation without sending a cancellation request.
+func (h *Handler[C]) ForgetObservation(token message.Token) bool {
+	o, ok := h.GetObservation(token.Hash())
+	return ok && o.cleanUp()
 }
 
 // GetObservationRequest returns observation request for token
@@ -121,8 +232,16 @@ func (h *Handler[C]) GetObservationRequest(token message.Token) (*pool.Message, 
 	return msg, true
 }
 
-func (h *Handler[C]) pullOutObservation(key uint64) (*Observation[C], bool) {
-	return h.observations.LoadAndDelete(key)
+func (h *Handler[C]) removeObservation(key uint64, expected *Observation[C]) bool {
+	removed := false
+	h.observations.ReplaceWithFunc(key, func(current *Observation[C], loaded bool) (*Observation[C], bool) {
+		if loaded && current == expected {
+			removed = true
+			return current, true
+		}
+		return current, !loaded
+	})
+	return removed
 }
 
 func NewHandler[C Client](cc C, next HandlerFunc[C], do DoFunc) *Handler[C] {
@@ -141,18 +260,29 @@ type respObservationMessage struct {
 
 // Observation represents subscription to resource on the server
 type Observation[C Client] struct {
-	req                 message.Message
+	req message.Message
+	// peerEndpoint is the remote address captured when the Observe request was
+	// sent. Notifications from a different source are not accepted on endpoint-
+	// validated dispatch paths, even when their token matches.
+	peerEndpoint        string
 	observeFunc         func(req *pool.Message)
 	respObservationChan chan respObservationMessage
 	waitForResponse     atomic.Bool
+	active              atomic.Bool
 	observationHandler  *Handler[C]
 
 	private struct { // members guarded by mutex
-		mutex       sync.Mutex
-		obsSequence uint32
-		lastEvent   time.Time
-		etag        []byte
+		mutex                    sync.Mutex
+		obsSequence              uint32
+		lastEvent                time.Time
+		authenticatedSequence    uint64
+		hasAuthenticatedSequence bool
+		etag                     []byte
 	}
+}
+
+func (o *Observation[C]) matchesPeerEndpoint(remoteAddr net.Addr) bool {
+	return o.peerEndpoint != "" && remoteAddr != nil && o.peerEndpoint == remoteAddr.String()
 }
 
 func (o *Observation[C]) Canceled() bool {
@@ -161,36 +291,68 @@ func (o *Observation[C]) Canceled() bool {
 }
 
 func newObservation[C Client](req message.Message, observationHandler *Handler[C], observeFunc func(req *pool.Message), respObservationChan chan respObservationMessage) *Observation[C] {
-	return &Observation[C]{
+	o := &Observation[C]{
 		req:                 req,
 		waitForResponse:     *atomic.NewBool(true),
 		respObservationChan: respObservationChan,
 		observeFunc:         observeFunc,
 		observationHandler:  observationHandler,
 	}
+	o.active.Store(true)
+	return o
 }
 
-func (o *Observation[C]) handle(r *pool.Message) {
+func (o *Observation[C]) handleNotification(r *pool.Message) bool {
+	if !o.active.Load() {
+		return false
+	}
+	// A notification admitted before cleanup may finish after cancellation.
+	shouldCleanUp := o.handle(r)
+	if shouldCleanUp {
+		o.cleanUp()
+	}
+	return true
+}
+
+func (o *Observation[C]) handle(r *pool.Message) bool {
+	hasObserve := r.HasOption(message.Observe)
+	unprotectedProcessingError := oscore.IsUnprotectedProcessingError(r.Context())
 	if o.waitForResponse.CompareAndSwap(true, false) {
 		select {
 		case o.respObservationChan <- respObservationMessage{
 			code:         r.Code(),
-			notSupported: !r.HasOption(message.Observe),
+			notSupported: !hasObserve,
 		}:
 		default:
 		}
 		o.respObservationChan = nil
 	}
-	if o.wantBeNotified(r) {
+	notify := o.wantBeNotified(r)
+	if o.observationHandler.debug != nil {
+		observeValue, observeErr := r.Observe()
+		if observeErr != nil {
+			observeValue = 0
+		}
+		o.observationHandler.debugf("observation: callback accepted=%t code=%v mid=%d token=%x observe=%v", notify, r.Code(), r.MessageID(), r.Token(), observeValue)
+	}
+	if notify {
 		o.observeFunc(r)
 	}
+	return !hasObserve && !unprotectedProcessingError
 }
 
 func (o *Observation[C]) cleanUp() bool {
-	// we can ignore err during cleanUp, if err != nil then some other
-	// part of code already removed the handler for the token
-	_, ok := o.observationHandler.pullOutObservation(o.req.Token.Hash())
-	return ok
+	if !o.active.CompareAndSwap(true, false) {
+		return false
+	}
+	removed := o.observationHandler.removeObservation(o.req.Token.Hash(), o)
+	if !removed {
+		return false
+	}
+	if client, supports := any(o.client()).(interface{ CancelObservation(message.Token) }); supports {
+		client.CancelObservation(o.req.Token)
+	}
+	return true
 }
 
 func (o *Observation[C]) client() C {
@@ -249,7 +411,14 @@ func (o *Observation[C]) wantBeNotified(r *pool.Message) bool {
 
 	o.private.mutex.Lock()
 	defer o.private.mutex.Unlock()
-	if !ValidSequenceNumber(o.private.obsSequence, obsSequence, o.private.lastEvent, now) {
+	authenticatedSequence, authenticated := AuthenticatedSequenceNumber(r.Context())
+	if authenticated {
+		if o.private.hasAuthenticatedSequence && authenticatedSequence <= o.private.authenticatedSequence {
+			return false
+		}
+		o.private.authenticatedSequence = authenticatedSequence
+		o.private.hasAuthenticatedSequence = true
+	} else if !ValidSequenceNumber(o.private.obsSequence, obsSequence, o.private.lastEvent, now) {
 		return false
 	}
 
