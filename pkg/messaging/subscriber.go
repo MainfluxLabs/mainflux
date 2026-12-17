@@ -42,8 +42,9 @@ type MessageHandler interface {
 }
 
 // Canceler is an optional capability a MessageHandler or CommandHandler may implement for
-// cleanup when its subscription ends. Subscriber implementations detect it
-// via a type assertion.
+// cleanup when its subscription ends. It marks a subscription bound to one client
+// connection, which may be ended by the subscriber so that the client subscribes again.
+// Subscriber implementations detect it via a type assertion.
 type Canceler interface {
 	Cancel() error
 }

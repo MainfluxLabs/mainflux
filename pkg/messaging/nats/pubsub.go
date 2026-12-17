@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/gogo/protobuf/proto"
 
@@ -53,9 +54,13 @@ const (
 	SubjectOTAStatuses = "things.*.ota.status"
 )
 
+// connectionInactiveThreshold is how long the server keeps a connection-bound consumer without a subscriber.
+var connectionInactiveThreshold = time.Hour
+
 type subscription struct {
 	*broker.Subscription
-	cancel func() error
+	cancel  func() error
+	durable string
 }
 
 type pubsub struct {
@@ -88,6 +93,7 @@ func NewPubSub(url, queue string, cfg StreamConfig, logger log.Logger) (*pubsub,
 		logger:        logger,
 		subscriptions: make(map[string]map[string]subscription),
 	}
+	conn.SetReconnectHandler(func(*broker.Conn) { ret.cancelLostSubscriptions() })
 
 	return ret, nil
 }
@@ -190,7 +196,8 @@ func (ps *pubsub) unsubscribe(id, topic string) error {
 			return err
 		}
 	}
-	if err := current.Unsubscribe(); err != nil {
+	// The server may already have removed the consumer.
+	if err := current.Unsubscribe(); err != nil && !errors.Is(err, broker.ErrConsumerNotFound) {
 		return err
 	}
 	delete(s, id)
@@ -209,7 +216,9 @@ func (ps *pubsub) subscribe(id, topic string, newFn func() proto.Message, handle
 // subscribeWithCancel is the shared Subscribe entry point for every typed
 // stream. newFn allocates the concrete proto.Message to unmarshal into,
 // handleFn dispatches the unmarshaled message to the caller's typed handler,
-// and cancelFn, if set, runs on unsubscribe.
+// and cancelFn, if set, runs on unsubscribe and marks a connection-bound
+// subscription, whose consumer the server removes after connectionInactiveThreshold
+// without a subscriber.
 func (ps *pubsub) subscribeWithCancel(id, topic string, newFn func() proto.Message, handleFn func(subject string, msg proto.Message) error, cancelFn func() error) error {
 	if id == "" {
 		return messaging.ErrEmptyID
@@ -244,18 +253,74 @@ func (ps *pubsub) subscribeWithCancel(id, topic string, newFn func() proto.Messa
 	if err := ps.ensureDeliverNew(durable); err != nil {
 		return err
 	}
+
+	opts := []broker.SubOpt{broker.Durable(durable), broker.DeliverNew()}
+	// Removes the consumers that a crash or restart leaves without a subscriber.
+	if cancelFn != nil {
+		opts = append(opts, broker.InactiveThreshold(connectionInactiveThreshold))
+	}
+
 	switch ps.queue {
 	case "":
-		sub, err = ps.js.Subscribe(topic, nh, broker.Durable(durable), broker.DeliverNew())
+		sub, err = ps.js.Subscribe(topic, nh, opts...)
 	default:
-		sub, err = ps.js.QueueSubscribe(topic, ps.queue, nh, broker.Durable(durable), broker.DeliverNew())
+		sub, err = ps.js.QueueSubscribe(topic, ps.queue, nh, opts...)
 	}
 	if err != nil {
 		return err
 	}
 
-	s[id] = subscription{Subscription: sub, cancel: cancelFn}
+	s[id] = subscription{Subscription: sub, cancel: cancelFn, durable: durable}
 	return nil
+}
+
+// cancelLostSubscriptions ends the connection-bound subscriptions whose consumer the server
+// removed while disconnected, since nats.go does not recreate it, so their clients subscribe again.
+func (ps *pubsub) cancelLostSubscriptions() {
+	type candidate struct {
+		id    string
+		topic string
+		subscription
+	}
+
+	ps.mu.Lock()
+	var candidates []candidate
+	for topic, s := range ps.subscriptions {
+		for id, sub := range s {
+			if sub.cancel != nil {
+				candidates = append(candidates, candidate{id: id, topic: topic, subscription: sub})
+			}
+		}
+	}
+	ps.mu.Unlock()
+
+	if len(candidates) == 0 {
+		return
+	}
+
+	// Listed after the snapshot, so a missing consumer was removed rather than not yet created.
+	consumers := make(map[string]bool)
+	for name := range ps.js.ConsumerNames(streamName) {
+		consumers[name] = true
+	}
+
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+
+	for _, c := range candidates {
+		if consumers[c.durable] {
+			continue
+		}
+		// Skip subscriptions replaced or removed since the snapshot.
+		if current, ok := ps.subscriptions[c.topic][c.id]; !ok || current.Subscription != c.Subscription {
+			continue
+		}
+
+		ps.logger.Warn(fmt.Sprintf("Consumer %s was removed while disconnected, cancelling its subscription", c.durable))
+		if err := ps.unsubscribe(c.id, c.topic); err != nil {
+			ps.logger.Warn(fmt.Sprintf("Failed to cancel subscription of consumer %s: %s", c.durable, err))
+		}
+	}
 }
 
 // ensureDeliverNew deletes the durable consumer if it was created with a
