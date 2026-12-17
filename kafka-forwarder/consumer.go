@@ -98,7 +98,7 @@ func (c consumer) forward(ctx context.Context, msgs []*broker.Msg) {
 }
 
 func undeliverable(err error) bool {
-	return errors.Contains(err, ErrEncode) || errors.Contains(err, ErrUnknownThing)
+	return errors.Contains(err, ErrEncode) || errors.Contains(err, ErrUnknownThing) || errors.Contains(err, ErrMessageTooLarge)
 }
 
 func (c consumer) settle(err error) {

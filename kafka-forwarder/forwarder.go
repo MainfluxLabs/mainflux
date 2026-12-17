@@ -6,6 +6,7 @@ package forwarder
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"sync"
 
@@ -25,11 +26,12 @@ const (
 )
 
 var (
-	ErrInvalidFormat = errors.New("invalid record format")
-	ErrEncode        = errors.New("failed to encode message")
-	ErrUnknownThing  = errors.New("failed to find org of thing")
-	ErrResolveOrg    = errors.New("failed to resolve org of thing")
-	ErrForward       = errors.New("failed to forward messages")
+	ErrInvalidFormat   = errors.New("invalid record format")
+	ErrEncode          = errors.New("failed to encode message")
+	ErrUnknownThing    = errors.New("failed to find org of thing")
+	ErrResolveOrg      = errors.New("failed to resolve org of thing")
+	ErrForward         = errors.New("failed to forward messages")
+	ErrMessageTooLarge = errors.New("message too large for kafka")
 )
 
 type Service interface {
@@ -140,6 +142,9 @@ func (f *forwarder) Forward(ctx context.Context, msgs []protomfx.Message) error 
 	f.createTopics(ctx, topics)
 
 	if err := f.writer.WriteMessages(ctx, records...); err != nil {
+		if stderrors.Is(err, kafka.MessageSizeTooLarge) {
+			return errors.Wrap(ErrMessageTooLarge, err)
+		}
 		return errors.Wrap(ErrForward, err)
 	}
 

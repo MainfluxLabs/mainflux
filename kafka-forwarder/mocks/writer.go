@@ -19,12 +19,13 @@ var _ forwarder.Writer = (*Writer)(nil)
 type Writer struct {
 	mu       sync.Mutex
 	failures int
+	maxBytes int
 	calls    int
 	records  []kafka.Message
 }
 
-func NewWriter(failures int) *Writer {
-	return &Writer{failures: failures}
+func NewWriter(failures, maxBytes int) *Writer {
+	return &Writer{failures: failures, maxBytes: maxBytes}
 }
 
 func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
@@ -32,6 +33,12 @@ func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
 	defer w.mu.Unlock()
 
 	w.calls++
+	for _, msg := range msgs {
+		if w.maxBytes > 0 && len(msg.Value) > w.maxBytes {
+			return kafka.MessageTooLargeError{Message: msg}
+		}
+	}
+
 	if w.failures > 0 {
 		w.failures--
 		return ErrWrite

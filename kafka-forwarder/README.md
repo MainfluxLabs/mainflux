@@ -45,8 +45,9 @@ than the broker's retention. Messages older than `MF_NATS_JETSTREAM_MAX_AGE`, or
 
 Delivery is at-least-once: a batch that Kafka partially accepted is retried as a whole, so
 Kafka consumers may see duplicates. Messages are also redelivered while the things service is
-unreachable. A message that cannot be decoded or encoded, or whose thing no longer exists, is
-logged and dropped without blocking the rest of its batch.
+unreachable. A message that cannot be decoded or encoded, whose thing no longer exists, or whose
+record exceeds the Kafka maximum message size (1 MiB), is logged and dropped without blocking the
+rest of its batch.
 
 ## Configuration
 
@@ -60,7 +61,7 @@ default values.
 | `MF_NATS_JETSTREAM_MAX_AGE`                   | Max age of JetStream stream messages                                  | 168h                  |
 | `MF_NATS_JETSTREAM_MAX_BYTES`                 | Max size of the JetStream stream in bytes                             | 8589934592            |
 | `MF_KAFKA_FORWARDER_LOG_LEVEL`                | Log level for the service (debug, info, warn, error)                  | error                 |
-| `MF_KAFKA_FORWARDER_HTTP_PORT`                | Service HTTP port (health check and metrics)                          | 9034                  |
+| `MF_KAFKA_FORWARDER_HTTP_PORT`                | Service HTTP port (health check and metrics)                          | 9035                  |
 | `MF_JAEGER_URL`                               | Jaeger server URL                                                     |                       |
 | `MF_KAFKA_FORWARDER_CLIENT_TLS`               | Flag that indicates if TLS should be turned on for gRPC connections   | false                 |
 | `MF_KAFKA_FORWARDER_CA_CERTS`                 | Path to trusted CAs in PEM format for gRPC connections                |                       |

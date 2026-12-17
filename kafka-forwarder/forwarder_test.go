@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
@@ -34,6 +35,7 @@ const (
 	subtopic       = "engine.temp"
 	protocol       = "mqtt"
 	created        = int64(1700000000000000000)
+	maxBytes       = 1024
 )
 
 var (
@@ -66,6 +68,11 @@ var (
 		ThingId:     unknownThingID,
 		ContentType: messaging.JSONContentType,
 		Records:     []*protomfx.Record{{Payload: []byte(`{"temp":20}`)}},
+	}
+	largeMsg = protomfx.Message{
+		ThingId:     otherThingID,
+		ContentType: messaging.JSONContentType,
+		Records:     []*protomfx.Record{{Payload: []byte(fmt.Sprintf(`{"data":"%s"}`, strings.Repeat("x", maxBytes)))}},
 	}
 	thingGroups = map[string]string{thingID: groupID, otherThingID: otherGroupID}
 	groupOrgs   = map[string]string{groupID: orgID, otherGroupID: otherOrgID}
@@ -110,7 +117,7 @@ func TestNew(t *testing.T) {
 
 	for _, tc := range cases {
 		routing := forwarder.Routing{Format: tc.format, TopicPrefix: topicPrefix}
-		_, err := forwarder.New(mocks.NewWriter(0), mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, 0), routing, logger.NewMock())
+		_, err := forwarder.New(mocks.NewWriter(0, 0), mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, 0), routing, logger.NewMock())
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 	}
 }
@@ -121,6 +128,7 @@ func TestForward(t *testing.T) {
 		format         string
 		orgs           []string
 		failures       int
+		maxBytes       int
 		thingsFailures int
 		failCreate     bool
 		msgs           []protomfx.Message
@@ -237,10 +245,19 @@ func TestForward(t *testing.T) {
 			topics:   []string{topic},
 			err:      forwarder.ErrForward,
 		},
+		{
+			desc:     "forward message too large for kafka",
+			format:   forwarder.FormatJSON,
+			maxBytes: maxBytes,
+			msgs:     []protomfx.Message{jsonMsg, largeMsg},
+			records:  nil,
+			topics:   []string{topic, otherTopic},
+			err:      forwarder.ErrMessageTooLarge,
+		},
 	}
 
 	for _, tc := range cases {
-		writer := mocks.NewWriter(tc.failures)
+		writer := mocks.NewWriter(tc.failures, tc.maxBytes)
 		creator := mocks.NewTopicCreator(tc.failCreate)
 		svc := newService(t, writer, creator, mocks.NewThings(thingGroups, groupOrgs, tc.thingsFailures), tc.format, tc.orgs...)
 
@@ -252,7 +269,7 @@ func TestForward(t *testing.T) {
 }
 
 func TestForwardReusesLookups(t *testing.T) {
-	writer := mocks.NewWriter(0)
+	writer := mocks.NewWriter(0, 0)
 	creator := mocks.NewTopicCreator(false)
 	things := mocks.NewThings(thingGroups, groupOrgs, 0)
 	svc := newService(t, writer, creator, things, forwarder.FormatJSON)

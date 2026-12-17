@@ -37,7 +37,7 @@ const (
 	defBrokerURL              = "nats://localhost:4222"
 	defNATSJetStreamMaxAge    = "168h"
 	defNATSJetStreamMaxBytes  = "8589934592"
-	defHTTPPort               = "9034"
+	defHTTPPort               = "9035"
 	defJaegerURL              = ""
 	defClientTLS              = "false"
 	defCACerts                = ""

@@ -38,6 +38,7 @@ func TestConsume(t *testing.T) {
 	cases := []struct {
 		desc           string
 		failures       int
+		maxBytes       int
 		thingsFailures int
 		payloads       [][]byte
 		records        []kafka.Message
@@ -81,6 +82,13 @@ func TestConsume(t *testing.T) {
 			records:   jsonRecords(t, topic, jsonMsg),
 			minWrites: 1,
 		},
+		{
+			desc:      "drop message too large for kafka without blocking its batch",
+			maxBytes:  maxBytes,
+			payloads:  [][]byte{marshal(t, largeMsg), marshal(t, jsonMsg), marshal(t, senmlMsg)},
+			records:   append(jsonRecords(t, topic, jsonMsg), senmlRecords(t, otherTopic, senmlMsg)...),
+			minWrites: 3,
+		},
 	}
 
 	for i, tc := range cases {
@@ -91,7 +99,7 @@ func TestConsume(t *testing.T) {
 			require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
 		}
 
-		writer := mocks.NewWriter(tc.failures)
+		writer := mocks.NewWriter(tc.failures, tc.maxBytes)
 		svc := newService(t, writer, mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, tc.thingsFailures), forwarder.FormatJSON)
 
 		ctx, cancel := context.WithCancel(context.Background())
@@ -117,7 +125,7 @@ func TestConsume(t *testing.T) {
 }
 
 func TestConsumeInvalidSubject(t *testing.T) {
-	svc := newService(t, mocks.NewWriter(0), mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, 0), forwarder.FormatJSON)
+	svc := newService(t, mocks.NewWriter(0, 0), mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, 0), forwarder.FormatJSON)
 
 	err := forwarder.Consume(context.Background(), js, "unknown.subject", durablePrefix+"-invalid", svc, consumerConfig, logger.NewMock())
 	assert.NotNil(t, err, "consume on a subject outside the stream: expected error got nil")
