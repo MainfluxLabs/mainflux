@@ -103,3 +103,92 @@ func TestSavePlatformInvite(t *testing.T) {
 	assert.Equal(t, users.InviteStateExpired, expired.State,
 		fmt.Sprintf("expected state %s got %s", users.InviteStateExpired, expired.State))
 }
+
+func TestRetrievePlatformInvites(t *testing.T) {
+	repo := postgres.NewPlatformInvitesRepo(dbutil.NewDatabase(db))
+
+	expiresAt := time.Now().Add(inviteExpiryTime)
+	first := newPlatformInvite(t, "first@filter-invites.com", expiresAt)
+	second := newPlatformInvite(t, "Second@filter-invites.com", expiresAt)
+	third := newPlatformInvite(t, "third@filter-invites.com", expiresAt)
+
+	err := repo.SavePlatformInvite(context.Background(), first, second, third)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	err = repo.UpdatePlatformInviteState(context.Background(), third.ID, users.InviteStateRevoked)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc   string
+		pm     users.PageMetadata
+		emails []string
+		total  uint64
+	}{
+		{
+			desc: "retrieve platform invites by part of email",
+			pm: users.PageMetadata{
+				Limit: 10,
+				Order: "invitee_email",
+				Dir:   "asc",
+				Email: "filter-invites",
+			},
+			emails: []string{first.InviteeEmail, second.InviteeEmail, third.InviteeEmail},
+			total:  3,
+		},
+		{
+			desc: "retrieve platform invites by email in different letter case",
+			pm: users.PageMetadata{
+				Limit: 10,
+				Email: "sECOND@filter-invites",
+			},
+			emails: []string{second.InviteeEmail},
+			total:  1,
+		},
+		{
+			desc: "retrieve platform invites by email and state",
+			pm: users.PageMetadata{
+				Limit: 10,
+				Email: "filter-invites",
+				State: users.InviteStateRevoked,
+			},
+			emails: []string{third.InviteeEmail},
+			total:  1,
+		},
+		{
+			desc: "retrieve page of platform invites by email",
+			pm: users.PageMetadata{
+				Offset: 1,
+				Limit:  1,
+				Order:  "invitee_email",
+				Dir:    "asc",
+				Email:  "filter-invites",
+			},
+			emails: []string{second.InviteeEmail},
+			total:  3,
+		},
+		{
+			desc: "retrieve platform invites by email without matches",
+			pm: users.PageMetadata{
+				Limit: 10,
+				Email: "missing@filter-invites",
+			},
+			emails: []string{},
+			total:  0,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := repo.RetrievePlatformInvites(context.Background(), tc.pm)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		emails := []string{}
+		for _, inv := range page.Invites {
+			emails = append(emails, inv.InviteeEmail)
+		}
+
+		assert.Equal(t, tc.emails, emails,
+			fmt.Sprintf("%s: expected emails %v got %v", tc.desc, tc.emails, emails))
+		assert.Equal(t, tc.total, page.Total,
+			fmt.Sprintf("%s: expected total %d got %d", tc.desc, tc.total, page.Total))
+	}
+}

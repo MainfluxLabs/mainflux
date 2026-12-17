@@ -281,9 +281,18 @@ paths:
         Retrieve a list of all platform invites.
       tags:
         - platform invites
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/InviteOrder"
+        - $ref: "#/components/parameters/Dir"
+        - $ref: "#/components/parameters/InviteState"
+        - $ref: "#/components/parameters/InviteeEmail"
       responses:
         '200':
           $ref: "#/components/responses/PlatformInvitesPageRes"
+        '400':
+          description: Failed due to malformed query parameters.
         '403':
           description: Unauthorized.
         '415':
@@ -985,6 +994,40 @@ components:
         type: string
         format: uuid
       required: true
+    InviteOrder:
+      name: order
+      description: Field to sort results by.
+      in: query
+      schema:
+        type: string
+        default: id
+        enum: [id, invitee_email, state, created_at]
+      required: false
+    Dir:
+      name: dir
+      description: Sort direction.
+      in: query
+      schema:
+        type: string
+        default: desc
+        enum: [asc, desc]
+      required: false
+    InviteState:
+      name: state
+      description: Invite state.
+      in: query
+      schema:
+        type: string
+        enum: [pending, expired, revoked, accepted]
+      required: false
+    InviteeEmail:
+      name: email
+      description: Filter invites by invitee email. Case-insensitive partial match.
+      in: query
+      schema:
+        type: string
+        maxLength: 254
+      required: false
     OAuthProvider:
       name: provider
       description: OAuth provider name.

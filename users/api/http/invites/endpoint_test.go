@@ -36,6 +36,7 @@ const (
 
 	inviteDuration     = 7 * 24 * time.Hour
 	inviteRedirectPath = "/register/invite"
+	maxEmailSize       = 254
 )
 
 var (
@@ -74,6 +75,11 @@ type platformInviteReq struct {
 	Role         string               `json:"role,omitempty"`
 	GroupInvites []domain.GroupInvite `json:"group_invites,omitempty"`
 	RedirectPath string               `json:"redirect_path,omitempty"`
+}
+
+type platformInvitesPageRes struct {
+	Total   uint64                 `json:"total"`
+	Invites []users.PlatformInvite `json:"invites"`
 }
 
 type testRequest struct {
@@ -312,28 +318,51 @@ func TestListPlatformInvites(t *testing.T) {
 
 	cases := []struct {
 		desc   string
+		query  string
 		status int
 		token  string
+		emails []string
 	}{
 		{
-			"view platform invites",
-			http.StatusOK,
-			tokenPlatformOwner,
+			desc:   "view platform invites",
+			status: http.StatusOK,
+			token:  tokenPlatformOwner,
+			emails: []string{"new@user.com", "new1@user.com"},
 		},
 		{
-			"view platform invites as regular user",
-			http.StatusForbidden,
-			tokenRegular,
+			desc:   "view platform invites as regular user",
+			status: http.StatusForbidden,
+			token:  tokenRegular,
 		},
 		{
-			"view platform invites with empty auth token",
-			http.StatusUnauthorized,
-			"",
+			desc:   "view platform invites with empty auth token",
+			status: http.StatusUnauthorized,
+			token:  "",
 		},
 		{
-			"view platform invites with invalid auth token",
-			http.StatusUnauthorized,
-			"invalid123",
+			desc:   "view platform invites with invalid auth token",
+			status: http.StatusUnauthorized,
+			token:  "invalid123",
+		},
+		{
+			desc:   "view platform invites filtered by email",
+			query:  "?email=NEW1",
+			status: http.StatusOK,
+			token:  tokenPlatformOwner,
+			emails: []string{"new1@user.com"},
+		},
+		{
+			desc:   "view platform invites filtered by email without matches",
+			query:  "?email=missing",
+			status: http.StatusOK,
+			token:  tokenPlatformOwner,
+			emails: []string{},
+		},
+		{
+			desc:   "view platform invites filtered by too long email",
+			query:  "?email=" + strings.Repeat("a", maxEmailSize+1),
+			status: http.StatusBadRequest,
+			token:  tokenPlatformOwner,
 		},
 	}
 
@@ -341,7 +370,7 @@ func TestListPlatformInvites(t *testing.T) {
 		req := testRequest{
 			client: client,
 			method: http.MethodGet,
-			url:    fmt.Sprintf("%s/invites", ts.URL),
+			url:    fmt.Sprintf("%s/invites%s", ts.URL, tc.query),
 			token:  tc.token,
 		}
 
@@ -349,6 +378,22 @@ func TestListPlatformInvites(t *testing.T) {
 		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
 
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, tc.status, res.StatusCode))
+
+		if tc.status != http.StatusOK {
+			continue
+		}
+
+		var page platformInvitesPageRes
+		err = json.NewDecoder(res.Body).Decode(&page)
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+
+		emails := []string{}
+		for _, inv := range page.Invites {
+			emails = append(emails, inv.InviteeEmail)
+		}
+
+		assert.ElementsMatch(t, tc.emails, emails, fmt.Sprintf("%s: expected emails %v got %v", tc.desc, tc.emails, emails))
+		assert.Equal(t, uint64(len(tc.emails)), page.Total, fmt.Sprintf("%s: expected total %d got %d", tc.desc, len(tc.emails), page.Total))
 	}
 }
 
