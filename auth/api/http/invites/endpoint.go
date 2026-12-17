@@ -125,6 +125,7 @@ func buildOrgInvitesPageRes(page auth.OrgInvitesPage, pm auth.PageMetadata) orgI
 			Limit:  pm.Limit,
 			Offset: pm.Offset,
 			Total:  page.Total,
+			Email:  pm.Email,
 			Order:  pm.Order,
 			Dir:    pm.Dir,
 			State:  pm.State,
