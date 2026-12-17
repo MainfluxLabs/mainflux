@@ -7,6 +7,7 @@
 ### Open-Source IoT Platform
 
 [![Test](https://github.com/MainfluxLabs/mainflux/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/MainfluxLabs/mainflux/actions/workflows/test.yml)
+[![Security](https://github.com/MainfluxLabs/mainflux/actions/workflows/security.yml/badge.svg?branch=master)](https://github.com/MainfluxLabs/mainflux/actions/workflows/security.yml)
 [![Release](https://img.shields.io/github/v/release/MainfluxLabs/mainflux?style=flat-square)](https://github.com/MainfluxLabs/mainflux/releases)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/MainfluxLabs/mainflux?style=flat-square)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square)](LICENSE)
