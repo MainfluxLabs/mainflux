@@ -362,7 +362,7 @@ func (ir invitesRepository) RetrieveOrgInvitesByOrg(ctx context.Context, orgID s
 	return page, nil
 }
 
-func (ir invitesRepository) RetrieveOrgInvitesByUser(ctx context.Context, userType, userID string, pm auth.PageMetadata) (auth.OrgInvitesPage, error) {
+func (ir invitesRepository) RetrieveOrgInvitesByUser(ctx context.Context, userType, userID string, pm auth.PageMetadata, userIDs ...string) (auth.OrgInvitesPage, error) {
 	query := `
 		SELECT id, invitee_id, inviter_id, org_id, invitee_role, created_at, expires_at, state
 		FROM org_invites %s ORDER BY %s %s
@@ -370,14 +370,15 @@ func (ir invitesRepository) RetrieveOrgInvitesByUser(ctx context.Context, userTy
 
 	queryCount := `SELECT COUNT(*) FROM org_invites %s`
 
-	filterUserType := `%s = :userID`
-	switch userType {
-	case auth.UserTypeInvitee:
-		filterUserType = fmt.Sprintf(filterUserType, "invitee_id")
-	case auth.UserTypeInviter:
-		filterUserType = fmt.Sprintf(filterUserType, "inviter_id")
-	default:
-		return auth.OrgInvitesPage{}, errors.New("invalid invite user type")
+	userCol, userIDsCol, err := inviteUserColumns(userType)
+	if err != nil {
+		return auth.OrgInvitesPage{}, err
+	}
+
+	filterUserType := fmt.Sprintf(`%s = :userID`, userCol)
+	filterUserIDs := ``
+	if len(userIDs) > 0 {
+		filterUserIDs = fmt.Sprintf(`%s = ANY(:userIDs)`, userIDsCol)
 	}
 
 	filterState := ``
@@ -386,7 +387,7 @@ func (ir invitesRepository) RetrieveOrgInvitesByUser(ctx context.Context, userTy
 	}
 	filterNonDormant := `invitee_id IS NOT NULL`
 
-	whereClause := dbutil.BuildWhereClause(filterUserType, filterState, filterNonDormant)
+	whereClause := dbutil.BuildWhereClause(filterUserType, filterUserIDs, filterState, filterNonDormant)
 	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, auth.OrgInviteOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -394,10 +395,11 @@ func (ir invitesRepository) RetrieveOrgInvitesByUser(ctx context.Context, userTy
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{
-		"userID": userID,
-		"limit":  pm.Limit,
-		"offset": pm.Offset,
-		"state":  pm.State,
+		"userID":  userID,
+		"userIDs": userIDs,
+		"limit":   pm.Limit,
+		"offset":  pm.Offset,
+		"state":   pm.State,
 	}
 
 	if err := ir.syncOrgInviteStateByUserID(ctx, userType, userID); err != nil {
@@ -443,6 +445,39 @@ func (ir invitesRepository) RetrieveOrgInvitesByUser(ctx context.Context, userTy
 	return page, nil
 }
 
+func (ir invitesRepository) RetrieveOrgInviteUserIDs(ctx context.Context, userType, userID string) ([]string, error) {
+	userCol, userIDsCol, err := inviteUserColumns(userType)
+	if err != nil {
+		return nil, err
+	}
+
+	q := fmt.Sprintf(`SELECT DISTINCT %s FROM org_invites WHERE %s = $1 AND invitee_id IS NOT NULL;`, userIDsCol, userCol)
+
+	var ids []string
+	if err := ir.db.SelectContext(ctx, &ids, q, userID); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok && pgErr.Code == pgerrcode.InvalidTextRepresentation {
+			return nil, errors.Wrap(dbutil.ErrMalformedEntity, err)
+		}
+
+		return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	return ids, nil
+}
+
+// Returns the column matching the user of the given type, and the column holding the users they exchanged invites with.
+func inviteUserColumns(userType string) (string, string, error) {
+	switch userType {
+	case auth.UserTypeInvitee:
+		return "invitee_id", "inviter_id", nil
+	case auth.UserTypeInviter:
+		return "inviter_id", "invitee_id", nil
+	default:
+		return "", "", errors.New("invalid invite user type")
+	}
+}
+
 // Syncs the state of all invites either sent by or sent to the user denoted by `userID`, depending on the value
 // of userType, which may be one of `inviter` or `invitee`. That is, sets state='expired' for all matching invites where
 // state='pending' and expires_at < now().
@@ -454,19 +489,14 @@ func (ir invitesRepository) syncOrgInviteStateByUserID(ctx context.Context, user
 		  AND invitee_id IS NOT NULL
 	`
 
-	var col string
-	switch userType {
-	case auth.UserTypeInvitee:
-		col = "invitee_id"
-	case auth.UserTypeInviter:
-		col = "inviter_id"
-	default:
-		return errors.New("invalid invite user type")
+	userCol, _, err := inviteUserColumns(userType)
+	if err != nil {
+		return err
 	}
 
-	query = fmt.Sprintf(query, col)
+	query = fmt.Sprintf(query, userCol)
 
-	_, err := ir.db.NamedExecContext(ctx, query, map[string]any{"userID": userID})
+	_, err = ir.db.NamedExecContext(ctx, query, map[string]any{"userID": userID})
 	if err != nil {
 		pgErr, ok := err.(*pgconn.PgError)
 		if ok {

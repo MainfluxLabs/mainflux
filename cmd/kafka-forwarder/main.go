@@ -35,6 +35,8 @@ const (
 
 	defLogLevel               = "error"
 	defBrokerURL              = "nats://localhost:4222"
+	defNATSJetStreamMaxAge    = "168h"
+	defNATSJetStreamMaxBytes  = "8589934592"
 	defHTTPPort               = "9034"
 	defJaegerURL              = ""
 	defClientTLS              = "false"
@@ -60,13 +62,15 @@ const (
 	defKafkaTLSSkipVerify     = "false"
 
 	envBrokerURL              = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge    = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes  = "MF_NATS_JETSTREAM_MAX_BYTES"
 	envLogLevel               = "MF_KAFKA_FORWARDER_LOG_LEVEL"
 	envHTTPPort               = "MF_KAFKA_FORWARDER_HTTP_PORT"
 	envJaegerURL              = "MF_JAEGER_URL"
 	envClientTLS              = "MF_KAFKA_FORWARDER_CLIENT_TLS"
 	envCACerts                = "MF_KAFKA_FORWARDER_CA_CERTS"
-	envThingsGRPCURL          = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout      = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL          = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout      = "MF_THINGS_GRPC_TIMEOUT"
 	envBrokers                = "MF_KAFKA_FORWARDER_BROKERS"
 	envTopicPrefix            = "MF_KAFKA_FORWARDER_TOPIC_PREFIX"
 	envTopicPartitions        = "MF_KAFKA_FORWARDER_TOPIC_PARTITIONS"
@@ -94,6 +98,7 @@ var subscriptions = map[string]string{
 type config struct {
 	httpConfig        servers.Config
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	logLevel          string
 	jaegerURL         string
 	thingsConfig      clients.Config
@@ -140,7 +145,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	conn, js, err := nats.Connect(cfg.brokerURL)
+	conn, js, err := nats.Connect(cfg.brokerURL, cfg.jetStreamConfig)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -213,8 +218,14 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: envDuration(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge), MaxBytes: jetStreamMaxBytes},
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsConfig:      thingsConfig,

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/plgd-dev/go-coap/v3/internal/handshake"
 	"github.com/plgd-dev/go-coap/v3/message"
 	"github.com/plgd-dev/go-coap/v3/message/pool"
 	coapNet "github.com/plgd-dev/go-coap/v3/net"
@@ -16,10 +17,6 @@ import (
 	"github.com/plgd-dev/go-coap/v3/pkg/connections"
 	udpClient "github.com/plgd-dev/go-coap/v3/udp/client"
 )
-
-type handshakeWithContext interface {
-	HandshakeContext(ctx context.Context) error
-}
 
 // Listener defined used by coap
 type Listener interface {
@@ -32,8 +29,9 @@ type Server struct {
 	cancel context.CancelFunc
 	cfg    *Config
 
-	listenMutex sync.Mutex
-	listen      Listener
+	reportCloseError func(error)
+	listenMutex      sync.Mutex
+	listen           Listener
 }
 
 // A Option sets options such as credentials, codec and keepalive parameters, etc.
@@ -75,7 +73,8 @@ func New(opt ...Option) *Server {
 	errorsFunc := cfg.Errors
 	// assign updated func to cfg.errors so cfg.handler also uses the updated error handler
 	cfg.Errors = func(err error) {
-		if coapNet.IsCancelOrCloseError(err) {
+		var acceptErr *coapNet.DTLSAcceptError
+		if !errors.As(err, &acceptErr) && coapNet.IsCancelOrCloseError(err) {
 			// this error was produced by cancellation context or closing connection.
 			return
 		}
@@ -83,9 +82,10 @@ func New(opt ...Option) *Server {
 	}
 
 	return &Server{
-		ctx:    ctx,
-		cancel: cancel,
-		cfg:    &cfg,
+		ctx:              ctx,
+		cancel:           cancel,
+		cfg:              &cfg,
+		reportCloseError: errorsFunc,
 	}
 }
 
@@ -111,7 +111,11 @@ func (s *Server) checkAcceptError(err error) bool {
 	if err == nil {
 		return true
 	}
+	var acceptErr *coapNet.DTLSAcceptError
 	switch {
+	case errors.As(err, &acceptErr):
+		s.cfg.Errors(fmt.Errorf("cannot accept connection: %w", err))
+		return true
 	case errors.Is(err, coapNet.ErrListenerIsClosed):
 		s.Stop()
 		return false
@@ -128,27 +132,19 @@ func (s *Server) checkAcceptError(err error) bool {
 	}
 }
 
-func (s *Server) serveConnection(connections *connections.Connections, rw net.Conn) {
-	if h, ok := rw.(handshakeWithContext); ok {
-		handshakeCtx := s.ctx
-		cancel := func() {
-			// do nothing by default
-		}
-		if s.cfg.HandshakeTimeout > 0 {
-			handshakeCtx, cancel = context.WithTimeout(s.ctx, s.cfg.HandshakeTimeout)
-		}
-		err := h.HandshakeContext(handshakeCtx)
-		cancel()
-		if err != nil {
+func (s *Server) serveConnection(connections *connections.Connections, rw net.Conn, attempt *handshake.Attempt) {
+	if attempt != nil {
+		if err := attempt.Run(s.cfg.HandshakeTimeout); err != nil {
 			s.cfg.Errors(fmt.Errorf("%v: handshake failed: %w", rw.RemoteAddr(), err))
-			_ = rw.Close()
 			return
 		}
 	}
 
 	inactivityMonitor := s.cfg.CreateInactivityMonitor()
 	requestMonitor := s.cfg.RequestMonitor
-	dtlsConn := coapNet.NewConn(rw)
+	dtlsConn := coapNet.NewDTLSServerConn(rw, func(err error) {
+		s.reportCloseError(fmt.Errorf("dtls: %v: %w", rw.RemoteAddr(), err))
+	})
 	cc := s.createConn(dtlsConn, inactivityMonitor, requestMonitor)
 	if s.cfg.OnNewConn != nil {
 		s.cfg.OnNewConn(cc)
@@ -162,6 +158,12 @@ func (s *Server) serveConnection(connections *connections.Connections, rw net.Co
 }
 
 func (s *Server) Serve(l Listener) error {
+	if _, err := s.cfg.QBlockwiseConfig.Resolve(); err != nil {
+		return err
+	}
+	if err := blockwise.ValidateQBlockwiseConfig(s.cfg.QBlockwiseMode, s.cfg.BlockwiseEnable); err != nil {
+		return err
+	}
 	if s.cfg.BlockwiseSZX > blockwise.SZX1024 {
 		return errors.New("invalid blockwiseSZX")
 	}
@@ -177,6 +179,7 @@ func (s *Server) Serve(l Listener) error {
 	defer wg.Wait()
 
 	connections := connections.New()
+	pending := handshake.NewPending(s.cfg.MaxPendingHandshakes)
 	s.cfg.PeriodicRunner(func(now time.Time) bool {
 		connections.CheckExpirations(now)
 		return s.ctx.Err() == nil
@@ -191,10 +194,18 @@ func (s *Server) Serve(l Listener) error {
 		if err != nil || rw == nil {
 			continue
 		}
+		var attempt *handshake.Attempt
+		if h, ok := rw.(handshake.Conn); ok {
+			attempt = pending.Admit(s.ctx, h)
+			if attempt == nil {
+				_ = rw.Close()
+				return nil
+			}
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.serveConnection(connections, rw)
+			s.serveConnection(connections, rw, attempt)
 		}()
 	}
 }
@@ -230,12 +241,13 @@ func (s *Server) createConn(connection *coapNet.Conn, inactivityMonitor udpClien
 			return bw
 		}
 	}
-	session := NewSession(
+	session := newSession(
 		s.ctx,
 		connection,
 		s.cfg.MaxMessageSize,
 		s.cfg.MTU,
 		true,
+		s.cfg.WriteTimeout,
 	)
 	cfg := udpClient.DefaultConfig
 	cfg.TransmissionNStart = s.cfg.TransmissionNStart
@@ -243,12 +255,22 @@ func (s *Server) createConn(connection *coapNet.Conn, inactivityMonitor udpClien
 	cfg.TransmissionAcknowledgeRandomFactor = s.cfg.TransmissionAcknowledgeRandomFactor
 	cfg.TransmissionMaxRetransmit = s.cfg.TransmissionMaxRetransmit
 	cfg.MaxPendingMessages = s.cfg.MaxPendingMessages
+	cfg.QBlockwiseMode = s.cfg.QBlockwiseMode
+	cfg.QBlockwiseConfig = s.cfg.QBlockwiseConfig
+	cfg.QBlockwiseSecure = true
+	cfg.MTU = s.cfg.MTU
 	cfg.Handler = s.cfg.Handler
 	cfg.BlockwiseSZX = s.cfg.BlockwiseSZX
 	cfg.Errors = s.cfg.Errors
+	cfg.Debug = s.cfg.Debug
 	cfg.GetMID = s.cfg.GetMID
 	cfg.GetToken = s.cfg.GetToken
 	cfg.MessagePool = s.cfg.MessagePool
+	cfg.OSCORE = s.cfg.OSCORE
+	cfg.OSCOREProxy = s.cfg.OSCOREProxy
+	cfg.OSCOREErrorResponses = s.cfg.OSCOREErrorResponses
+	cfg.OSCOREOuterBlockwise = s.cfg.OSCOREOuterBlockwise
+	cfg.OSCOREOuterBlockwiseMaxReassembledPayloadSize = s.cfg.OSCOREOuterBlockwiseMaxReassembledPayloadSize
 	cfg.ReceivedMessageQueueSize = s.cfg.ReceivedMessageQueueSize
 	cfg.ProcessReceivedMessage = s.cfg.ProcessReceivedMessage
 

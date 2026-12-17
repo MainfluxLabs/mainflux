@@ -39,7 +39,9 @@ The service reads messages from the broker in batches through its own durable co
 messages published while it is down are forwarded once it starts. Each batch is written to Kafka
 synchronously and must be acknowledged by all in-sync replicas. Only then are the messages
 acknowledged on the broker; if the write fails they are redelivered after
-`MF_KAFKA_FORWARDER_RETRY_DELAY`, so no message is lost while Kafka is unreachable.
+`MF_KAFKA_FORWARDER_RETRY_DELAY`, so no message is lost while Kafka is unreachable for less
+than the broker's retention. Messages older than `MF_NATS_JETSTREAM_MAX_AGE`, or beyond
+`MF_NATS_JETSTREAM_MAX_BYTES`, are discarded by the broker before they can be forwarded.
 
 Delivery is at-least-once: a batch that Kafka partially accepted is retried as a whole, so
 Kafka consumers may see duplicates. Messages are also redelivered while the things service is
@@ -55,13 +57,15 @@ default values.
 | Variable                                      | Description                                                           | Default               |
 |-----------------------------------------------|-----------------------------------------------------------------------|-----------------------|
 | `MF_BROKER_URL`                               | Message broker instance URL                                           | nats://localhost:4222 |
+| `MF_NATS_JETSTREAM_MAX_AGE`                   | Max age of JetStream stream messages                                  | 168h                  |
+| `MF_NATS_JETSTREAM_MAX_BYTES`                 | Max size of the JetStream stream in bytes                             | 8589934592            |
 | `MF_KAFKA_FORWARDER_LOG_LEVEL`                | Log level for the service (debug, info, warn, error)                  | error                 |
 | `MF_KAFKA_FORWARDER_HTTP_PORT`                | Service HTTP port (health check and metrics)                          | 9034                  |
 | `MF_JAEGER_URL`                               | Jaeger server URL                                                     |                       |
 | `MF_KAFKA_FORWARDER_CLIENT_TLS`               | Flag that indicates if TLS should be turned on for gRPC connections   | false                 |
 | `MF_KAFKA_FORWARDER_CA_CERTS`                 | Path to trusted CAs in PEM format for gRPC connections                |                       |
-| `MF_THINGS_AUTH_GRPC_URL`                     | Things service gRPC URL                                               | localhost:8183        |
-| `MF_THINGS_AUTH_GRPC_TIMEOUT`                 | Things service gRPC request timeout                                   | 1s                    |
+| `MF_THINGS_GRPC_URL`                          | Things service gRPC URL                                               | localhost:8183        |
+| `MF_THINGS_GRPC_TIMEOUT`                      | Things service gRPC request timeout                                   | 1s                    |
 | `MF_KAFKA_FORWARDER_BROKERS`                  | Comma-separated bootstrap servers of the Kafka cluster                | localhost:9092        |
 | `MF_KAFKA_FORWARDER_TOPIC_PREFIX`             | Prefix of the per-org topics, which are named `<prefix>.<org_id>`     | mainflux.messages     |
 | `MF_KAFKA_FORWARDER_TOPIC_PARTITIONS`         | Partitions of topics created by the forwarder (-1 for broker default) | -1                    |
@@ -127,8 +131,10 @@ make install
 
 # Set the environment variables and run the service
 MF_BROKER_URL=[Message broker instance URL] \
+MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_KAFKA_FORWARDER_BROKERS=[Kafka bootstrap servers] \
-MF_THINGS_AUTH_GRPC_URL=[Things service gRPC URL] \
+MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_KAFKA_FORWARDER_ORGS=[Comma-separated org IDs, empty for all orgs] \
 $GOBIN/mainfluxlabs-kafka-forwarder
 ```

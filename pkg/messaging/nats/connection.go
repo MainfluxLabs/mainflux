@@ -5,7 +5,9 @@ package nats
 
 import (
 	"errors"
+	"slices"
 	"strings"
+	"time"
 
 	broker "github.com/nats-io/nats.go"
 )
@@ -23,7 +25,14 @@ var streamSubjects = []string{
 	SubjectRules,
 }
 
-func Connect(url string) (*broker.Conn, broker.JetStreamContext, error) {
+// StreamConfig holds the retention limits of the JetStream stream.
+// A zero MaxAge or a non-positive MaxBytes disables that limit.
+type StreamConfig struct {
+	MaxAge   time.Duration
+	MaxBytes int64
+}
+
+func Connect(url string, cfg StreamConfig) (*broker.Conn, broker.JetStreamContext, error) {
 	conn, err := broker.Connect(url, broker.MaxReconnects(maxReconnects))
 	if err != nil {
 		return nil, nil, err
@@ -35,7 +44,7 @@ func Connect(url string) (*broker.Conn, broker.JetStreamContext, error) {
 		return nil, nil, err
 	}
 
-	if err := ensureStream(js); err != nil {
+	if err := ensureStream(js, cfg); err != nil {
 		conn.Close()
 		return nil, nil, err
 	}
@@ -43,13 +52,17 @@ func Connect(url string) (*broker.Conn, broker.JetStreamContext, error) {
 	return conn, js, nil
 }
 
-func ensureStream(js broker.JetStreamContext) error {
-	_, err := js.StreamInfo(streamName)
-	if err == nil {
-		return nil
+func ensureStream(js broker.JetStreamContext, cfg StreamConfig) error {
+	maxBytes := cfg.MaxBytes
+	if maxBytes <= 0 {
+		maxBytes = -1
 	}
 
-	if !errors.Is(err, broker.ErrStreamNotFound) {
+	info, err := js.StreamInfo(streamName)
+	switch {
+	case err == nil:
+		return updateStream(js, info.Config, cfg.MaxAge, maxBytes)
+	case !errors.Is(err, broker.ErrStreamNotFound):
 		return err
 	}
 
@@ -57,12 +70,36 @@ func ensureStream(js broker.JetStreamContext) error {
 		Name:     streamName,
 		Subjects: streamSubjects,
 		Storage:  broker.FileStorage,
+		MaxAge:   cfg.MaxAge,
+		MaxBytes: maxBytes,
+		Discard:  broker.DiscardOld,
 	})
 
 	if err != nil && errors.Is(err, broker.ErrStreamNameAlreadyInUse) {
 		return nil
 	}
 
+	return err
+}
+
+func updateStream(js broker.JetStreamContext, current broker.StreamConfig, maxAge time.Duration, maxBytes int64) error {
+	subjects := slices.Sorted(slices.Values(streamSubjects))
+	if slices.Equal(slices.Sorted(slices.Values(current.Subjects)), subjects) &&
+		current.MaxAge == maxAge &&
+		current.MaxBytes == maxBytes &&
+		current.Discard == broker.DiscardOld {
+		return nil
+	}
+
+	current.Subjects = streamSubjects
+	current.MaxAge = maxAge
+	current.MaxBytes = maxBytes
+	current.Discard = broker.DiscardOld
+	if maxAge > 0 && current.Duplicates > maxAge {
+		current.Duplicates = maxAge
+	}
+
+	_, err := js.UpdateStream(&current)
 	return err
 }
 

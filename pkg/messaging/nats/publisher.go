@@ -39,8 +39,8 @@ type publisher struct {
 }
 
 // NewPublisher returns NATS message Publisher.
-func NewPublisher(url string) (*publisher, error) {
-	conn, js, err := Connect(url)
+func NewPublisher(url string, cfg StreamConfig) (*publisher, error) {
+	conn, js, err := Connect(url, cfg)
 	if err != nil {
 		return nil, err
 	}

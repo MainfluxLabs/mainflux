@@ -99,7 +99,7 @@ func (rr ruleRepository) RetrieveByGroup(ctx context.Context, groupID string, pm
 		FROM rules %s
 		ORDER BY %s %s;`, whereClause, oq, olq)
 
-	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules %s;`, dbutil.BuildWhereClause(gq, itq))
+	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules %s;`, whereClause)
 
 	params := map[string]any{
 		"group_id":   groupID,
@@ -129,14 +129,13 @@ func (rr ruleRepository) RetrieveByThing(ctx context.Context, thingID string, pm
 
 	joinClause := "JOIN rules_things rt ON rt.rule_id = r.id"
 	whereClause := dbutil.BuildWhereClause(tq, nq, itq)
-	countClause := dbutil.BuildWhereClause(tq, itq)
 
 	q := fmt.Sprintf(`SELECT r.id, r.group_id, r.name, r.description,
 		r.input_type, r.input_config, r.conditions, r.operator, r.actions
 		FROM rules r %s %s
 		ORDER BY %s %s;`, joinClause, whereClause, oq, olq)
 
-	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules r %s %s;`, joinClause, countClause)
+	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules r %s %s;`, joinClause, whereClause)
 
 	params := map[string]any{
 		"thing_id":   thingID,

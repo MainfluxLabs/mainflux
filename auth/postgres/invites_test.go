@@ -527,3 +527,147 @@ func TestRetrieveByUserID(t *testing.T) {
 		assert.Equal(t, tc.size, len(invPage.Invites), fmt.Sprintf("%s: expected size %d got %d\n", tc.desc, tc.size, len(invPage.Invites)))
 	}
 }
+
+func TestRetrieveOrgInviteUserIDs(t *testing.T) {
+	repoInvites := postgres.NewOrgInvitesRepo(dbutil.NewDatabase(db))
+	inviterID, firstInviteeID, secondInviteeID := saveInvitesOfInviter(t)
+
+	cases := []struct {
+		desc     string
+		userType string
+		userID   string
+		ids      []string
+		err      error
+	}{
+		{
+			desc:     "retrieve distinct invitee ids without dormant invites",
+			userType: auth.UserTypeInviter,
+			userID:   inviterID,
+			ids:      []string{firstInviteeID, secondInviteeID},
+			err:      nil,
+		},
+		{
+			desc:     "retrieve distinct inviter ids",
+			userType: auth.UserTypeInvitee,
+			userID:   firstInviteeID,
+			ids:      []string{inviterID},
+			err:      nil,
+		},
+		{
+			desc:     "retrieve user ids for user without invites",
+			userType: auth.UserTypeInvitee,
+			userID:   inviterID,
+			ids:      nil,
+			err:      nil,
+		},
+		{
+			desc:     "retrieve user ids with invalid user id",
+			userType: auth.UserTypeInvitee,
+			userID:   "invalid",
+			ids:      nil,
+			err:      dbutil.ErrMalformedEntity,
+		},
+	}
+
+	for _, tc := range cases {
+		ids, err := repoInvites.RetrieveOrgInviteUserIDs(context.Background(), tc.userType, tc.userID)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s, got %s\n", tc.desc, tc.err, err))
+		assert.ElementsMatch(t, tc.ids, ids, fmt.Sprintf("%s: expected ids %v got %v\n", tc.desc, tc.ids, ids))
+	}
+}
+
+func TestRetrieveInvitesByUserIDs(t *testing.T) {
+	repoInvites := postgres.NewOrgInvitesRepo(dbutil.NewDatabase(db))
+	inviterID, firstInviteeID, secondInviteeID := saveInvitesOfInviter(t)
+
+	cases := []struct {
+		desc    string
+		pm      auth.PageMetadata
+		userIDs []string
+		size    int
+		total   uint64
+	}{
+		{
+			desc:    "retrieve invites by one user id",
+			pm:      auth.PageMetadata{Limit: 10},
+			userIDs: []string{secondInviteeID},
+			size:    1,
+			total:   1,
+		},
+		{
+			desc:    "retrieve invites by several user ids",
+			pm:      auth.PageMetadata{Limit: 10},
+			userIDs: []string{firstInviteeID, secondInviteeID},
+			size:    3,
+			total:   3,
+		},
+		{
+			desc:    "retrieve page of invites by user id",
+			pm:      auth.PageMetadata{Limit: 1},
+			userIDs: []string{firstInviteeID},
+			size:    1,
+			total:   2,
+		},
+		{
+			desc:    "retrieve invites by user id and state",
+			pm:      auth.PageMetadata{Limit: 10, State: auth.InviteStateRevoked},
+			userIDs: []string{firstInviteeID},
+			size:    0,
+			total:   0,
+		},
+		{
+			desc:    "retrieve invites without user ids",
+			pm:      auth.PageMetadata{Limit: 10},
+			userIDs: nil,
+			size:    3,
+			total:   3,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := repoInvites.RetrieveOrgInvitesByUser(context.Background(), auth.UserTypeInviter, inviterID, tc.pm, tc.userIDs...)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		assert.Equal(t, tc.size, len(page.Invites), fmt.Sprintf("%s: expected size %d got %d\n", tc.desc, tc.size, len(page.Invites)))
+		assert.Equal(t, tc.total, page.Total, fmt.Sprintf("%s: expected total %d got %d\n", tc.desc, tc.total, page.Total))
+	}
+}
+
+// Saves two invites to the first invitee, one to the second, and a dormant one.
+func saveInvitesOfInviter(t *testing.T) (string, string, string) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	repoInvites := postgres.NewOrgInvitesRepo(dbMiddleware)
+	repoOrgs := postgres.NewOrgRepo(dbMiddleware)
+
+	newID := func() string {
+		id, err := idProvider.ID()
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+		return id
+	}
+
+	inviterID, firstInviteeID, secondInviteeID := newID(), newID(), newID()
+
+	for i, inviteeID := range []string{firstInviteeID, firstInviteeID, secondInviteeID, ""} {
+		org := auth.Org{
+			ID:          newID(),
+			OwnerID:     inviterID,
+			Name:        fmt.Sprintf("user-ids-org%d", i),
+			Description: "org",
+		}
+		err := repoOrgs.Save(context.Background(), org)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		err = repoInvites.SaveOrgInvite(context.Background(), auth.OrgInvite{
+			ID:          newID(),
+			InviteeID:   inviteeID,
+			InviterID:   inviterID,
+			OrgID:       org.ID,
+			InviteeRole: auth.Viewer,
+			CreatedAt:   time.Now(),
+			ExpiresAt:   time.Now().Add(inviteExpiryTime),
+			State:       auth.InviteStatePending,
+		})
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	}
+
+	return inviterID, firstInviteeID, secondInviteeID
+}

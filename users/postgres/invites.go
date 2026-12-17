@@ -116,7 +116,9 @@ func (ir invitesRepository) RetrievePlatformInvites(ctx context.Context, pm user
 		filterState = `state = :state`
 	}
 
-	whereClause := dbutil.BuildWhereClause(filterState)
+	filterEmail, email := dbutil.GetLikeQuery("invitee_email", pm.Email)
+
+	whereClause := dbutil.BuildWhereClause(filterState, filterEmail)
 	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, users.PlatformInviteOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -124,9 +126,10 @@ func (ir invitesRepository) RetrievePlatformInvites(ctx context.Context, pm user
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{
-		"limit":  pm.Limit,
-		"offset": pm.Offset,
-		"state":  pm.State,
+		"limit":         pm.Limit,
+		"offset":        pm.Offset,
+		"state":         pm.State,
+		"invitee_email": email,
 	}
 
 	if err := ir.syncPlatformInviteState(ctx); err != nil {

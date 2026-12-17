@@ -8,6 +8,7 @@ import (
 	"github.com/plgd-dev/go-coap/v3/message"
 	"github.com/plgd-dev/go-coap/v3/message/codes"
 	"github.com/plgd-dev/go-coap/v3/message/pool"
+	"github.com/plgd-dev/go-coap/v3/net/blockwise"
 	"github.com/plgd-dev/go-coap/v3/net/monitor/inactivity"
 	"github.com/plgd-dev/go-coap/v3/net/responsewriter"
 	"github.com/plgd-dev/go-coap/v3/options/config"
@@ -37,8 +38,12 @@ var DefaultConfig = func() Config {
 		MaxPendingMessages:                  DefaultMaxPendingMessages,
 	}
 	opts.Handler = func(w *responsewriter.ResponseWriter[*Conn], r *pool.Message) {
+		if r.Type() == message.Confirmable && codes.IsResponseClassCode(r.Code()) {
+			w.Message().SetType(message.Reset)
+			return
+		}
 		switch r.Code() {
-		case codes.POST, codes.PUT, codes.GET, codes.DELETE:
+		case codes.GET, codes.POST, codes.PUT, codes.DELETE, codes.FETCH, codes.PATCH, codes.IPATCH:
 			if err := w.SetResponse(codes.NotFound, message.TextPlain, nil); err != nil {
 				opts.Errors(fmt.Errorf("udp client: cannot set response: %w", err))
 			}
@@ -49,8 +54,14 @@ var DefaultConfig = func() Config {
 
 type Config struct {
 	config.Common[*Conn]
-	CreateInactivityMonitor             CreateInactivityMonitorFunc
-	RequestMonitor                      RequestMonitorFunc
+	CreateInactivityMonitor CreateInactivityMonitorFunc
+	RequestMonitor          RequestMonitorFunc
+	// UnmatchedResponseHandler can claim response-class messages not matched by
+	// a request handler or active Observe registration. Returning true treats
+	// the message as handled (an unmatched CON response receives an Empty ACK);
+	// returning false leaves it unmatched (an unmatched CON response receives
+	// an Empty RST).
+	UnmatchedResponseHandler            func(*responsewriter.ResponseWriter[*Conn], *pool.Message) bool
 	Net                                 string
 	GetMID                              GetMIDFunc
 	Handler                             HandlerFunc
@@ -64,4 +75,9 @@ type Config struct {
 	// MaxPendingMessages limits in-flight duplicate suppression per connection.
 	// Zero disables in-flight tracking.
 	MaxPendingMessages uint32
+	// QBlockwiseMode is Disabled by default. QBlockwiseSecure is set by the DTLS
+	// client integration and must not be set for a plain UDP transport.
+	QBlockwiseMode   blockwise.QBlockwiseMode
+	QBlockwiseConfig blockwise.QBlockwiseConfig
+	QBlockwiseSecure bool
 }

@@ -37,7 +37,7 @@ func TestMain(m *testing.M) {
 	address := fmt.Sprintf("%s:%s", "localhost", container.GetPort("4222/tcp"))
 	var conn *broker.Conn
 	if err := pool.Retry(func() error {
-		conn, js, err = nats.Connect(address)
+		conn, js, err = nats.Connect(address, nats.StreamConfig{})
 		return err
 	}); err != nil {
 		log.Fatalf("Could not connect to docker: %s", err)

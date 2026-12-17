@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
@@ -49,41 +48,12 @@ type LuaScriptsPage struct {
 	Scripts []LuaScript
 }
 
-// ScriptRun represents a specific run of a certain Lua script
-type ScriptRun struct {
-	ID         string
-	ScriptID   string
-	RuleID     string
-	ThingID    string
-	Logs       []string
-	StartedAt  time.Time
-	FinishedAt time.Time
-	Status     string
-	// Human-readable string representing a runtime error during the execution of the lua script. May be an empty string in case of no error.
-	Error string
-	// Error value returned by lua.DoString
-	err error
-}
-
-type ScriptRunsPage struct {
-	Total uint64
-	Runs  []ScriptRun
-}
-
-const (
-	ScriptRunStatusSuccess = "success"
-	ScriptRunStatusFail    = "fail"
-)
-
 // luaEnv represents an isolated environment for executing a Lua script.
 type luaEnv struct {
-	service *rulesService
-	ls      *lua.State
+	ls *lua.State
 
 	// The Lua script associated with the environment
 	script *LuaScript
-	// The ID of the Rule condition that triggered this execution
-	ruleID string
 
 	message protomfx.Message
 	payload map[string]any
@@ -134,13 +104,11 @@ type luaAPIFunc struct {
 // The following is made available to the Lua environment as part of an "mfx" table in the global namespace:
 //  1. The associated Message payload, subtopic, creation timestamp, and thing ID
 //  2. API functions
-func NewLuaEnv(service *rulesService, script *LuaScript, ruleID string, message *protomfx.Message, payload map[string]any, functions ...luaAPIFunc) (*luaEnv, error) {
+func NewLuaEnv(script *LuaScript, message *protomfx.Message, payload map[string]any, functions ...luaAPIFunc) (*luaEnv, error) {
 	state := lua.NewState()
 
 	env := &luaEnv{
-		service: service,
 		script:  script,
-		ruleID:  ruleID,
 		message: *message,
 		payload: payload,
 		ls:      state,
@@ -188,46 +156,17 @@ func NewLuaEnv(service *rulesService, script *LuaScript, ruleID string, message 
 }
 
 // Run the environment's associated Lua script and return its last return value.
-func (env *luaEnv) execute() (ScriptRun, any, error) {
-	id, err := env.service.idProvider.ID()
-	if err != nil {
-		return ScriptRun{}, nil, err
-	}
-
-	run := ScriptRun{
-		ID:        id,
-		ScriptID:  env.script.ID,
-		ThingID:   env.message.ThingId,
-		RuleID:    env.ruleID,
-		StartedAt: time.Now(),
-		Status:    ScriptRunStatusSuccess,
-	}
-
-	runErr := lua.DoString(env.ls, env.script.Script)
-
-	run.FinishedAt = time.Now()
-	run.Logs = env.logs
-	run.err = runErr
-
-	if runErr != nil {
-		run.Error = runErr.Error()
-		run.Status = ScriptRunStatusFail
-		return run, nil, nil
+func (env *luaEnv) execute() (any, error) {
+	if err := lua.DoString(env.ls, env.script.Script); err != nil {
+		return nil, err
 	}
 
 	if env.ls.Top() == 0 {
-		return run, nil, nil
+		return nil, nil
 	}
 
 	c := resultConverter{ls: env.ls, size: maxResultSize}
-	value, err := c.value(-1)
-	if err != nil {
-		run.Error = err.Error()
-		run.Status = ScriptRunStatusFail
-		return run, nil, nil
-	}
-
-	return run, value, nil
+	return c.value(-1)
 }
 
 // resultConverter converts a script return value to a Go value within the remaining size.
@@ -327,7 +266,7 @@ func (c *resultConverter) table(idx int) (any, error) {
 }
 
 // runScriptCondition runs the script identified by scriptID as a fail-closed condition.
-func (rs *rulesService) runScriptCondition(ctx context.Context, msg *protomfx.Message, payload map[string]any, ruleID, scriptID string) RuleRunCondition {
+func (rs *rulesService) runScriptCondition(ctx context.Context, msg *protomfx.Message, payload map[string]any, scriptID string) RuleRunCondition {
 	result := RuleRunCondition{Type: ConditionTypeScript, ScriptID: scriptID}
 
 	script, err := rs.rules.RetrieveScriptByID(ctx, scriptID)
@@ -337,16 +276,16 @@ func (rs *rulesService) runScriptCondition(ctx context.Context, msg *protomfx.Me
 		return result
 	}
 
-	env, err := NewLuaEnv(rs, &script, ruleID, msg, payload, luaLog)
+	env, err := NewLuaEnv(&script, msg, payload, luaLog)
 	if err != nil {
 		rs.logger.Error(fmt.Sprintf("creating lua environment for script with id %s failed with error: %v", scriptID, err))
 		result.Error = err.Error()
 		return result
 	}
 
-	run, value, err := env.execute()
+	value, err := env.execute()
+	result.Logs = env.logs
 	if err != nil {
-		rs.logger.Error(fmt.Sprintf("executing script with id %s failed with error: %v", scriptID, err))
 		result.Error = err.Error()
 		return result
 	}
@@ -354,8 +293,6 @@ func (rs *rulesService) runScriptCondition(ctx context.Context, msg *protomfx.Me
 	met, _ := value.(bool)
 	result.Met = met
 	result.Result = value
-	result.Logs = run.Logs
-	result.Error = run.Error
 
 	return result
 }

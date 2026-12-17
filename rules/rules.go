@@ -216,7 +216,7 @@ func (rs *rulesService) evaluateMessageConditions(ctx context.Context, msg *prot
 
 	for _, condition := range rule.Conditions {
 		if condition.Type == ConditionTypeScript {
-			results = append(results, rs.runScriptCondition(ctx, msg, payload, rule.ID, condition.ScriptID))
+			results = append(results, rs.runScriptCondition(ctx, msg, payload, condition.ScriptID))
 			continue
 		}
 
@@ -346,12 +346,4 @@ func findParam(payload map[string]any, param string) any {
 var RuleOrderFields = map[string]string{
 	"id":   "id",
 	"name": "LOWER(name)",
-}
-
-// ScriptRunOrderFields maps API-facing order keys to SQL column expressions for the lua_script_runs table.
-var ScriptRunOrderFields = map[string]string{
-	"id":          "id",
-	"started_at":  "started_at",
-	"finished_at": "finished_at",
-	"status":      "status",
 }

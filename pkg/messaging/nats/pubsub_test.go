@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
+	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
+	broker "github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,6 +23,8 @@ const (
 	senmlContentType = "application/senml+json"
 	topicPrefix      = "things." + clientID
 	messagesSuffix   = "messages"
+	streamName       = "mainflux"
+	receiveTimeout   = 2 * time.Second
 )
 
 var (
@@ -259,6 +264,126 @@ func TestPubsub(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestSubscribeDeliverNew(t *testing.T) {
+	js := newJetStream(t)
+
+	legacyID := "legacy"
+	legacyTopic := "things.legacy.messages"
+	_, err := js.AddConsumer(streamName, &broker.ConsumerConfig{
+		Durable:        "legacy_things_legacy_messages",
+		DeliverSubject: "legacy.deliver",
+		DeliverPolicy:  broker.DeliverAllPolicy,
+		AckPolicy:      broker.AckExplicitPolicy,
+	})
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	cases := []struct {
+		desc    string
+		id      string
+		topic   string
+		durable string
+	}{
+		{
+			desc:    "subscribe with a new durable consumer",
+			id:      "fresh",
+			topic:   "things.fresh.messages",
+			durable: "fresh_things_fresh_messages",
+		},
+		{
+			desc:    "subscribe with a durable consumer created with deliver policy all",
+			id:      legacyID,
+			topic:   legacyTopic,
+			durable: "legacy_things_legacy_messages",
+		},
+	}
+
+	for _, tc := range cases {
+		oldMsg := protomfx.Message{Subtopic: "old", Records: []*protomfx.Record{{Payload: data}}}
+		err := publisher.Publish(tc.topic, oldMsg)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		err = pubsub.Subscribe(tc.id, tc.topic, handler{})
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		info, err := js.ConsumerInfo(streamName, tc.durable)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		assert.Equal(t, broker.DeliverNewPolicy, info.Config.DeliverPolicy, fmt.Sprintf("%s: expected deliver policy new got %v", tc.desc, info.Config.DeliverPolicy))
+
+		newMsg := protomfx.Message{Subtopic: "new", Records: []*protomfx.Record{{Payload: data}}}
+		err = publisher.Publish(tc.topic, newMsg)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		select {
+		case received := <-msgChan:
+			assert.Equal(t, newMsg, received, fmt.Sprintf("%s: expected %+v got %+v", tc.desc, newMsg, received))
+		case <-time.After(receiveTimeout):
+			t.Fatalf("%s: no message received", tc.desc)
+		}
+
+		err = pubsub.Unsubscribe(tc.id, tc.topic)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+	}
+}
+
+func TestStreamLimits(t *testing.T) {
+	js := newJetStream(t)
+
+	cases := []struct {
+		desc     string
+		cfg      nats.StreamConfig
+		maxAge   time.Duration
+		maxBytes int64
+	}{
+		{
+			desc:     "apply limits to an existing stream",
+			cfg:      nats.StreamConfig{MaxAge: time.Hour, MaxBytes: 1 << 20},
+			maxAge:   time.Hour,
+			maxBytes: 1 << 20,
+		},
+		{
+			desc:     "apply the same limits again",
+			cfg:      nats.StreamConfig{MaxAge: time.Hour, MaxBytes: 1 << 20},
+			maxAge:   time.Hour,
+			maxBytes: 1 << 20,
+		},
+		{
+			desc:     "apply a max age shorter than the duplicates window",
+			cfg:      nats.StreamConfig{MaxAge: time.Minute, MaxBytes: 1 << 20},
+			maxAge:   time.Minute,
+			maxBytes: 1 << 20,
+		},
+		{
+			desc:     "remove limits from an existing stream",
+			cfg:      nats.StreamConfig{},
+			maxAge:   0,
+			maxBytes: -1,
+		},
+	}
+
+	for _, tc := range cases {
+		pub, err := nats.NewPublisher(address, tc.cfg)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		pub.Close()
+
+		info, err := js.StreamInfo(streamName)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		assert.Equal(t, tc.maxAge, info.Config.MaxAge, fmt.Sprintf("%s: expected max age %s got %s", tc.desc, tc.maxAge, info.Config.MaxAge))
+		assert.Equal(t, tc.maxBytes, info.Config.MaxBytes, fmt.Sprintf("%s: expected max bytes %d got %d", tc.desc, tc.maxBytes, info.Config.MaxBytes))
+		assert.Equal(t, broker.DiscardOld, info.Config.Discard, fmt.Sprintf("%s: expected discard old got %s", tc.desc, info.Config.Discard))
+	}
+}
+
+func newJetStream(t *testing.T) broker.JetStreamContext {
+	conn, err := broker.Connect(address)
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	t.Cleanup(conn.Close)
+
+	js, err := conn.JetStream()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	return js
 }
 
 type handler struct {

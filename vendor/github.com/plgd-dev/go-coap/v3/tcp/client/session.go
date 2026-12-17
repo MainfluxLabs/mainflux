@@ -6,9 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"sync"
 	"time"
 
+	"github.com/plgd-dev/go-coap/v3/internal/onclose"
+	"github.com/plgd-dev/go-coap/v3/internal/writecontext"
 	"github.com/plgd-dev/go-coap/v3/message"
 	"github.com/plgd-dev/go-coap/v3/message/codes"
 	"github.com/plgd-dev/go-coap/v3/message/pool"
@@ -16,31 +17,29 @@ import (
 	netClient "github.com/plgd-dev/go-coap/v3/net/client"
 	"github.com/plgd-dev/go-coap/v3/net/monitor/inactivity"
 	"github.com/plgd-dev/go-coap/v3/pkg/math"
+	"github.com/plgd-dev/go-coap/v3/pkg/sync/atomic"
 	"github.com/plgd-dev/go-coap/v3/tcp/coder"
-	"go.uber.org/atomic"
 )
 
 type Session struct {
 	// This field needs to be the first in the struct to ensure proper word alignment on 32-bit platforms.
 	// See: https://golang.org/pkg/sync/atomic/#pkg-note-BUG
-	sequence          atomic.Uint64
-	inactivityMonitor InactivityMonitor
-	requestMonitor    RequestMonitorFunc
-	errSendCSM        error
-	cancel            context.CancelFunc
-	done              chan struct{}
-	errors            ErrorFunc
-	connection        *coapNet.Conn
-	messagePool       *pool.Pool
-	ctx               atomic.Pointer[context.Context]
-	maxMessageSize    uint32
-	private           struct {
-		mutex   sync.Mutex
-		onClose []EventFunc
-	}
+	sequence                   atomic.Uint64
+	inactivityMonitor          InactivityMonitor
+	requestMonitor             RequestMonitorFunc
+	errSendCSM                 error
+	cancel                     context.CancelFunc
+	done                       chan struct{}
+	errors                     ErrorFunc
+	connection                 *coapNet.Conn
+	messagePool                *pool.Pool
+	ctx                        atomic.Pointer[context.Context]
+	maxMessageSize             uint32
+	onClose                    onclose.Callbacks
 	connectionCacheSize        uint16
 	disableTCPSignalMessageCSM bool
 	closeSocket                bool
+	writeTimeout               time.Duration
 }
 
 func NewSession(
@@ -48,44 +47,67 @@ func NewSession(
 	connection *coapNet.Conn,
 	maxMessageSize uint32,
 	errors ErrorFunc,
-	disableTCPSignalMessageCSM bool,
-	closeSocket bool,
+	disableTCPSignalMessageCSM, closeSocket bool,
 	inactivityMonitor InactivityMonitor,
 	requestMonitor RequestMonitorFunc,
 	connectionCacheSize uint16,
 	messagePool *pool.Pool,
 ) *Session {
-	ctx, cancel := context.WithCancel(ctx)
-	if errors == nil {
-		errors = func(error) {
+	return newSession(sessionConfig{
+		ctx: ctx, connection: connection, maxMessageSize: maxMessageSize, errors: errors,
+		disableTCPSignalMessageCSM: disableTCPSignalMessageCSM, closeSocket: closeSocket,
+		inactivityMonitor: inactivityMonitor, requestMonitor: requestMonitor,
+		connectionCacheSize: connectionCacheSize, messagePool: messagePool,
+	})
+}
+
+type sessionConfig struct {
+	ctx                        context.Context
+	connection                 *coapNet.Conn
+	maxMessageSize             uint32
+	errors                     ErrorFunc
+	disableTCPSignalMessageCSM bool
+	closeSocket                bool
+	inactivityMonitor          InactivityMonitor
+	requestMonitor             RequestMonitorFunc
+	connectionCacheSize        uint16
+	messagePool                *pool.Pool
+	writeTimeout               time.Duration
+}
+
+func newSession(cfg sessionConfig) *Session {
+	ctx, cancel := context.WithCancel(cfg.ctx)
+	if cfg.errors == nil {
+		cfg.errors = func(error) {
 			// default no-op
 		}
 	}
-	if inactivityMonitor == nil {
-		inactivityMonitor = inactivity.NewNilMonitor[*Conn]()
+	if cfg.inactivityMonitor == nil {
+		cfg.inactivityMonitor = inactivity.NewNilMonitor[*Conn]()
 	}
-	if requestMonitor == nil {
-		requestMonitor = func(*Conn, *pool.Message) (bool, error) {
+	if cfg.requestMonitor == nil {
+		cfg.requestMonitor = func(*Conn, *pool.Message) (bool, error) {
 			return false, nil
 		}
 	}
 
 	s := &Session{
 		cancel:                     cancel,
-		connection:                 connection,
-		maxMessageSize:             maxMessageSize,
-		errors:                     errors,
-		disableTCPSignalMessageCSM: disableTCPSignalMessageCSM,
-		closeSocket:                closeSocket,
-		inactivityMonitor:          inactivityMonitor,
-		requestMonitor:             requestMonitor,
+		connection:                 cfg.connection,
+		maxMessageSize:             cfg.maxMessageSize,
+		errors:                     cfg.errors,
+		disableTCPSignalMessageCSM: cfg.disableTCPSignalMessageCSM,
+		closeSocket:                cfg.closeSocket,
+		inactivityMonitor:          cfg.inactivityMonitor,
+		requestMonitor:             cfg.requestMonitor,
 		done:                       make(chan struct{}),
-		connectionCacheSize:        connectionCacheSize,
-		messagePool:                messagePool,
+		connectionCacheSize:        cfg.connectionCacheSize,
+		messagePool:                cfg.messagePool,
+		writeTimeout:               cfg.writeTimeout,
 	}
 	s.ctx.Store(&ctx)
 
-	if !disableTCPSignalMessageCSM {
+	if !cfg.disableTCPSignalMessageCSM {
 		err := s.sendCSM()
 		if err != nil {
 			s.errSendCSM = fmt.Errorf("cannot send CSM: %w", err)
@@ -107,24 +129,12 @@ func (s *Session) Done() <-chan struct{} {
 }
 
 func (s *Session) AddOnClose(f EventFunc) {
-	s.private.mutex.Lock()
-	defer s.private.mutex.Unlock()
-	s.private.onClose = append(s.private.onClose, f)
-}
-
-func (s *Session) popOnClose() []EventFunc {
-	s.private.mutex.Lock()
-	defer s.private.mutex.Unlock()
-	tmp := s.private.onClose
-	s.private.onClose = nil
-	return tmp
+	s.onClose.Add(f)
 }
 
 func (s *Session) shutdown() {
 	defer close(s.done)
-	for _, f := range s.popOnClose() {
-		f()
-	}
+	s.onClose.Close()
 }
 
 func (s *Session) Close() error {
@@ -136,7 +146,7 @@ func (s *Session) Close() error {
 }
 
 func (s *Session) Sequence() uint64 {
-	return s.sequence.Inc()
+	return s.sequence.Add(1)
 }
 
 func (s *Session) Context() context.Context {
@@ -192,7 +202,7 @@ func (s *Session) decodeMessageFromBuffer(buffer *bytes.Buffer) (*pool.Message, 
 }
 
 func (s *Session) shouldDropRequest(req *pool.Message) (bool, error) {
-	if req.Code() < codes.GET || req.Code() > codes.DELETE {
+	if req.Code() < codes.GET || req.Code() >= 32 {
 		return false, nil
 	}
 	unknownCriticalOpts := netClient.GetUnknownCriticalOptions(req.Options())
@@ -206,6 +216,15 @@ func (s *Session) shouldDropRequest(req *pool.Message) (bool, error) {
 }
 
 func (s *Session) handleReceivedRequest(cc *Conn, req *pool.Message) (bool, error) {
+	if req.Code() >= codes.GET && req.Code() <= codes.IPATCH {
+		if err := cc.unprotectIncomingRequest(req); err != nil {
+			if responseErr := cc.respondToOSCOREProcessingError(req, err); responseErr != nil {
+				s.errors(responseErr)
+			}
+			s.errors(fmt.Errorf("cannot process incoming OSCORE request: %w", err))
+			return true, nil
+		}
+	}
 	drop, err := s.shouldDropRequest(req)
 	if err != nil {
 		return false, err
@@ -269,7 +288,13 @@ func (s *Session) WriteMessage(req *pool.Message) error {
 	if err != nil {
 		return &netClient.RequestNotSentError{Err: fmt.Errorf("cannot marshal: %w", err)}
 	}
-	err = s.connection.WriteWithContext(req.Context(), data)
+	closeCtx := req.Context()
+	if sessionCtx := s.ctx.Load(); sessionCtx != nil {
+		closeCtx = *sessionCtx
+	}
+	ctx, cancel := writecontext.New(req.Context(), closeCtx, s.writeTimeout)
+	defer cancel()
+	err = s.connection.WriteWithContext(ctx, data)
 	if err != nil {
 		return fmt.Errorf("cannot write to connection: %w", err)
 	}
@@ -339,6 +364,12 @@ func (s *Session) AcquireMessage(ctx context.Context) *pool.Message {
 
 func (s *Session) ReleaseMessage(m *pool.Message) {
 	s.messagePool.ReleaseMessage(m)
+}
+
+// ReleaseMessageIfNotHijacked releases only the captured message acquisition
+// when the handler did not take ownership of it.
+func (s *Session) ReleaseMessageIfNotHijacked(m *pool.Message, generation uint64) {
+	s.messagePool.ReleaseMessageIfNotHijacked(m, generation)
 }
 
 // RemoteAddr gets remote address.

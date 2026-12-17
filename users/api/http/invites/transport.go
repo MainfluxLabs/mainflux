@@ -145,11 +145,17 @@ func buildPageMetadata(r *http.Request) (users.PageMetadata, error) {
 		return users.PageMetadata{}, err
 	}
 
+	email, err := apiutil.ReadStringQuery(r, apiutil.EmailKey, "")
+	if err != nil {
+		return users.PageMetadata{}, err
+	}
+
 	return users.PageMetadata{
 		Offset: apm.Offset,
 		Limit:  apm.Limit,
 		Order:  apm.Order,
 		Dir:    apm.Dir,
+		Email:  email,
 		State:  state,
 	}, nil
 }
