@@ -11,12 +11,21 @@ import (
 // A Code is an unsigned 16-bit coap code as defined in the coap spec.
 type Code uint16
 
+const (
+	RequestClassLimit  Code = 32
+	ResponseClassMin   Code = 64
+	ResponseClassLimit Code = 192
+)
+
 // Request Codes
 const (
 	GET    Code = 1
 	POST   Code = 2
 	PUT    Code = 3
 	DELETE Code = 4
+	FETCH  Code = 5
+	PATCH  Code = 6
+	IPATCH Code = 7
 )
 
 // Response Codes
@@ -36,9 +45,11 @@ const (
 	MethodNotAllowed        Code = 133
 	NotAcceptable           Code = 134
 	RequestEntityIncomplete Code = 136
+	Conflict                Code = 137
 	PreconditionFailed      Code = 140
 	RequestEntityTooLarge   Code = 141
 	UnsupportedMediaType    Code = 143
+	UnprocessableEntity     Code = 150
 	TooManyRequests         Code = 157
 	InternalServerError     Code = 160
 	NotImplemented          Code = 161
@@ -46,7 +57,19 @@ const (
 	ServiceUnavailable      Code = 163
 	GatewayTimeout          Code = 164
 	ProxyingNotSupported    Code = 165
+	HopLimitReached         Code = 168
 )
+
+// IsRequestClassCode reports whether code belongs to the CoAP request class,
+// including method codes that have not been assigned.
+func IsRequestClassCode(code Code) bool {
+	return code >= GET && code < RequestClassLimit
+}
+
+// IsResponseClassCode reports whether code belongs to a CoAP response class.
+func IsResponseClassCode(code Code) bool {
+	return code >= ResponseClassMin && code < ResponseClassLimit
+}
 
 // Signaling Codes for TCP
 const (
@@ -66,6 +89,9 @@ var strToCode = map[string]Code{
 	`"POST"`:                               POST,
 	`"PUT"`:                                PUT,
 	`"DELETE"`:                             DELETE,
+	`"FETCH"`:                              FETCH,
+	`"PATCH"`:                              PATCH,
+	`"iPATCH"`:                             IPATCH,
 	`"Created"`:                            Created,
 	`"Deleted"`:                            Deleted,
 	`"Valid"`:                              Valid,
@@ -78,9 +104,11 @@ var strToCode = map[string]Code{
 	`"NotFound"`:                           NotFound,
 	`"MethodNotAllowed"`:                   MethodNotAllowed,
 	`"NotAcceptable"`:                      NotAcceptable,
+	`"Conflict"`:                           Conflict,
 	`"PreconditionFailed"`:                 PreconditionFailed,
 	`"RequestEntityTooLarge"`:              RequestEntityTooLarge,
 	`"UnsupportedMediaType"`:               UnsupportedMediaType,
+	`"UnprocessableEntity"`:                UnprocessableEntity,
 	`"TooManyRequests"`:                    TooManyRequests,
 	`"InternalServerError"`:                InternalServerError,
 	`"NotImplemented"`:                     NotImplemented,
@@ -88,6 +116,7 @@ var strToCode = map[string]Code{
 	`"ServiceUnavailable"`:                 ServiceUnavailable,
 	`"GatewayTimeout"`:                     GatewayTimeout,
 	`"ProxyingNotSupported"`:               ProxyingNotSupported,
+	`"HopLimitReached"`:                    HopLimitReached,
 	`"Capabilities and Settings Messages"`: CSM,
 	`"Ping"`:                               Ping,
 	`"Pong"`:                               Pong,
