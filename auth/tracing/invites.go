@@ -20,6 +20,7 @@ const (
 	retrieveDormantOrgInviteByPlatformInvite = "retrieve_dormant_org_invite_by_platform_invite"
 	removeOrgInvite                          = "remove_org_invite"
 	retrieveOrgInvitesByUser                 = "retrieve_org_invites_by_user"
+	retrieveOrgInviteUserIDs                 = "retrieve_org_invite_user_ids"
 	updateOrgInviteState                     = "update_org_invite_state"
 	activateOrgInvite                        = "activate_org_invite"
 )
@@ -62,12 +63,20 @@ func (irm invitesRepositoryMiddleware) RemoveOrgInvite(ctx context.Context, invi
 	return irm.repo.RemoveOrgInvite(ctx, inviteID)
 }
 
-func (irm invitesRepositoryMiddleware) RetrieveOrgInvitesByUser(ctx context.Context, userType string, userID string, pm auth.PageMetadata) (auth.OrgInvitesPage, error) {
+func (irm invitesRepositoryMiddleware) RetrieveOrgInvitesByUser(ctx context.Context, userType string, userID string, pm auth.PageMetadata, userIDs ...string) (auth.OrgInvitesPage, error) {
 	span := dbutil.CreateSpan(ctx, irm.tracer, retrieveOrgInvitesByUser)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
-	return irm.repo.RetrieveOrgInvitesByUser(ctx, userType, userID, pm)
+	return irm.repo.RetrieveOrgInvitesByUser(ctx, userType, userID, pm, userIDs...)
+}
+
+func (irm invitesRepositoryMiddleware) RetrieveOrgInviteUserIDs(ctx context.Context, userType, userID string) ([]string, error) {
+	span := dbutil.CreateSpan(ctx, irm.tracer, retrieveOrgInviteUserIDs)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return irm.repo.RetrieveOrgInviteUserIDs(ctx, userType, userID)
 }
 
 func (irm invitesRepositoryMiddleware) RetrieveOrgInvitesByOrg(ctx context.Context, orgID string, pm auth.PageMetadata) (auth.OrgInvitesPage, error) {
