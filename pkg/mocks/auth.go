@@ -264,6 +264,10 @@ func (svc authServiceMock) CreateDormantOrgInvite(_ context.Context, _, _, _, _ 
 	return nil
 }
 
+func (svc authServiceMock) RevokeDormantOrgInvite(_ context.Context, _, _ string) error {
+	return nil
+}
+
 func (svc authServiceMock) ActivateOrgInvite(_ context.Context, _, _, _ string) error {
 	return nil
 }

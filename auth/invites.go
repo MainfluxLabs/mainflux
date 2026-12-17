@@ -60,6 +60,10 @@ type Invites interface {
 	// be assigned as a member of each group after they accept the Org invite.
 	CreateDormantOrgInvite(ctx context.Context, token string, oi OrgInvite, platformInviteID string) (OrgInvite, error)
 
+	// RevokeDormantOrgInvite revokes all pending dormant Org Invites associated with the specific
+	// Platform Invite. Requires platform admin privileges. Returns the revoked Invites, if any.
+	RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) ([]OrgInvite, error)
+
 	// RevokeOrgInvite revokes a specific pending Invite. An existing pending Invite can only be revoked
 	// by its original inviter (creator). Returns the revoked Invite.
 	RevokeOrgInvite(ctx context.Context, token, inviteID string) (OrgInvite, error)
@@ -107,6 +111,11 @@ type OrgInvitesRepository interface {
 	// - Removing the associated rows from the "dormant_org_invites" table
 	// Returns slice of activated Org Invites.
 	ActivateOrgInvite(ctx context.Context, platformInviteID, userID string, expirationTime time.Time) ([]OrgInvite, error)
+
+	// RevokeDormantOrgInvite revokes all pending dormant Org Invites corresponding to the specified
+	// Platform Invite. The associated rows in the "dormant_org_invites" table are kept.
+	// Returns slice of revoked Org Invites.
+	RevokeDormantOrgInvite(ctx context.Context, platformInviteID string) ([]OrgInvite, error)
 
 	// RetrieveOrgInviteByID retrieves a specific OrgInvite by its ID.
 	RetrieveOrgInviteByID(ctx context.Context, inviteID string) (OrgInvite, error)
@@ -267,6 +276,14 @@ func (svc service) CreateDormantOrgInvite(ctx context.Context, token string, oi 
 	}
 
 	return oi, nil
+}
+
+func (svc service) RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) ([]OrgInvite, error) {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
+		return nil, err
+	}
+
+	return svc.invites.RevokeDormantOrgInvite(ctx, platformInviteID)
 }
 
 func (svc service) RevokeOrgInvite(ctx context.Context, token, inviteID string) (OrgInvite, error) {

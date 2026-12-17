@@ -251,6 +251,112 @@ func TestSaveInviteKeepsDormantInvites(t *testing.T) {
 		fmt.Sprintf("dormant invite: expected state %s got %s", auth.InviteStatePending, saved.State))
 }
 
+func TestRevokeDormantOrgInvite(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	repoInvites := postgres.NewOrgInvitesRepo(dbMiddleware)
+	repoOrgs := postgres.NewOrgRepo(dbMiddleware)
+
+	orgID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	ownerID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	org := auth.Org{
+		ID:          orgID,
+		OwnerID:     ownerID,
+		Name:        "org",
+		Description: "org",
+	}
+	err = repoOrgs.Save(context.Background(), org)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	saveDormantInvite := func() (string, string) {
+		orgInviteID, err := idProvider.ID()
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+		platformInviteID, err := idProvider.ID()
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		err = repoInvites.SaveOrgInvite(context.Background(), auth.OrgInvite{
+			ID:          orgInviteID,
+			InviterID:   ownerID,
+			OrgID:       org.ID,
+			InviteeRole: auth.Viewer,
+			CreatedAt:   time.Now(),
+			ExpiresAt:   time.Now().Add(inviteExpiryTime),
+			State:       auth.InviteStatePending,
+		})
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+		ctx := context.Background()
+		err = repoInvites.SaveDormantInviteRelation(ctx, orgInviteID, platformInviteID)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		return orgInviteID, platformInviteID
+	}
+
+	orgInviteID, platformInviteID := saveDormantInvite()
+	_, otherPlatformInviteID := saveDormantInvite()
+	unknownID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc             string
+		platformInviteID string
+		revokedIDs       []string
+		err              error
+	}{
+		{
+			desc:             "revoke pending dormant org invite",
+			platformInviteID: platformInviteID,
+			revokedIDs:       []string{orgInviteID},
+			err:              nil,
+		},
+		{
+			desc:             "revoke already revoked dormant org invite",
+			platformInviteID: platformInviteID,
+			revokedIDs:       nil,
+			err:              nil,
+		},
+		{
+			desc:             "revoke for platform invite without org invite",
+			platformInviteID: unknownID,
+			revokedIDs:       nil,
+			err:              nil,
+		},
+		{
+			desc:             "revoke with malformed platform invite id",
+			platformInviteID: "invalid",
+			revokedIDs:       nil,
+			err:              dbutil.ErrMalformedEntity,
+		},
+	}
+
+	for _, tc := range cases {
+		invites, err := repoInvites.RevokeDormantOrgInvite(context.Background(), tc.platformInviteID)
+		msg := fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), msg)
+
+		var revokedIDs []string
+		for _, invite := range invites {
+			revokedIDs = append(revokedIDs, invite.ID)
+			msg = fmt.Sprintf("%s: expected org %s got %s", tc.desc, org.ID, invite.OrgID)
+			assert.Equal(t, org.ID, invite.OrgID, msg)
+		}
+		msg = fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.revokedIDs, revokedIDs)
+		assert.Equal(t, tc.revokedIDs, revokedIDs, msg)
+	}
+
+	states := map[string]string{
+		platformInviteID:      auth.InviteStateRevoked,
+		otherPlatformInviteID: auth.InviteStatePending,
+	}
+	for id, state := range states {
+		invite, err := repoInvites.RetrieveDormantOrgInviteByPlatformInvite(context.Background(), id)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+		msg := fmt.Sprintf("expected state %s got %s", state, invite.State)
+		assert.Equal(t, state, invite.State, msg)
+	}
+}
+
 func TestRetrieveInviteByID(t *testing.T) {
 	dbMiddleware := dbutil.NewDatabase(db)
 	repoInvites := postgres.NewOrgInvitesRepo(dbMiddleware)

@@ -160,6 +160,54 @@ func (ir invitesRepository) ActivateOrgInvite(ctx context.Context, platformInvit
 	return invites, nil
 }
 
+func (ir invitesRepository) RevokeDormantOrgInvite(ctx context.Context, platformInviteID string) ([]auth.OrgInvite, error) {
+	query := `
+		UPDATE org_invites AS oi
+		SET state = :revoked_state
+		FROM dormant_org_invites AS doi
+		WHERE oi.id = doi.org_invite_id
+		  AND doi.platform_invite_id = :platform_invite_id
+		  AND oi.state = :pending_state
+		RETURNING oi.id, oi.invitee_id, oi.inviter_id, oi.org_id, oi.invitee_role,
+		          oi.created_at, oi.expires_at, oi.state
+	`
+
+	params := map[string]any{
+		"platform_invite_id": platformInviteID,
+		"pending_state":      auth.InviteStatePending,
+		"revoked_state":      auth.InviteStateRevoked,
+	}
+
+	rows, err := ir.db.NamedQueryContext(ctx, query, params)
+	if err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok && pgErr.Code == pgerrcode.InvalidTextRepresentation {
+			return nil, errors.Wrap(dbutil.ErrMalformedEntity, err)
+		}
+
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+	defer rows.Close()
+
+	var invites []auth.OrgInvite
+
+	for rows.Next() {
+		dbInv := dbOrgInvite{}
+
+		if err := rows.StructScan(&dbInv); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+		}
+
+		invites = append(invites, toOrgInvite(dbInv))
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return invites, nil
+}
+
 func (ir invitesRepository) RetrieveOrgInviteByID(ctx context.Context, inviteID string) (auth.OrgInvite, error) {
 	if err := ir.syncOrgInviteStateByID(ctx, inviteID); err != nil {
 		return auth.OrgInvite{}, err

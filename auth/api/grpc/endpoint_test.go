@@ -54,7 +54,7 @@ func newService() auth.Service {
 	idProvider := uuid.NewMock()
 	t := jwt.New(secret)
 
-	return auth.New(nil, nil, nil, repo, mocks.NewSessionRepository(), roles, membersMock, nil, nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
+	return auth.New(nil, nil, nil, repo, mocks.NewSessionRepository(), roles, membersMock, mocks.NewInvitesRepository(), nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func startGRPCServer(svc auth.Service, port int) {
@@ -555,6 +555,69 @@ func TestCreateDormantOrgInvite(t *testing.T) {
 	desc := "create dormant org invite with admin role and group invites"
 	msg := fmt.Sprintf("%s: expected %s got %s", desc, codes.InvalidArgument, e.Code())
 	assert.Equal(t, codes.InvalidArgument, e.Code(), msg)
+}
+
+func TestRevokeDormantOrgInvite(t *testing.T) {
+	adminID := "revokeDormantAdminID"
+	err := svc.AssignRole(context.Background(), adminID, auth.PlatformAdmin)
+	require.Nil(t, err, fmt.Sprintf("Assigning role expected to succeed: %s", err))
+
+	adminKey := auth.Key{
+		Type:     auth.LoginKey,
+		IssuedAt: time.Now(),
+		IssuerID: adminID,
+		Subject:  "admin@example.com",
+	}
+	_, adminToken, err := svc.Issue(context.Background(), "", adminKey)
+	require.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
+
+	userKey := auth.Key{
+		Type:     auth.LoginKey,
+		IssuedAt: time.Now(),
+		IssuerID: "revokeDormantUserID",
+		Subject:  "user@example.com",
+	}
+	_, userToken, err := svc.Issue(context.Background(), "", userKey)
+	require.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
+
+	authAddr := fmt.Sprintf("localhost:%d", port)
+	conn, _ := grpc.NewClient(authAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	client := grpcapi.NewClient(conn, mocktracer.New(), time.Second)
+
+	platformInviteID := "platformInviteID"
+	cases := []struct {
+		desc             string
+		token            string
+		platformInviteID string
+		code             codes.Code
+	}{
+		{
+			desc:             "revoke dormant org invite as platform admin",
+			token:            adminToken,
+			platformInviteID: platformInviteID,
+			code:             codes.OK,
+		},
+		{
+			desc:             "revoke dormant org invite as regular user",
+			token:            userToken,
+			platformInviteID: platformInviteID,
+			code:             codes.PermissionDenied,
+		},
+		{
+			desc:             "revoke dormant org invite without token",
+			token:            "",
+			platformInviteID: platformInviteID,
+			code:             codes.Unauthenticated,
+		},
+	}
+
+	for _, tc := range cases {
+		err := client.RevokeDormantOrgInvite(context.Background(), tc.token, tc.platformInviteID)
+		e, ok := status.FromError(err)
+		assert.True(t, ok, "gRPC status can't be extracted from the error")
+		msg := fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.code, e.Code())
+		assert.Equal(t, tc.code, e.Code(), msg)
+	}
 }
 
 func TestAssignRole(t *testing.T) {
