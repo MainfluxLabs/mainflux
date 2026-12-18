@@ -66,13 +66,13 @@ func TestCreateRules(t *testing.T) {
 		},
 		Conditions: []domain.Condition{
 			{
-				Type:       rules.ConditionTypeThreshold,
+				Type:       domain.ConditionTypeThreshold,
 				Field:      "temperature",
 				Comparator: rules.ComparatorGT,
 				Threshold:  &threshold,
 			},
 			{
-				Type:     rules.ConditionTypeScript,
+				Type:     domain.ConditionTypeScript,
 				ScriptID: scriptID,
 			},
 		},
@@ -232,7 +232,7 @@ func createTestRule(t *testing.T, mainfluxSDK sdk.SDK) sdk.Rule {
 			ThingIDs: []string{thingID},
 		},
 		Conditions: []domain.Condition{{
-			Type:       rules.ConditionTypeThreshold,
+			Type:       domain.ConditionTypeThreshold,
 			Field:      "temperature",
 			Comparator: rules.ComparatorGT,
 			Threshold:  &threshold,

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/rules"
 	"github.com/MainfluxLabs/mainflux/rules/api"
 	"github.com/gofrs/uuid"
@@ -296,7 +297,7 @@ func validateConditions(conditions []rules.Condition, operator, inputType string
 	}
 	for _, condition := range conditions {
 		switch condition.Type {
-		case rules.ConditionTypeThreshold:
+		case domain.ConditionTypeThreshold:
 			if condition.Field == "" {
 				return apiutil.ErrMissingConditionField
 			}
@@ -308,12 +309,24 @@ func validateConditions(conditions []rules.Condition, operator, inputType string
 			if condition.Threshold == nil {
 				return apiutil.ErrMissingConditionThreshold
 			}
-		case rules.ConditionTypeScript:
+		case domain.ConditionTypeScript:
 			if inputType == rules.InputTypeAlarm {
 				return apiutil.ErrInvalidConditionType
 			}
 			if condition.ScriptID == "" {
 				return apiutil.ErrMissingScriptID
+			}
+		case domain.ConditionTypeGeofence:
+			if inputType == rules.InputTypeAlarm {
+				return apiutil.ErrInvalidConditionType
+			}
+			switch condition.Mode {
+			case domain.GeofenceModeInside, domain.GeofenceModeOutside:
+			default:
+				return apiutil.ErrInvalidConditionMode
+			}
+			if !condition.Area.IsValid() {
+				return apiutil.ErrInvalidConditionArea
 			}
 		default:
 			return apiutil.ErrInvalidConditionType
