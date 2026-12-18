@@ -128,13 +128,14 @@ func TestForward(t *testing.T) {
 		format         string
 		orgs           []string
 		failures       int
+		failTopics     map[string]int
 		maxBytes       int
 		thingsFailures int
 		failCreate     bool
 		msgs           []protomfx.Message
 		records        []kafka.Message
 		topics         []string
-		err            error
+		errs           []error
 	}{
 		{
 			desc:    "forward json message as one record per measurement",
@@ -142,7 +143,7 @@ func TestForward(t *testing.T) {
 			msgs:    []protomfx.Message{jsonMsg},
 			records: jsonRecords(t, topic, jsonMsg),
 			topics:  []string{topic},
-			err:     nil,
+			errs:    []error{nil},
 		},
 		{
 			desc:    "forward senml message as json",
@@ -150,7 +151,7 @@ func TestForward(t *testing.T) {
 			msgs:    []protomfx.Message{senmlMsg},
 			records: senmlRecords(t, otherTopic, senmlMsg),
 			topics:  []string{otherTopic},
-			err:     nil,
+			errs:    []error{nil},
 		},
 		{
 			desc:    "forward batch of messages to the topics of their orgs",
@@ -158,7 +159,7 @@ func TestForward(t *testing.T) {
 			msgs:    []protomfx.Message{jsonMsg, senmlMsg},
 			records: append(jsonRecords(t, topic, jsonMsg), senmlRecords(t, otherTopic, senmlMsg)...),
 			topics:  []string{topic, otherTopic},
-			err:     nil,
+			errs:    []error{nil, nil},
 		},
 		{
 			desc:    "forward messages of selected orgs only",
@@ -167,7 +168,7 @@ func TestForward(t *testing.T) {
 			msgs:    []protomfx.Message{jsonMsg, senmlMsg},
 			records: jsonRecords(t, topic, jsonMsg),
 			topics:  []string{topic},
-			err:     nil,
+			errs:    []error{nil, nil},
 		},
 		{
 			desc:    "forward messages of no selected org",
@@ -176,7 +177,7 @@ func TestForward(t *testing.T) {
 			msgs:    []protomfx.Message{jsonMsg, senmlMsg},
 			records: nil,
 			topics:  nil,
-			err:     nil,
+			errs:    []error{nil, nil},
 		},
 		{
 			desc:    "forward message as protobuf",
@@ -184,7 +185,7 @@ func TestForward(t *testing.T) {
 			msgs:    []protomfx.Message{jsonMsg, senmlMsg},
 			records: append(protobufRecords(t, topic, jsonMsg), protobufRecords(t, otherTopic, senmlMsg)...),
 			topics:  []string{topic, otherTopic},
-			err:     nil,
+			errs:    []error{nil, nil},
 		},
 		{
 			desc:    "forward invalid senml message as protobuf",
@@ -192,7 +193,7 @@ func TestForward(t *testing.T) {
 			msgs:    []protomfx.Message{invalidSenMLMsg},
 			records: protobufRecords(t, topic, invalidSenMLMsg),
 			topics:  []string{topic},
-			err:     nil,
+			errs:    []error{nil},
 		},
 		{
 			desc:    "forward empty batch",
@@ -200,7 +201,7 @@ func TestForward(t *testing.T) {
 			msgs:    []protomfx.Message{},
 			records: nil,
 			topics:  nil,
-			err:     nil,
+			errs:    []error{},
 		},
 		{
 			desc:       "forward message when topic creation fails",
@@ -209,23 +210,23 @@ func TestForward(t *testing.T) {
 			msgs:       []protomfx.Message{jsonMsg},
 			records:    jsonRecords(t, topic, jsonMsg),
 			topics:     nil,
-			err:        nil,
+			errs:       []error{nil},
 		},
 		{
 			desc:    "forward invalid senml message as json",
 			format:  forwarder.FormatJSON,
 			msgs:    []protomfx.Message{jsonMsg, invalidSenMLMsg},
-			records: nil,
-			topics:  nil,
-			err:     forwarder.ErrEncode,
+			records: jsonRecords(t, topic, jsonMsg),
+			topics:  []string{topic},
+			errs:    []error{nil, forwarder.ErrEncode},
 		},
 		{
 			desc:    "forward message of unknown thing",
 			format:  forwarder.FormatJSON,
 			msgs:    []protomfx.Message{jsonMsg, unknownThingMsg},
-			records: nil,
-			topics:  nil,
-			err:     forwarder.ErrUnknownThing,
+			records: jsonRecords(t, topic, jsonMsg),
+			topics:  []string{topic},
+			errs:    []error{nil, forwarder.ErrUnknownThing},
 		},
 		{
 			desc:           "forward message with failing things service",
@@ -234,7 +235,16 @@ func TestForward(t *testing.T) {
 			msgs:           []protomfx.Message{jsonMsg},
 			records:        nil,
 			topics:         nil,
-			err:            forwarder.ErrResolveOrg,
+			errs:           []error{forwarder.ErrResolveOrg},
+		},
+		{
+			desc:           "forward batch with failing things service without further lookups",
+			format:         forwarder.FormatJSON,
+			thingsFailures: 1,
+			msgs:           []protomfx.Message{jsonMsg, senmlMsg},
+			records:        nil,
+			topics:         nil,
+			errs:           []error{forwarder.ErrResolveOrg, forwarder.ErrResolveOrg},
 		},
 		{
 			desc:     "forward message with failing writer",
@@ -243,27 +253,51 @@ func TestForward(t *testing.T) {
 			msgs:     []protomfx.Message{jsonMsg},
 			records:  nil,
 			topics:   []string{topic},
-			err:      forwarder.ErrForward,
+			errs:     []error{forwarder.ErrForward},
+		},
+		{
+			desc:       "forward messages of other orgs when the topic of one org fails",
+			format:     forwarder.FormatJSON,
+			failTopics: map[string]int{otherTopic: 1},
+			msgs:       []protomfx.Message{jsonMsg, senmlMsg},
+			records:    jsonRecords(t, topic, jsonMsg),
+			topics:     []string{topic, otherTopic},
+			errs:       []error{nil, forwarder.ErrForward},
 		},
 		{
 			desc:     "forward message too large for kafka",
 			format:   forwarder.FormatJSON,
 			maxBytes: maxBytes,
 			msgs:     []protomfx.Message{jsonMsg, largeMsg},
-			records:  nil,
+			records:  jsonRecords(t, topic, jsonMsg),
 			topics:   []string{topic, otherTopic},
-			err:      forwarder.ErrMessageTooLarge,
+			errs:     []error{nil, forwarder.ErrMessageTooLarge},
+		},
+		{
+			desc:     "forward messages of the topic of a message too large for kafka",
+			format:   forwarder.FormatJSON,
+			maxBytes: maxBytes,
+			msgs:     []protomfx.Message{largeMsg, senmlMsg},
+			records:  senmlRecords(t, otherTopic, senmlMsg),
+			topics:   []string{otherTopic},
+			errs:     []error{forwarder.ErrMessageTooLarge, nil},
 		},
 	}
 
 	for _, tc := range cases {
 		writer := mocks.NewWriter(tc.failures, tc.maxBytes)
+		for topic, times := range tc.failTopics {
+			writer.FailTopic(topic, times)
+		}
 		creator := mocks.NewTopicCreator(tc.failCreate)
 		svc := newService(t, writer, creator, mocks.NewThings(thingGroups, groupOrgs, tc.thingsFailures), tc.format, tc.orgs...)
 
-		err := svc.Forward(context.Background(), tc.msgs)
-		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
-		assert.Equal(t, tc.records, writer.Records(), fmt.Sprintf("%s: unexpected records", tc.desc))
+		errs := svc.Forward(context.Background(), tc.msgs)
+		require.Len(t, errs, len(tc.errs), fmt.Sprintf("%s: unexpected number of errors", tc.desc))
+		for i, err := range errs {
+			assert.True(t, errors.Contains(err, tc.errs[i]), fmt.Sprintf("%s: message %d: expected %s got %s\n", tc.desc, i, tc.errs[i], err))
+		}
+		assert.ElementsMatch(t, tc.records, writer.Records(), fmt.Sprintf("%s: unexpected records", tc.desc))
 		assert.ElementsMatch(t, tc.topics, creator.Topics(), fmt.Sprintf("%s: unexpected created topics", tc.desc))
 	}
 }
@@ -275,8 +309,8 @@ func TestForwardReusesLookups(t *testing.T) {
 	svc := newService(t, writer, creator, things, forwarder.FormatJSON)
 
 	for i := 0; i < 3; i++ {
-		err := svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
-		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+		errs := svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
+		require.Equal(t, []error{nil}, errs, fmt.Sprintf("unexpected errors: %v", errs))
 	}
 
 	assert.Equal(t, 1, things.GroupCalls(), "unexpected number of group lookups")

@@ -7,6 +7,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -29,10 +30,10 @@ func LoggingMiddleware(svc forwarder.Service, logger log.Logger) forwarder.Servi
 	}
 }
 
-func (lm *loggingMiddleware) Forward(ctx context.Context, msgs []protomfx.Message) (err error) {
+func (lm *loggingMiddleware) Forward(ctx context.Context, msgs []protomfx.Message) (errs []error) {
 	defer func(begin time.Time) {
 		message := fmt.Sprintf("Method forward for %d messages took %s to complete", len(msgs), time.Since(begin))
-		if err != nil {
+		if err := errors.Join(errs...); err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
 		}

@@ -35,7 +35,7 @@ var (
 )
 
 type Service interface {
-	Forward(ctx context.Context, msgs []protomfx.Message) error
+	Forward(ctx context.Context, msgs []protomfx.Message) []error
 }
 
 type Writer interface {
@@ -104,17 +104,32 @@ func New(writer Writer, creator TopicCreator, things Things, routing Routing, lo
 	}, nil
 }
 
-func (f *forwarder) Forward(ctx context.Context, msgs []protomfx.Message) error {
-	thingOrgs := make(map[string]string)
-	topics := make(map[string]bool)
+type pending struct {
+	index   int
+	records []kafka.Message
+}
 
-	var records []kafka.Message
-	for _, msg := range msgs {
+func (f *forwarder) Forward(ctx context.Context, msgs []protomfx.Message) []error {
+	errs := make([]error, len(msgs))
+	thingOrgs := make(map[string]string)
+	topics := make(map[string][]pending)
+
+	var resolveErr error
+	for i, msg := range msgs {
 		orgID, ok := thingOrgs[msg.ThingId]
 		if !ok {
+			if resolveErr != nil {
+				errs[i] = resolveErr
+				continue
+			}
+
 			var err error
 			if orgID, err = f.orgID(ctx, msg.ThingId); err != nil {
-				return err
+				if !errors.Contains(err, ErrUnknownThing) {
+					resolveErr = err
+				}
+				errs[i] = err
+				continue
 			}
 			thingOrgs[msg.ThingId] = orgID
 		}
@@ -125,30 +140,58 @@ func (f *forwarder) Forward(ctx context.Context, msgs []protomfx.Message) error 
 
 		values, err := f.encode(msg)
 		if err != nil {
-			return errors.Wrap(ErrEncode, err)
+			errs[i] = errors.Wrap(ErrEncode, err)
+			continue
 		}
 
 		topic := f.topicPrefix + "." + orgID
-		topics[topic] = true
+		p := pending{index: i}
 		for _, value := range values {
-			records = append(records, kafka.Message{Topic: topic, Key: []byte(msg.ThingId), Value: value})
+			p.records = append(p.records, kafka.Message{Topic: topic, Key: []byte(msg.ThingId), Value: value})
 		}
+		topics[topic] = append(topics[topic], p)
 	}
 
-	if len(records) == 0 {
-		return nil
+	if len(topics) == 0 {
+		return errs
 	}
 
 	f.createTopics(ctx, topics)
 
-	if err := f.writer.WriteMessages(ctx, records...); err != nil {
-		if stderrors.Is(err, kafka.MessageSizeTooLarge) {
-			return errors.Wrap(ErrMessageTooLarge, err)
-		}
-		return errors.Wrap(ErrForward, err)
+	var wg sync.WaitGroup
+	for _, msgs := range topics {
+		wg.Go(func() {
+			f.write(ctx, msgs, errs)
+		})
+	}
+	wg.Wait()
+
+	return errs
+}
+
+func (f *forwarder) write(ctx context.Context, msgs []pending, errs []error) {
+	var records []kafka.Message
+	for _, p := range msgs {
+		records = append(records, p.records...)
 	}
 
-	return nil
+	err := f.writer.WriteMessages(ctx, records...)
+	switch {
+	case err == nil:
+	case stderrors.Is(err, kafka.MessageSizeTooLarge) && len(msgs) > 1:
+		for _, p := range msgs {
+			f.write(ctx, []pending{p}, errs)
+		}
+		return
+	case stderrors.Is(err, kafka.MessageSizeTooLarge):
+		err = errors.Wrap(ErrMessageTooLarge, err)
+	default:
+		err = errors.Wrap(ErrForward, err)
+	}
+
+	for _, p := range msgs {
+		errs[p.index] = err
+	}
 }
 
 func (f *forwarder) orgID(ctx context.Context, thingID string) (string, error) {
@@ -176,7 +219,7 @@ func (f *forwarder) orgID(ctx context.Context, thingID string) (string, error) {
 	return group.OrgID, nil
 }
 
-func (f *forwarder) createTopics(ctx context.Context, topics map[string]bool) {
+func (f *forwarder) createTopics(ctx context.Context, topics map[string][]pending) {
 	f.mu.Lock()
 	var missing []string
 	for topic := range topics {

@@ -17,15 +17,23 @@ var ErrWrite = errors.New("failed to write records")
 var _ forwarder.Writer = (*Writer)(nil)
 
 type Writer struct {
-	mu       sync.Mutex
-	failures int
-	maxBytes int
-	calls    int
-	records  []kafka.Message
+	mu            sync.Mutex
+	failures      int
+	maxBytes      int
+	topicFailures map[string]int
+	calls         int
+	records       []kafka.Message
 }
 
 func NewWriter(failures, maxBytes int) *Writer {
-	return &Writer{failures: failures, maxBytes: maxBytes}
+	return &Writer{failures: failures, maxBytes: maxBytes, topicFailures: make(map[string]int)}
+}
+
+func (w *Writer) FailTopic(topic string, times int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.topicFailures[topic] = times
 }
 
 func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
@@ -36,6 +44,13 @@ func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
 	for _, msg := range msgs {
 		if w.maxBytes > 0 && len(msg.Value) > w.maxBytes {
 			return kafka.MessageTooLargeError{Message: msg}
+		}
+	}
+
+	for _, msg := range msgs {
+		if w.topicFailures[msg.Topic] > 0 {
+			w.topicFailures[msg.Topic]--
+			return ErrWrite
 		}
 	}
 

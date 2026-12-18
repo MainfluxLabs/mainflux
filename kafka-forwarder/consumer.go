@@ -63,7 +63,9 @@ func (c consumer) forward(ctx context.Context, msgs []*broker.Msg) {
 		var msg protomfx.Message
 		if err := msg.Unmarshal(m.Data); err != nil {
 			c.logger.Warn(fmt.Sprintf("Failed to decode message from subject %s, dropping it: %s", m.Subject, err))
-			c.settle(m.Term())
+			if err := m.Term(); err != nil {
+				c.logger.Warn(fmt.Sprintf("Failed to acknowledge message: %s", err))
+			}
 			continue
 		}
 		pending = append(pending, m)
@@ -74,33 +76,22 @@ func (c consumer) forward(ctx context.Context, msgs []*broker.Msg) {
 		return
 	}
 
-	err := c.svc.Forward(ctx, decoded)
-	switch {
-	case err == nil:
-		for _, m := range pending {
-			c.settle(m.Ack())
+	errs := c.svc.Forward(ctx, decoded)
+	for i, m := range pending {
+		var err error
+		switch {
+		case errs[i] == nil:
+			err = m.Ack()
+		case errors.Contains(errs[i], ErrEncode) || errors.Contains(errs[i], ErrUnknownThing) || errors.Contains(errs[i], ErrMessageTooLarge):
+			c.logger.Warn(fmt.Sprintf("Failed to forward message from subject %s, dropping it: %s", m.Subject, errs[i]))
+			err = m.Term()
+		default:
+			err = m.NakWithDelay(c.cfg.RetryDelay)
 		}
-	case undeliverable(err) && len(pending) > 1:
-		for _, m := range pending {
-			c.forward(ctx, []*broker.Msg{m})
-		}
-	case undeliverable(err):
-		c.logger.Warn(fmt.Sprintf("Failed to forward message from subject %s, dropping it: %s", pending[0].Subject, err))
-		c.settle(pending[0].Term())
-	default:
-		for _, m := range pending {
-			c.settle(m.NakWithDelay(c.cfg.RetryDelay))
-		}
-	}
-}
 
-func undeliverable(err error) bool {
-	return errors.Contains(err, ErrEncode) || errors.Contains(err, ErrUnknownThing) || errors.Contains(err, ErrMessageTooLarge)
-}
-
-func (c consumer) settle(err error) {
-	if err != nil {
-		c.logger.Warn(fmt.Sprintf("Failed to acknowledge message: %s", err))
+		if err != nil {
+			c.logger.Warn(fmt.Sprintf("Failed to acknowledge message: %s", err))
+		}
 	}
 }
 

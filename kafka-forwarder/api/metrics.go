@@ -30,7 +30,7 @@ func MetricsMiddleware(svc forwarder.Service, counter metrics.Counter, latency m
 	}
 }
 
-func (mm *metricsMiddleware) Forward(ctx context.Context, msgs []protomfx.Message) error {
+func (mm *metricsMiddleware) Forward(ctx context.Context, msgs []protomfx.Message) []error {
 	defer func(begin time.Time) {
 		mm.counter.With("method", "forward").Add(1)
 		mm.latency.With("method", "forward").Observe(time.Since(begin).Seconds())

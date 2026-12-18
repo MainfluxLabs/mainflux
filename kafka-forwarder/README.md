@@ -48,8 +48,10 @@ acknowledged on the broker; if the write fails they are redelivered after
 than the broker's retention. Messages older than `MF_NATS_JETSTREAM_MAX_AGE`, or beyond
 `MF_NATS_JETSTREAM_MAX_BYTES`, are discarded by the broker before they can be forwarded.
 
-Delivery is at-least-once: a batch that Kafka partially accepted is retried as a whole, so
-Kafka consumers may see duplicates. Messages are also redelivered while the things service is
+The messages of a batch are written to the topic of each org separately, so a topic that cannot
+be written only delays the messages of its own org. Delivery is at-least-once: the messages of a
+topic write that Kafka partially accepted are retried together, so Kafka consumers may see
+duplicates. Messages are also redelivered while the things service is
 unreachable. A message that cannot be decoded or encoded, whose thing no longer exists, or whose
 record exceeds the Kafka maximum message size (1 MiB), is logged and dropped without blocking the
 rest of its batch.
