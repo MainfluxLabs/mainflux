@@ -379,32 +379,47 @@ func TestStreamLimits(t *testing.T) {
 }
 
 func TestPullSubscriber(t *testing.T) {
+	js := newJetStream(t)
+
 	cases := []struct {
 		desc    string
 		subject string
 		durable string
+		ackWait time.Duration
 		err     bool
 	}{
 		{
 			desc:    "subscribe to a subject of the stream",
 			subject: "things.pull.messages",
 			durable: "pull-valid",
+			ackWait: time.Minute,
+		},
+		{
+			desc:    "subscribe to an existing durable with a different ack wait",
+			subject: "things.pull.messages",
+			durable: "pull-valid",
+			ackWait: 2 * time.Minute,
 		},
 		{
 			desc:    "subscribe to a subject outside the stream",
 			subject: "unknown.subject",
 			durable: "pull-invalid",
+			ackWait: time.Minute,
 			err:     true,
 		},
 	}
 
 	for _, tc := range cases {
-		sub, err := nats.NewPullSubscriber(address, tc.subject, tc.durable, nats.StreamConfig{})
+		sub, err := nats.NewPullSubscriber(address, tc.subject, tc.durable, tc.ackWait, nats.StreamConfig{})
 		if tc.err {
 			assert.NotNil(t, err, fmt.Sprintf("%s: expected error got nil", tc.desc))
 			continue
 		}
 		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		info, err := js.ConsumerInfo(streamName, tc.durable)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		assert.Equal(t, tc.ackWait, info.Config.AckWait, fmt.Sprintf("%s: expected ack wait %s got %s", tc.desc, tc.ackWait, info.Config.AckWait))
 
 		msg := protomfx.Message{Subtopic: tc.durable, Records: []*protomfx.Record{{Payload: data}}}
 		err = publisher.Publish(tc.subject, msg)
@@ -420,7 +435,7 @@ func TestDispatch(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 	defer pub.Close()
 
-	sub, err := nats.NewPullSubscriber(address, nats.SubjectKafka, "dispatch-kafka", nats.StreamConfig{})
+	sub, err := nats.NewPullSubscriber(address, nats.SubjectKafka, "dispatch-kafka", time.Minute, nats.StreamConfig{})
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 	defer sub.Close()
 

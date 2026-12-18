@@ -40,11 +40,11 @@ func TestMain(m *testing.M) {
 	address = fmt.Sprintf("%s:%s", "localhost", container.GetPort("4222/tcp"))
 	var conn *broker.Conn
 	if err := pool.Retry(func() error {
-		sub, err := nats.NewPullSubscriber(address, nats.SubjectKafka, durablePrefix, nats.StreamConfig{})
+		pub, err := nats.NewPublisher(address, nats.StreamConfig{})
 		if err != nil {
 			return err
 		}
-		sub.Close()
+		pub.Close()
 
 		if conn, err = broker.Connect(address); err != nil {
 			return err

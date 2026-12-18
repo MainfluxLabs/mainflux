@@ -147,6 +147,30 @@ func TestNewWriter(t *testing.T) {
 	}
 }
 
+func TestMaxWriteTime(t *testing.T) {
+	cases := []struct {
+		desc         string
+		writeTimeout time.Duration
+		maxWriteTime time.Duration
+	}{
+		{
+			desc:         "max write time with default write timeout",
+			writeTimeout: 10 * time.Second,
+			maxWriteTime: 44 * time.Second,
+		},
+		{
+			desc:         "max write time with short write timeout",
+			writeTimeout: time.Second,
+			maxWriteTime: 8 * time.Second,
+		},
+	}
+
+	for _, tc := range cases {
+		maxWriteTime := forwarder.MaxWriteTime(forwarder.Config{WriteTimeout: tc.writeTimeout})
+		assert.Equal(t, tc.maxWriteTime, maxWriteTime, fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.maxWriteTime, maxWriteTime))
+	}
+}
+
 func TestNewTopicCreator(t *testing.T) {
 	dir := t.TempDir()
 	validCA := writeCA(t, dir)

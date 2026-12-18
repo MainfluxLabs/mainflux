@@ -140,7 +140,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	sub, err := nats.NewPullSubscriber(cfg.brokerURL, nats.SubjectKafka, svcName, cfg.jetStreamConfig)
+	sub, err := nats.NewPullSubscriber(cfg.brokerURL, nats.SubjectKafka, svcName, 2*forwarder.MaxWriteTime(cfg.kafkaConfig), cfg.jetStreamConfig)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)

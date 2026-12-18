@@ -85,6 +85,10 @@ func NewWriter(cfg Config) (*kafka.Writer, error) {
 	}, nil
 }
 
+func MaxWriteTime(cfg Config) time.Duration {
+	return (maxAttempts + 1) * (cfg.WriteTimeout + writeBackoffMax)
+}
+
 type topicCreator struct {
 	client            *kafka.Client
 	partitions        int

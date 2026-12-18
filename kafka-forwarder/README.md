@@ -45,7 +45,9 @@ messages published while it is down are forwarded once it starts. Each batch is 
 synchronously and must be acknowledged by all in-sync replicas. Only then are the messages
 acknowledged on the broker; if the write fails they are redelivered after
 `MF_KAFKA_FORWARDER_RETRY_DELAY`, so no message is lost while Kafka is unreachable for less
-than the broker's retention. Messages older than `MF_NATS_JETSTREAM_MAX_AGE`, or beyond
+than the broker's retention. The broker redelivers a message that is not acknowledged within
+twice the longest possible write, derived from `MF_KAFKA_FORWARDER_WRITE_TIMEOUT` (88s by
+default), so slow writes are not duplicated. Messages older than `MF_NATS_JETSTREAM_MAX_AGE`, or beyond
 `MF_NATS_JETSTREAM_MAX_BYTES`, are discarded by the broker before they can be forwarded.
 
 The messages of a batch are written to the topic of each org separately, so a topic that cannot

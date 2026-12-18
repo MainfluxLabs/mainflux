@@ -95,7 +95,7 @@ func TestConsume(t *testing.T) {
 	for i, tc := range cases {
 		subject := fmt.Sprintf("things.consume-%d.messages", i)
 		durable := fmt.Sprintf("%s-%d", durablePrefix, i)
-		sub, err := nats.NewPullSubscriber(address, subject, durable, nats.StreamConfig{})
+		sub, err := nats.NewPullSubscriber(address, subject, durable, time.Minute, nats.StreamConfig{})
 		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
 
 		for _, payload := range tc.payloads {
