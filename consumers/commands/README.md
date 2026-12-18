@@ -27,8 +27,7 @@ List the commands sent to a thing with `GET /things/{id}/commands` and the ones 
 
 Delete the commands sent to a thing with `DELETE /things/{id}/commands` and the ones sent to a group
 with `DELETE /groups/{id}/commands`. Both require admin access to the thing or group; without filters
-they delete all of its commands, and `protocol`, `subtopic` and a `from`/`to` time range limit what
-is deleted.
+they delete all of its commands, and the same filters as listing limit what is deleted.
 
 The service also subscribes to the things event stream. When a thing is removed, the commands sent to
 it are deleted; when a group is removed, the commands sent to the group and to its things are deleted.

@@ -61,7 +61,7 @@ func (req removeThingCommandsReq) validate() error {
 		return apiutil.ErrMissingThingID
 	}
 
-	return nil
+	return validateFilters(req.pageMetadata)
 }
 
 type removeGroupCommandsReq struct {
@@ -79,10 +79,20 @@ func (req removeGroupCommandsReq) validate() error {
 		return apiutil.ErrMissingGroupID
 	}
 
-	return nil
+	return validateFilters(req.pageMetadata)
 }
 
 func validatePageMetadata(pm commands.PageMetadata) error {
+	if err := validateFilters(pm); err != nil {
+		return err
+	}
+
+	common := apiutil.PageMetadata{Offset: pm.Offset, Limit: pm.Limit, Dir: pm.Dir}
+
+	return common.Validate(maxLimitSize, nil)
+}
+
+func validateFilters(pm commands.PageMetadata) error {
 	switch pm.SenderType {
 	case "", commands.SenderUser, commands.SenderThing, commands.SenderSystem:
 	default:
@@ -95,7 +105,5 @@ func validatePageMetadata(pm commands.PageMetadata) error {
 		}
 	}
 
-	common := apiutil.PageMetadata{Offset: pm.Offset, Limit: pm.Limit, Dir: pm.Dir}
-
-	return common.Validate(maxLimitSize, nil)
+	return nil
 }

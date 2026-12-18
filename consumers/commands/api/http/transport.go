@@ -147,33 +147,27 @@ func decodeRemoveGroupCommands(_ context.Context, r *http.Request) (any, error) 
 }
 
 func buildPageMetadata(r *http.Request) (commands.PageMetadata, error) {
-	page, err := apiutil.BuildPageMetadata(r)
+	base, err := apiutil.BuildPageMetadata(r)
 	if err != nil {
 		return commands.PageMetadata{}, err
 	}
 
-	pm, err := buildFilterPageMetadata(r)
+	filters, err := buildFilterPageMetadata(r)
 	if err != nil {
 		return commands.PageMetadata{}, err
 	}
 
-	senderType, err := apiutil.ReadStringQuery(r, senderTypeKey, "")
-	if err != nil {
-		return commands.PageMetadata{}, err
-	}
-
-	senderID, err := apiutil.ReadStringQuery(r, senderIDKey, "")
-	if err != nil {
-		return commands.PageMetadata{}, err
-	}
-
-	pm.Offset = page.Offset
-	pm.Limit = page.Limit
-	pm.Dir = page.Dir
-	pm.SenderType = senderType
-	pm.SenderID = senderID
-
-	return pm, nil
+	return commands.PageMetadata{
+		Offset:     base.Offset,
+		Limit:      base.Limit,
+		Dir:        base.Dir,
+		Protocol:   filters.Protocol,
+		Subtopic:   filters.Subtopic,
+		SenderType: filters.SenderType,
+		SenderID:   filters.SenderID,
+		From:       filters.From,
+		To:         filters.To,
+	}, nil
 }
 
 // buildFilterPageMetadata reads the query parameters shared by listing and removing commands.
@@ -198,11 +192,23 @@ func buildFilterPageMetadata(r *http.Request) (commands.PageMetadata, error) {
 		return commands.PageMetadata{}, err
 	}
 
+	senderType, err := apiutil.ReadStringQuery(r, senderTypeKey, "")
+	if err != nil {
+		return commands.PageMetadata{}, err
+	}
+
+	senderID, err := apiutil.ReadStringQuery(r, senderIDKey, "")
+	if err != nil {
+		return commands.PageMetadata{}, err
+	}
+
 	return commands.PageMetadata{
-		Protocol: protocol,
-		Subtopic: subtopic,
-		From:     from,
-		To:       to,
+		Protocol:   protocol,
+		Subtopic:   subtopic,
+		SenderType: senderType,
+		SenderID:   senderID,
+		From:       from,
+		To:         to,
 	}, nil
 }
 
