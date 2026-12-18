@@ -28,6 +28,8 @@ const (
 	receiveTimeout   = 2 * time.Second
 	// Covers the shortened inactive threshold and the server's check interval.
 	consumerRemovalTimeout = 15 * time.Second
+	// The server's page size for consumer names.
+	consumerPageSize = 1024
 )
 
 var (
@@ -469,6 +471,70 @@ func TestCancelLostSubscriptions(t *testing.T) {
 
 		ps.Close()
 	}
+}
+
+func TestCancelLostPaging(t *testing.T) {
+	js := newJetStream(t)
+
+	// More consumers than the server returns in one page of names, all listed before the subscription's.
+	for i := 0; i < consumerPageSize+100; i++ {
+		name := fmt.Sprintf("filler%04d", i)
+		_, err := js.AddConsumer(streamName, &broker.ConsumerConfig{
+			Durable:        name,
+			DeliverSubject: name + ".deliver",
+			AckPolicy:      broker.AckExplicitPolicy,
+		})
+		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+		t.Cleanup(func() { js.DeleteConsumer(streamName, name) })
+	}
+
+	ps, err := nats.NewPubSub(address, "", nats.StreamConfig{}, logger.NewMock())
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	defer ps.Close()
+
+	cancelled := false
+	id, topic := "zzhealthy", "things.zzhealthy.messages"
+	err = ps.Subscribe(id, topic, cancelRecorder{cancelled: &cancelled})
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	ps.CancelLostSubscriptions()
+	assert.False(t, cancelled, "expected the subscription with an existing consumer to be kept")
+
+	err = ps.Unsubscribe(id, topic)
+	assert.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+}
+
+func TestUnsubscribeBrokerFailure(t *testing.T) {
+	ps, err := nats.NewPubSub(address, "", nats.StreamConfig{}, logger.NewMock())
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	cancelled := false
+	id, topic := "brokerfailure", "things.brokerfailure.messages"
+	err = ps.Subscribe(id, topic, cancelRecorder{cancelled: &cancelled})
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	// A closed connection makes the broker call fail.
+	ps.Close()
+
+	cases := []struct {
+		desc string
+		err  error
+	}{
+		{
+			desc: "unsubscribe when the broker call fails",
+			err:  broker.ErrConnectionClosed,
+		},
+		{
+			desc: "unsubscribe again after the broker call failed",
+			err:  messaging.ErrNotSubscribed,
+		},
+	}
+
+	for _, tc := range cases {
+		err := ps.Unsubscribe(id, topic)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.err, err))
+	}
+	assert.True(t, cancelled, "expected the handler to be cancelled")
 }
 
 func TestStreamLimits(t *testing.T) {

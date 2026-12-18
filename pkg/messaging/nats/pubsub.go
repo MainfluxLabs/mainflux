@@ -191,20 +191,22 @@ func (ps *pubsub) unsubscribe(id, topic string) error {
 	if !ok {
 		return messaging.ErrNotSubscribed
 	}
+
+	// Removed first, since a failed cleanup could not be retried: the handler and the subscription are already closed.
+	delete(s, id)
+	if len(s) == 0 {
+		delete(ps.subscriptions, topic)
+	}
+
+	var cancelErr error
 	if current.cancel != nil {
-		if err := current.cancel(); err != nil {
-			return err
-		}
+		cancelErr = current.cancel()
 	}
 	// The server may already have removed the consumer.
 	if err := current.Unsubscribe(); err != nil && !errors.Is(err, broker.ErrConsumerNotFound) {
 		return err
 	}
-	delete(s, id)
-	if len(s) == 0 {
-		delete(ps.subscriptions, topic)
-	}
-	return nil
+	return cancelErr
 }
 
 // subscribe is the shared Subscribe entry point for typed streams whose
@@ -300,17 +302,31 @@ func (ps *pubsub) cancelLostSubscriptions() {
 
 	// Listed after the snapshot, so a missing consumer was removed rather than not yet created.
 	consumers := make(map[string]bool)
-	for name := range ps.js.ConsumerNames(streamName) {
-		consumers[name] = true
+	for info := range ps.js.ConsumersInfo(streamName) {
+		consumers[info.Name] = true
+	}
+
+	// The listing drops its errors, so each missing consumer is confirmed.
+	var lost []candidate
+	for _, c := range candidates {
+		if consumers[c.durable] {
+			continue
+		}
+
+		_, err := ps.js.ConsumerInfo(streamName, c.durable)
+		switch {
+		case errors.Is(err, broker.ErrConsumerNotFound):
+			lost = append(lost, c)
+		case err != nil:
+			ps.logger.Warn(fmt.Sprintf("Failed to check consumer %s, keeping all subscriptions: %s", c.durable, err))
+			return
+		}
 	}
 
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 
-	for _, c := range candidates {
-		if consumers[c.durable] {
-			continue
-		}
+	for _, c := range lost {
 		// Skip subscriptions replaced or removed since the snapshot.
 		if current, ok := ps.subscriptions[c.topic][c.id]; !ok || current.Subscription != c.Subscription {
 			continue
