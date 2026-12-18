@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
@@ -25,6 +26,10 @@ const (
 	messagesSuffix   = "messages"
 	streamName       = "mainflux"
 	receiveTimeout   = 2 * time.Second
+	// Covers the shortened inactive threshold and the server's check interval.
+	consumerRemovalTimeout = 15 * time.Second
+	// The server's page size for consumer names.
+	consumerPageSize = 1024
 )
 
 var (
@@ -304,7 +309,7 @@ func TestSubscribeDeliverNew(t *testing.T) {
 		err := publisher.Publish(tc.topic, oldMsg)
 		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
 
-		err = pubsub.Subscribe(tc.id, tc.topic, handler{})
+		err = pubsub.Subscribe(tc.id, tc.topic, serviceHandler{})
 		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
 
 		info, err := js.ConsumerInfo(streamName, tc.durable)
@@ -325,6 +330,211 @@ func TestSubscribeDeliverNew(t *testing.T) {
 		err = pubsub.Unsubscribe(tc.id, tc.topic)
 		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
 	}
+}
+
+func TestSubscribeConnectionBound(t *testing.T) {
+	js := newJetStream(t)
+
+	threshold := time.Second
+	defer nats.SetConnectionInactiveThreshold(threshold)()
+
+	cases := []struct {
+		desc        string
+		id          string
+		topic       string
+		durable     string
+		unsubscribe bool
+	}{
+		{
+			desc:        "subscribe a connection-bound handler and unsubscribe",
+			id:          "connection1",
+			topic:       "things.connection1.messages",
+			durable:     "connection1_things_connection1_messages",
+			unsubscribe: true,
+		},
+		{
+			desc:        "subscribe a connection-bound handler and close the connection without unsubscribing",
+			id:          "connection2",
+			topic:       "things.connection2.messages",
+			durable:     "connection2_things_connection2_messages",
+			unsubscribe: false,
+		},
+	}
+
+	for _, tc := range cases {
+		ps, err := nats.NewPubSub(address, "", nats.StreamConfig{}, logger.NewMock())
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		err = ps.Subscribe(tc.id, tc.topic, handler{})
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		info, err := js.ConsumerInfo(streamName, tc.durable)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		assert.Equal(t, threshold, info.Config.InactiveThreshold, fmt.Sprintf("%s: expected inactive threshold %s got %s", tc.desc, threshold, info.Config.InactiveThreshold))
+
+		msg := protomfx.Message{Subtopic: "new", Records: []*protomfx.Record{{Payload: data}}}
+		err = publisher.Publish(tc.topic, msg)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		select {
+		case received := <-msgChan:
+			assert.Equal(t, msg, received, fmt.Sprintf("%s: expected %+v got %+v", tc.desc, msg, received))
+		case <-time.After(receiveTimeout):
+			t.Fatalf("%s: no message received", tc.desc)
+		}
+
+		if tc.unsubscribe {
+			err = ps.Unsubscribe(tc.id, tc.topic)
+		} else {
+			err = ps.Close()
+		}
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		removed := func() bool {
+			_, err := js.ConsumerInfo(streamName, tc.durable)
+			return errors.Is(err, broker.ErrConsumerNotFound)
+		}
+		assert.Eventually(t, removed, consumerRemovalTimeout, 100*time.Millisecond, fmt.Sprintf("%s: expected the consumer to be removed", tc.desc))
+
+		ps.Close()
+	}
+}
+
+func TestCancelLostSubscriptions(t *testing.T) {
+	js := newJetStream(t)
+
+	cases := []struct {
+		desc            string
+		id              string
+		topic           string
+		durable         string
+		connectionBound bool
+		removeConsumer  bool
+		cancelled       bool
+	}{
+		{
+			desc:            "connection-bound subscription whose consumer was removed",
+			id:              "lost1",
+			topic:           "things.lost1.messages",
+			durable:         "lost1_things_lost1_messages",
+			connectionBound: true,
+			removeConsumer:  true,
+			cancelled:       true,
+		},
+		{
+			desc:            "connection-bound subscription whose consumer still exists",
+			id:              "lost2",
+			topic:           "things.lost2.messages",
+			durable:         "lost2_things_lost2_messages",
+			connectionBound: true,
+			removeConsumer:  false,
+			cancelled:       false,
+		},
+		{
+			desc:            "service subscription whose consumer was removed",
+			id:              "lost3",
+			topic:           "things.lost3.messages",
+			durable:         "lost3_things_lost3_messages",
+			connectionBound: false,
+			removeConsumer:  true,
+			cancelled:       false,
+		},
+	}
+
+	for _, tc := range cases {
+		ps, err := nats.NewPubSub(address, "", nats.StreamConfig{}, logger.NewMock())
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		cancelled := false
+		var h messaging.MessageHandler = serviceHandler{}
+		if tc.connectionBound {
+			h = cancelRecorder{cancelled: &cancelled}
+		}
+
+		err = ps.Subscribe(tc.id, tc.topic, h)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		if tc.removeConsumer {
+			err = js.DeleteConsumer(streamName, tc.durable)
+			require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		}
+
+		ps.CancelLostSubscriptions()
+		assert.Equal(t, tc.cancelled, cancelled, fmt.Sprintf("%s: expected cancelled %t got %t", tc.desc, tc.cancelled, cancelled))
+
+		var expected error
+		if tc.cancelled {
+			expected = messaging.ErrNotSubscribed
+		}
+		err = ps.Unsubscribe(tc.id, tc.topic)
+		assert.Equal(t, expected, err, fmt.Sprintf("%s: expected %v got %v", tc.desc, expected, err))
+
+		ps.Close()
+	}
+}
+
+func TestCancelLostPaging(t *testing.T) {
+	js := newJetStream(t)
+
+	// More consumers than the server returns in one page of names, all listed before the subscription's.
+	for i := 0; i < consumerPageSize+100; i++ {
+		name := fmt.Sprintf("filler%04d", i)
+		_, err := js.AddConsumer(streamName, &broker.ConsumerConfig{
+			Durable:        name,
+			DeliverSubject: name + ".deliver",
+			AckPolicy:      broker.AckExplicitPolicy,
+		})
+		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+		t.Cleanup(func() { js.DeleteConsumer(streamName, name) })
+	}
+
+	ps, err := nats.NewPubSub(address, "", nats.StreamConfig{}, logger.NewMock())
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	defer ps.Close()
+
+	cancelled := false
+	id, topic := "zzhealthy", "things.zzhealthy.messages"
+	err = ps.Subscribe(id, topic, cancelRecorder{cancelled: &cancelled})
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	ps.CancelLostSubscriptions()
+	assert.False(t, cancelled, "expected the subscription with an existing consumer to be kept")
+
+	err = ps.Unsubscribe(id, topic)
+	assert.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+}
+
+func TestUnsubscribeBrokerFailure(t *testing.T) {
+	ps, err := nats.NewPubSub(address, "", nats.StreamConfig{}, logger.NewMock())
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	cancelled := false
+	id, topic := "brokerfailure", "things.brokerfailure.messages"
+	err = ps.Subscribe(id, topic, cancelRecorder{cancelled: &cancelled})
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	// A closed connection makes the broker call fail.
+	ps.Close()
+
+	cases := []struct {
+		desc string
+		err  error
+	}{
+		{
+			desc: "unsubscribe when the broker call fails",
+			err:  broker.ErrConnectionClosed,
+		},
+		{
+			desc: "unsubscribe again after the broker call failed",
+			err:  messaging.ErrNotSubscribed,
+		},
+	}
+
+	for _, tc := range cases {
+		err := ps.Unsubscribe(id, topic)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.err, err))
+	}
+	assert.True(t, cancelled, "expected the handler to be cancelled")
 }
 
 func TestStreamLimits(t *testing.T) {
@@ -384,6 +594,29 @@ func newJetStream(t *testing.T) broker.JetStreamContext {
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	return js
+}
+
+// serviceHandler has no Cancel, so its subscriptions get durable consumers.
+type serviceHandler struct{}
+
+func (serviceHandler) Handle(_ string, msg protomfx.Message) error {
+	msgChan <- msg
+	return nil
+}
+
+// cancelRecorder records whether its subscription was cancelled.
+type cancelRecorder struct {
+	cancelled *bool
+}
+
+func (cancelRecorder) Handle(_ string, msg protomfx.Message) error {
+	msgChan <- msg
+	return nil
+}
+
+func (r cancelRecorder) Cancel() error {
+	*r.cancelled = true
+	return nil
 }
 
 type handler struct {
