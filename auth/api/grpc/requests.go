@@ -243,6 +243,23 @@ func (req createDormantOrgInviteReq) validate() error {
 	return nil
 }
 
+type revokeDormantOrgInviteReq struct {
+	token            string
+	platformInviteID string
+}
+
+func (req revokeDormantOrgInviteReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	if req.platformInviteID == "" {
+		return apiutil.ErrMissingInviteID
+	}
+
+	return nil
+}
+
 type activateOrgInviteReq struct {
 	platformInviteID string
 	userID           string

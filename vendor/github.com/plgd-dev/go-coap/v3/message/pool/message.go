@@ -11,7 +11,7 @@ import (
 	"github.com/plgd-dev/go-coap/v3/message/codes"
 	"github.com/plgd-dev/go-coap/v3/net"
 	"github.com/plgd-dev/go-coap/v3/pkg/math"
-	"go.uber.org/atomic"
+	"github.com/plgd-dev/go-coap/v3/pkg/sync/atomic"
 )
 
 type Encoder interface {
@@ -28,15 +28,17 @@ type Message struct {
 	// Keep the 64-bit atomic first for alignment on 32-bit platforms.
 	lifetime atomic.Uint64
 	// Context context of request.
-	ctx             context.Context
-	msg             message.Message
-	controlMessage  *net.ControlMessage // control message for UDP
-	hijacked        atomic.Bool
-	isModified      bool
-	valueBuffer     []byte
-	origValueBuffer []byte
-	body            io.ReadSeeker
-	sequence        uint64
+	ctx                context.Context
+	msg                message.Message
+	controlMessage     *net.ControlMessage // control message for UDP
+	hijacked           atomic.Bool
+	isModified         bool
+	valueBuffer        []byte
+	origValueBuffer    []byte
+	origOptions        message.Options
+	body               io.ReadSeeker
+	sequence           uint64
+	matchedByMessageID bool
 
 	// local vars
 	bufferUnmarshal []byte
@@ -47,15 +49,17 @@ const valueBufferSize = 256
 
 func NewMessage(ctx context.Context) *Message {
 	valueBuffer := make([]byte, valueBufferSize)
+	options := make(message.Options, 0, 16)
 	return &Message{
 		ctx: ctx,
 		msg: message.Message{
-			Options:   make(message.Options, 0, 16),
+			Options:   options,
 			MessageID: -1,
 			Type:      message.Unset,
 		},
 		valueBuffer:     valueBuffer,
 		origValueBuffer: valueBuffer,
+		origOptions:     options,
 		bufferUnmarshal: make([]byte, 256),
 		bufferMarshal:   make([]byte, 256),
 	}
@@ -75,11 +79,13 @@ func (r *Message) SetContext(ctx context.Context) {
 	r.ctx = ctx
 }
 
-func (r *Message) SetMessage(message message.Message) {
+func (r *Message) SetMessage(msg message.Message) {
+	// copy options to avoid sharing the same underlying array
+	msg.Options = append([]message.Option(nil), msg.Options...)
 	r.Reset()
-	r.msg = message
-	if len(message.Payload) > 0 {
-		r.body = bytes.NewReader(message.Payload)
+	r.msg = msg
+	if len(msg.Payload) > 0 {
+		r.body = bytes.NewReader(msg.Payload)
 	}
 	r.isModified = true
 }
@@ -140,7 +146,10 @@ func (r *Message) Type() message.Type {
 func (r *Message) Reset() {
 	r.msg.Token = nil
 	r.msg.Code = codes.Empty
-	r.msg.Options = r.msg.Options[:0]
+	// Return to the original options and clear all of them: each element, also
+	// those behind len, keeps the buffer alive that its value refers to.
+	clear(r.origOptions[:cap(r.origOptions)])
+	r.msg.Options = r.origOptions
 	r.msg.MessageID = -1
 	r.msg.Type = message.Unset
 	r.msg.Payload = nil
@@ -148,6 +157,8 @@ func (r *Message) Reset() {
 	r.body = nil
 	r.isModified = false
 	r.controlMessage = nil
+	r.matchedByMessageID = false
+	r.sequence = 0
 	if cap(r.bufferMarshal) > 1024 {
 		r.bufferMarshal = make([]byte, 256)
 	}
@@ -283,6 +294,49 @@ func (r *Message) ETag() ([]byte, error) {
 // Writes ETag values to output array, returns number of written values or error.
 func (r *Message) ETags(b [][]byte) (int, error) {
 	return r.GetOptionAllBytes(message.ETag, b)
+}
+
+// SetEcho replaces the Echo option with an opaque value of 1-40 bytes (RFC 9175).
+func (r *Message) SetEcho(value []byte) error {
+	if !message.VerifyOptLen(message.Echo, len(value)) {
+		return message.ErrInvalidValueLength
+	}
+	r.SetOptionBytes(message.Echo, value)
+	return nil
+}
+
+// Echo returns the Echo value.
+func (r *Message) Echo() ([]byte, error) {
+	return r.GetOptionBytes(message.Echo)
+}
+
+// AddRequestTag appends an opaque Request-Tag value of 0-8 bytes (RFC 9175).
+func (r *Message) AddRequestTag(value []byte) error {
+	if !message.VerifyOptLen(message.RequestTag, len(value)) {
+		return message.ErrInvalidValueLength
+	}
+	r.AddOptionBytes(message.RequestTag, value)
+	return nil
+}
+
+// SetRequestTag replaces all Request-Tag options with a single opaque value of
+// 0-8 bytes. An empty value sets an empty tag; use Remove to omit the option.
+func (r *Message) SetRequestTag(value []byte) error {
+	if !message.VerifyOptLen(message.RequestTag, len(value)) {
+		return message.ErrInvalidValueLength
+	}
+	r.SetOptionBytes(message.RequestTag, value)
+	return nil
+}
+
+// RequestTag returns the first Request-Tag value.
+func (r *Message) RequestTag() ([]byte, error) {
+	return r.GetOptionBytes(message.RequestTag)
+}
+
+// RequestTags writes all Request-Tag values to b and returns their count or an error.
+func (r *Message) RequestTags(b [][]byte) (int, error) {
+	return r.GetOptionAllBytes(message.RequestTag, b)
 }
 
 func (r *Message) AddQuery(query string) {
@@ -453,6 +507,16 @@ func (r *Message) Sequence() uint64 {
 	return r.sequence
 }
 
+// SetMatchedByMessageID stores transient transport state for a MID-matched message.
+func (r *Message) SetMatchedByMessageID(matched bool) {
+	r.matchedByMessageID = matched
+}
+
+// MatchedByMessageID reports whether the transport matched this message by MID.
+func (r *Message) MatchedByMessageID() bool {
+	return r.matchedByMessageID
+}
+
 func (r *Message) Hijack() {
 	r.hijacked.Store(true)
 }
@@ -539,7 +603,11 @@ func (r *Message) decode(decoder Decoder) (int, error) {
 		n, err = decoder.Decode(r.bufferUnmarshal, &r.msg)
 		if errors.Is(err, message.ErrOptionsTooSmall) {
 			// increase buffer size and try again
-			r.msg.Options = make(message.Options, 0, len(r.msg.Options)*2)
+			capacity := cap(r.msg.Options) * 2
+			if capacity == 0 {
+				capacity = 1
+			}
+			r.msg.Options = make(message.Options, 0, capacity)
 			continue
 		}
 		return n, err
@@ -604,6 +672,39 @@ func (r *Message) SetupDelete(path string, token message.Token, opts ...message.
 	return r.setupCommon(codes.DELETE, path, token, opts...)
 }
 
+func (r *Message) SetupFetch(path string, token message.Token, contentFormat message.MediaType, payload io.ReadSeeker, opts ...message.Option) error {
+	if err := r.setupCommon(codes.FETCH, path, token, opts...); err != nil {
+		return err
+	}
+	if payload != nil {
+		r.SetContentFormat(contentFormat)
+		r.SetBody(payload)
+	}
+	return nil
+}
+
+func (r *Message) SetupPatch(path string, token message.Token, contentFormat message.MediaType, payload io.ReadSeeker, opts ...message.Option) error {
+	if err := r.setupCommon(codes.PATCH, path, token, opts...); err != nil {
+		return err
+	}
+	if payload != nil {
+		r.SetContentFormat(contentFormat)
+		r.SetBody(payload)
+	}
+	return nil
+}
+
+func (r *Message) SetupIPatch(path string, token message.Token, contentFormat message.MediaType, payload io.ReadSeeker, opts ...message.Option) error {
+	if err := r.setupCommon(codes.IPATCH, path, token, opts...); err != nil {
+		return err
+	}
+	if payload != nil {
+		r.SetContentFormat(contentFormat)
+		r.SetBody(payload)
+	}
+	return nil
+}
+
 func (r *Message) Clone(msg *Message) error {
 	msg.SetCode(r.Code())
 	msg.SetToken(r.Token())
@@ -611,6 +712,7 @@ func (r *Message) Clone(msg *Message) error {
 	msg.SetType(r.Type())
 	msg.SetMessageID(r.MessageID())
 	msg.SetControlMessage(r.ControlMessage())
+	msg.SetSequence(r.Sequence())
 
 	if r.Body() == nil {
 		return nil

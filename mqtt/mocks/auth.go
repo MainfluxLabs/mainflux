@@ -98,6 +98,10 @@ func (svc authServiceMock) CreateDormantOrgInvite(context.Context, string, strin
 	panic("not implemented")
 }
 
+func (svc authServiceMock) RevokeDormantOrgInvite(context.Context, string, string) error {
+	panic("not implemented")
+}
+
 func (svc authServiceMock) ActivateOrgInvite(context.Context, string, string, string) error {
 	panic("not implemented")
 }

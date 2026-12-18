@@ -544,6 +544,7 @@ func TestListInvitesByInvitee(t *testing.T) {
 		url    string
 		token  string
 		status int
+		email  string
 		res    []inviteRes
 	}{
 		{
@@ -602,6 +603,22 @@ func TestListInvitesByInvitee(t *testing.T) {
 			status: http.StatusBadRequest,
 			res:    nil,
 		},
+		{
+			desc:   "list invites filtered by inviter email",
+			url:    fmt.Sprintf("%s/users/%s/invites/received?email=%s", ts.URL, viewerID, email),
+			token:  viewerToken,
+			status: http.StatusOK,
+			email:  email,
+			res:    invites,
+		},
+		{
+			desc:   "list invites filtered by email without matches",
+			url:    fmt.Sprintf("%s/users/%s/invites/received?email=%s", ts.URL, viewerID, "missing"),
+			token:  viewerToken,
+			status: http.StatusOK,
+			email:  "missing",
+			res:    []inviteRes{},
+		},
 	}
 
 	for _, tc := range cases {
@@ -620,6 +637,7 @@ func TestListInvitesByInvitee(t *testing.T) {
 		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
 		assert.ElementsMatch(t, tc.res, data.Invites, fmt.Sprintf("%s: expected body %s got %s", tc.desc, tc.res, data.Invites))
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, tc.status, res.StatusCode))
+		assert.Equal(t, tc.email, data.Email, fmt.Sprintf("%s: expected email %s got %s", tc.desc, tc.email, data.Email))
 	}
 }
 
@@ -638,6 +656,7 @@ type pageRes struct {
 	Limit  uint64 `json:"limit"`
 	Offset uint64 `json:"offset"`
 	Total  uint64 `json:"total"`
+	Email  string `json:"email"`
 }
 
 type invitesRes struct {

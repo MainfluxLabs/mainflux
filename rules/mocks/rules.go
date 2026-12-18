@@ -20,7 +20,6 @@ type ruleRepositoryMock struct {
 	rules           map[string]rules.Rule
 	ruleAssignments map[string][]string // thingID -> []ruleID
 	scripts         map[string]rules.LuaScript
-	scriptRuns      map[string]rules.ScriptRun
 	runs            map[string]rules.RuleRun
 }
 
@@ -30,7 +29,6 @@ func NewRuleRepository() rules.Repository {
 		rules:           make(map[string]rules.Rule),
 		ruleAssignments: make(map[string][]string),
 		scripts:         make(map[string]rules.LuaScript),
-		scriptRuns:      make(map[string]rules.ScriptRun),
 		runs:            make(map[string]rules.RuleRun),
 	}
 }

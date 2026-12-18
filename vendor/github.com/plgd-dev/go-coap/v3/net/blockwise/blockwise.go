@@ -9,6 +9,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 
@@ -16,10 +17,13 @@ import (
 	"github.com/plgd-dev/go-coap/v3/message"
 	"github.com/plgd-dev/go-coap/v3/message/codes"
 	"github.com/plgd-dev/go-coap/v3/message/pool"
+	"github.com/plgd-dev/go-coap/v3/net/blockwise/internal/blocks"
+	"github.com/plgd-dev/go-coap/v3/net/blockwise/qblock"
+	"github.com/plgd-dev/go-coap/v3/net/oscore"
 	"github.com/plgd-dev/go-coap/v3/net/responsewriter"
 	"github.com/plgd-dev/go-coap/v3/pkg/cache"
 	"github.com/plgd-dev/go-coap/v3/pkg/math"
-	"go.uber.org/atomic"
+	"github.com/plgd-dev/go-coap/v3/pkg/sync/atomic"
 	"golang.org/x/sync/semaphore"
 )
 
@@ -53,46 +57,26 @@ const (
 )
 
 // SZX enum representation for the size of the block: https://tools.ietf.org/html/rfc7959#section-2.2
-type SZX uint8
+type SZX = blocks.SZX
 
 const (
 	// SZX16 block of size 16bytes
-	SZX16 SZX = 0
+	SZX16 = blocks.SZX16
 	// SZX32 block of size 32bytes
-	SZX32 SZX = 1
+	SZX32 = blocks.SZX32
 	// SZX64 block of size 64bytes
-	SZX64 SZX = 2
+	SZX64 = blocks.SZX64
 	// SZX128 block of size 128bytes
-	SZX128 SZX = 3
+	SZX128 = blocks.SZX128
 	// SZX256 block of size 256bytes
-	SZX256 SZX = 4
+	SZX256 = blocks.SZX256
 	// SZX512 block of size 512bytes
-	SZX512 SZX = 5
+	SZX512 = blocks.SZX512
 	// SZX1024 block of size 1024bytes
-	SZX1024 SZX = 6
+	SZX1024 = blocks.SZX1024
 	// SZXBERT block of size n*1024bytes
-	SZXBERT SZX = 7
+	SZXBERT = blocks.SZXBERT
 )
-
-var szxToSize = map[SZX]int64{
-	SZX16:   16,
-	SZX32:   32,
-	SZX64:   64,
-	SZX128:  128,
-	SZX256:  256,
-	SZX512:  512,
-	SZX1024: 1024,
-	SZXBERT: 1024,
-}
-
-// Size number of bytes.
-func (s SZX) Size() int64 {
-	val, ok := szxToSize[s]
-	if ok {
-		return val
-	}
-	return -1
-}
 
 // EncodeBlockOption encodes block values to coap option.
 func EncodeBlockOption(szx SZX, blockNumber int64, moreBlocksFollowing bool) (uint32, error) {
@@ -113,6 +97,11 @@ func EncodeBlockOption(szx SZX, blockNumber int64, moreBlocksFollowing bool) (ui
 	blockVal += m << 3
 	blockVal += math.CastTo[uint32](szx)
 	return blockVal, nil
+}
+
+func isUnpairedBlock2ResponseSnapshot(r receivedMessageSnapshot, err error) bool {
+	return (errors.Is(err, errNoPairedRequest) || errors.Is(err, errBlock2PeerEndpointMismatch)) && r.hasBlock2 &&
+		codes.IsResponseClassCode(r.code)
 }
 
 // DecodeBlockOption decodes coap block option to block values.
@@ -142,6 +131,7 @@ type Client interface {
 
 type BlockWise[C Client] struct {
 	cc                               C
+	debug                            func(format string, args ...any)
 	receivingMessagesCache           *cache.Cache[uint64, *messageGuard]
 	receivingMessagesCacheMaxEntries *atomic.Int64
 	sendingMessagesCache             *cache.Cache[uint64, *sendingMessage]
@@ -150,6 +140,9 @@ type BlockWise[C Client] struct {
 	expiration                       time.Duration
 	rollingExpiration                bool
 	maxReceiveBodySize               int64
+	maxReassembledPayloadSize        int64
+	maxReassembledPayloadSizeOSCORE  bool
+	qblock                           *qblock.Engine[C]
 }
 
 // SetRollingExpiration resets the Block1 transfer expiration on each new block.
@@ -160,6 +153,22 @@ func (b *BlockWise[C]) SetRollingExpiration(enabled bool) {
 // SetMaxReceiveBodySize limits the Block1 body size, 0 means unlimited.
 func (b *BlockWise[C]) SetMaxReceiveBodySize(size int64) {
 	b.maxReceiveBodySize = max(size, 0)
+	b.qblock.SetMaxReceiveBodySize(size)
+}
+
+// SetMaxReassembledPayloadSize limits the payload size of any reassembled
+// Block1 or Block2 message, including plaintext and OSCORE messages. A value
+// of 0 means unlimited.
+func (b *BlockWise[C]) SetMaxReassembledPayloadSize(size int64) {
+	b.maxReassembledPayloadSize = max(size, 0)
+	b.maxReassembledPayloadSizeOSCORE = false
+}
+
+// SetMaxOSCOREReassembledPayloadSize limits reassembled messages carrying the
+// OSCORE option. Plaintext messages are unaffected. A value of 0 means unlimited.
+func (b *BlockWise[C]) SetMaxOSCOREReassembledPayloadSize(size int64) {
+	b.maxReassembledPayloadSize = max(size, 0)
+	b.maxReassembledPayloadSizeOSCORE = true
 }
 
 type sendingMessage struct {
@@ -169,8 +178,20 @@ type sendingMessage struct {
 	// matchingKey allows a Block2 continuation with a changed token to resume the
 	// transfer (RFC 9175 §3.3), 0 disables it.
 	matchingKey uint64
+	completed   bool
 	requestCode codes.Code
-	endpoint    string
+	// endpoint identifies the endpoint that owns an outgoing Block2 response,
+	// and is used only when invalidating observation transfers.
+	endpoint string
+	// trackedRequest distinguishes request entries from cached responses.
+	trackedRequest bool
+	// peerEndpoint records the destination of a request tracked by Do. A reply
+	// arriving from another address (for example, through an asymmetric proxy)
+	// is not paired by token alone.
+	peerEndpoint string
+	// identity is the OSCORE protection identity of the request this response
+	// answers. A continuation must present the same identity to resume it.
+	identity blockProtectionIdentity
 }
 
 // sendingMatch describes the request whose response is sent block-wise.
@@ -178,6 +199,7 @@ type sendingMatch struct {
 	key      uint64
 	code     codes.Code
 	endpoint string
+	identity blockProtectionIdentity
 }
 
 func newSendingMessage(msg *pool.Message) *sendingMessage {
@@ -185,21 +207,40 @@ func newSendingMessage(msg *pool.Message) *sendingMessage {
 }
 
 type messageGuard struct {
+	received atomic.Int64
+
 	*pool.Message
 	*semaphore.Weighted
 	// matchingKey (RFC 9175 §3.3) and received are read without the semaphore,
 	// so a token-changed continuation never waits for another transfer.
 	matchingKey uint64
-	received    atomic.Int64
+	identity    blockProtectionIdentity
+	sendingKey  uint64
 }
 
-var errReceivingMessagesCacheFull = errors.New("receiving messages cache is full")
+var (
+	errReceivingMessagesCacheFull = errors.New("receiving messages cache is full")
+	errNoPairedRequest            = errors.New("cannot request body without paired request")
+	errBlock2PeerEndpointMismatch = errors.New("block2 response peer endpoint does not match request")
+)
 
-func newRequestGuard(request *pool.Message, matchingKey uint64) *messageGuard {
+type blockProtectionIdentity struct {
+	protected     bool
+	identityKnown bool
+	senderIDSet   bool
+	recipientID   string
+	idContext     string
+	idContextSet  bool
+	rawOption     string
+}
+
+func newRequestGuard(request *pool.Message, matchingKey, sendingKey uint64, identity blockProtectionIdentity) *messageGuard {
 	return &messageGuard{
 		Message:     request,
 		Weighted:    semaphore.NewWeighted(1),
 		matchingKey: matchingKey,
+		identity:    identity,
+		sendingKey:  sendingKey,
 	}
 }
 
@@ -222,6 +263,18 @@ func New[C Client](
 		errors:                           errors,
 		getSentRequestFromOutside:        getSentRequestFromOutside,
 		expiration:                       expiration,
+		qblock:                           qblock.New(cc, errors),
+	}
+}
+
+// SetDebug enables protocol diagnostics for BlockWise processing.
+func (b *BlockWise[C]) SetDebug(debug func(format string, args ...any)) {
+	b.debug = debug
+}
+
+func (b *BlockWise[C]) debugf(format string, args ...any) {
+	if b.debug != nil {
+		b.debug(format, args...)
 	}
 }
 
@@ -230,6 +283,7 @@ func New[C Client](
 // Value 0 means unlimited.
 func (b *BlockWise[C]) SetReceivingMessagesCacheMaxEntries(maxEntries int) {
 	b.receivingMessagesCacheMaxEntries.Store(int64(max(maxEntries, 0)))
+	b.qblock.SetReceivingMessagesCacheMaxEntries(maxEntries)
 }
 
 func bufferSize(szx SZX, maxMessageSize uint32) int64 {
@@ -243,19 +297,24 @@ func bufferSize(szx SZX, maxMessageSize uint32) int64 {
 func (b *BlockWise[C]) CheckExpirations(now time.Time) {
 	b.receivingMessagesCache.CheckExpirations(now)
 	b.sendingMessagesCache.CheckExpirations(now)
+	b.qblock.CheckExpirations(now)
 }
 
 func (b *BlockWise[C]) cloneMessage(r *pool.Message) *pool.Message {
-	req := b.cc.AcquireMessage(r.Context())
-	req.SetCode(r.Code())
-	req.SetToken(r.Token())
-	req.ResetOptionsTo(r.Options())
-	req.SetType(r.Type())
-	return req
+	return blocks.CloneMessage(b.cc, r)
 }
 
 func payloadSizeError(err error) error {
 	return fmt.Errorf("cannot get size of payload: %w", err)
+}
+
+func isBodyMethod(code codes.Code) bool {
+	switch code {
+	case codes.POST, codes.PUT, codes.FETCH, codes.PATCH, codes.IPATCH:
+		return true
+	default:
+		return false
+	}
 }
 
 // Do sends an coap message and returns an coap response via blockwise transfer.
@@ -268,11 +327,12 @@ func (b *BlockWise[C]) Do(r *pool.Message, maxSzx SZX, maxMessageSize uint32, re
 		return nil, err
 	}
 
-	expire, ok := r.Context().Deadline()
-	if !ok {
-		expire = time.Now().Add(b.expiration)
-	}
+	expire, _ := r.Context().Deadline()
 	sending := newSendingMessage(r)
+	sending.trackedRequest = true
+	if remoteAddr != nil {
+		sending.peerEndpoint = remoteAddr.String()
+	}
 	sending.mutex.Lock()
 	_, loaded := b.sendingMessagesCache.LoadOrStore(exchangeKey, cache.NewElement(sending, expire, nil))
 	if loaded {
@@ -314,7 +374,7 @@ func getExchangeKey(token message.Token, remoteAddr net.Addr) (uint64, error) {
 
 // isRequestCode reports whether code is a request method code (class 0, RFC 7252 §12.1.1).
 func isRequestCode(code codes.Code) bool {
-	return code >= codes.GET && code < 32
+	return blocks.IsRequestCode(code)
 }
 
 func getMessageExchangeKey(r *pool.Message, remoteAddr net.Addr) (uint64, error) {
@@ -326,10 +386,10 @@ func getMessageExchangeKey(r *pool.Message, remoteAddr net.Addr) (uint64, error)
 		// requests for different resources from one endpoint do not share state.
 		return getRequestMatchingKey(r, remoteAddr), nil
 	}
-	if r.Code() != codes.POST && r.Code() != codes.PUT {
+	if !isBodyMethod(r.Code()) {
 		return getExchangeKey(r.Token(), remoteAddr)
 	}
-	requestKey := getRequestMatchingKey(r, remoteAddr)
+	requestKey := getRequestExchangeMatchingKey(r, remoteAddr)
 	h := fnv.New64a()
 	var key [8]byte
 	binary.BigEndian.PutUint64(key[:], requestKey)
@@ -339,15 +399,41 @@ func getMessageExchangeKey(r *pool.Message, remoteAddr net.Addr) (uint64, error)
 }
 
 // getRequestMatchingKey identifies "matchable" requests (RFC 9175 §3.3): same endpoint,
-// code and options, ignoring block-wise and elective NoCacheKey options.
+// code and options, ignoring block-wise options, OSCORE's per-message option, and elective
+// NoCacheKey options. The authenticated OSCORE identity is scoped separately.
 func getRequestMatchingKey(r *pool.Message, remoteAddr net.Addr) uint64 {
+	return getRequestMatchingKeyWithObserve(r, remoteAddr, true)
+}
+
+func getRequestMatchingKeyWithObserve(r *pool.Message, remoteAddr net.Addr, includeObserve bool) uint64 {
+	return getRequestMatchingKeyForOptions(r.Code(), r.Options(), remoteAddr, includeObserve)
+}
+
+func getRequestMatchingKeyForOptions(code codes.Code, options message.Options, remoteAddr net.Addr, includeObserve bool) uint64 {
+	return getRequestKeyForOptions(code, options, remoteAddr, includeObserve, false)
+}
+
+func getRequestExchangeMatchingKey(r *pool.Message, remoteAddr net.Addr) uint64 {
+	// Block1 exchange state is scoped by the authenticated OSCORE identity.
+	// Partial IV belongs to an individual message and is not part of that
+	// identity, while Sender/Recipient ID and ID Context remain transfer keys.
+	base := getRequestKeyForOptions(r.Code(), r.Options(), remoteAddr, true, false)
+	return scopeExchangeKeyToIdentity(base, blockProtectionIdentityFor(r))
+}
+
+func getRequestKeyForOptions(code codes.Code, options message.Options, remoteAddr net.Addr, includeObserve, includeOSCORE bool) uint64 {
 	h := fnv.New64a()
 	writeExchangeKeyPart(h, []byte(remoteAddr.String()))
-	var code [2]byte
-	binary.BigEndian.PutUint16(code[:], uint16(r.Code()))
-	_, _ = h.Write(code[:])
-	for _, option := range r.Options() {
-		if option.ID == message.Block1 || option.ID == message.Block2 {
+	var codeBytes [2]byte
+	binary.BigEndian.PutUint16(codeBytes[:], uint16(code))
+	_, _ = h.Write(codeBytes[:])
+	for _, option := range options {
+		if !includeObserve && option.ID == message.Observe {
+			continue
+		}
+		if option.ID == message.Block1 || option.ID == message.Block2 ||
+			option.ID == message.QBlock1 || option.ID == message.QBlock2 ||
+			(!includeOSCORE && option.ID == message.OSCORE) {
 			continue
 		}
 		// RFC 9175 §3.3 matches requests without elective NoCacheKey options (RFC 7252 §5.4.6).
@@ -363,8 +449,55 @@ func getRequestMatchingKey(r *pool.Message, remoteAddr net.Addr) uint64 {
 	return h.Sum64()
 }
 
+// scopeExchangeKeyToIdentity keeps server-side Block2 response state separate
+// for protected requests that share an endpoint and token.
+func scopeExchangeKeyToIdentity(exchangeKey uint64, identity blockProtectionIdentity) uint64 {
+	if !identity.protected {
+		return exchangeKey
+	}
+	h := fnv.New64a()
+	var key [8]byte
+	binary.BigEndian.PutUint64(key[:], exchangeKey)
+	_, _ = h.Write(key[:])
+	flags := byte(0)
+	if identity.identityKnown {
+		flags |= 1
+	}
+	if identity.senderIDSet {
+		flags |= 2
+	}
+	if identity.idContextSet {
+		flags |= 4
+	}
+	_, _ = h.Write([]byte{flags})
+	writeExchangeKeyPart(h, []byte(identity.recipientID))
+	writeExchangeKeyPart(h, []byte(identity.idContext))
+	writeExchangeKeyPart(h, []byte(identity.rawOption))
+	return h.Sum64()
+}
+
+func exchangeKeyForIdentity(code codes.Code, exchangeKey uint64, identity blockProtectionIdentity) uint64 {
+	if !isRequestCode(code) {
+		return exchangeKey
+	}
+	return scopeExchangeKeyToIdentity(exchangeKey, identity)
+}
+
+func getSendingMatchForOptions(code codes.Code, options message.Options, response *pool.Message, requestCode codes.Code, remoteAddr net.Addr, identity blockProtectionIdentity) sendingMatch {
+	if remoteAddr == nil || (requestCode != codes.GET && !isBodyMethod(requestCode)) {
+		return sendingMatch{identity: identity}
+	}
+	matchKey := getRequestMatchingKeyForOptions(code, options, remoteAddr, true)
+	if requestCode == codes.FETCH && isObserveResponse(response) {
+		// Block2 continuation requests omit Observe; key FETCH notifications
+		// the same way so a changed-token continuation finds its response.
+		matchKey = getRequestMatchingKeyForOptions(code, options, remoteAddr, false)
+	}
+	return sendingMatch{key: matchKey, code: requestCode, endpoint: remoteAddr.String(), identity: identity}
+}
+
 func (b *BlockWise[C]) resolveBlock1ExchangeKey(r *pool.Message, remoteAddr net.Addr, exchangeKey uint64) (uint64, error) {
-	if (r.Code() != codes.POST && r.Code() != codes.PUT) || !r.HasOption(message.Block1) {
+	if !isBodyMethod(r.Code()) || !r.HasOption(message.Block1) {
 		return exchangeKey, nil
 	}
 	if b.receivingMessagesCache.Load(exchangeKey) != nil || len(r.Token()) == 0 || remoteAddr == nil {
@@ -383,19 +516,32 @@ func (b *BlockWise[C]) resolveBlock1ExchangeKey(r *pool.Message, remoteAddr net.
 	}
 	expectedOffset := num * szx.Size()
 	requestKey := getRequestMatchingKey(r, remoteAddr)
-	matchingKey, matches := b.findMatchingBlock1Transfer(requestKey, expectedOffset)
+	matchingKey, matches := b.findMatchingBlock1Transfer(requestKey, expectedOffset, blockProtectionIdentityFor(r))
 	if matches > 1 {
 		return 0, errors.New("cannot identify Block1 continuation: multiple transfers match")
 	}
 	if matches == 1 {
 		return matchingKey, nil
 	}
+	foreignKey, foreignMatches := b.findForeignBlock1Transfer(requestKey, expectedOffset, blockProtectionIdentityFor(r))
+	if foreignMatches > 1 {
+		return 0, errors.New("cannot identify foreign Block1 continuation: multiple transfers match")
+	}
+	if foreignMatches == 1 {
+		// Route the foreign block to the existing guard so processReceivedBlock
+		// rejects its identity without discarding the original transfer.
+		return foreignKey, nil
+	}
 	return exchangeKey, nil
 }
 
 // findMatchingBlock1Transfer does not lock the transfers: the received offset is
 // published before the 2.31 response is sent, so it is current for the next block.
-func (b *BlockWise[C]) findMatchingBlock1Transfer(requestKey uint64, expectedOffset int64) (uint64, int) {
+func (b *BlockWise[C]) findMatchingBlock1Transfer(
+	requestKey uint64,
+	expectedOffset int64,
+	identity blockProtectionIdentity,
+) (uint64, int) {
 	now := time.Now()
 	var matchingKey uint64
 	matches := 0
@@ -404,13 +550,38 @@ func (b *BlockWise[C]) findMatchingBlock1Transfer(requestKey uint64, expectedOff
 			return true
 		}
 		guard := element.Data()
-		if guard.matchingKey == requestKey && guard.received.Load() == expectedOffset {
+		if guard.matchingKey == requestKey && guard.identity == identity && guard.received.Load() == expectedOffset {
 			matchingKey = key
 			matches++
 		}
 		return matches < 2
 	})
 	return matchingKey, matches
+}
+
+func (b *BlockWise[C]) findForeignBlock1Transfer(
+	requestKey uint64,
+	expectedOffset int64,
+	identity blockProtectionIdentity,
+) (uint64, int) {
+	// Only route a foreign fragment to an existing guard when it targets the
+	// guard's next expected offset. Other offsets are ordinary missing-block
+	// requests and must not be used to select (or disturb) another transfer.
+	now := time.Now()
+	var foreignKey uint64
+	matches := 0
+	b.receivingMessagesCache.Range(func(key uint64, element *cache.Element[*messageGuard]) bool {
+		if element.IsExpired(now) {
+			return true
+		}
+		guard := element.Data()
+		if guard.matchingKey == requestKey && guard.identity != identity && guard.received.Load() == expectedOffset {
+			foreignKey = key
+			matches++
+		}
+		return matches < 2
+	})
+	return foreignKey, matches
 }
 
 // isBlock2Continuation reports whether r requests a later block of a representation (RFC 7959 §2.4).
@@ -424,27 +595,83 @@ func isBlock2Continuation(r *pool.Message) bool {
 	return err == nil && num > 0
 }
 
+func isInitialBlockRequest(r *pool.Message) bool {
+	if !isRequestCode(r.Code()) {
+		return false
+	}
+	for _, option := range []message.OptionID{message.Block1, message.Block2} {
+		block, err := r.GetOptionUint32(option)
+		if errors.Is(err, message.ErrOptionNotFound) {
+			continue
+		}
+		if err != nil {
+			return false
+		}
+		_, num, _, err := DecodeBlockOption(block)
+		if err != nil || num != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (b *BlockWise[C]) removeCompletedResponseForInitialRequest(r *pool.Message, exchangeKey uint64) {
+	if !isInitialBlockRequest(r) {
+		return
+	}
+	element := b.sendingMessagesCache.Load(exchangeKey)
+	if element == nil {
+		return
+	}
+	sending := element.Data()
+	sending.mutex.Lock()
+	defer sending.mutex.Unlock()
+	if !sending.completed {
+		return
+	}
+	b.sendingMessagesCache.ReplaceWithFunc(exchangeKey, func(current *cache.Element[*sendingMessage], loaded bool) (*cache.Element[*sendingMessage], bool) {
+		return current, !loaded || current == element
+	})
+}
+
 // mayResumeBlock2 reports whether r can continue a stored Block2 response.
-// An observe registration always starts a new transfer.
+// An Observe request with Block2 num 0 starts a new transfer.
 func mayResumeBlock2(r *pool.Message) bool {
 	switch r.Code() {
-	case codes.POST, codes.PUT:
+	case codes.POST, codes.PUT, codes.PATCH, codes.IPATCH:
 		return isBlock2Continuation(r)
 	case codes.GET:
 		return !r.HasOption(message.Observe) && isBlock2Continuation(r)
+	case codes.FETCH:
+		return isBlock2Continuation(r)
 	}
 	return false
 }
 
+func matchesBlock2Request(sending *sendingMessage, requestKey, fetchObserveKey uint64, isFetch bool, identity blockProtectionIdentity) bool {
+	sending.mutex.Lock()
+	defer sending.mutex.Unlock()
+	if sending.Message == nil || sending.identity != identity {
+		return false
+	}
+	return sending.matchingKey == requestKey ||
+		(isFetch && isObserveResponse(sending.Message) && sending.matchingKey == fetchObserveKey)
+}
+
 // resolveBlock2ExchangeKey finds the Block2 transfer continued by a request with a
-// changed token. A GET continuation is optional state: when it cannot be resolved
-// unambiguously, the handler regenerates the representation (RFC 7959 §2.4).
+// changed token. GET continuations can regenerate the representation when they cannot
+// be resolved unambiguously (RFC 7959 §2.4); methods with bodies cannot.
 func (b *BlockWise[C]) resolveBlock2ExchangeKey(r *pool.Message, remoteAddr net.Addr, exchangeKey uint64) (uint64, error) {
 	if !mayResumeBlock2(r) || b.sendingMessagesCache.Load(exchangeKey) != nil || remoteAddr == nil {
 		return exchangeKey, nil
 	}
 	isGet := r.Code() == codes.GET
 	requestKey := getRequestMatchingKey(r, remoteAddr)
+	fetchObserveKey := uint64(0)
+	if r.Code() == codes.FETCH {
+		fetchObserveKey = getRequestMatchingKeyWithObserve(r, remoteAddr, false)
+	}
+	identity := blockProtectionIdentityFor(r)
 	now := time.Now()
 	var matchingKey uint64
 	matches := 0
@@ -452,11 +679,7 @@ func (b *BlockWise[C]) resolveBlock2ExchangeKey(r *pool.Message, remoteAddr net.
 		if element.IsExpired(now) {
 			return true
 		}
-		sending := element.Data()
-		sending.mutex.Lock()
-		isMatch := sending.Message != nil && sending.matchingKey == requestKey
-		sending.mutex.Unlock()
-		if isMatch {
+		if matchesBlock2Request(element.Data(), requestKey, fetchObserveKey, r.Code() == codes.FETCH, identity) {
 			matchingKey = key
 			matches++
 		}
@@ -475,10 +698,7 @@ func (b *BlockWise[C]) resolveBlock2ExchangeKey(r *pool.Message, remoteAddr net.
 }
 
 func writeExchangeKeyPart(h io.Writer, value []byte) {
-	var size [8]byte
-	binary.BigEndian.PutUint64(size[:], uint64(len(value)))
-	_, _ = h.Write(size[:])
-	_, _ = h.Write(value)
+	blocks.WriteExchangeKeyPart(h, value)
 }
 
 func (b *BlockWise[C]) prepareSendingRequest(r *pool.Message, maxSzx SZX, maxMessageSize uint32) (_ *pool.Message, err error) {
@@ -493,10 +713,7 @@ func (b *BlockWise[C]) prepareSendingRequest(r *pool.Message, maxSzx SZX, maxMes
 		return r, nil
 	}
 
-	switch r.Code() {
-	case codes.POST, codes.PUT:
-		break
-	default:
+	if !isBodyMethod(r.Code()) {
 		return nil, fmt.Errorf("unsupported command(%v)", r.Code())
 	}
 	req := b.cloneMessage(r)
@@ -549,6 +766,9 @@ func newWriteRequestResponse[C Client](cc C, request *pool.Message) *responsewri
 
 // WriteMessage sends an coap message via blockwise transfer.
 func (b *BlockWise[C]) WriteMessage(request *pool.Message, maxSZX SZX, maxMessageSize uint32, remoteAddr net.Addr, writeMessage func(r *pool.Message) error) error {
+	if handled, err := b.qblock.WriteNotification(request, remoteAddr); handled {
+		return err
+	}
 	startSendingMessageBlock, err := EncodeBlockOption(maxSZX, 0, true)
 	if err != nil {
 		return fmt.Errorf("cannot encode start sending message block option(%v,%v,%v): %w", maxSZX, 0, true, err)
@@ -557,28 +777,38 @@ func (b *BlockWise[C]) WriteMessage(request *pool.Message, maxSZX SZX, maxMessag
 	if err != nil {
 		return fmt.Errorf("cannot get exchange key from request(%v): %w", request, err)
 	}
+	identity := blockProtectionIdentity{}
+	if !isRequestCode(request.Code()) {
+		// On an outgoing response the raw OSCORE option identifies its sender,
+		// not the authenticated request identity; only RequestInfo is authoritative.
+		if info, ok := oscore.RequestInfoFromContext(request.Context()); ok {
+			identity = blockProtectionIdentityFromRequestInfo(info)
+		}
+		exchangeKey = scopeExchangeKeyToIdentity(exchangeKey, identity)
+	}
 
 	if isObserveResponse(request) && remoteAddr != nil {
-		b.invalidateGetTransfers(remoteAddr.String())
+		b.invalidateObservationTransfers(remoteAddr.String(), nil, true, identity)
 	}
 	w := newWriteRequestResponse(b.cc, request)
-	err = b.startSendingMessage(w, maxSZX, maxMessageSize, startSendingMessageBlock, exchangeKey, sendingMatch{})
+	err = b.startSendingMessage(w, maxSZX, maxMessageSize, startSendingMessageBlock, exchangeKey, sendingMatch{identity: identity})
 	if err != nil {
 		return fmt.Errorf("cannot start writing request: %w", err)
 	}
 	return writeMessage(w.Message())
 }
 
-// invalidateGetTransfers is called when a notification announces a new representation
-// (RFC 7641 §4.2). Continuations of notifications (RFC 7959 §2.6, §3.4) must not be
-// resumed from an older GET response: transfers keyed by the request itself
-// (tokenless) are dropped, others are only kept for continuations with their own token.
-func (b *BlockWise[C]) invalidateGetTransfers(endpoint string) {
+// invalidateObservationTransfers invalidates cached transfers for an endpoint and
+// OSCORE identity. When matchingKey is non-nil, it further restricts by request key.
+func (b *BlockWise[C]) invalidateObservationTransfers(endpoint string, matchingKey *uint64, includeFETCH bool, identity blockProtectionIdentity) {
 	var drop []uint64
 	b.sendingMessagesCache.Range(func(key uint64, element *cache.Element[*sendingMessage]) bool {
 		sending := element.Data()
 		sending.mutex.Lock()
-		if sending.requestCode == codes.GET && sending.endpoint == endpoint && sending.matchingKey != 0 {
+		if (sending.requestCode == codes.GET || (includeFETCH && sending.requestCode == codes.FETCH)) &&
+			sending.endpoint == endpoint && sending.matchingKey != 0 &&
+			sending.identity == identity &&
+			(matchingKey == nil || sending.matchingKey == *matchingKey) {
 			if key == sending.matchingKey {
 				drop = append(drop, key)
 			}
@@ -618,32 +848,26 @@ func (b *BlockWise[C]) sendEntityIncomplete(w *responsewriter.ResponseWriter[C],
 }
 
 func (b *BlockWise[C]) sendServiceUnavailable(w *responsewriter.ResponseWriter[C], token message.Token) {
-	sendMessage := b.cc.AcquireMessage(w.Message().Context())
-	sendMessage.SetCode(codes.ServiceUnavailable)
-	sendMessage.SetToken(token)
-	sendMessage.SetType(message.NonConfirmable)
-	w.SetMessage(sendMessage)
+	blocks.SendServiceUnavailable(b.cc, w, token)
 }
 
 // sendEntityTooLarge responds with 4.13 and the size limit in Size1 (RFC 7959 §4).
 func (b *BlockWise[C]) sendEntityTooLarge(w *responsewriter.ResponseWriter[C], token message.Token) {
-	sendMessage := b.cc.AcquireMessage(w.Message().Context())
-	sendMessage.SetCode(codes.RequestEntityTooLarge)
-	sendMessage.SetToken(token)
-	sendMessage.SetType(message.NonConfirmable)
-	size1 := min(b.maxReceiveBodySize, int64(^uint32(0)))
-	sendMessage.SetOptionUint32(message.Size1, math.CastTo[uint32](size1))
-	w.SetMessage(sendMessage)
+	limit := b.maxReceiveBodySize
+	if limit <= 0 || (b.maxReassembledPayloadSize > 0 && b.maxReassembledPayloadSize < limit) {
+		limit = b.maxReassembledPayloadSize
+	}
+	blocks.SendEntityTooLarge(b.cc, w, token, limit)
 }
 
 func wantsToBeReceived(r *pool.Message) bool {
 	hasBlock1 := r.HasOption(message.Block1)
 	hasBlock2 := r.HasOption(message.Block2)
-	if hasBlock1 && (r.Code() == codes.POST || r.Code() == codes.PUT) {
+	if hasBlock1 && isBodyMethod(r.Code()) {
 		// r contains payload which we received
 		return true
 	}
-	if hasBlock2 && (r.Code() >= codes.GET && r.Code() <= codes.DELETE) {
+	if hasBlock2 && isRequestCode(r.Code()) {
 		// r is command to get next block
 		return false
 	}
@@ -653,7 +877,11 @@ func wantsToBeReceived(r *pool.Message) bool {
 	return true
 }
 
-func (b *BlockWise[C]) getSendingMessageCode(token uint64) (codes.Code, bool) {
+// getSendingMessageCode reports the stored response of a transfer that identity
+// may continue. A request authenticated under another OSCORE identity, or none,
+// must not resume it, so its continuation regenerates the representation
+// (RFC 7959 section 2.4) instead of reading the stored body.
+func (b *BlockWise[C]) getSendingMessageCode(token uint64, identity blockProtectionIdentity) (codes.Code, bool) {
 	v := b.sendingMessagesCache.Load(token)
 	if v == nil {
 		return codes.Empty, false
@@ -661,115 +889,330 @@ func (b *BlockWise[C]) getSendingMessageCode(token uint64) (codes.Code, bool) {
 	sending := v.Data()
 	sending.mutex.Lock()
 	defer sending.mutex.Unlock()
-	if sending.Message == nil {
+	if sending.Message == nil || sending.identity != identity {
 		return codes.Empty, false
 	}
 	return sending.Code(), true
 }
 
+// receivedMessageSnapshot preserves metadata needed after next may transfer ownership.
+type receivedMessageSnapshot struct {
+	code        codes.Code
+	typ         message.Type
+	messageID   int32
+	token       message.Token
+	options     message.Options
+	hasBlock1   bool
+	hasBlock2   bool
+	block1      uint32
+	block1Valid bool
+}
+
+type incomingMessageContext[C Client] struct {
+	maxSZX             SZX
+	maxMessageSize     uint32
+	remoteAddr         net.Addr
+	exchangeKey        uint64
+	sendingExchangeKey uint64
+	identity           blockProtectionIdentity
+	next               func(w *responsewriter.ResponseWriter[C], r *pool.Message)
+	unpairedResponse   func(w *responsewriter.ResponseWriter[C], r *pool.Message)
+}
+
+type incomingExchangeKeys struct {
+	exchange        uint64
+	sendingExchange uint64
+}
+
+func newIncomingMessageContext[C Client](
+	maxSZX SZX,
+	maxMessageSize uint32,
+	remoteAddr net.Addr,
+	keys incomingExchangeKeys,
+	identity blockProtectionIdentity,
+	next, unpairedResponse func(w *responsewriter.ResponseWriter[C], r *pool.Message),
+) incomingMessageContext[C] {
+	return incomingMessageContext[C]{
+		maxSZX:             maxSZX,
+		maxMessageSize:     maxMessageSize,
+		remoteAddr:         remoteAddr,
+		exchangeKey:        keys.exchange,
+		sendingExchangeKey: keys.sendingExchange,
+		identity:           identity,
+		next:               next,
+		unpairedResponse:   unpairedResponse,
+	}
+}
+
+func snapshotReceivedMessage(r *pool.Message) receivedMessageSnapshot {
+	options := r.Options()
+	optionsCopy := make(message.Options, len(options))
+	for i, option := range options {
+		optionsCopy[i] = message.Option{
+			ID:    option.ID,
+			Value: append([]byte(nil), option.Value...),
+		}
+	}
+	block1, block1Err := r.GetOptionUint32(message.Block1)
+	token := append(message.Token(nil), r.Token()...)
+	return receivedMessageSnapshot{
+		code:        r.Code(),
+		typ:         r.Type(),
+		messageID:   r.MessageID(),
+		token:       token,
+		options:     optionsCopy,
+		hasBlock1:   r.HasOption(message.Block1),
+		hasBlock2:   r.HasOption(message.Block2),
+		block1:      block1,
+		block1Valid: block1Err == nil,
+	}
+}
+
+func isUnpairedConfirmableResponseSnapshot(r receivedMessageSnapshot, err error) bool {
+	return (errors.Is(err, errNoPairedRequest) || errors.Is(err, errBlock2PeerEndpointMismatch)) &&
+		r.typ == message.Confirmable &&
+		codes.IsResponseClassCode(r.code)
+}
+
 // Handle middleware which constructs COAP request from blockwise transfer and send COAP response via blockwise.
+// For a reassembled Block1 request, the handler receives the completing block's
+// options. Applications must authorize the reassembled request in the handler.
+// Block2 continuations of methods with request bodies require a cached response;
+// otherwise they receive 4.08 instead of being delivered to the handler.
+// Server-side Block2 response entries are scoped by the request's OSCORE
+// identity, so a same-token request from another identity gets its own transfer.
 func (b *BlockWise[C]) Handle(w *responsewriter.ResponseWriter[C], r *pool.Message, maxSZX SZX, maxMessageSize uint32, remoteAddr net.Addr, next func(w *responsewriter.ResponseWriter[C], r *pool.Message)) {
+	b.HandleWithResult(w, r, maxSZX, maxMessageSize, remoteAddr, next)
+}
+
+// HandleWithResult processes a message and reports whether a tracked blockwise
+// response was matched. Responses delivered through next are not classified here;
+// the caller can determine whether its handler matched them.
+func (b *BlockWise[C]) HandleWithResult(w *responsewriter.ResponseWriter[C], r *pool.Message, maxSZX SZX, maxMessageSize uint32, remoteAddr net.Addr, next func(w *responsewriter.ResponseWriter[C], r *pool.Message)) bool {
+	return b.HandleWithResultAndUnpairedResponse(w, r, maxSZX, maxMessageSize, remoteAddr, next, nil)
+}
+
+// HandleWithResultAndUnpairedResponse handles blockwise messages while allowing
+// callers to route Block2 responses rejected for missing or mismatched request
+// context separately.
+func (b *BlockWise[C]) HandleWithResultAndUnpairedResponse(
+	w *responsewriter.ResponseWriter[C],
+	r *pool.Message,
+	maxSZX SZX,
+	maxMessageSize uint32,
+	remoteAddr net.Addr,
+	next,
+	unpairedResponse func(w *responsewriter.ResponseWriter[C], r *pool.Message),
+) bool {
+	received := snapshotReceivedMessage(r)
 	if maxSZX > SZXBERT {
 		panic("invalid maxSZX")
 	}
-	token := r.Token()
+	if b.qblock.Handle(w, r, maxSZX, remoteAddr, next) {
+		return false
+	}
+	token := received.token
 
 	exchangeKey, err := getMessageExchangeKey(r, remoteAddr)
 	if err != nil {
 		b.errors(fmt.Errorf("cannot get exchange key from request(%v): %w", r, err))
-		return
+		return false
 	}
 	exchangeKey, err = b.resolveBlock1ExchangeKey(r, remoteAddr, exchangeKey)
 	if err != nil {
 		b.sendEntityIncomplete(w, token)
 		b.errors(fmt.Errorf("cannot resolve exchange key for request(%v): %w", r, err))
-		return
+		return false
 	}
-	exchangeKey, err = b.resolveBlock2ExchangeKey(r, remoteAddr, exchangeKey)
+	identity := blockProtectionIdentityFor(r)
+	requestExchangeKey := exchangeKey
+	sendingExchangeKey := exchangeKey
+	if isRequestCode(r.Code()) {
+		requestExchangeKey = scopeExchangeKeyToIdentity(exchangeKey, identity)
+		sendingExchangeKey = requestExchangeKey
+	}
+	// Capture identity before the handler or a waiting request can take ownership
+	// of r. Client-side response pairing keeps its original token-only key.
+	b.removeCompletedResponseForInitialRequest(r, sendingExchangeKey)
+	sendingExchangeKey, err = b.resolveBlock2ExchangeKey(r, remoteAddr, sendingExchangeKey)
 	if err != nil {
 		b.sendEntityIncomplete(w, token)
 		b.errors(fmt.Errorf("cannot resolve Block2 exchange key for request(%v): %w", r, err))
-		return
+		return false
 	}
 
-	sendingMessageCode, sendingMessageExist := b.getSendingMessageCode(exchangeKey)
+	sendingMessageCode, sendingMessageExist := b.getSendingMessageCode(sendingExchangeKey, identity)
 	if !sendingMessageExist || wantsToBeReceived(r) {
-		err = b.handleReceivedMessage(w, r, maxSZX, maxMessageSize, remoteAddr, exchangeKey, next)
-		if err != nil {
-			if errors.Is(err, errReceivingMessagesCacheFull) {
-				b.sendServiceUnavailable(w, token)
-			} else {
-				b.sendEntityIncomplete(w, token)
-			}
-			b.errors(fmt.Errorf("handleReceivedMessage(%v): %w", r, err))
+		return b.handleIncomingMessage(w, r, received, newIncomingMessageContext(
+			maxSZX, maxMessageSize, remoteAddr,
+			incomingExchangeKeys{exchange: exchangeKey, sendingExchange: sendingExchangeKey},
+			identity, next, unpairedResponse,
+		))
+	}
+	more, element, continued, matched := b.continueSendingMessageOrRegenerate(
+		w, r, received, newIncomingMessageContext(
+			maxSZX, maxMessageSize, remoteAddr,
+			incomingExchangeKeys{exchange: exchangeKey, sendingExchange: sendingExchangeKey},
+			identity, next, unpairedResponse,
+		), sendingMessageCode,
+	)
+	if !continued {
+		return matched
+	}
+	// Keep request transfers until their paired response completes; clean up completed responses.
+	if !more && !isRequestCode(sendingMessageCode) {
+		if requestExchangeKey != sendingExchangeKey {
+			sending := element.Data()
+			sending.mutex.Lock()
+			sending.matchingKey = 0
+			sending.completed = true
+			sending.mutex.Unlock()
+		} else {
+			b.sendingMessagesCache.ReplaceWithFunc(sendingExchangeKey, func(current *cache.Element[*sendingMessage], loaded bool) (*cache.Element[*sendingMessage], bool) {
+				return current, !loaded || current == element
+			})
 		}
-		return
 	}
-	more, err := b.continueSendingMessage(w, r, maxSZX, maxMessageSize, sendingMessageCode, exchangeKey)
-	if err != nil {
-		b.sendingMessagesCache.Delete(exchangeKey)
-		b.errors(fmt.Errorf("continueSendingMessage(%v): %w", r, err))
-		return
-	}
-	// For codes GET,POST,PUT,DELETE, we want them to wait for pairing response and then delete them when the full response comes in or when timeout occurs.
-	if !more && sendingMessageCode > codes.DELETE {
-		b.sendingMessagesCache.Delete(exchangeKey)
-	}
+	return codes.IsResponseClassCode(received.code)
 }
 
-func (b *BlockWise[C]) handleReceivedMessage(w *responsewriter.ResponseWriter[C], r *pool.Message, maxSZX SZX, maxMessageSize uint32, remoteAddr net.Addr, exchangeKey uint64, next func(w *responsewriter.ResponseWriter[C], r *pool.Message)) error {
-	startSendingMessageBlock, err := EncodeBlockOption(maxSZX, 0, true)
-	if err != nil {
-		return fmt.Errorf("cannot encode start sending message block option(%v,%v,%v): %w", maxSZX, 0, true, err)
+func (b *BlockWise[C]) continueSendingMessageOrRegenerate(
+	w *responsewriter.ResponseWriter[C],
+	r *pool.Message,
+	received receivedMessageSnapshot,
+	ctx incomingMessageContext[C],
+	sendingMessageCode codes.Code,
+) (bool, *cache.Element[*sendingMessage], bool, bool) {
+	more, element, err := b.continueSendingMessage(w, r, ctx.maxSZX, ctx.maxMessageSize,
+		sendingMessageCode, ctx.sendingExchangeKey, ctx.identity)
+	if err == nil {
+		return more, element, true, false
 	}
-	switch r.Code() {
+	if errors.Is(err, ErrBlock2TransferIdentityMismatch) {
+		return false, nil, false, b.handleIncomingMessage(w, r, received, ctx)
+	}
+	b.errors(fmt.Errorf("continueSendingMessage(%v): %w", r, err))
+	return false, nil, false, false
+}
+
+func (b *BlockWise[C]) handleIncomingMessage(
+	w *responsewriter.ResponseWriter[C],
+	r *pool.Message,
+	received receivedMessageSnapshot,
+	ctx incomingMessageContext[C],
+) bool {
+	matchedResponse, err := b.handleReceivedMessage(w, r, received, ctx)
+	if b.debug != nil {
+		b.debugf("blockwise: incoming result matched=%t code=%v mid=%d token=%x exchange=%x err=%v", matchedResponse, received.code, received.messageID, received.token, ctx.exchangeKey, err)
+	}
+	if err != nil {
+		if ctx.unpairedResponse != nil && isUnpairedBlock2ResponseSnapshot(received, err) {
+			ctx.unpairedResponse(w, r)
+			return false
+		}
+		if isUnpairedConfirmableResponseSnapshot(received, err) {
+			ctx.next(w, r)
+			return false
+		}
+		b.handleReceiveError(w, received, err)
+		return false
+	}
+	return matchedResponse
+}
+
+func (b *BlockWise[C]) handleReceiveError(w *responsewriter.ResponseWriter[C], r receivedMessageSnapshot, err error) {
+	switch {
+	case errors.Is(err, errReceivingMessagesCacheFull):
+		b.sendServiceUnavailable(w, r.token)
+	case errors.Is(err, ErrRequestEntityTooLarge) && r.hasBlock1:
+		b.sendEntityTooLarge(w, r.token)
+	default:
+		b.sendEntityIncomplete(w, r.token)
+	}
+	b.errors(fmt.Errorf("handleReceivedMessage(code=%v, mid=%d, token=%x): %w", r.code, r.messageID, r.token, err))
+}
+
+func handleBlock2Request[C Client](w *responsewriter.ResponseWriter[C], r *pool.Message, next func(*responsewriter.ResponseWriter[C], *pool.Message), startBlock uint32) uint32 {
+	block, err := r.GetOptionUint32(message.Block2)
+	next(w, r)
+	if w.Message().Code() == codes.Content && err == nil {
+		return block
+	}
+	return startBlock
+}
+
+func (b *BlockWise[C]) handleReceivedMessage(
+	w *responsewriter.ResponseWriter[C],
+	r *pool.Message,
+	received receivedMessageSnapshot,
+	ctx incomingMessageContext[C],
+) (bool, error) {
+	startSendingMessageBlock, err := EncodeBlockOption(ctx.maxSZX, 0, true)
+	if err != nil {
+		return false, fmt.Errorf("cannot encode start sending message block option(%v,%v,%v): %w", ctx.maxSZX, 0, true, err)
+	}
+	receivedCode := received.code
+	matchedResponse := false
+	switch receivedCode {
 	case codes.Empty, codes.CSM, codes.Ping, codes.Pong, codes.Release, codes.Abort:
-		next(w, r)
-		return nil
+		ctx.next(w, r)
+		return false, nil
 	case codes.GET, codes.DELETE:
-		maxSZX = fitSZX(r, message.Block2, maxSZX)
-		block, errG := r.GetOptionUint32(message.Block2)
-		next(w, r)
-		if w.Message().Code() == codes.Content && errG == nil {
-			startSendingMessageBlock = block
+		ctx.maxSZX = fitSZX(r, message.Block2, ctx.maxSZX)
+		startSendingMessageBlock = handleBlock2Request(w, r, ctx.next, startSendingMessageBlock)
+	case codes.POST, codes.PUT, codes.FETCH, codes.PATCH, codes.IPATCH:
+		if isBlock2Continuation(r) && !r.HasOption(message.Block1) {
+			return false, fmt.Errorf("cannot resume Block2 response: %w", ErrRequestEntityIncomplete)
 		}
-	case codes.POST, codes.PUT:
-		maxSZX = fitSZX(r, message.Block1, maxSZX)
-		errP := b.processReceivedMessage(w, r, maxSZX, next, transferKeys{exchange: exchangeKey, matching: requestMatchingKey(r, remoteAddr)}, message.Block1, message.Size1)
+		ctx.maxSZX = fitSZX(r, message.Block1, ctx.maxSZX)
+		matchedRequest, errP := b.processReceivedMessage(w, r, ctx.maxSZX, ctx.next, ctx.remoteAddr,
+			transferKeys{
+				exchange: ctx.exchangeKey, matching: requestMatchingKey(r, ctx.remoteAddr),
+				sendingKey: ctx.sendingExchangeKey,
+			},
+			receivedBlockOptions{block: message.Block1, size: message.Size1})
 		if errP != nil {
-			return errP
+			return matchedRequest, errP
 		}
+		matchedResponse = isMatchedResponse(matchedRequest, receivedCode)
 	default:
 		if r.Code() >= codes.Created {
 			// Block1 in a response only acknowledges the request transfer (RFC 7959 §2.3).
 			r.Remove(message.Block1)
 		}
-		maxSZX = fitSZX(r, message.Block2, maxSZX)
-		errP := b.processReceivedMessage(w, r, maxSZX, next, transferKeys{exchange: exchangeKey}, message.Block2, message.Size2)
+		ctx.maxSZX = fitSZX(r, message.Block2, ctx.maxSZX)
+		matchedRequest, errP := b.processReceivedMessage(w, r, ctx.maxSZX, ctx.next, ctx.remoteAddr,
+			transferKeys{exchange: ctx.exchangeKey, sendingKey: ctx.sendingExchangeKey},
+			receivedBlockOptions{block: message.Block2, size: message.Size2})
 		if errP != nil {
-			return errP
+			return matchedRequest, errP
 		}
+		matchedResponse = isMatchedResponse(matchedRequest, receivedCode)
 	}
-	var match sendingMatch
-	if remoteAddr != nil && (r.Code() == codes.GET || r.Code() == codes.POST || r.Code() == codes.PUT) {
-		match = sendingMatch{key: getRequestMatchingKey(r, remoteAddr), code: r.Code(), endpoint: remoteAddr.String()}
+	match := getSendingMatchForOptions(received.code, received.options, w.Message(), receivedCode, ctx.remoteAddr, ctx.identity)
+	if receivedCode == codes.GET && isObserveResponse(w.Message()) && match.endpoint != "" {
+		matchingKey := getRequestMatchingKeyForOptions(received.code, received.options, ctx.remoteAddr, false)
+		b.invalidateObservationTransfers(match.endpoint, &matchingKey, false, ctx.identity)
 	}
-	if err = b.startSendingMessage(w, maxSZX, maxMessageSize, startSendingMessageBlock, exchangeKey, match); err != nil {
-		return err
+	if err = b.startSendingMessage(w, ctx.maxSZX, ctx.maxMessageSize, startSendingMessageBlock, ctx.sendingExchangeKey, match); err != nil {
+		return matchedResponse, err
 	}
-	echoFinalBlock1(w.Message(), r)
-	return nil
+	echoFinalBlock1(w.Message(), received.block1, received.block1Valid, receivedCode)
+	return matchedResponse, nil
+}
+
+func isMatchedResponse(matchedRequest bool, code codes.Code) bool {
+	return matchedRequest && codes.IsResponseClassCode(code)
 }
 
 // echoFinalBlock1 adds the Block1 option of the last request block to the final
 // response (RFC 7959 §2.3, §3.2). It is set after startSendingMessage so the
 // stored Block2 response body does not carry Block1 in follow-up blocks.
-func echoFinalBlock1(resp, r *pool.Message) {
-	if r.Code() != codes.POST && r.Code() != codes.PUT {
+func echoFinalBlock1(resp *pool.Message, block uint32, valid bool, receivedCode codes.Code) {
+	if !isBodyMethod(receivedCode) {
 		return
 	}
-	block, err := r.GetOptionUint32(message.Block1)
-	if err != nil {
+	if !valid {
 		return
 	}
 	_, _, more, err := DecodeBlockOption(block)
@@ -790,8 +1233,7 @@ func (b *BlockWise[C]) createSendingMessage(sendingMessage *pool.Message, maxSZX
 	blockType := message.Block2
 	sizeType := message.Size2
 	token := sendingMessage.Token()
-	switch sendingMessage.Code() {
-	case codes.POST, codes.PUT:
+	if isBodyMethod(sendingMessage.Code()) {
 		blockType = message.Block1
 		sizeType = message.Size1
 	}
@@ -806,10 +1248,10 @@ func (b *BlockWise[C]) createSendingMessage(sendingMessage *pool.Message, maxSZX
 	sendMessage.ResetOptionsTo(sendingMessage.Options())
 	sendMessage.SetToken(token)
 	sendMessage.SetType(sendingMessage.Type())
-	payloadSize, err := sendingMessage.BodySize()
+	payloadSize, body, err := getSendingMessageBody(sendingMessage)
 	if err != nil {
 		b.cc.ReleaseMessage(sendMessage)
-		return nil, false, payloadSizeError(err)
+		return nil, false, err
 	}
 	szx = getSzx(szx, maxSZX)
 	newBufLen := bufferSize(szx, maxMessageSize)
@@ -818,7 +1260,7 @@ func (b *BlockWise[C]) createSendingMessage(sendingMessage *pool.Message, maxSZX
 		// For block1, we need to skip the already sent bytes.
 		off += newBufLen
 	}
-	offSeek, err := sendingMessage.Body().Seek(off, io.SeekStart)
+	offSeek, err := body.Seek(off, io.SeekStart)
 	if err != nil {
 		b.cc.ReleaseMessage(sendMessage)
 		return nil, false, fmt.Errorf("cannot seek in response: %w", err)
@@ -833,7 +1275,7 @@ func (b *BlockWise[C]) createSendingMessage(sendingMessage *pool.Message, maxSZX
 	}
 	buf = buf[:newBufLen]
 
-	readed, err := io.ReadFull(sendingMessage.Body(), buf)
+	readed, err := io.ReadFull(body, buf)
 	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
 		if offSeek+int64(readed) == payloadSize {
 			err = nil
@@ -867,38 +1309,54 @@ func (b *BlockWise[C]) createSendingMessage(sendingMessage *pool.Message, maxSZX
 	return sendMessage, more, nil
 }
 
-func (b *BlockWise[C]) continueSendingMessage(w *responsewriter.ResponseWriter[C], r *pool.Message, maxSZX SZX, maxMessageSize uint32, sendingMessageCode codes.Code, exchangeKey uint64) (bool, error) {
+func getSendingMessageBody(sendingMessage *pool.Message) (int64, io.ReadSeeker, error) {
+	payloadSize, err := sendingMessage.BodySize()
+	if err != nil {
+		return 0, nil, payloadSizeError(err)
+	}
+	body := sendingMessage.Body()
+	if body == nil {
+		return 0, nil, errors.New("cannot create sending message: body is nil")
+	}
+	return payloadSize, body, nil
+}
+
+func (b *BlockWise[C]) continueSendingMessage(w *responsewriter.ResponseWriter[C], r *pool.Message, maxSZX SZX, maxMessageSize uint32, sendingMessageCode codes.Code, exchangeKey uint64, identity blockProtectionIdentity) (bool, *cache.Element[*sendingMessage], error) {
 	blockType := message.Block2
-	switch sendingMessageCode {
-	case codes.POST, codes.PUT:
+	if isBodyMethod(sendingMessageCode) {
 		blockType = message.Block1
 	}
 
 	block, err := r.GetOptionUint32(blockType)
 	if err != nil {
-		return false, fmt.Errorf("cannot get %v option: %w", blockType, err)
+		return false, nil, fmt.Errorf("cannot get %v option: %w", blockType, err)
 	}
 	value := b.sendingMessagesCache.Load(exchangeKey)
 	if value == nil {
-		return false, fmt.Errorf("handleSendingMessage: cannot find sending message for token(%v)", r.Token())
+		return false, nil, fmt.Errorf("handleSendingMessage: cannot find sending message for token(%v)", r.Token())
 	}
 	sending := value.Data()
 	// Do not hold the cache lock while waiting for or reading a body.
 	sending.mutex.Lock()
 	defer sending.mutex.Unlock()
 	if sending.Message == nil {
-		return false, fmt.Errorf("handleSendingMessage: cannot find sending message for token(%v)", r.Token())
+		return false, nil, fmt.Errorf("handleSendingMessage: cannot find sending message for token(%v)", r.Token())
+	}
+	// The cache entry may have been replaced after Handle's precheck; revalidate
+	// identity before reading the cached body.
+	if sending.identity != identity {
+		return false, nil, fmt.Errorf("handleSendingMessage: cannot continue sending message for token(%v): %w", r.Token(), ErrBlock2TransferIdentityMismatch)
 	}
 	sendMessage, more, err := b.createSendingMessage(sending.Message, maxSZX, maxMessageSize, block)
 	if err != nil {
-		return false, fmt.Errorf("handleSendingMessage: cannot create sending message: %w", err)
+		return false, nil, fmt.Errorf("handleSendingMessage: cannot create sending message: %w", err)
 	}
 	if isRequestCode(r.Code()) {
 		// the continuation may use a new token, the response must echo it (RFC 7252 §5.3.2)
 		sendMessage.SetToken(r.Token())
 	}
 	w.SetMessage(sendMessage)
-	return more, err
+	return more, value, nil
 }
 
 func isObserveResponse(msg *pool.Message) bool {
@@ -923,9 +1381,10 @@ func (b *BlockWise[C]) startSendingMessage(w *responsewriter.ResponseWriter[C], 
 		return fmt.Errorf("handleSendingMessage: cannot create sending message: %w", err)
 	}
 	originalSendingMessage := w.Swap(sendingMessage)
-	if isObserveResponse(w.Message()) {
+	if isObserveResponse(w.Message()) && match.code != codes.FETCH {
 		b.cc.ReleaseMessage(originalSendingMessage)
-		// https://tools.ietf.org/html/rfc7959#section-2.6 - we don't need store it because client will be get values via GET.
+		// GET Observe clients can retrieve a notification representation with a new GET.
+		// FETCH continuations need the response body because they do not repeat the FETCH payload.
 		return nil
 	}
 	expire, ok := sendingMessage.Context().Deadline()
@@ -936,39 +1395,78 @@ func (b *BlockWise[C]) startSendingMessage(w *responsewriter.ResponseWriter[C], 
 	sending.matchingKey = match.key
 	sending.requestCode = match.code
 	sending.endpoint = match.endpoint
+	sending.identity = match.identity
 	el, loaded := b.sendingMessagesCache.LoadOrStore(exchangeKey, cache.NewElement(sending, expire, nil))
 	if loaded {
 		defer b.cc.ReleaseMessage(originalSendingMessage)
 		existing := el.Data()
 		existing.mutex.Lock()
 		defer existing.mutex.Unlock()
+		if existing.identity != match.identity {
+			// Identity comparison is the security boundary; the scoped exchange
+			// key is only a lookup optimization, so a hash collision cannot resume
+			// or overwrite another identity's transfer.
+			// The transfer stored under this key answers a request of another
+			// OSCORE identity, so it must neither be replaced nor resumed. The
+			// response already in w is a freshly generated representation
+			// (RFC 7959 section 2.4); send it without storing the transfer.
+			if isBodyMethod(match.code) {
+				// Continuation of a method with a request body cannot regenerate
+				// its representation safely: replaying a later block would repeat
+				// the application operation. Reject instead of announcing a partial
+				// response that cannot be completed.
+				return ErrBlock2TransferIdentityMismatch
+			}
+			return nil
+		}
 		return fmt.Errorf("cannot add message (%v) to sending message cache: message(%v) with token(%v) already exist", originalSendingMessage, existing.Message, sendingMessage.Token())
 	}
 	return nil
 }
 
-func (b *BlockWise[C]) getSentRequest(exchangeKey uint64, token message.Token) *pool.Message {
-	if value := b.sendingMessagesCache.Load(exchangeKey); value != nil {
-		sending := value.Data()
-		sending.mutex.Lock()
-		if sending.Message != nil {
-			msg := b.cloneMessage(sending.Message)
-			sending.mutex.Unlock()
-			return msg
-		}
-		sending.mutex.Unlock()
-	}
-	if len(token) == 0 {
-		return nil
-	}
-	globalRequest, ok := b.getSentRequestFromOutside(token)
-	if ok {
-		return globalRequest
-	}
-	return nil
+func (b *BlockWise[C]) getSentRequest(exchangeKey uint64, token message.Token, remoteAddr net.Addr) *pool.Message {
+	request, _ := b.getSentRequestWithEndpointStatus(exchangeKey, token, remoteAddr)
+	return request
 }
 
-func (b *BlockWise[C]) handleObserveResponse(sentRequest *pool.Message) (message.Token, time.Time, error) {
+// getSentRequestWithEndpointStatus pairs tracked requests by exchange and peer.
+// The peer check intentionally rejects a response whose observed source differs
+// from the request destination, which can happen when a proxy changes the return
+// path or source address.
+func (b *BlockWise[C]) getSentRequestWithEndpointStatus(exchangeKey uint64, token message.Token, remoteAddr net.Addr) (*pool.Message, bool) {
+	value := b.sendingMessagesCache.Load(exchangeKey)
+	if value == nil {
+		return b.getSentRequestFromOutsideOrEmpty(token)
+	}
+	sending := value.Data()
+	sending.mutex.Lock()
+	if sending.Message != nil && sending.trackedRequest {
+		// The same cache also stores outgoing Block2 responses, which must not
+		// match incoming replies.
+		if sending.peerEndpoint != "" && (remoteAddr == nil || sending.peerEndpoint != remoteAddr.String()) {
+			sending.mutex.Unlock()
+			return nil, true
+		}
+		msg := b.cloneMessage(sending.Message)
+		sending.mutex.Unlock()
+		return msg, false
+	}
+	sending.mutex.Unlock()
+	return b.getSentRequestFromOutsideOrEmpty(token)
+}
+
+func (b *BlockWise[C]) getSentRequestFromOutsideOrEmpty(token message.Token) (*pool.Message, bool) {
+	if len(token) == 0 {
+		return nil, false
+	}
+	globalRequest, ok := b.getSentRequestFromOutside(token)
+	if !ok {
+		return nil, false
+	}
+	return globalRequest, false
+}
+
+func (b *BlockWise[C]) handleObserveResponse(sentRequest *pool.Message, remoteAddr net.Addr) (message.Token, time.Time, error) {
 	// https://tools.ietf.org/html/rfc7959#section-2.6 - performs GET with new token.
 	if sentRequest == nil {
 		return nil, time.Time{}, errors.New("observation is not registered")
@@ -980,7 +1478,12 @@ func (b *BlockWise[C]) handleObserveResponse(sentRequest *pool.Message) (message
 	validUntil := time.Now().Add(b.expiration) // context of observation can be expired.
 	bwSentRequest := b.cloneMessage(sentRequest)
 	bwSentRequest.SetToken(token)
-	_, loaded := b.sendingMessagesCache.LoadOrStore(token.Hash(), cache.NewElement(newSendingMessage(bwSentRequest), validUntil, nil))
+	sending := newSendingMessage(bwSentRequest)
+	sending.trackedRequest = true
+	if remoteAddr != nil {
+		sending.peerEndpoint = remoteAddr.String()
+	}
+	_, loaded := b.sendingMessagesCache.LoadOrStore(token.Hash(), cache.NewElement(sending, validUntil, nil))
 	if loaded {
 		return nil, time.Time{}, errors.New("cannot process message: message with token already exist")
 	}
@@ -1119,7 +1622,18 @@ func cachedReceivedMessageGuardByToken[C Client](b *BlockWise[C], exchangeKey ui
 	return nil
 }
 
-func (b *BlockWise[C]) getOrCreateReceivedMessageGuard(r *pool.Message, exchangeKey, matchingKey uint64, validUntil time.Time) (*messageGuard, bool, error) {
+func receivedMessageSendingKey(exchangeKey, sendingKey uint64) uint64 {
+	if sendingKey == 0 {
+		return exchangeKey
+	}
+	return sendingKey
+}
+
+func (b *BlockWise[C]) getOrCreateReceivedMessageGuard(
+	r *pool.Message,
+	exchangeKey, matchingKey, sendingKey uint64,
+	validUntil time.Time,
+) (*messageGuard, bool, error) {
 	if mg := cachedReceivedMessageGuardByToken(b, exchangeKey); mg != nil {
 		return mg, false, nil
 	}
@@ -1129,7 +1643,8 @@ func (b *BlockWise[C]) getOrCreateReceivedMessageGuard(r *pool.Message, exchange
 	msg.SetSequence(r.Sequence())
 	msg.SetBody(memfile.New(make([]byte, 0, 1024)))
 	msg.SetCode(r.Code())
-	mg := newRequestGuard(msg, matchingKey)
+	identity := blockProtectionIdentityFor(r)
+	mg := newRequestGuard(msg, matchingKey, receivedMessageSendingKey(exchangeKey, sendingKey), identity)
 	// Lock before publishing so later blocks cannot overtake the first block.
 	if err := acquireMessageGuard(mg); err != nil {
 		b.cc.ReleaseMessage(msg)
@@ -1139,7 +1654,7 @@ func (b *BlockWise[C]) getOrCreateReceivedMessageGuard(r *pool.Message, exchange
 		if d == nil {
 			return
 		}
-		b.sendingMessagesCache.Delete(exchangeKey)
+		b.sendingMessagesCache.Delete(d.sendingKey)
 	}), int(b.receivingMessagesCacheMaxEntries.Load()))
 	if err != nil || loaded {
 		mg.Release(1)
@@ -1159,7 +1674,9 @@ func (b *BlockWise[C]) getCachedReceivedMessage(mg *messageGuard, r *pool.Messag
 	locked := false
 	if mg == nil {
 		var err error
-		mg, locked, err = b.getOrCreateReceivedMessageGuard(r, block.exchangeKey, block.matchingKey, validUntil)
+		mg, locked, err = b.getOrCreateReceivedMessageGuard(
+			r, block.exchangeKey, block.matchingKey, block.sendingKey, validUntil,
+		)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1175,9 +1692,12 @@ func (b *BlockWise[C]) getCachedReceivedMessage(mg *messageGuard, r *pool.Messag
 type receivedBlock struct {
 	exchangeKey uint64
 	matchingKey uint64
+	sendingKey  uint64
+	remoteAddr  net.Addr
 	token       message.Token
 	blockType   message.OptionID
 	sizeType    message.OptionID
+	identity    blockProtectionIdentity
 	szx         SZX
 	reqSzx      SZX
 	maxSzx      SZX
@@ -1188,8 +1708,14 @@ type receivedBlock struct {
 // transferKeys identify a received transfer: exchange is the cache key, matching
 // (RFC 9175 §3.3) finds it for a continuation with a changed token, 0 disables it.
 type transferKeys struct {
-	exchange uint64
-	matching uint64
+	exchange   uint64
+	matching   uint64
+	sendingKey uint64
+}
+
+type receivedBlockOptions struct {
+	block message.OptionID
+	size  message.OptionID
 }
 
 func requestMatchingKey(r *pool.Message, remoteAddr net.Addr) uint64 {
@@ -1199,79 +1725,222 @@ func requestMatchingKey(r *pool.Message, remoteAddr net.Addr) uint64 {
 	return getRequestMatchingKey(r, remoteAddr)
 }
 
-func (b *BlockWise[C]) processReceivedMessage(w *responsewriter.ResponseWriter[C], r *pool.Message, maxSzx SZX, next func(w *responsewriter.ResponseWriter[C], r *pool.Message), keys transferKeys, blockType message.OptionID, sizeType message.OptionID) error {
+func (b *BlockWise[C]) processReceivedMessage(
+	w *responsewriter.ResponseWriter[C],
+	r *pool.Message,
+	maxSzx SZX,
+	next func(w *responsewriter.ResponseWriter[C], r *pool.Message),
+	remoteAddr net.Addr,
+	keys transferKeys,
+	options receivedBlockOptions,
+) (bool, error) {
 	token := r.Token()
 	if r.Code() == codes.GET || r.Code() == codes.DELETE {
 		next(w, r)
-		return nil
+		return false, nil
 	}
-	block, err := r.GetOptionUint32(blockType)
+	block, err := r.GetOptionUint32(options.block)
 	if err != nil {
 		if errors.Is(err, message.ErrOptionNotFound) {
 			next(w, r)
-			return nil
+			return false, nil
 		}
-		return fmt.Errorf("cannot get Block(optionID=%d) option: %w", blockType, err)
+		return false, fmt.Errorf("cannot get Block(optionID=%d) option: %w", options.block, err)
 	}
 	szx, num, more, err := DecodeBlockOption(block)
 	if err != nil {
-		return fmt.Errorf("cannot decode block option: %w", err)
+		return false, fmt.Errorf("cannot decode block option: %w", err)
 	}
 	return b.processReceivedBlock(w, r, next, receivedBlock{
-		exchangeKey: keys.exchange, matchingKey: keys.matching, token: token, blockType: blockType, sizeType: sizeType,
-		szx: szx, reqSzx: szx, maxSzx: maxSzx, num: num, more: more,
+		exchangeKey: keys.exchange, matchingKey: keys.matching, sendingKey: keys.sendingKey, remoteAddr: remoteAddr,
+		token: token, blockType: options.block, sizeType: options.size,
+		identity: blockProtectionIdentityFor(r),
+		szx:      szx, reqSzx: szx, maxSzx: maxSzx, num: num, more: more,
 	})
 }
 
-func (b *BlockWise[C]) processReceivedBlock(w *responsewriter.ResponseWriter[C], r *pool.Message, next func(w *responsewriter.ResponseWriter[C], r *pool.Message), block receivedBlock) error {
-	sentRequest := b.getSentRequest(block.exchangeKey, block.token)
+func blockProtectionIdentityFor(r *pool.Message) blockProtectionIdentity {
+	info, ok := oscore.RequestInfoFromContext(r.Context())
+	if ok && info.Protected {
+		return blockProtectionIdentityFromRequestInfo(info)
+	}
+	if r.HasOption(message.OSCORE) {
+		options := r.Options()
+		start, end, err := options.Find(message.OSCORE)
+		if err != nil {
+			return blockProtectionIdentity{
+				protected: true, identityKnown: true, rawOption: rawOSCOREOptions(options),
+			}
+		}
+		if end-start != 1 {
+			return blockProtectionIdentity{
+				protected: true, identityKnown: true, rawOption: rawOSCOREOptions(options[start:end]),
+			}
+		}
+		value := options[start].Value
+		option, err := oscore.UnmarshalOption(value)
+		if err != nil {
+			return blockProtectionIdentity{protected: true, identityKnown: true, rawOption: string(value)}
+		}
+		return blockProtectionIdentity{
+			protected:     true,
+			identityKnown: true,
+			senderIDSet:   option.SenderIDSet,
+			recipientID:   string(option.SenderID),
+			idContext:     string(option.IDContext),
+			idContextSet:  option.IDContextSet,
+		}
+	}
+	return blockProtectionIdentity{}
+}
+
+func blockProtectionIdentityFromRequestInfo(info oscore.RequestInfo) blockProtectionIdentity {
+	if !info.Protected {
+		return blockProtectionIdentity{}
+	}
+	return blockProtectionIdentity{
+		protected:     true,
+		identityKnown: true,
+		senderIDSet:   true,
+		recipientID:   string(info.RecipientID),
+		idContext:     string(info.IDContext),
+		idContextSet:  info.IDContextSet,
+	}
+}
+
+func rawOSCOREOptions(options message.Options) string {
+	var raw []byte
+	for _, option := range options {
+		if option.ID != message.OSCORE {
+			continue
+		}
+		raw = strconv.AppendInt(raw, int64(len(option.Value)), 10)
+		raw = append(raw, ':')
+		raw = append(raw, option.Value...)
+	}
+	return string(raw)
+}
+
+func (b *BlockWise[C]) processReceivedBlock(w *responsewriter.ResponseWriter[C], r *pool.Message, next func(w *responsewriter.ResponseWriter[C], r *pool.Message), block receivedBlock) (bool, error) {
+	sentRequest, endpointMismatch := b.getSentRequestWithEndpointStatus(block.exchangeKey, block.token, block.remoteAddr)
 	if sentRequest != nil {
 		defer b.cc.ReleaseMessage(sentRequest)
 	}
+	matchedRequest := sentRequest != nil
+	if b.debug != nil {
+		b.debugf("blockwise: process block=%v block_type=%v num=%d more=%t matched_request=%t code=%v token=%x", r.MessageID(), block.blockType, block.num, block.more, matchedRequest, r.Code(), r.Token())
+	}
 	validUntil := b.getValidUntil(sentRequest)
 	if block.blockType == message.Block2 && sentRequest == nil {
-		return errors.New("cannot request body without paired request")
+		if endpointMismatch {
+			return false, errBlock2PeerEndpointMismatch
+		}
+		return false, errNoPairedRequest
 	}
 	if isObserveResponse(r) {
-		token, deadline, err := b.handleObserveResponse(sentRequest)
+		token, deadline, err := b.handleObserveResponse(sentRequest, block.remoteAddr)
 		if err != nil {
-			return fmt.Errorf("cannot process message: %w", err)
+			return matchedRequest, fmt.Errorf("cannot process message: %w", err)
 		}
 		block.token, validUntil = token, deadline
 		block.exchangeKey = token.Hash()
 	}
 
-	var cachedReceivedMessageGuard *messageGuard
-	if e := b.receivingMessagesCache.Load(block.exchangeKey); e != nil {
-		cachedReceivedMessageGuard = e.Data()
+	cachedReceivedMessageGuard, err := b.validateReceivedBlockBeforeProcessing(r, block)
+	if err != nil {
+		return matchedRequest, err
 	}
 	if cachedReceivedMessageGuard == nil {
-		// RFC 7959 §2.9.2: reject non-initial blocks without transfer state.
-		if block.blockType == message.Block1 && block.num != 0 {
-			return fmt.Errorf("%w: block %v received without transfer context", ErrRequestEntityIncomplete, block.num)
-		}
-		// if there is no more then just forward req to next handler
-		if !block.more {
-			if tooLarge, errS := b.rejectTooLarge(w, r, block.blockType, block.token, 0); tooLarge || errS != nil {
-				return errS
-			}
-			next(w, r)
-			return nil
+		handled, handleErr := b.handleUncachedReceivedBlock(w, r, next, block, sentRequest)
+		if handled || handleErr != nil {
+			return matchedRequest, handleErr
 		}
 		block.szx = getSzx(block.szx, block.maxSzx)
 	}
 	cachedReceivedMessageGuard, closeCachedReceivedMessage, err := b.getCachedReceivedMessage(cachedReceivedMessageGuard, r, block, validUntil)
 	if err != nil {
-		return err
+		return matchedRequest, err
 	}
 	defer closeCachedReceivedMessage()
 
-	return b.processCachedReceivedBlock(w, r, cachedReceivedMessageGuard, next, block, sentRequest)
+	return matchedRequest, b.processCachedReceivedBlock(w, r, cachedReceivedMessageGuard, next, block, sentRequest)
+}
+
+func (b *BlockWise[C]) handleUncachedReceivedBlock(
+	w *responsewriter.ResponseWriter[C], r *pool.Message, next func(*responsewriter.ResponseWriter[C], *pool.Message),
+	block receivedBlock, sentRequest *pool.Message,
+) (bool, error) {
+	forward, err := forwardUncachedBlock(sentRequest, block)
+	if err != nil {
+		return true, err
+	}
+	if forward {
+		if tooLarge, errS := b.rejectTooLarge(w, r, block.blockType, block.token, 0); tooLarge || errS != nil {
+			return true, errS
+		}
+		next(w, r)
+		return true, nil
+	}
+	if block.blockType == message.Block2 && block.num != 0 && !block.more {
+		// Restart without retaining metadata from the discarded final block.
+		return true, b.sendReceivedBlockContinue(w, r, block, sentRequest, 0)
+	}
+	return false, nil
+}
+
+func forwardUncachedBlock(request *pool.Message, block receivedBlock) (bool, error) {
+	if block.blockType == message.Block1 && block.num != 0 {
+		return false, fmt.Errorf("%w: block %v received without transfer context", ErrRequestEntityIncomplete, block.num)
+	}
+	if block.more {
+		return false, nil
+	}
+	if block.blockType == message.Block2 && block.num != 0 {
+		return requestedBlock2(request, block)
+	}
+	return true, nil
+}
+
+func requestedBlock2(request *pool.Message, block receivedBlock) (bool, error) {
+	value, err := request.GetOptionUint32(message.Block2)
+	if errors.Is(err, message.ErrOptionNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cannot get requested Block2 option: %w", err)
+	}
+	szx, num, _, err := DecodeBlockOption(value)
+	if err != nil {
+		return false, fmt.Errorf("cannot decode requested Block2 option: %w", err)
+	}
+	return num*szx.Size() == block.num*block.szx.Size(), nil
+}
+
+func (b *BlockWise[C]) validateReceivedBlockBeforeProcessing(
+	r *pool.Message,
+	block receivedBlock,
+) (*messageGuard, error) {
+	var cachedReceivedMessageGuard *messageGuard
+	if e := b.receivingMessagesCache.Load(block.exchangeKey); e != nil {
+		cachedReceivedMessageGuard = e.Data()
+	}
+	if cachedReceivedMessageGuard != nil && block.blockType == message.Block1 {
+		if err := validateBlock1ProtectionIdentity(cachedReceivedMessageGuard, block); err != nil {
+			return nil, err
+		}
+	}
+	if err := b.checkReassembledPayloadSize(r, block.num*block.szx.Size(), block.sizeType); err != nil {
+		b.receivingMessagesCache.Delete(block.exchangeKey)
+		return nil, err
+	}
+	return cachedReceivedMessageGuard, nil
 }
 
 func (b *BlockWise[C]) processCachedReceivedBlock(w *responsewriter.ResponseWriter[C], r *pool.Message, mg *messageGuard, next func(w *responsewriter.ResponseWriter[C], r *pool.Message), block receivedBlock, sentRequest *pool.Message) (err error) {
 	defer func() {
-		if err != nil {
+		if err != nil &&
+			!errors.Is(err, ErrMixedProtectionBlock1Transfer) &&
+			!errors.Is(err, ErrBlock1TransferIdentityMismatch) {
 			b.receivingMessagesCache.Delete(block.exchangeKey)
 		}
 	}()
@@ -1279,20 +1948,84 @@ func (b *BlockWise[C]) processCachedReceivedBlock(w *responsewriter.ResponseWrit
 	if err != nil {
 		return fmt.Errorf("cannot get payload: %w", err)
 	}
-	if block.blockType == message.Block1 && block.more {
-		if err = checkFullBlock(r, block.reqSzx); err != nil {
-			return err
-		}
-	}
 	off := block.num * block.szx.Size()
-	if block.blockType == message.Block1 && (off > payloadSize || (off < payloadSize && !block.more)) {
-		return fmt.Errorf("%w: block %v at offset %v, have %v bytes", ErrRequestEntityIncomplete, block.num, off, payloadSize)
+	if err = b.validateCachedReceivedBlock(r, mg, block, payloadSize, off); err != nil {
+		return err
 	}
+
 	if tooLarge, errS := b.rejectTooLarge(w, r, block.blockType, block.token, off); tooLarge || errS != nil {
 		b.receivingMessagesCache.Delete(block.exchangeKey)
 		return errS
 	}
 	return b.appendReceivedBlock(w, r, mg, next, block, sentRequest, payloadFile, payloadSize, off)
+}
+
+func (b *BlockWise[C]) validateCachedReceivedBlock(
+	r *pool.Message,
+	mg *messageGuard,
+	block receivedBlock,
+	payloadSize, off int64,
+) error {
+	if block.blockType == message.Block1 {
+		if err := validateCachedBlock1(r, mg, block, payloadSize, off); err != nil {
+			return err
+		}
+	}
+	return b.checkReassembledPayloadSize(r, off, block.sizeType)
+}
+
+func validateBlock1ProtectionIdentity(mg *messageGuard, block receivedBlock) error {
+	if mg.identity.protected != block.identity.protected {
+		return ErrMixedProtectionBlock1Transfer
+	}
+	if mg.identity != block.identity {
+		return ErrBlock1TransferIdentityMismatch
+	}
+	return nil
+}
+
+func validateCachedBlock1(
+	r *pool.Message,
+	mg *messageGuard,
+	block receivedBlock,
+	payloadSize, off int64,
+) error {
+	if err := validateBlock1ProtectionIdentity(mg, block); err != nil {
+		return err
+	}
+	if block.more {
+		if err := checkFullBlock(r, block.reqSzx); err != nil {
+			return err
+		}
+	}
+	if off > payloadSize || off < payloadSize && !block.more {
+		return fmt.Errorf("%w: block %v at offset %v, have %v bytes",
+			ErrRequestEntityIncomplete, block.num, off, payloadSize)
+	}
+	return nil
+}
+
+func (b *BlockWise[C]) checkReassembledPayloadSize(r *pool.Message, off int64, sizeOption message.OptionID) error {
+	if b.maxReassembledPayloadSize <= 0 ||
+		b.maxReassembledPayloadSizeOSCORE && !r.HasOption(message.OSCORE) {
+		return nil
+	}
+	size := off
+	if r.Body() != nil {
+		bodySize, err := r.BodySize()
+		if err != nil {
+			return payloadSizeError(err)
+		}
+		size += bodySize
+	}
+	if expectedSize, err := r.GetOptionUint32(sizeOption); err == nil {
+		size = max(size, int64(expectedSize))
+	}
+	if size > b.maxReassembledPayloadSize {
+		return fmt.Errorf("%w: reassembled payload size %d exceeds limit %d",
+			ErrRequestEntityTooLarge, size, b.maxReassembledPayloadSize)
+	}
+	return nil
 }
 
 func (b *BlockWise[C]) appendReceivedBlock(w *responsewriter.ResponseWriter[C], r *pool.Message, mg *messageGuard, next func(w *responsewriter.ResponseWriter[C], r *pool.Message), block receivedBlock, sentRequest *pool.Message, payloadFile *memfile.File, payloadSize, off int64) error {
@@ -1310,15 +2043,27 @@ func (b *BlockWise[C]) appendReceivedBlock(w *responsewriter.ResponseWriter[C], 
 		return b.sendReceivedBlockContinue(w, r, block, sentRequest, payloadSize)
 	}
 	b.receivingMessagesCache.Delete(block.exchangeKey)
+	if block.blockType == message.Block1 {
+		// Options excluded from the matching key can change between blocks.
+		// The handler must see those of the request that completes the transfer.
+		cachedReceivedMessage.ResetOptionsTo(r.Options())
+	}
 	cachedReceivedMessage.Remove(block.blockType)
 	cachedReceivedMessage.Remove(block.sizeType)
 	cachedReceivedMessage.SetType(r.Type())
 	if !bytes.Equal(cachedReceivedMessage.Token(), block.token) {
-		b.sendingMessagesCache.Delete(block.exchangeKey)
+		b.sendingMessagesCache.Delete(receivedMessageSendingKey(block.exchangeKey, block.sendingKey))
+	}
+	if block.blockType == message.Block1 {
+		// The completed request belongs to the final block's exchange.
+		cachedReceivedMessage.SetToken(block.token)
 	}
 	_, err = cachedReceivedMessage.Body().Seek(0, io.SeekStart)
 	if err != nil {
 		return fmt.Errorf("cannot seek to start of cachedReceivedMessage request: %w", err)
+	}
+	if b.debug != nil {
+		b.debugf("blockwise: reassembly complete block_type=%v code=%v mid=%d token=%x payload_size=%d", block.blockType, cachedReceivedMessage.Code(), r.MessageID(), block.token, payloadSize)
 	}
 	next(w, cachedReceivedMessage)
 	return nil

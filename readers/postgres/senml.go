@@ -111,8 +111,11 @@ func (sr *senmlRepository) readMessages(ctx context.Context, rpm readers.SenMLPa
 	query := fmt.Sprintf(
 		`SELECT subtopic, thing_id, protocol, name, unit, value, string_value, bool_value,
 		data_value, sum, time, update_time, lat, lon
-		FROM senml %s ORDER BY time %s %s;`,
+		FROM senml %s ORDER BY time %s, thing_id %s, subtopic %s, name %s %s;`,
 		condition,
+		dq,
+		dq,
+		dq,
 		dq,
 		olq,
 	)

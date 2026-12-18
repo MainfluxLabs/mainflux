@@ -156,6 +156,20 @@ func (rr ruleRepository) RemoveRuns(ctx context.Context, ids ...string) ([]rules
 	return runs, nil
 }
 
+func (rr ruleRepository) RemoveRunsByThing(ctx context.Context, thingID string) error {
+	q := `DELETE FROM rule_runs WHERE thing_id = :thing_id;`
+
+	params := map[string]any{
+		"thing_id": thingID,
+	}
+
+	if _, err := rr.db.NamedExecContext(ctx, q, params); err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return nil
+}
+
 func (rr ruleRepository) retrieveRuns(ctx context.Context, col, val string, pm rules.PageMetadata) (rules.RuleRunsPage, error) {
 	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.RuleRunOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)

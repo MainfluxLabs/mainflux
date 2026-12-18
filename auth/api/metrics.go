@@ -332,6 +332,15 @@ func (ms *metricsMiddleware) CreateDormantOrgInvite(ctx context.Context, token s
 	return ms.svc.CreateDormantOrgInvite(ctx, token, oi, platformInviteID)
 }
 
+func (ms *metricsMiddleware) RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) ([]auth.OrgInvite, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "revoke_dormant_org_invite").Add(1)
+		ms.latency.With("method", "revoke_dormant_org_invite").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.RevokeDormantOrgInvite(ctx, token, platformInviteID)
+}
+
 func (ms *metricsMiddleware) ViewOrgInvite(ctx context.Context, token, inviteID string) (auth.OrgInvite, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "view_org_invite").Add(1)

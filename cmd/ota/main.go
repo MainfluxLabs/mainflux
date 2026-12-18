@@ -45,63 +45,68 @@ const (
 	svcName      = "ota"
 	stopWaitTime = 5 * time.Second
 
-	defBrokerURL            = "nats://localhost:4222"
-	defLogLevel             = "error"
-	defDBHost               = "localhost"
-	defDBPort               = "5432"
-	defDBUser               = "mainflux"
-	defDBPass               = "mainflux"
-	defDB                   = svcName
-	defDBSSLMode            = "disable"
-	defDBSSLCert            = ""
-	defDBSSLKey             = ""
-	defDBSSLRootCert        = ""
-	defClientTLS            = "false"
-	defCACerts              = ""
-	defHTTPPort             = "9032"
-	defJaegerURL            = ""
-	defServerCert           = ""
-	defServerKey            = ""
-	defThingsGRPCURL        = "localhost:8183"
-	defThingsGRPCTimeout    = "1s"
-	defAuthGRPCURL          = "localhost:8181"
-	defAuthGRPCTimeout      = "1s"
-	defESURL                = "redis://localhost:6379/0"
-	defESStreamMaxLen       = "100000"
-	defESBufferSize         = "10000"
-	defFirmwareURL          = "https://localhost/fs/groupfiles"
-	defTimeoutCheckInterval = "10m"
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
+	defLogLevel              = "error"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = svcName
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defHTTPPort              = "9032"
+	defJaegerURL             = ""
+	defServerCert            = ""
+	defServerKey             = ""
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
+	defESStreamMaxLen        = "100000"
+	defESBufferSize          = "10000"
+	defFirmwareURL           = "https://localhost/fs/groupfiles"
+	defTimeoutCheckInterval  = "10m"
 
-	envBrokerURL            = "MF_BROKER_URL"
-	envLogLevel             = "MF_OTA_LOG_LEVEL"
-	envDBHost               = "MF_OTA_DB_HOST"
-	envDBPort               = "MF_OTA_DB_PORT"
-	envDBUser               = "MF_OTA_DB_USER"
-	envDBPass               = "MF_OTA_DB_PASS"
-	envDB                   = "MF_OTA_DB"
-	envDBSSLMode            = "MF_OTA_DB_SSL_MODE"
-	envDBSSLCert            = "MF_OTA_DB_SSL_CERT"
-	envDBSSLKey             = "MF_OTA_DB_SSL_KEY"
-	envDBSSLRootCert        = "MF_OTA_DB_SSL_ROOT_CERT"
-	envClientTLS            = "MF_OTA_CLIENT_TLS"
-	envCACerts              = "MF_OTA_CA_CERTS"
-	envHTTPPort             = "MF_OTA_HTTP_PORT"
-	envServerCert           = "MF_OTA_SERVER_CERT"
-	envServerKey            = "MF_OTA_SERVER_KEY"
-	envJaegerURL            = "MF_JAEGER_URL"
-	envThingsGRPCURL        = "MF_THINGS_GRPC_URL"
-	envThingsGRPCTimeout    = "MF_THINGS_GRPC_TIMEOUT"
-	envAuthGRPCURL          = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout      = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL                = "MF_OTA_ES_URL"
-	envESStreamMaxLen       = "MF_OTA_ES_STREAM_MAXLEN"
-	envESBufferSize         = "MF_OTA_ES_BUFFER_SIZE"
-	envFirmwareURL          = "MF_OTA_FIRMWARE_URL"
-	envTimeoutCheckInterval = "MF_OTA_TIMEOUT_CHECK_INTERVAL"
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
+	envLogLevel              = "MF_OTA_LOG_LEVEL"
+	envDBHost                = "MF_OTA_DB_HOST"
+	envDBPort                = "MF_OTA_DB_PORT"
+	envDBUser                = "MF_OTA_DB_USER"
+	envDBPass                = "MF_OTA_DB_PASS"
+	envDB                    = "MF_OTA_DB"
+	envDBSSLMode             = "MF_OTA_DB_SSL_MODE"
+	envDBSSLCert             = "MF_OTA_DB_SSL_CERT"
+	envDBSSLKey              = "MF_OTA_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_OTA_DB_SSL_ROOT_CERT"
+	envClientTLS             = "MF_OTA_CLIENT_TLS"
+	envCACerts               = "MF_OTA_CA_CERTS"
+	envHTTPPort              = "MF_OTA_HTTP_PORT"
+	envServerCert            = "MF_OTA_SERVER_CERT"
+	envServerKey             = "MF_OTA_SERVER_KEY"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_OTA_ES_URL"
+	envESStreamMaxLen        = "MF_OTA_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_OTA_ES_BUFFER_SIZE"
+	envFirmwareURL           = "MF_OTA_FIRMWARE_URL"
+	envTimeoutCheckInterval  = "MF_OTA_TIMEOUT_CHECK_INTERVAL"
 )
 
 type config struct {
 	brokerURL            string
+	jetStreamConfig      nats.StreamConfig
 	logLevel             string
 	dbConfig             postgres.Config
 	httpConfig           servers.Config
@@ -130,7 +135,7 @@ func main() {
 	db := connectToDB(cfg.dbConfig, logger)
 	defer db.Close()
 
-	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
+	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -280,8 +285,19 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		brokerURL:            mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:      nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		logLevel:             mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:             dbConfig,
 		httpConfig:           httpConfig,

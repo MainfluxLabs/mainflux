@@ -9,6 +9,8 @@ import (
 	"sort"
 
 	"gonum.org/v1/gonum/floats"
+	"gonum.org/v1/gonum/mat"
+	"gonum.org/v1/gonum/optimize/convex/lp"
 )
 
 // CumulantKind specifies the behavior for calculating the empirical CDF or Quantile
@@ -24,8 +26,279 @@ const (
 	LinInterp CumulantKind = 4
 )
 
+// WassersteinDistance computes the Wasserstein distance (Earth Mover's Distance)
+// between two 1D distributions p and q with optional weights. p and q are
+// the support points of each distribution. pWeights and qWeights are the weights
+// for each point.
+// If a weights slice is nil, then uniform weights are used. If it is not nil,
+// then the length of the weights slice must equal the length of the corresponding points.
+// Otherwise, the function will panic.
+//
+// The function returns the 1-Wasserstein distance (L1 metric).
+// This implementation uses the CDF-based algorithm for the 1D case.
+func WassersteinDistance(p, q, pWeights, qWeights []float64) float64 {
+	if len(p) == 0 || len(q) == 0 {
+		return math.NaN()
+	}
+
+	if (pWeights != nil && len(p) != len(pWeights)) || (qWeights != nil && len(q) != len(qWeights)) {
+		panic("stat: input distributions and their weights must have same length")
+	}
+
+	// Special case for single-point distributions
+	if len(p) == 1 && len(q) == 1 {
+		return math.Abs(p[0] - q[0])
+	}
+
+	// Handle identical distributions case.
+	if floats.Equal(p, q) && floats.Equal(pWeights, qWeights) {
+		return 0
+	}
+
+	// Use uniform weights if not provided.
+	pUniform := pWeights == nil
+	qUniform := qWeights == nil
+
+	var pUniformWeight, qUniformWeight float64
+
+	if pUniform {
+		pUniformWeight = 1 / float64(len(p))
+	} else {
+		normalizeWeights(pWeights)
+	}
+
+	if qUniform {
+		qUniformWeight = 1 / float64(len(q))
+	} else {
+		normalizeWeights(qWeights)
+	}
+
+	// Pair values with weights and sort.
+	type pair struct {
+		value  float64
+		weight float64
+	}
+
+	pPairs := make([]pair, len(p))
+	qPairs := make([]pair, len(q))
+	for i := range p {
+		if pUniform {
+			pPairs[i] = pair{p[i], pUniformWeight}
+		} else {
+			pPairs[i] = pair{p[i], pWeights[i]}
+		}
+	}
+	for i := range q {
+		if qUniform {
+			qPairs[i] = pair{q[i], qUniformWeight}
+		} else {
+			qPairs[i] = pair{q[i], qWeights[i]}
+		}
+	}
+
+	sort.Slice(pPairs, func(i, j int) bool { return pPairs[i].value < pPairs[j].value })
+	sort.Slice(qPairs, func(i, j int) bool { return qPairs[i].value < qPairs[j].value })
+
+	// Compute CDFs.
+	pCDF := make([]float64, len(pPairs))
+	qCDF := make([]float64, len(qPairs))
+
+	pCDF[0] = pPairs[0].weight
+	for i := 1; i < len(pPairs); i++ {
+		pCDF[i] = pCDF[i-1] + pPairs[i].weight
+	}
+
+	qCDF[0] = qPairs[0].weight
+	for i := 1; i < len(qPairs); i++ {
+		qCDF[i] = qCDF[i-1] + qPairs[i].weight
+	}
+
+	// Merge the support points.
+	allPoints := make([]float64, 0, len(pPairs)+len(qPairs))
+	for _, pair := range pPairs {
+		allPoints = append(allPoints, pair.value)
+	}
+	for _, pair := range qPairs {
+		allPoints = append(allPoints, pair.value)
+	}
+
+	sort.Float64s(allPoints)
+
+	// Remove duplicates.
+	uniquePoints := make([]float64, 0, len(allPoints))
+	for i := 0; i < len(allPoints); i++ {
+		if i == 0 || allPoints[i] != allPoints[i-1] {
+			uniquePoints = append(uniquePoints, allPoints[i])
+		}
+	}
+
+	// Calculate the Wasserstein distance.
+	var distance float64
+
+	for i := 0; i < len(uniquePoints)-1; i++ {
+		x1 := uniquePoints[i]
+		x2 := uniquePoints[i+1]
+
+		// Find CDF values at x1.
+		var pCDFAtX1 float64
+		for j := 0; j < len(pPairs); j++ {
+			if pPairs[j].value > x1 {
+				break
+			}
+			pCDFAtX1 = pCDF[j]
+		}
+
+		var qCDFAtX1 float64
+		for j := 0; j < len(qPairs); j++ {
+			if qPairs[j].value > x1 {
+				break
+			}
+			qCDFAtX1 = qCDF[j]
+		}
+
+		distance += float64(math.Abs(pCDFAtX1-qCDFAtX1) * (x2 - x1))
+	}
+
+	return distance
+}
+
+// WassersteinDistanceND computes the Wasserstein distance (Earth Mover's Distance)
+// between two n-dimensional distributions p and q with optional weights. p and q are
+// matrices where each row represents a point. pWeights and qWeights are the weights for each point.
+// The number of columns in p and q must be equal.
+// If a weights slice is nil, then uniform weights are used. If it is not nil, then the
+// length of the weights slice must equal the number of rows in the corresponding matrix.
+// WassersteinDistanceND will panic if these conditions are not met.
+//
+// This implementation uses linear programming to solve the optimal transport problem.
+// tol controls the solver's tolerance. See lp.Simplex for more information on this.
+func WassersteinDistanceND(p, q mat.Matrix, pWeights, qWeights []float64, tol float64) (float64, error) {
+	pRows, pCols := p.Dims()
+	qRows, qCols := q.Dims()
+
+	if pCols == 0 || qCols == 0 || pRows == 0 || qRows == 0 {
+		return math.NaN(), nil
+	}
+
+	if (pWeights != nil && pRows != len(pWeights)) || (qWeights != nil && qRows != len(qWeights)) {
+		panic("stat: input distributions and their weights must have same length")
+	}
+
+	if pCols != qCols {
+		panic("stat: point dimensions must match between distributions")
+	}
+
+	// Special case for single-point distributions
+	if pRows == 1 && qRows == 1 {
+		var sumSquares float64
+		for j := 0; j < pCols; j++ {
+			diff := p.At(0, j) - q.At(0, j)
+			sumSquares += float64(diff * diff)
+		}
+		return math.Sqrt(sumSquares), nil
+	}
+
+	// Handle identical distributions case.
+	if pRows == qRows {
+		identical := true
+		for i := 0; i < pRows; i++ {
+			for j := 0; j < pCols; j++ {
+				if p.At(i, j) != q.At(i, j) {
+					identical = false
+					break
+				}
+			}
+		}
+		if identical {
+			if floats.Equal(pWeights, qWeights) {
+				return 0, nil
+			}
+		}
+	}
+
+	// Use uniform weights if not provided.
+	if pWeights == nil {
+		pWeights = make([]float64, pRows)
+		floats.AddConst(1/float64(pRows), pWeights)
+	} else {
+		normalizeWeights(pWeights)
+	}
+
+	if qWeights == nil {
+		qWeights = make([]float64, qRows)
+		floats.AddConst(1/float64(qRows), qWeights)
+	} else {
+		normalizeWeights(qWeights)
+	}
+
+	// Create cost matrix using Euclidean distance.
+	cost := mat.NewDense(pRows, qRows, nil)
+
+	for i := 0; i < pRows; i++ {
+		for j := 0; j < qRows; j++ {
+			// Calculate Euclidean distance between points
+			var sumSquares float64
+			for k := 0; k < pCols; k++ {
+				diff := p.At(i, k) - q.At(j, k)
+				sumSquares += float64(diff * diff)
+			}
+			dist := math.Sqrt(sumSquares)
+			cost.Set(i, j, dist)
+		}
+	}
+
+	return solveOptimalTransportLP(cost, pWeights, qWeights, tol)
+}
+
+// normalizeWeights checks and normalizes the provided weight array if needed.
+func normalizeWeights(weights []float64) {
+	var sum float64
+
+	for _, w := range weights {
+		if w <= 0 {
+			panic("stat: all weights must be positive")
+		}
+		sum += w
+	}
+
+	floats.Scale(1/sum, weights)
+}
+
+// solveOptimalTransportLP solves the optimal transport problem.
+func solveOptimalTransportLP(costMatrix *mat.Dense, supply, demand []float64, tol float64) (float64, error) {
+	rows, cols := costMatrix.Dims()
+
+	// Formulate the linear program.
+	c := costMatrix.RawMatrix().Data
+	constraints := mat.NewDense(rows+cols-1, rows*cols, nil)
+
+	// Supply constraints (row sums) - all rows except the last one
+	for i := 0; i < rows-1; i++ {
+		for j := 0; j < cols; j++ {
+			constraints.Set(i, i*cols+j, 1.0)
+		}
+	}
+
+	// Demand constraints (column sums)
+	for j := 0; j < cols; j++ {
+		for i := 0; i < rows; i++ {
+			constraints.Set(rows-1+j, i*cols+j, 1.0)
+		}
+	}
+
+	// Right-hand side of constraints
+	b := make([]float64, rows+cols-1)
+	copy(b[:rows-1], supply[:rows-1])
+	copy(b[rows-1:], demand)
+
+	// Solve the linear program.
+	optVal, _, err := lp.Simplex(c, constraints, b, tol, nil)
+	return optVal, err
+}
+
 // bhattacharyyaCoeff computes the Bhattacharyya Coefficient for probability distributions given by:
-//  \sum_i \sqrt{p_i q_i}
+//
+//	\sum_i \sqrt{p_i q_i}
 //
 // It is assumed that p and q have equal length.
 func bhattacharyyaCoeff(p, q []float64) float64 {
@@ -37,7 +310,8 @@ func bhattacharyyaCoeff(p, q []float64) float64 {
 }
 
 // Bhattacharyya computes the distance between the probability distributions p and q given by:
-//  -\ln ( \sum_i \sqrt{p_i q_i} )
+//
+//	-\ln ( \sum_i \sqrt{p_i q_i} )
 //
 // The lengths of p and q must be equal. It is assumed that p and q sum to 1.
 func Bhattacharyya(p, q []float64) float64 {
@@ -59,8 +333,8 @@ func Bhattacharyya(p, q []float64) float64 {
 // CDF will panic if the length of x is zero.
 //
 // CumulantKind behaviors:
-//  - Empirical: Returns the lowest fraction for which q is greater than or equal
-//  to that fraction of samples
+//   - Empirical: Returns the lowest fraction for which q is greater than or equal
+//     to that fraction of samples
 func CDF(q float64, c CumulantKind, x, weights []float64) float64 {
 	if weights != nil && len(x) != len(weights) {
 		panic("stat: slice length mismatch")
@@ -112,7 +386,8 @@ func CDF(q float64, c CumulantKind, x, weights []float64) float64 {
 
 // ChiSquare computes the chi-square distance between the observed frequencies 'obs' and
 // expected frequencies 'exp' given by:
-//  \sum_i (obs_i-exp_i)^2 / exp_i
+//
+//	\sum_i (obs_i-exp_i)^2 / exp_i
 //
 // The lengths of obs and exp must be equal.
 func ChiSquare(obs, exp []float64) float64 {
@@ -131,7 +406,9 @@ func ChiSquare(obs, exp []float64) float64 {
 }
 
 // CircularMean returns the circular mean of the dataset.
+//
 //	atan2(\sum_i w_i * sin(alpha_i), \sum_i w_i * cos(alpha_i))
+//
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
 func CircularMean(x, weights []float64) float64 {
@@ -157,7 +434,9 @@ func CircularMean(x, weights []float64) float64 {
 
 // Correlation returns the weighted correlation between the samples of x and y
 // with the given means.
-//  sum_i {w_i (x_i - meanX) * (y_i - meanY)} / (stdX * stdY)
+//
+//	sum_i {w_i (x_i - meanX) * (y_i - meanY)} / (stdX * stdY)
+//
 // The lengths of x and y must be equal. If weights is nil then all of the
 // weights are 1. If weights is not nil, then len(x) must equal len(weights).
 func Correlation(x, y, weights []float64) float64 {
@@ -277,7 +556,9 @@ func Kendall(x, y, weights []float64) float64 {
 }
 
 // Covariance returns the weighted covariance between the samples of x and y.
-//  sum_i {w_i (x_i - meanX) * (y_i - meanY)} / (sum_j {w_j} - 1)
+//
+//	sum_i {w_i (x_i - meanX) * (y_i - meanY)} / (sum_j {w_j} - 1)
+//
 // The lengths of x and y must be equal. If weights is nil then all of the
 // weights are 1. If weights is not nil, then len(x) must equal len(weights).
 func Covariance(x, y, weights []float64) float64 {
@@ -353,7 +634,7 @@ func CrossEntropy(p, q []float64) float64 {
 
 // Entropy computes the Shannon entropy of a distribution or the distance between
 // two distributions. The natural logarithm is used.
-//  - sum_i (p_i * log_e(p_i))
+//   - sum_i (p_i * log_e(p_i))
 func Entropy(p []float64) float64 {
 	var e float64
 	for _, v := range p {
@@ -402,7 +683,9 @@ func kurtosisCorrection(n float64) (mul, offset float64) {
 }
 
 // GeometricMean returns the weighted geometric mean of the dataset
-//  \prod_i {x_i ^ w_i}
+//
+//	\prod_i {x_i ^ w_i}
+//
 // This only applies with positive x and positive weights. If weights is nil
 // then all of the weights are 1. If weights is not nil, then len(x) must equal
 // len(weights).
@@ -431,7 +714,9 @@ func GeometricMean(x, weights []float64) float64 {
 }
 
 // HarmonicMean returns the weighted harmonic mean of the dataset
-//  \sum_i {w_i} / ( sum_i {w_i / x_i} )
+//
+//	\sum_i {w_i} / ( sum_i {w_i / x_i} )
+//
 // This only applies with positive x and positive weights.
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
@@ -463,7 +748,8 @@ func HarmonicMean(x, weights []float64) float64 {
 }
 
 // Hellinger computes the distance between the probability distributions p and q given by:
-//  \sqrt{ 1 - \sum_i \sqrt{p_i q_i} }
+//
+//	\sqrt{ 1 - \sum_i \sqrt{p_i q_i} }
 //
 // The lengths of p and q must be equal. It is assumed that p and q sum to 1.
 func Hellinger(p, q []float64) float64 {
@@ -480,11 +766,11 @@ func Hellinger(p, q []float64) float64 {
 // with bin creation.
 //
 // The following conditions on the inputs apply:
-//  - The count variable must either be nil or have length of one less than dividers.
-//  - The values in dividers must be sorted (use the sort package).
-//  - The x values must be sorted.
-//  - If weights is nil then all of the weights are 1.
-//  - If weights is not nil, then len(x) must equal len(weights).
+//   - The count variable must either be nil or have length of one less than dividers.
+//   - The values in dividers must be sorted (use the sort package).
+//   - The x values must be sorted.
+//   - If weights is nil then all of the weights are 1.
+//   - If weights is not nil, then len(x) must equal len(weights).
 func Histogram(count, dividers, x, weights []float64) []float64 {
 	if weights != nil && len(x) != len(weights) {
 		panic("stat: slice length mismatch")
@@ -560,8 +846,10 @@ func Histogram(count, dividers, x, weights []float64) []float64 {
 
 // JensenShannon computes the JensenShannon divergence between the distributions
 // p and q. The Jensen-Shannon divergence is defined as
-//  m = 0.5 * (p + q)
-//  JS(p, q) = 0.5 ( KL(p, m) + KL(q, m) )
+//
+//	m = 0.5 * (p + q)
+//	JS(p, q) = 0.5 ( KL(p, m) + KL(q, m) )
+//
 // Unlike Kullback-Leibler, the Jensen-Shannon distance is symmetric. The value
 // is between 0 and ln(2).
 func JensenShannon(p, q []float64) float64 {
@@ -592,8 +880,9 @@ func JensenShannon(p, q []float64) float64 {
 // len(y) must equal len(yWeights). Both x and y must be sorted.
 //
 // Special cases are:
-//  = 0 if len(x) == len(y) == 0
-//  = 1 if len(x) == 0, len(y) != 0 or len(x) != 0 and len(y) == 0
+//
+//	= 0 if len(x) == len(y) == 0
+//	= 1 if len(x) == 0, len(y) != 0 or len(x) != 0 and len(y) == 0
 func KolmogorovSmirnov(x, xWeights, y, yWeights []float64) float64 {
 	if xWeights != nil && len(x) != len(xWeights) {
 		panic("stat: slice length mismatch")
@@ -722,7 +1011,9 @@ func updateKS(idx int, cdf, sum float64, values, weights []float64, isNil bool) 
 
 // KullbackLeibler computes the Kullback-Leibler distance between the
 // distributions p and q. The natural logarithm is used.
-//  sum_i(p_i * log(p_i / q_i))
+//
+//	sum_i(p_i * log(p_i / q_i))
+//
 // Note that the Kullback-Leibler distance is not symmetric;
 // KullbackLeibler(p,q) != KullbackLeibler(q,p)
 func KullbackLeibler(p, q []float64) float64 {
@@ -739,13 +1030,17 @@ func KullbackLeibler(p, q []float64) float64 {
 }
 
 // LinearRegression computes the best-fit line
-//  y = alpha + beta*x
+//
+//	y = alpha + beta*x
+//
 // to the data in x and y with the given weights. If origin is true, the
 // regression is forced to pass through the origin.
 //
 // Specifically, LinearRegression computes the values of alpha and
 // beta such that the total residual
-//  \sum_i w[i]*(y[i] - alpha - beta*x[i])^2
+//
+//	\sum_i w[i]*(y[i] - alpha - beta*x[i])^2
+//
 // is minimized. If origin is true, then alpha is forced to be zero.
 //
 // The lengths of x and y must be equal. If weights is nil then all of the
@@ -783,9 +1078,13 @@ func LinearRegression(x, y, weights []float64, origin bool) (alpha, beta float64
 }
 
 // RSquared returns the coefficient of determination defined as
-//  R^2 = 1 - \sum_i w[i]*(y[i] - alpha - beta*x[i])^2 / \sum_i w[i]*(y[i] - mean(y))^2
+//
+//	R^2 = 1 - \sum_i w[i]*(y[i] - alpha - beta*x[i])^2 / \sum_i w[i]*(y[i] - mean(y))^2
+//
 // for the line
-//  y = alpha + beta*x
+//
+//	y = alpha + beta*x
+//
 // and the data in x and y with the given weights.
 //
 // The lengths of x and y must be equal. If weights is nil then all of the
@@ -816,7 +1115,9 @@ func RSquared(x, y, weights []float64, alpha, beta float64) float64 {
 }
 
 // RSquaredFrom returns the coefficient of determination defined as
-//  R^2 = 1 - \sum_i w[i]*(estimate[i] - value[i])^2 / \sum_i w[i]*(value[i] - mean(values))^2
+//
+//	R^2 = 1 - \sum_i w[i]*(estimate[i] - value[i])^2 / \sum_i w[i]*(value[i] - mean(values))^2
+//
 // and the data in estimates and values with the given weights.
 //
 // The lengths of estimates and values must be equal. If weights is nil then
@@ -846,9 +1147,13 @@ func RSquaredFrom(estimates, values, weights []float64) float64 {
 }
 
 // RNoughtSquared returns the coefficient of determination defined as
-//  R₀^2 = \sum_i w[i]*(beta*x[i])^2 / \sum_i w[i]*y[i]^2
+//
+//	R₀^2 = \sum_i w[i]*(beta*x[i])^2 / \sum_i w[i]*y[i]^2
+//
 // for the line
-//  y = beta*x
+//
+//	y = beta*x
+//
 // and the data in x and y with the given weights. RNoughtSquared should
 // only be used for best-fit lines regressed through the origin.
 //
@@ -877,7 +1182,9 @@ func RNoughtSquared(x, y, weights []float64, beta float64) float64 {
 }
 
 // Mean computes the weighted mean of the data set.
-//  sum_i {w_i * x_i} / sum_i {w_i}
+//
+//	sum_i {w_i * x_i} / sum_i {w_i}
+//
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
 func Mean(x, weights []float64) float64 {
@@ -932,7 +1239,9 @@ func Mode(x, weights []float64) (val float64, count float64) {
 }
 
 // BivariateMoment computes the weighted mixed moment between the samples x and y.
-//  E[(x - μ_x)^r*(y - μ_y)^s]
+//
+//	E[(x - μ_x)^r*(y - μ_y)^s]
+//
 // No degrees of freedom correction is done.
 // The lengths of x and y must be equal. If weights is nil then all of the
 // weights are 1. If weights is not nil, then len(x) must equal len(weights).
@@ -967,7 +1276,9 @@ func BivariateMoment(r, s float64, x, y, weights []float64) float64 {
 }
 
 // Moment computes the weighted n^th moment of the samples,
-//  E[(x - μ)^N]
+//
+//	E[(x - μ)^N]
+//
 // No degrees of freedom correction is done.
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
@@ -995,7 +1306,9 @@ func Moment(moment float64, x, weights []float64) float64 {
 
 // MomentAbout computes the weighted n^th weighted moment of the samples about
 // the given mean \mu,
-//  E[(x - μ)^N]
+//
+//	E[(x - μ)^N]
+//
 // No degrees of freedom correction is done.
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
@@ -1033,9 +1346,9 @@ func MomentAbout(moment float64, x []float64, mean float64, weights []float64) f
 // Quantile will panic if the length of x is zero.
 //
 // CumulantKind behaviors:
-//  - Empirical: Returns the lowest value q for which q is greater than or equal
-//  to the fraction p of samples
-//  - LinInterp: Returns the linearly interpolated value
+//   - Empirical: Returns the lowest value q for which q is greater than or equal
+//     to the fraction p of samples
+//   - LinInterp: Returns the linearly interpolated value
 func Quantile(p float64, c CumulantKind, x, weights []float64) float64 {
 	if !(p >= 0 && p <= 1) {
 		panic("stat: percentile out of bounds")
@@ -1246,13 +1559,16 @@ func StdErr(std, sampleSize float64) float64 {
 
 // StdScore returns the standard score (a.k.a. z-score, z-value) for the value x
 // with the given mean and standard deviation, i.e.
-//  (x - mean) / std
+//
+//	(x - mean) / std
 func StdScore(x, mean, std float64) float64 {
 	return (x - mean) / std
 }
 
 // Variance computes the unbiased weighted sample variance:
-//  \sum_i w_i (x_i - mean)^2 / (sum_i w_i - 1)
+//
+//	\sum_i w_i (x_i - mean)^2 / (sum_i w_i - 1)
+//
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
 // When weights sum to 1 or less, a biased variance estimator should be used.
@@ -1262,8 +1578,10 @@ func Variance(x, weights []float64) float64 {
 }
 
 // MeanVariance computes the sample mean and unbiased variance, where the mean and variance are
-//  \sum_i w_i * x_i / (sum_i w_i)
-//  \sum_i w_i (x_i - mean)^2 / (sum_i w_i - 1)
+//
+//	\sum_i w_i * x_i / (sum_i w_i)
+//	\sum_i w_i (x_i - mean)^2 / (sum_i w_i - 1)
+//
 // respectively.
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
@@ -1279,8 +1597,10 @@ func MeanVariance(x, weights []float64) (mean, variance float64) {
 
 // PopMeanVariance computes the sample mean and biased variance (also known as
 // "population variance"), where the mean and variance are
-//  \sum_i w_i * x_i / (sum_i w_i)
-//  \sum_i w_i (x_i - mean)^2 / (sum_i w_i)
+//
+//	\sum_i w_i * x_i / (sum_i w_i)
+//	\sum_i w_i (x_i - mean)^2 / (sum_i w_i)
+//
 // respectively.
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
@@ -1308,7 +1628,9 @@ func PopStdDev(x, weights []float64) float64 {
 }
 
 // PopVariance computes the unbiased weighted sample variance:
-//  \sum_i w_i (x_i - mean)^2 / (sum_i w_i)
+//
+//	\sum_i w_i (x_i - mean)^2 / (sum_i w_i)
+//
 // If weights is nil then all of the weights are 1. If weights is not nil, then
 // len(x) must equal len(weights).
 func PopVariance(x, weights []float64) float64 {

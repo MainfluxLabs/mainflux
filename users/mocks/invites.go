@@ -3,6 +3,7 @@ package mocks
 import (
 	"context"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,9 +62,12 @@ func (irm *platformInvitesRepositoryMock) RetrievePlatformInvites(ctx context.Co
 	irm.mu.Lock()
 	defer irm.mu.Unlock()
 
+	emailFilter := strings.ToLower(pm.Email)
 	keys := make([]string, 0)
-	for k := range irm.platformInvites {
-		keys = append(keys, k)
+	for k, inv := range irm.platformInvites {
+		if strings.Contains(strings.ToLower(inv.InviteeEmail), emailFilter) {
+			keys = append(keys, k)
+		}
 	}
 
 	sort.Strings(keys)
@@ -79,7 +83,7 @@ func (irm *platformInvitesRepositoryMock) RetrievePlatformInvites(ctx context.Co
 	}
 
 	return users.PlatformInvitesPage{
-		Total:   uint64(len(irm.platformInvites)),
+		Total:   uint64(len(keys)),
 		Invites: invites,
 	}, nil
 }

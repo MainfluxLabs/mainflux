@@ -64,11 +64,13 @@ const (
 	defThingsGRPCURL     = "localhost:8183"
 	defThingsGRPCTimeout = "1s"
 
-	defBrokerURL      = "nats://localhost:4222"
-	defCheckTime      = "02:00"
-	defESURL          = "redis://localhost:6379/0"
-	defESStreamMaxLen = "100000"
-	defESBufferSize   = "10000"
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
+	defCheckTime             = "02:00"
+	defESURL                 = "redis://localhost:6379/0"
+	defESStreamMaxLen        = "100000"
+	defESBufferSize          = "10000"
 
 	defSignCAPath     = "ca.crt"
 	defSignCAKeyPath  = "ca.key"
@@ -76,32 +78,34 @@ const (
 	defSignRSABits    = ""
 	defCRLPath        = "/etc/ssl/certs/crl/crl.pem"
 
-	envHTTPPort          = "MF_CERTS_HTTP_PORT"
-	envLogLevel          = "MF_CERTS_LOG_LEVEL"
-	envDBHost            = "MF_CERTS_DB_HOST"
-	envDBPort            = "MF_CERTS_DB_PORT"
-	envDBUser            = "MF_CERTS_DB_USER"
-	envDBPass            = "MF_CERTS_DB_PASS"
-	envDB                = "MF_CERTS_DB"
-	envDBSSLMode         = "MF_CERTS_DB_SSL_MODE"
-	envDBSSLCert         = "MF_CERTS_DB_SSL_CERT"
-	envDBSSLKey          = "MF_CERTS_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_CERTS_DB_SSL_ROOT_CERT"
-	envClientTLS         = "MF_CERTS_CLIENT_TLS"
-	envCACerts           = "MF_CERTS_CA_CERTS"
-	envServerCert        = "MF_CERTS_SERVER_CERT"
-	envServerKey         = "MF_CERTS_SERVER_KEY"
-	envSDKCertsURL       = "MF_SDK_CERTS_URL"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envThingsGRPCURL     = "MF_THINGS_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_GRPC_TIMEOUT"
-	envBrokerURL         = "MF_BROKER_URL"
-	envCheckTime         = "MF_CERTS_CHECK_TIME"
-	envESURL             = "MF_CERTS_ES_URL"
-	envESStreamMaxLen    = "MF_CERTS_ES_STREAM_MAXLEN"
-	envESBufferSize      = "MF_CERTS_ES_BUFFER_SIZE"
+	envHTTPPort              = "MF_CERTS_HTTP_PORT"
+	envLogLevel              = "MF_CERTS_LOG_LEVEL"
+	envDBHost                = "MF_CERTS_DB_HOST"
+	envDBPort                = "MF_CERTS_DB_PORT"
+	envDBUser                = "MF_CERTS_DB_USER"
+	envDBPass                = "MF_CERTS_DB_PASS"
+	envDB                    = "MF_CERTS_DB"
+	envDBSSLMode             = "MF_CERTS_DB_SSL_MODE"
+	envDBSSLCert             = "MF_CERTS_DB_SSL_CERT"
+	envDBSSLKey              = "MF_CERTS_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_CERTS_DB_SSL_ROOT_CERT"
+	envClientTLS             = "MF_CERTS_CLIENT_TLS"
+	envCACerts               = "MF_CERTS_CA_CERTS"
+	envServerCert            = "MF_CERTS_SERVER_CERT"
+	envServerKey             = "MF_CERTS_SERVER_KEY"
+	envSDKCertsURL           = "MF_SDK_CERTS_URL"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
+	envCheckTime             = "MF_CERTS_CHECK_TIME"
+	envESURL                 = "MF_CERTS_ES_URL"
+	envESStreamMaxLen        = "MF_CERTS_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_CERTS_ES_BUFFER_SIZE"
 
 	envSignCAPath     = "MF_CERTS_SIGN_CA_PATH"
 	envSignCAKeyPath  = "MF_CERTS_SIGN_CA_KEY_PATH"
@@ -128,6 +132,7 @@ type config struct {
 	authGRPCTimeout   time.Duration
 	thingsGRPCTimeout time.Duration
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	certCheckTime     string
 	esURL             string
 	esStreamMaxLen    int64
@@ -206,7 +211,7 @@ func main() {
 
 	svc, certsRepo := newService(auth, tc, db, eventPub, logger, tlsCert, caCert, cfg, pkiAgent)
 
-	pub, err := nats.NewPublisher(cfg.brokerURL)
+	pub, err := nats.NewPublisher(cfg.brokerURL, cfg.jetStreamConfig)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -311,6 +316,16 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
@@ -322,11 +337,12 @@ func loadConfig() config {
 		authGRPCTimeout:   authGRPCTimeout,
 		thingsGRPCTimeout: thingsGRPCTimeout,
 
-		brokerURL:      mainflux.Env(envBrokerURL, defBrokerURL),
-		certCheckTime:  mainflux.Env(envCheckTime, defCheckTime),
-		esURL:          mainflux.Env(envESURL, defESURL),
-		esStreamMaxLen: esStreamMaxLen,
-		esBufferSize:   esBufferSize,
+		brokerURL:       mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig: nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
+		certCheckTime:   mainflux.Env(envCheckTime, defCheckTime),
+		esURL:           mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:  esStreamMaxLen,
+		esBufferSize:    esBufferSize,
 
 		signCAKeyPath:  mainflux.Env(envSignCAKeyPath, defSignCAKeyPath),
 		signCAPath:     mainflux.Env(envSignCAPath, defSignCAPath),

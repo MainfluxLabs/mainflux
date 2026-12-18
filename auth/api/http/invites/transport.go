@@ -151,6 +151,12 @@ func decodeListOrgInvitesByUserRequest(_ context.Context, r *http.Request) (any,
 		return nil, err
 	}
 
+	email, err := apiutil.ReadStringQuery(r, apiutil.EmailKey, "")
+	if err != nil {
+		return nil, err
+	}
+
+	pm.Email = email
 	req.pm = pm
 
 	return req, nil
