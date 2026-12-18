@@ -48,6 +48,8 @@ const (
 	SubjectWebhooks = "webhooks"
 	// SubjectRules represents subject used to route messages to the rules service.
 	SubjectRules = "rules"
+	// SubjectKafka represents subject used to route messages to the Kafka forwarder.
+	SubjectKafka = "kafka"
 	// SubjectOTAUpdates represents subject used to forward OTA updates to things.
 	SubjectOTAUpdates = "things.*.ota.update"
 	// SubjectOTAStatuses represents subject used to route OTA status reports to the OTA service.

@@ -34,7 +34,9 @@ func TestGetPubConfigByKey(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	grID := grs[0].ID
 
-	prs, err := svc.CreateProfiles(context.Background(), token, grID, profile)
+	pr := profile
+	pr.Config = &domain.ProfileConfig{ContentType: "application/json", KafkaEnabled: true}
+	prs, err := svc.CreateProfiles(context.Background(), token, grID, pr)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 	prID := prs[0].ID
 
@@ -51,12 +53,14 @@ func TestGetPubConfigByKey(t *testing.T) {
 	defer cancel()
 
 	cases := map[string]struct {
-		key  string
-		code codes.Code
+		key   string
+		kafka bool
+		code  codes.Code
 	}{
 		"check if thing can access existing profile": {
-			key:  thKey,
-			code: codes.OK,
+			key:   thKey,
+			kafka: true,
+			code:  codes.OK,
 		},
 		"check if thing with wrong access key can access existing profile": {
 			key:  wrong,
@@ -65,10 +69,13 @@ func TestGetPubConfigByKey(t *testing.T) {
 	}
 
 	for desc, tc := range cases {
-		_, err := cli.GetPubConfigByKey(ctx, domain.ThingKey{Value: tc.key, Type: things.KeyTypeInternal})
+		pc, err := cli.GetPubConfigByKey(ctx, domain.ThingKey{Value: tc.key, Type: things.KeyTypeInternal})
 		e, ok := status.FromError(err)
 		assert.True(t, ok, "OK expected to be true")
 		assert.Equal(t, tc.code, e.Code(), fmt.Sprintf("%s: expected %s got %s", desc, tc.code, e.Code()))
+		if tc.code == codes.OK {
+			assert.Equal(t, tc.kafka, pc.ProfileConfig.KafkaEnabled, fmt.Sprintf("%s: expected kafka enabled %t got %t", desc, tc.kafka, pc.ProfileConfig.KafkaEnabled))
+		}
 	}
 }
 

@@ -350,7 +350,7 @@ func TestRetrieveProfileByThing(t *testing.T) {
 		ID:       prID,
 		GroupID:  group.ID,
 		Name:     profileName,
-		Config:   &domain.ProfileConfig{},
+		Config:   &domain.ProfileConfig{KafkaEnabled: true},
 		Metadata: nil,
 	}
 	prs, err := profileRepo.Save(context.Background(), c)

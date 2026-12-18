@@ -1229,6 +1229,9 @@ components:
             write_enabled:
               type: boolean
               description: Determines whether published messages are persisted.
+            kafka_enabled:
+              type: boolean
+              description: Determines whether published messages are forwarded to Apache Kafka.
         metadata:
           type: object
           description: Arbitrary, object-encoded profile's data.
@@ -1289,6 +1292,7 @@ components:
             write_enabled: true
             webhook_enabled: false
             rule_enabled: true
+            kafka_enabled: false
             transformer:
               data_filters: [ "temperature", "humidity" ]
               data_field: "payload.data"
