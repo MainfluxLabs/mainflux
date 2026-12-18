@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 )
@@ -66,6 +67,9 @@ const (
 
 	// MaxKeyValues is the maximum number of key-value pairs in one JSON messages query.
 	MaxKeyValues = 10
+
+	// areaScale makes the fixed tolerance of Postgres geometric operators negligible.
+	areaScale = 1000
 )
 
 var (
@@ -92,12 +96,21 @@ func BaseConditions(pm domain.MessagesPageMetadata, timeColumn string) []string 
 	if pm.To != 0 {
 		conds = append(conds, fmt.Sprintf("%s < :to", timeColumn))
 	}
+	if len(pm.Area) > 0 {
+		conds = append(conds, "lat BETWEEN :min_lat AND :max_lat")
+		conds = append(conds, "lon BETWEEN :min_lon AND :max_lon")
+		conds = append(conds, fmt.Sprintf(
+			"CAST(:area AS polygon) @> point(lon * %d, lat * %d)",
+			areaScale,
+			areaScale,
+		))
+	}
 
 	return conds
 }
 
 func BaseQueryParams(pm domain.MessagesPageMetadata) map[string]any {
-	return map[string]any{
+	params := map[string]any{
 		"limit":    pm.Limit,
 		"offset":   pm.Offset,
 		"subtopic": pm.Subtopic,
@@ -106,6 +119,38 @@ func BaseQueryParams(pm domain.MessagesPageMetadata) map[string]any {
 		"from":     pm.From,
 		"to":       pm.To,
 	}
+
+	if len(pm.Area) > 0 {
+		minLat, maxLat, minLon, maxLon := pm.Area.Bounds()
+		params["min_lat"] = minLat
+		params["max_lat"] = maxLat
+		params["min_lon"] = minLon
+		params["max_lon"] = maxLon
+		params["area"] = areaParam(pm.Area)
+	}
+
+	return params
+}
+
+// areaParam writes the scaled area as a Postgres polygon, with longitude as x.
+func areaParam(area domain.Area) string {
+	points := make([]string, 0, len(area))
+	for _, point := range area {
+		lon := strconv.FormatFloat(point.Lon*areaScale, 'f', -1, 64)
+		lat := strconv.FormatFloat(point.Lat*areaScale, 'f', -1, 64)
+		points = append(points, fmt.Sprintf("(%s,%s)", lon, lat))
+	}
+
+	return fmt.Sprintf("(%s)", strings.Join(points, ","))
+}
+
+// ValidateArea accepts either no area or a valid area.
+func ValidateArea(area domain.Area) error {
+	if area != nil && !area.IsValid() {
+		return apiutil.ErrInvalidQueryParams
+	}
+
+	return nil
 }
 
 // JSONConditions returns the SQL predicates common to every json read.
@@ -276,6 +321,18 @@ func valueParam(value, comparator string) string {
 	}
 
 	return "%" + pattern + "%"
+}
+
+// SenMLQueryParams returns the named parameters referenced by SenMLConditions.
+func SenMLQueryParams(pm domain.SenMLPageMetadata) map[string]any {
+	params := BaseQueryParams(pm.MessagesPageMetadata)
+	params["name"] = pm.Name
+	params["value"] = pm.Value
+	params["bool_value"] = pm.BoolValue
+	params["string_value"] = pm.StringValue
+	params["data_value"] = pm.DataValue
+
+	return params
 }
 
 // senmlConditions returns the SQL predicates common to every senml read,

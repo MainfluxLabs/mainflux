@@ -321,7 +321,8 @@ paths:
     delete:
       summary: Revoke a specific Platform Invite.
       description: |
-        Revoke a specific pending Invite denoted by its ID. 
+        Revoke a specific pending Invite denoted by its ID. If the Invite has an associated Org Invite,
+        the Org Invite is revoked as well.
       tags:
         - platform invites
       parameters:

@@ -107,6 +107,7 @@ service AuthService {
     rpc RetrieveRoles(RetrieveRolesReq) returns (RetrieveRolesRes) {}
     rpc UnassignRole(UnassignRoleReq) returns (google.protobuf.Empty) {}
     rpc CreateDormantOrgInvite(CreateDormantOrgInviteReq) returns (google.protobuf.Empty) {}
+    rpc RevokeDormantOrgInvite(RevokeDormantOrgInviteReq) returns (google.protobuf.Empty) {}
     rpc ActivateOrgInvite(ActivateOrgInviteReq) returns (google.protobuf.Empty) {}
     rpc GetDormantOrgInviteByPlatformInvite(GetDormantOrgInviteByPlatformInviteReq) returns (OrgInvite) {}
     rpc ViewOrg(ViewOrgReq) returns (Org) {}
@@ -326,6 +327,11 @@ message CreateDormantOrgInviteReq {
     repeated GroupInvite group_invites = 5;
 }
 
+message RevokeDormantOrgInviteReq {
+    string token = 1;
+    string platform_invite_id = 2;
+}
+
 message ActivateOrgInviteReq {
     string platform_invite_id = 1;
     string user_id = 2;
@@ -410,6 +416,7 @@ message ListJSONMessagesReq {
     string            dir          = 13;
     string            comparator   = 14;
     repeated KeyValue key_values   = 15;
+    repeated Location area         = 16;
 }
 
 message KeyValue {
@@ -423,25 +430,26 @@ message ListJSONMessagesRes {
 }
 
 message ListSenMLMessagesReq {
-    ThingKey        thing_key    = 1;
-    uint64          offset       = 2;
-    uint64          limit        = 3;
-    string          subtopic     = 4;
-    string          thing_id     = 5;
-    string          protocol     = 6;
-    string          name         = 7;
-    double          value        = 8;
-    string          comparator   = 9;
-    bool            bool_value   = 10;
-    string          string_value = 11;
-    string          data_value   = 12;
-    int64           from         = 13;
-    int64           to           = 14;
-    string          agg_interval = 15;
-    uint64          agg_value    = 16;
-    string          agg_type     = 17;
-    repeated string agg_fields   = 18;
-    string          dir          = 19;
+    ThingKey          thing_key    = 1;
+    uint64            offset       = 2;
+    uint64            limit        = 3;
+    string            subtopic     = 4;
+    string            thing_id     = 5;
+    string            protocol     = 6;
+    string            name         = 7;
+    double            value        = 8;
+    string            comparator   = 9;
+    bool              bool_value   = 10;
+    string            string_value = 11;
+    string            data_value   = 12;
+    int64             from         = 13;
+    int64             to           = 14;
+    string            agg_interval = 15;
+    uint64            agg_value    = 16;
+    string            agg_type     = 17;
+    repeated string   agg_fields   = 18;
+    string            dir          = 19;
+    repeated Location area         = 20;
 }
 
 message ListSenMLMessagesRes {

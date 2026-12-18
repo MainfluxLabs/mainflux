@@ -59,7 +59,45 @@ var (
 	user          = users.User{Email: userEmail, Password: validPass}
 	platformOwner = users.User{ID: platformOwnerID, Email: platformOwnerEmail, Password: validPass, Status: "enabled"}
 	usersList     = []users.User{user, platformOwner}
+
+	// Area queries around the stored positions at 45.07, 7.68.
+	locationArea            = areaQuery("45,7", "46,7", "46,8", "45,8")
+	smallArea               = areaQuery("45.06965,7.67975", "45.07015,7.68025", "45.0701,7.67995", "45.06995,7.6798")
+	emptyArea               = areaQuery("0,0", "1,0", "1,1", "0,1")
+	tooFewPointsArea        = areaQuery("45,7", "46,7")
+	tooManyPointsArea       = areaQuery(curvePoints(domain.MaxAreaPoints + 1)...)
+	latitudeOutOfRangeArea  = areaQuery("45,7", "91,7", "46,8")
+	longitudeOutOfRangeArea = areaQuery("45,7", "46,7", "46,181")
+	nonNumericArea          = areaQuery("north,7", "46,7", "46,8")
+	crossingEdgesArea       = areaQuery("45,7", "46,8", "45,8", "46,7")
+	repeatedFirstPointArea  = areaQuery("45,7", "46,7", "45,7")
+	pointsOnLineArea        = areaQuery("45,7", "46,8", "47,9")
 )
+
+// areaQuery returns an area query parameter for each point.
+func areaQuery(points ...string) string {
+	params := make([]string, 0, len(points))
+	for _, point := range points {
+		params = append(params, "area="+point)
+	}
+
+	return strings.Join(params, "&")
+}
+
+// curvePoints returns points along a curve, so the edges between them never cross.
+func curvePoints(count int) []string {
+	points := make([]string, 0, count)
+	for i := range count {
+		offset := float64(i) / float64(count)
+		point := domain.Point{
+			Lat: 45 + offset,
+			Lon: 7 + offset*offset,
+		}
+		points = append(points, point.String())
+	}
+
+	return points
+}
 
 func newServer(jsonMessages []mfjson.Message, senmlMessaages []senml.Message, tc domain.ThingsClient, ac domain.AuthClient) *httptest.Server {
 	logger := logger.NewMock()
@@ -107,6 +145,8 @@ func TestListSenMLMessages(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	now := time.Now().Unix()
+	lat := 45.07
+	lon := 7.68
 
 	var (
 		messages   []senml.Message
@@ -130,6 +170,8 @@ func TestListSenMLMessages(t *testing.T) {
 		switch count {
 		case 0:
 			msg.Value = &v
+			msg.Lat = &lat
+			msg.Lon = &lon
 			valueMsgs = append(valueMsgs, msg)
 		case 1:
 			msg.BoolValue = &vb
@@ -457,6 +499,84 @@ func TestListSenMLMessages(t *testing.T) {
 				Messages: messages[0:10],
 			},
 		},
+		{
+			desc:   "read page with area",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, locationArea),
+			token:  platformOwnerToken,
+			status: http.StatusOK,
+			res: senmlPageRes{
+				Total:    uint64(len(valueMsgs)),
+				Messages: valueMsgs[0:10],
+			},
+		},
+		{
+			desc:   "read page with small area",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, smallArea),
+			token:  platformOwnerToken,
+			status: http.StatusOK,
+			res: senmlPageRes{
+				Total:    uint64(len(valueMsgs)),
+				Messages: valueMsgs[0:10],
+			},
+		},
+		{
+			desc:   "read page with area without messages",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, emptyArea),
+			token:  platformOwnerToken,
+			status: http.StatusOK,
+			res: senmlPageRes{
+				Total:    0,
+				Messages: nil,
+			},
+		},
+		{
+			desc:   "read page with area with too few points",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, tooFewPointsArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read page with area latitude out of range",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, latitudeOutOfRangeArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read page with area with crossing edges",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, crossingEdgesArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read page with area with too many points",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, tooManyPointsArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read page with area longitude out of range",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, longitudeOutOfRangeArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read page with area with repeated first point",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, repeatedFirstPointArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read page with area with points on one line",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, pointsOnLineArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read page with non-numeric area point",
+			url:    fmt.Sprintf("%s/senml?%s", ts.URL, nonNumericArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
 	}
 
 	for _, tc := range cases {
@@ -485,8 +605,10 @@ func TestListJSONMessages(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
 	now := time.Now().Unix()
+	lat := 45.07
+	lon := 7.68
 
-	var messages []mfjson.Message
+	var messages, locatedMsgs []mfjson.Message
 
 	for i := 0; i < numOfMessages; i++ {
 		msg := mfjson.Message{
@@ -514,6 +636,11 @@ func TestListJSONMessages(t *testing.T) {
 		}
 
 		msg.Payload, _ = json.Marshal(payload)
+		if count == 0 {
+			msg.Lat = &lat
+			msg.Lon = &lon
+			locatedMsgs = append(locatedMsgs, msg)
+		}
 		messages = append(messages, msg)
 	}
 
@@ -763,6 +890,74 @@ func TestListJSONMessages(t *testing.T) {
 			token:  platformOwnerToken,
 			status: http.StatusBadRequest,
 		},
+		{
+			desc:   "read JSON messages with area",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, locationArea),
+			token:  platformOwnerToken,
+			status: http.StatusOK,
+			res: jsonPageRes{
+				Total:    uint64(len(locatedMsgs)),
+				Messages: locatedMsgs[0:10],
+			},
+		},
+		{
+			desc:   "read JSON messages with area without messages",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, emptyArea),
+			token:  platformOwnerToken,
+			status: http.StatusOK,
+			res: jsonPageRes{
+				Total:    0,
+				Messages: nil,
+			},
+		},
+		{
+			desc:   "read JSON messages with area with too few points",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, tooFewPointsArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read JSON messages with area latitude out of range",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, latitudeOutOfRangeArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read JSON messages with area with crossing edges",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, crossingEdgesArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read JSON messages with area with too many points",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, tooManyPointsArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read JSON messages with area longitude out of range",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, longitudeOutOfRangeArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read JSON messages with area with repeated first point",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, repeatedFirstPointArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read JSON messages with area with points on one line",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, pointsOnLineArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read JSON messages with non-numeric area point",
+			url:    fmt.Sprintf("%s/json?%s", ts.URL, nonNumericArea),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
 	}
 
 	for _, tc := range cases {
@@ -922,6 +1117,193 @@ func TestDeleteJSONMessages(t *testing.T) {
 	}
 }
 
+func TestDeleteMessagesByArea(t *testing.T) {
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	authSvc := newAuthService()
+	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
+	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
+
+	thSvc := mocks.NewThingsService(nil, map[string]things.Thing{
+		platformOwnerToken: {ID: thingID},
+	}, nil)
+
+	lat, lon := 45.07, 7.68
+	outsideLat, outsideLon := 50.0, 10.0
+	jsonMessages := []mfjson.Message{
+		{
+			ThingID: thingID,
+			Lat:     &lat,
+			Lon:     &lon,
+		},
+		{
+			ThingID: thingID,
+			Lat:     &outsideLat,
+			Lon:     &outsideLon,
+		},
+		{
+			ThingID: thingID,
+		},
+	}
+	senmlMessages := []senml.Message{
+		{
+			ThingID: thingID,
+			Lat:     &lat,
+			Lon:     &lon,
+		},
+		{
+			ThingID: thingID,
+			Lat:     &outsideLat,
+			Lon:     &outsideLon,
+		},
+		{
+			ThingID: thingID,
+		},
+	}
+
+	cases := []struct {
+		desc      string
+		format    string
+		path      string
+		area      string
+		status    int
+		remaining uint64
+	}{
+		{
+			desc:      "delete json messages with area",
+			format:    "json",
+			path:      fmt.Sprintf("/json/%s", thingID),
+			area:      locationArea,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "delete json messages with area with crossing edges",
+			format:    "json",
+			path:      fmt.Sprintf("/json/%s", thingID),
+			area:      crossingEdgesArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete json messages with area with non-numeric point",
+			format:    "json",
+			path:      fmt.Sprintf("/json/%s", thingID),
+			area:      nonNumericArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete all json messages with area",
+			format:    "json",
+			path:      "/json",
+			area:      locationArea,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "delete all json messages with area with crossing edges",
+			format:    "json",
+			path:      "/json",
+			area:      crossingEdgesArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete all json messages with area with non-numeric point",
+			format:    "json",
+			path:      "/json",
+			area:      nonNumericArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete senml messages with area",
+			format:    "senml",
+			path:      fmt.Sprintf("/senml/%s", thingID),
+			area:      locationArea,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "delete senml messages with area with crossing edges",
+			format:    "senml",
+			path:      fmt.Sprintf("/senml/%s", thingID),
+			area:      crossingEdgesArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete senml messages with area with non-numeric point",
+			format:    "senml",
+			path:      fmt.Sprintf("/senml/%s", thingID),
+			area:      nonNumericArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete all senml messages with area",
+			format:    "senml",
+			path:      "/senml",
+			area:      locationArea,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "delete all senml messages with area with crossing edges",
+			format:    "senml",
+			path:      "/senml",
+			area:      crossingEdgesArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+		{
+			desc:      "delete all senml messages with area with non-numeric point",
+			format:    "senml",
+			path:      "/senml",
+			area:      nonNumericArea,
+			status:    http.StatusBadRequest,
+			remaining: 3,
+		},
+	}
+
+	for _, tc := range cases {
+		ts := newServer(jsonMessages, senmlMessages, thSvc, authSvc)
+		defer ts.Close()
+
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodDelete,
+			url:    fmt.Sprintf("%s%s?%s", ts.URL, tc.path, tc.area),
+			token:  platformOwnerToken,
+		}
+
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		defer res.Body.Close()
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected %d got %d", tc.desc, tc.status, res.StatusCode))
+
+		listReq := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    fmt.Sprintf("%s/%s", ts.URL, tc.format),
+			token:  platformOwnerToken,
+		}
+
+		listRes, err := listReq.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		defer listRes.Body.Close()
+
+		var page struct {
+			Total uint64 `json:"total"`
+		}
+		err = json.NewDecoder(listRes.Body).Decode(&page)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.remaining, page.Total, fmt.Sprintf("%s: expected %d remaining got %d", tc.desc, tc.remaining, page.Total))
+	}
+}
+
 type accessCountingThings struct {
 	domain.ThingsClient
 	accessChecks atomic.Int64
@@ -938,6 +1320,7 @@ func (act *accessCountingThings) CanUserAccessThings(ctx context.Context, req do
 }
 
 type searchItemRes struct {
+	Total uint64 `json:"total"`
 	Error string `json:"error"`
 }
 
@@ -1023,6 +1406,138 @@ func TestSearchJSONMessages(t *testing.T) {
 				"%s: item %d: expected error %t got %q\n",
 				tc.desc, i, expErr, items[i].Error))
 		}
+	}
+}
+
+func TestSearchJSONMessagesByArea(t *testing.T) {
+	lat := 45.07
+	lon := 7.68
+	locatedMsg := mfjson.Message{
+		Payload: []byte(`{"temperature": 20}`),
+		Lat:     &lat,
+		Lon:     &lon,
+	}
+	unlocatedMsg := mfjson.Message{
+		Payload: []byte(`{"temperature": 20}`),
+	}
+
+	authSvc := newAuthService()
+	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
+	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
+
+	thSvc := mocks.NewThingsService(nil, nil, nil)
+	ts := newServer([]mfjson.Message{locatedMsg, unlocatedMsg}, nil, thSvc, authSvc)
+	defer ts.Close()
+
+	cases := []struct {
+		desc   string
+		area   string
+		status int
+		total  uint64
+	}{
+		{
+			desc:   "search messages in area",
+			area:   `[{"lat": 45, "lon": 7}, {"lat": 46, "lon": 7}, {"lat": 46, "lon": 8}, {"lat": 45, "lon": 8}]`,
+			status: http.StatusOK,
+			total:  1,
+		},
+		{
+			desc:   "search messages in area without messages",
+			area:   `[{"lat": 0, "lon": 0}, {"lat": 1, "lon": 0}, {"lat": 1, "lon": 1}]`,
+			status: http.StatusOK,
+			total:  0,
+		},
+		{
+			desc:   "search messages in area without points",
+			area:   `[]`,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "search messages in area with missing longitude",
+			area:   `[{"lat": 45, "lng": 7}, {"lat": 46, "lng": 7}, {"lat": 46, "lng": 8}]`,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "search messages in area with crossing edges",
+			area:   `[{"lat": 45, "lon": 7}, {"lat": 46, "lon": 8}, {"lat": 45, "lon": 8}, {"lat": 46, "lon": 7}]`,
+			status: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		url := fmt.Sprintf("%s/json/search", ts.URL)
+		body := fmt.Sprintf(`[{"limit": 10, "area": %s}]`, tc.area)
+		req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(body))
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		req.Header.Set("Authorization", apiutil.BearerPrefix+platformOwnerToken)
+		req.Header.Set("Content-Type", apiutil.ContentTypeJSON)
+
+		res, err := ts.Client().Do(req)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		defer res.Body.Close()
+
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected %d got %d", tc.desc, tc.status, res.StatusCode))
+		if tc.status != http.StatusOK {
+			continue
+		}
+
+		var items []searchItemRes
+		err = json.NewDecoder(res.Body).Decode(&items)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		require.Len(t, items, 1, fmt.Sprintf("%s: expected one result", tc.desc))
+		assert.Empty(t, items[0].Error, fmt.Sprintf("%s: expected no error", tc.desc))
+		assert.Equal(t, tc.total, items[0].Total, fmt.Sprintf("%s: expected total %d got %d", tc.desc, tc.total, items[0].Total))
+	}
+}
+
+func TestExportMessagesByArea(t *testing.T) {
+	authSvc := newAuthService()
+	platformOwnerToken, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
+	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
+
+	thSvc := mocks.NewThingsService(nil, nil, nil)
+	ts := newServer(nil, nil, thSvc, authSvc)
+	defer ts.Close()
+
+	cases := []struct {
+		desc   string
+		url    string
+		status int
+	}{
+		{
+			desc:   "export senml messages with area",
+			url:    fmt.Sprintf("%s/senml/export?%s", ts.URL, locationArea),
+			status: http.StatusOK,
+		},
+		{
+			desc:   "export senml messages with area with crossing edges",
+			url:    fmt.Sprintf("%s/senml/export?%s", ts.URL, crossingEdgesArea),
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "export json messages with area",
+			url:    fmt.Sprintf("%s/json/export?%s", ts.URL, locationArea),
+			status: http.StatusOK,
+		},
+		{
+			desc:   "export json messages with area with crossing edges",
+			url:    fmt.Sprintf("%s/json/export?%s", ts.URL, crossingEdgesArea),
+			status: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  platformOwnerToken,
+		}
+
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		defer res.Body.Close()
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected %d got %d", tc.desc, tc.status, res.StatusCode))
 	}
 }
 

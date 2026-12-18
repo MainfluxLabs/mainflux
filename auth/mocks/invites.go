@@ -64,6 +64,25 @@ func (irm *invitesRepositoryMock) ActivateOrgInvite(ctx context.Context, platfor
 	panic("not implemented")
 }
 
+func (irm *invitesRepositoryMock) RevokeDormantOrgInvite(ctx context.Context, platformInviteID string) ([]auth.OrgInvite, error) {
+	irm.mu.Lock()
+	defer irm.mu.Unlock()
+
+	var invites []auth.OrgInvite
+	for _, orgInviteID := range irm.dormantOrgInvitesByPlatformInvite[platformInviteID] {
+		invite, ok := irm.orgInvites[orgInviteID]
+		if !ok || invite.State != auth.InviteStatePending {
+			continue
+		}
+
+		invite.State = auth.InviteStateRevoked
+		irm.orgInvites[orgInviteID] = invite
+		invites = append(invites, invite)
+	}
+
+	return invites, nil
+}
+
 func (irm *invitesRepositoryMock) RetrieveOrgInviteByID(ctx context.Context, inviteID string) (auth.OrgInvite, error) {
 	irm.mu.Lock()
 	defer irm.mu.Unlock()

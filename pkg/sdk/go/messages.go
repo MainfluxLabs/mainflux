@@ -401,6 +401,10 @@ func (pm JSONPageMetadata) query() string {
 		q.Add("dir", pm.Dir)
 	}
 
+	for _, point := range pm.Area {
+		q.Add("area", point.String())
+	}
+
 	return q.Encode()
 }
 
@@ -470,6 +474,10 @@ func (pm SenMLPageMetadata) query() string {
 
 	if pm.Dir != "" {
 		q.Add("dir", pm.Dir)
+	}
+
+	for _, point := range pm.Area {
+		q.Add("area", point.String())
 	}
 
 	return q.Encode()

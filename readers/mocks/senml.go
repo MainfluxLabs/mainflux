@@ -158,6 +158,9 @@ func (repo *senmlRepositoryMock) checkSenMLMessageFilter(senmlMsg senml.Message,
 	if rpm.To != 0 && senmlMsg.Time >= rpm.To {
 		return false
 	}
+	if !isInArea(senmlMsg.Lat, senmlMsg.Lon, rpm.MessagesPageMetadata) {
+		return false
+	}
 
 	if !repo.checkSenMLValueFilters(senmlMsg, query, rpm) {
 		return false

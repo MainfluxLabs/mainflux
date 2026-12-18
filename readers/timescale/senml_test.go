@@ -11,6 +11,7 @@ import (
 	"time"
 
 	twriter "github.com/MainfluxLabs/mainflux/consumers/writers/timescale"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/pkg/transformers/senml"
@@ -395,6 +396,94 @@ func TestListSenMLMessages(t *testing.T) {
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", desc, err))
 		assert.ElementsMatch(t, tc.page.Messages, result.Messages, fmt.Sprintf("%s: expected %v got %v", desc, tc.page.Messages, result.Messages))
 		assert.Equal(t, tc.page.Total, result.Total, fmt.Sprintf("%s: expected %v got %v", desc, tc.page.Total, result.Total))
+	}
+}
+
+func TestDeleteSenMLMessagesByArea(t *testing.T) {
+	reader := treader.NewSenMLRepository(db)
+	writer := twriter.New(db)
+
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	locations := []*protomfx.Location{
+		{
+			Lat: 45.07,
+			Lon: 7.68,
+		},
+		{
+			Lat: 50,
+			Lon: 10,
+		},
+		nil,
+	}
+
+	created := time.Now().Unix()
+	for i, location := range locations {
+		payload, err := json.Marshal(senml.Message{
+			Name:  msgName,
+			Time:  created + int64(i),
+			Value: &v,
+		})
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		msg := protomfx.Message{
+			ThingId:     thingID,
+			Subtopic:    subtopic,
+			Protocol:    httpProt,
+			ContentType: senml.JSON,
+			Records: []*protomfx.Record{
+				{
+					Payload:  payload,
+					Location: location,
+				},
+			},
+		}
+
+		err = writer.ConsumeMessage(subject, msg)
+		require.Nil(t, err, fmt.Sprintf("expected no error got %s", err))
+	}
+
+	// Each case deletes from the messages left by the previous one.
+	cases := []struct {
+		desc      string
+		area      domain.Area
+		remaining uint64
+	}{
+		{
+			desc:      "delete senml messages in area with positions only inside its bounding box",
+			area:      locationTriangleArea,
+			remaining: 3,
+		},
+		{
+			desc:      "delete senml messages in area",
+			area:      locationArea,
+			remaining: 2,
+		},
+		{
+			desc:      "delete senml messages without area",
+			area:      nil,
+			remaining: 0,
+		},
+	}
+
+	for _, tc := range cases {
+		err := reader.Remove(context.Background(), readers.SenMLPageMetadata{
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID: thingID,
+				Area:    tc.area,
+			},
+		})
+		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", tc.desc, err))
+
+		page, err := reader.Retrieve(context.Background(), readers.SenMLPageMetadata{
+			MessagesPageMetadata: readers.MessagesPageMetadata{
+				ThingID: thingID,
+				Limit:   noLimit,
+			},
+		})
+		require.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", tc.desc, err))
+		assert.Equal(t, tc.remaining, page.Total, fmt.Sprintf("%s: expected %d remaining got %d", tc.desc, tc.remaining, page.Total))
 	}
 }
 

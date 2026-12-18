@@ -41,6 +41,7 @@ type MessagesPageMetadata struct {
 	AggFields   []string `json:"agg_fields,omitempty"`
 	Dir         string   `json:"dir,omitempty"`
 	NoTotal     bool     `json:"no_total,omitempty"`
+	Area        Area     `json:"area,omitempty"`
 }
 
 // SenMLPageMetadata represents the parameters used to create database queries.

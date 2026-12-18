@@ -144,6 +144,10 @@ func (svc usersService) RevokePlatformInvite(ctx context.Context, token, inviteI
 		return apiutil.ErrInvalidInviteState
 	}
 
+	if err := svc.auth.RevokeDormantOrgInvite(ctx, token, inviteID); err != nil {
+		return err
+	}
+
 	if err := svc.invites.UpdatePlatformInviteState(ctx, inviteID, InviteStateRevoked); err != nil {
 		return err
 	}

@@ -23,6 +23,7 @@ const (
 	retrieveOrgInviteUserIDs                 = "retrieve_org_invite_user_ids"
 	updateOrgInviteState                     = "update_org_invite_state"
 	activateOrgInvite                        = "activate_org_invite"
+	revokeDormantOrgInvite                   = "revoke_dormant_org_invite"
 )
 
 var _ auth.OrgInvitesRepository = (*invitesRepositoryMiddleware)(nil)
@@ -109,6 +110,14 @@ func (irm invitesRepositoryMiddleware) RetrieveDormantOrgInviteByPlatformInvite(
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return irm.repo.RetrieveDormantOrgInviteByPlatformInvite(ctx, platformInviteID)
+}
+
+func (irm invitesRepositoryMiddleware) RevokeDormantOrgInvite(ctx context.Context, platformInviteID string) ([]auth.OrgInvite, error) {
+	span := dbutil.CreateSpan(ctx, irm.tracer, revokeDormantOrgInvite)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return irm.repo.RevokeDormantOrgInvite(ctx, platformInviteID)
 }
 
 func (irm invitesRepositoryMiddleware) ActivateOrgInvite(ctx context.Context, platformInviteID, userID string, expiresAt time.Time) ([]auth.OrgInvite, error) {

@@ -502,6 +502,23 @@ func (lm *loggingMiddleware) CreateDormantOrgInvite(ctx context.Context, token s
 	return lm.svc.CreateDormantOrgInvite(ctx, token, oi, platformInviteID)
 }
 
+func (lm *loggingMiddleware) RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) (_ []auth.OrgInvite, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf(
+			"Method revoke_dormant_org_invite by user %s, platform invite id %s took %s to complete",
+			email, platformInviteID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.RevokeDormantOrgInvite(ctx, token, platformInviteID)
+}
+
 func (lm *loggingMiddleware) RevokeOrgInvite(ctx context.Context, token, inviteID string) (_ auth.OrgInvite, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)

@@ -471,6 +471,62 @@ func TestListSenMLMessages(t *testing.T) {
 				},
 			},
 		},
+		"read messages in area": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationArea,
+				},
+			},
+			page: readers.SenMLMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(valueMsgs)),
+					Messages: fromSenml(valueMsgs),
+				},
+			},
+		},
+		"read messages on area edge": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationEdgeArea,
+				},
+			},
+			page: readers.SenMLMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    uint64(len(valueMsgs)),
+					Messages: fromSenml(valueMsgs),
+				},
+			},
+		},
+		"read messages in area without messages": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  emptyArea,
+				},
+			},
+			page: readers.SenMLMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    0,
+					Messages: []readers.Message{},
+				},
+			},
+		},
+		"read messages in area with positions only inside its bounding box": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit: noLimit,
+					Area:  locationTriangleArea,
+				},
+			},
+			page: readers.SenMLMessagesPage{
+				MessagesPage: readers.MessagesPage{
+					Total:    0,
+					Messages: []readers.Message{},
+				},
+			},
+		},
 	}
 
 	for desc, tc := range cases {
@@ -620,7 +676,10 @@ func TestDeleteSenMLMessages(t *testing.T) {
 
 	messages := []senml.Message{}
 	queryMsgs := []senml.Message{}
+	locatedMsgs := []senml.Message{}
 
+	lat := 45.07
+	lon := 7.68
 	now := int64(time.Now().Unix())
 	for i := 0; i < msgsNum; i++ {
 		msg := m
@@ -630,6 +689,9 @@ func TestDeleteSenMLMessages(t *testing.T) {
 		switch count {
 		case 0:
 			msg.Value = &v
+			msg.Lat = &lat
+			msg.Lon = &lon
+			locatedMsgs = append(locatedMsgs, msg)
 		case 1:
 			msg.BoolValue = &vb
 		case 2:
@@ -663,12 +725,25 @@ func TestDeleteSenMLMessages(t *testing.T) {
 		payload, err := json.Marshal(pyd)
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+		var location *protomfx.Location
+		if m.Lat != nil && m.Lon != nil {
+			location = &protomfx.Location{
+				Lat: *m.Lat,
+				Lon: *m.Lon,
+			}
+		}
+
 		pm := protomfx.Message{
 			ThingId:     m.ThingID,
 			Subtopic:    m.Subtopic,
 			Protocol:    m.Protocol,
 			ContentType: senml.JSON,
-			Records:     []*protomfx.Record{{Payload: payload}},
+			Records: []*protomfx.Record{
+				{
+					Payload:  payload,
+					Location: location,
+				},
+			},
 		}
 
 		err = writer.ConsumeMessage(subject, pm)
@@ -748,6 +823,26 @@ func TestDeleteSenMLMessages(t *testing.T) {
 			expectedCount: uint64(msgsNum - len(queryMsgs)),
 			description:   "should delete all messages for specific thing",
 		},
+		"delete senml messages in area": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID: thingID,
+					Area:    locationArea,
+				},
+			},
+			expectedCount: uint64(len(locatedMsgs)),
+			description:   "should delete only messages positioned in area",
+		},
+		"delete senml messages in area with positions only inside its bounding box": {
+			pageMeta: readers.SenMLPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					ThingID: thingID,
+					Area:    locationTriangleArea,
+				},
+			},
+			expectedCount: 0,
+			description:   "should not delete messages positioned outside area",
+		},
 	}
 
 	for desc, tc := range cases {
@@ -781,12 +876,25 @@ func TestDeleteSenMLMessages(t *testing.T) {
 			payload, err := json.Marshal(pyd)
 			require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+			var location *protomfx.Location
+			if m.Lat != nil && m.Lon != nil {
+				location = &protomfx.Location{
+					Lat: *m.Lat,
+					Lon: *m.Lon,
+				}
+			}
+
 			pm := protomfx.Message{
 				ThingId:     m.ThingID,
 				Subtopic:    m.Subtopic,
 				Protocol:    m.Protocol,
 				ContentType: senml.JSON,
-				Records:     []*protomfx.Record{{Payload: payload}},
+				Records: []*protomfx.Record{
+					{
+						Payload:  payload,
+						Location: location,
+					},
+				},
 			}
 
 			err = writer.ConsumeMessage(subject, pm)

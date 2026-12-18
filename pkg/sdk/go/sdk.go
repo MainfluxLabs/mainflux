@@ -124,28 +124,30 @@ type JSONPageMetadata struct {
 	AggType     string            `json:"agg_type,omitempty"`
 	AggFields   []string          `json:"agg_fields,omitempty"`
 	Dir         string            `json:"dir,omitempty"`
+	Area        domain.Area       `json:"area,omitempty"`
 }
 
 // SenMLPageMetadata represents query parameters for SenML message endpoints.
 type SenMLPageMetadata struct {
-	Offset      uint64   `json:"offset"`
-	Limit       uint64   `json:"limit"`
-	Subtopic    string   `json:"subtopic,omitempty"`
-	ThingID     string   `json:"thing_id,omitempty"`
-	Protocol    string   `json:"protocol,omitempty"`
-	Name        string   `json:"name,omitempty"`
-	Value       float64  `json:"v,omitempty"`
-	Comparator  string   `json:"comparator,omitempty"`
-	BoolValue   bool     `json:"vb,omitempty"`
-	StringValue string   `json:"vs,omitempty"`
-	DataValue   string   `json:"vd,omitempty"`
-	From        int64    `json:"from,omitempty"`
-	To          int64    `json:"to,omitempty"`
-	AggInterval string   `json:"agg_interval,omitempty"`
-	AggValue    uint64   `json:"agg_value,omitempty"`
-	AggType     string   `json:"agg_type,omitempty"`
-	AggFields   []string `json:"agg_fields,omitempty"`
-	Dir         string   `json:"dir,omitempty"`
+	Offset      uint64      `json:"offset"`
+	Limit       uint64      `json:"limit"`
+	Subtopic    string      `json:"subtopic,omitempty"`
+	ThingID     string      `json:"thing_id,omitempty"`
+	Protocol    string      `json:"protocol,omitempty"`
+	Name        string      `json:"name,omitempty"`
+	Value       float64     `json:"v,omitempty"`
+	Comparator  string      `json:"comparator,omitempty"`
+	BoolValue   bool        `json:"vb,omitempty"`
+	StringValue string      `json:"vs,omitempty"`
+	DataValue   string      `json:"vd,omitempty"`
+	From        int64       `json:"from,omitempty"`
+	To          int64       `json:"to,omitempty"`
+	AggInterval string      `json:"agg_interval,omitempty"`
+	AggValue    uint64      `json:"agg_value,omitempty"`
+	AggType     string      `json:"agg_type,omitempty"`
+	AggFields   []string    `json:"agg_fields,omitempty"`
+	Dir         string      `json:"dir,omitempty"`
+	Area        domain.Area `json:"area,omitempty"`
 }
 
 // Group represents mainflux users group.
