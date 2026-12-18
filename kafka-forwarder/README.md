@@ -56,8 +56,8 @@ be written only delays the messages of its own org. Delivery is at-least-once: t
 topic write that Kafka partially accepted are retried together, so Kafka consumers may see
 duplicates. Messages are also redelivered while the things service is
 unreachable. A message that cannot be decoded or encoded, whose thing no longer exists, or whose
-record exceeds the Kafka maximum message size (1 MiB), is logged and dropped without blocking the
-rest of its batch.
+record exceeds the maximum message size of the forwarder (1 MiB) or of the Kafka broker or topic
+(`max.message.bytes`), is logged and dropped without blocking the rest of its batch.
 
 ## Configuration
 

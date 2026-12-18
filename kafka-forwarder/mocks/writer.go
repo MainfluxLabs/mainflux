@@ -20,6 +20,7 @@ type Writer struct {
 	mu            sync.Mutex
 	failures      int
 	maxBytes      int
+	brokerBytes   int
 	topicFailures map[string]int
 	topicErrs     map[string]error
 	calls         int
@@ -28,6 +29,13 @@ type Writer struct {
 
 func NewWriter(failures, maxBytes int) *Writer {
 	return &Writer{failures: failures, maxBytes: maxBytes, topicFailures: make(map[string]int), topicErrs: make(map[string]error)}
+}
+
+func (w *Writer) LimitBrokerBytes(n int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.brokerBytes = n
 }
 
 func (w *Writer) FailTopic(topic string, times int, err error) {
@@ -46,6 +54,16 @@ func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
 	for _, msg := range msgs {
 		if w.maxBytes > 0 && len(msg.Value) > w.maxBytes {
 			return kafka.MessageTooLargeError{Message: msg}
+		}
+	}
+
+	for _, msg := range msgs {
+		if w.brokerBytes > 0 && len(msg.Value) > w.brokerBytes {
+			errs := make(kafka.WriteErrors, len(msgs))
+			for i := range errs {
+				errs[i] = kafka.MessageSizeTooLarge
+			}
+			return errs
 		}
 	}
 

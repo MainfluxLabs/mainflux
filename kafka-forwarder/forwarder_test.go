@@ -130,6 +130,7 @@ func TestForward(t *testing.T) {
 		failures       int
 		failTopics     map[string]int
 		maxBytes       int
+		brokerBytes    int
 		thingsFailures int
 		failCreate     bool
 		msgs           []protomfx.Message
@@ -282,10 +283,20 @@ func TestForward(t *testing.T) {
 			topics:   []string{otherTopic},
 			errs:     []error{forwarder.ErrMessageTooLarge, nil},
 		},
+		{
+			desc:        "forward messages of the topic of a message too large for the kafka broker",
+			format:      forwarder.FormatJSON,
+			brokerBytes: maxBytes,
+			msgs:        []protomfx.Message{largeMsg, senmlMsg},
+			records:     senmlRecords(t, otherTopic, senmlMsg),
+			topics:      []string{otherTopic},
+			errs:        []error{forwarder.ErrMessageTooLarge, nil},
+		},
 	}
 
 	for _, tc := range cases {
 		writer := mocks.NewWriter(tc.failures, tc.maxBytes)
+		writer.LimitBrokerBytes(tc.brokerBytes)
 		for topic, times := range tc.failTopics {
 			writer.FailTopic(topic, times, mocks.ErrWrite)
 		}
