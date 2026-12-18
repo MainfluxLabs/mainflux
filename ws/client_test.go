@@ -62,7 +62,10 @@ func TestHandle(t *testing.T) {
 	}
 	defer wsConn.Close()
 
-	c = ws.NewClient(wsConn)
+	c, err = ws.NewClient(wsConn)
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
 
 	cases := []struct {
 		desc            string

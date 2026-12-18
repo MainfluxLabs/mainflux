@@ -9,12 +9,13 @@ import (
 	"net/http"
 	"time"
 
+	log "github.com/MainfluxLabs/mainflux/logger"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/ws"
 	"github.com/gorilla/websocket"
 )
 
-func messagesHandshake(svc ws.Service) http.HandlerFunc {
+func messagesHandshake(svc ws.Service, logger log.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		req, err := decodeMessageRequest(r)
 		if err != nil {
@@ -27,7 +28,12 @@ func messagesHandshake(svc ws.Service) http.HandlerFunc {
 			return
 		}
 		req.conn = conn
-		client := ws.NewClient(conn)
+		client, err := ws.NewClient(conn)
+		if err != nil {
+			logger.Warn(fmt.Sprintf("Failed to create websocket client: %s", err.Error()))
+			req.conn.Close()
+			return
+		}
 
 		if err := svc.Subscribe(context.Background(), req.ThingKey, req.subtopic, client); err != nil {
 			req.conn.Close()
@@ -38,20 +44,20 @@ func messagesHandshake(svc ws.Service) http.HandlerFunc {
 		msgs := make(chan []byte)
 
 		// Listen for messages and publish them to broker
-		go processMessages(svc, req, msgs)
-		go listen(conn, msgs)
+		go processMessages(svc, req, client, msgs)
+		go listen(conn, msgs, logger)
 	}
 }
 
-func thingCommandsHandshake(svc ws.Service) http.HandlerFunc {
-	return commandsHandshake(svc, processThingCommands)
+func thingCommandsHandshake(svc ws.Service, logger log.Logger) http.HandlerFunc {
+	return commandsHandshake(svc, logger, processThingCommands)
 }
 
-func groupCommandsHandshake(svc ws.Service) http.HandlerFunc {
-	return commandsHandshake(svc, processGroupCommands)
+func groupCommandsHandshake(svc ws.Service, logger log.Logger) http.HandlerFunc {
+	return commandsHandshake(svc, logger, processGroupCommands)
 }
 
-func commandsHandshake(svc ws.Service, processFn func(ws.Service, cmdConnReq, <-chan []byte)) http.HandlerFunc {
+func commandsHandshake(svc ws.Service, logger log.Logger, processFn func(ws.Service, cmdConnReq, <-chan []byte)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		req, err := decodeCommandRequest(r)
 		if err != nil {
@@ -66,11 +72,11 @@ func commandsHandshake(svc ws.Service, processFn func(ws.Service, cmdConnReq, <-
 		req.conn = conn
 		msgs := make(chan []byte)
 		go processFn(svc, req, msgs)
-		go listen(conn, msgs)
+		go listen(conn, msgs, logger)
 	}
 }
 
-func listen(conn *websocket.Conn, msgs chan<- []byte) {
+func listen(conn *websocket.Conn, msgs chan<- []byte, logger log.Logger) {
 	for {
 		_, payload, err := conn.ReadMessage()
 
@@ -90,11 +96,11 @@ func listen(conn *websocket.Conn, msgs chan<- []byte) {
 	}
 }
 
-func processMessages(svc ws.Service, req getConnByKey, msgs <-chan []byte) {
+func processMessages(svc ws.Service, req getConnByKey, client *ws.Client, msgs <-chan []byte) {
 	for payload := range msgs {
 		svc.Publish(context.Background(), req.ThingKey, buildMessage(req.subtopic, payload))
 	}
-	if err := svc.Unsubscribe(context.Background(), req.ThingKey, req.subtopic); err != nil {
+	if err := svc.Unsubscribe(context.Background(), client); err != nil {
 		req.conn.Close()
 	}
 }

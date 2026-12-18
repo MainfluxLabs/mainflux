@@ -4,7 +4,9 @@
 package api_test
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -315,4 +317,34 @@ func TestCommandsHandshake(t *testing.T) {
 			conn.Close()
 		}
 	}
+}
+
+func TestConcurrentHandshakes(t *testing.T) {
+	thingsClient := pkgmocks.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
+	svc, pubsub := newService(thingsClient)
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	subject := nats.GetMessagesSubject(thingID, "subtopic")
+
+	first, _, err := messagesHandshake(ts.URL, "subtopic", thingAuth)
+	assert.Nil(t, err, fmt.Sprintf("first connection: unexpected error %s\n", err))
+	defer first.Close()
+
+	second, _, err := messagesHandshake(ts.URL, "subtopic", thingAuth)
+	assert.Nil(t, err, fmt.Sprintf("second connection: unexpected error %s\n", err))
+	defer second.Close()
+
+	subscribed := func() bool { return pubsub.Subscriptions(subject) == 2 }
+	assert.Eventually(t, subscribed, time.Second, 10*time.Millisecond, "expected both connections to be subscribed")
+
+	first.Close()
+	unsubscribed := func() bool { return pubsub.Subscriptions(subject) == 1 }
+	assert.Eventually(t, unsubscribed, time.Second, 10*time.Millisecond, "expected only the closed connection to be unsubscribed")
+
+	// A read timeout means the server kept the second connection open.
+	second.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	_, _, err = second.ReadMessage()
+	var netErr net.Error
+	assert.True(t, errors.As(err, &netErr) && netErr.Timeout(), fmt.Sprintf("expected second connection to stay open, got %s\n", err))
 }

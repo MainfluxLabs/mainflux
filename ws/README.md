@@ -73,7 +73,7 @@ ws://localhost:8190/messages/sensors/temperature?key=<thing_key>&keyType=<key_ty
 
 Once connected, each message sent over the socket is published to the platform.
 
-The connection also receives the thing's own messages with the same subtopic, i.e. those on the `things.<thing_id>.messages.<subtopic>` subject. A subtopic part can be the wildcard `*` or `>`, which matches only within the thing's own messages.
+The connection also receives the thing's own messages with the same subtopic, i.e. those on the `things.<thing_id>.messages.<subtopic>` subject. A subtopic part can be the wildcard `*` or `>`, which matches only within the thing's own messages. Each connection is subscribed independently, so several connections of the same thing don't affect each other.
 
 ### Sending commands
 
