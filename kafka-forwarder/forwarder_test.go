@@ -287,7 +287,7 @@ func TestForward(t *testing.T) {
 	for _, tc := range cases {
 		writer := mocks.NewWriter(tc.failures, tc.maxBytes)
 		for topic, times := range tc.failTopics {
-			writer.FailTopic(topic, times)
+			writer.FailTopic(topic, times, mocks.ErrWrite)
 		}
 		creator := mocks.NewTopicCreator(tc.failCreate)
 		svc := newService(t, writer, creator, mocks.NewThings(thingGroups, groupOrgs, tc.thingsFailures), tc.format, tc.orgs...)
@@ -316,6 +316,20 @@ func TestForwardReusesLookups(t *testing.T) {
 	assert.Equal(t, 1, things.GroupCalls(), "unexpected number of group lookups")
 	assert.Equal(t, []string{topic}, creator.Topics(), "unexpected created topics")
 	assert.Len(t, writer.Records(), 3*len(jsonMsg.Records), "unexpected number of records")
+}
+
+func TestForwardRecreatesDeletedTopic(t *testing.T) {
+	writer := mocks.NewWriter(0, 0)
+	writer.FailTopic(topic, 1, kafka.UnknownTopicOrPartition)
+	creator := mocks.NewTopicCreator(false)
+	svc := newService(t, writer, creator, mocks.NewThings(thingGroups, groupOrgs, 0), forwarder.FormatJSON)
+
+	errs := svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
+	assert.True(t, errors.Contains(errs[0], forwarder.ErrForward), fmt.Sprintf("expected %s got %s", forwarder.ErrForward, errs[0]))
+
+	errs = svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
+	assert.Equal(t, []error{nil}, errs, fmt.Sprintf("unexpected errors: %v", errs))
+	assert.Equal(t, []string{topic, topic}, creator.Topics(), "deleted topic was not recreated")
 }
 
 func jsonRecords(t *testing.T, topic string, msg protomfx.Message) []kafka.Message {

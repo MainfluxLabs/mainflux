@@ -20,7 +20,8 @@ Kafka principal read access to its own topic only, and grant the operator a pref
 `<MF_KAFKA_FORWARDER_TOPIC_PREFIX>.` to read every org, for example with a consumer subscribed
 to the pattern `mainflux\.messages\..*`.
 
-The forwarder creates a missing topic the first time it forwards a message of its org, with
+The forwarder creates a missing topic the first time it forwards a message of its org, and again
+after the topic is deleted from Kafka, with
 `MF_KAFKA_FORWARDER_TOPIC_PARTITIONS` partitions and `MF_KAFKA_FORWARDER_TOPIC_REPLICATION_FACTOR`
 replicas (-1 uses the broker defaults). This needs permission to create topics; on clusters
 where the forwarder's principal lacks it, the failure is logged, the topics must be created by

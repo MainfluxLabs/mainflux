@@ -21,19 +21,21 @@ type Writer struct {
 	failures      int
 	maxBytes      int
 	topicFailures map[string]int
+	topicErrs     map[string]error
 	calls         int
 	records       []kafka.Message
 }
 
 func NewWriter(failures, maxBytes int) *Writer {
-	return &Writer{failures: failures, maxBytes: maxBytes, topicFailures: make(map[string]int)}
+	return &Writer{failures: failures, maxBytes: maxBytes, topicFailures: make(map[string]int), topicErrs: make(map[string]error)}
 }
 
-func (w *Writer) FailTopic(topic string, times int) {
+func (w *Writer) FailTopic(topic string, times int, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
 	w.topicFailures[topic] = times
+	w.topicErrs[topic] = err
 }
 
 func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
@@ -50,7 +52,7 @@ func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
 	for _, msg := range msgs {
 		if w.topicFailures[msg.Topic] > 0 {
 			w.topicFailures[msg.Topic]--
-			return ErrWrite
+			return w.topicErrs[msg.Topic]
 		}
 	}
 

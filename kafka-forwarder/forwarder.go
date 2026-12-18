@@ -159,9 +159,9 @@ func (f *forwarder) Forward(ctx context.Context, msgs []protomfx.Message) []erro
 	f.createTopics(ctx, topics)
 
 	var wg sync.WaitGroup
-	for _, msgs := range topics {
+	for topic, msgs := range topics {
 		wg.Go(func() {
-			f.write(ctx, msgs, errs)
+			f.write(ctx, topic, msgs, errs)
 		})
 	}
 	wg.Wait()
@@ -169,7 +169,7 @@ func (f *forwarder) Forward(ctx context.Context, msgs []protomfx.Message) []erro
 	return errs
 }
 
-func (f *forwarder) write(ctx context.Context, msgs []pending, errs []error) {
+func (f *forwarder) write(ctx context.Context, topic string, msgs []pending, errs []error) {
 	var records []kafka.Message
 	for _, p := range msgs {
 		records = append(records, p.records...)
@@ -180,11 +180,16 @@ func (f *forwarder) write(ctx context.Context, msgs []pending, errs []error) {
 	case err == nil:
 	case stderrors.Is(err, kafka.MessageSizeTooLarge) && len(msgs) > 1:
 		for _, p := range msgs {
-			f.write(ctx, []pending{p}, errs)
+			f.write(ctx, topic, []pending{p}, errs)
 		}
 		return
 	case stderrors.Is(err, kafka.MessageSizeTooLarge):
 		err = errors.Wrap(ErrMessageTooLarge, err)
+	case stderrors.Is(err, kafka.UnknownTopicOrPartition):
+		f.mu.Lock()
+		delete(f.topics, topic)
+		f.mu.Unlock()
+		err = errors.Wrap(ErrForward, err)
 	default:
 		err = errors.Wrap(ErrForward, err)
 	}
