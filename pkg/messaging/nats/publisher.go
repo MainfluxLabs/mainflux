@@ -40,7 +40,7 @@ type publisher struct {
 
 // NewPublisher returns NATS message Publisher.
 func NewPublisher(url string, cfg StreamConfig) (*publisher, error) {
-	conn, js, err := Connect(url, cfg)
+	conn, js, err := connect(url, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +175,11 @@ func (pub *publisher) Dispatch(msg protomfx.Message, pc *domain.ProfileConfig) e
 	}
 	if pc.RuleEnabled {
 		if err := pub.Publish(SubjectRules, msg); err != nil {
+			return err
+		}
+	}
+	if pc.KafkaEnabled {
+		if err := pub.Publish(SubjectKafka, msg); err != nil {
 			return err
 		}
 	}

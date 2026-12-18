@@ -23,6 +23,7 @@ var streamSubjects = []string{
 	SubjectSmpp,
 	SubjectWebhooks,
 	SubjectRules,
+	SubjectKafka,
 }
 
 // StreamConfig holds the retention limits of the JetStream stream.
@@ -32,7 +33,7 @@ type StreamConfig struct {
 	MaxBytes int64
 }
 
-func Connect(url string, cfg StreamConfig) (*broker.Conn, broker.JetStreamContext, error) {
+func connect(url string, cfg StreamConfig) (*broker.Conn, broker.JetStreamContext, error) {
 	conn, err := broker.Connect(url, broker.MaxReconnects(maxReconnects))
 	if err != nil {
 		return nil, nil, err

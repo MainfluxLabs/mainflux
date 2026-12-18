@@ -361,6 +361,7 @@ func toDBProfile(pr things.Profile) dbProfile {
 			"write_enabled":   pr.Config.WriteEnabled,
 			"webhook_enabled": pr.Config.WebhookEnabled,
 			"rule_enabled":    pr.Config.RuleEnabled,
+			"kafka_enabled":   pr.Config.KafkaEnabled,
 		}
 	}
 
@@ -435,6 +436,8 @@ func toProfile(dbpr dbProfile) (things.Profile, error) {
 		if !ok {
 			cfg.RuleEnabled = true
 		}
+
+		cfg.KafkaEnabled, _ = dbpr.Config["kafka_enabled"].(bool)
 	}
 
 	return things.Profile{

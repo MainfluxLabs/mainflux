@@ -16,7 +16,10 @@ import (
 	dockertest "github.com/ory/dockertest/v3"
 )
 
-var js broker.JetStreamContext
+var (
+	js      broker.JetStreamContext
+	address string
+)
 
 func TestMain(m *testing.M) {
 	pool, err := dockertest.NewPool("")
@@ -34,10 +37,19 @@ func TestMain(m *testing.M) {
 	}
 	handleInterrupt(pool, container)
 
-	address := fmt.Sprintf("%s:%s", "localhost", container.GetPort("4222/tcp"))
+	address = fmt.Sprintf("%s:%s", "localhost", container.GetPort("4222/tcp"))
 	var conn *broker.Conn
 	if err := pool.Retry(func() error {
-		conn, js, err = nats.Connect(address, nats.StreamConfig{})
+		sub, err := nats.NewPullSubscriber(address, nats.SubjectKafka, durablePrefix, nats.StreamConfig{})
+		if err != nil {
+			return err
+		}
+		sub.Close()
+
+		if conn, err = broker.Connect(address); err != nil {
+			return err
+		}
+		js, err = conn.JetStream()
 		return err
 	}); err != nil {
 		log.Fatalf("Could not connect to docker: %s", err)

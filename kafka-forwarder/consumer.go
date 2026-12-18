@@ -20,39 +20,36 @@ type ConsumerConfig struct {
 	RetryDelay   time.Duration
 }
 
+type Subscriber interface {
+	Fetch(ctx context.Context, batch int) ([]*broker.Msg, error)
+}
+
 type consumer struct {
-	sub    *broker.Subscription
+	sub    Subscriber
 	svc    Service
 	cfg    ConsumerConfig
 	logger logger.Logger
 }
 
-func Consume(ctx context.Context, js broker.JetStreamContext, subject, durable string, svc Service, cfg ConsumerConfig, logger logger.Logger) error {
-	sub, err := js.PullSubscribe(subject, durable)
-	if err != nil {
-		return err
-	}
-
+func Consume(ctx context.Context, sub Subscriber, svc Service, cfg ConsumerConfig, logger logger.Logger) {
 	c := consumer{sub: sub, svc: svc, cfg: cfg, logger: logger}
 	for ctx.Err() == nil {
 		c.fetch(ctx)
 	}
-
-	return nil
 }
 
 func (c consumer) fetch(ctx context.Context) {
 	fetchCtx, cancel := context.WithTimeout(ctx, c.cfg.BatchTimeout)
 	defer cancel()
 
-	msgs, err := c.sub.Fetch(c.cfg.BatchSize, broker.Context(fetchCtx))
+	msgs, err := c.sub.Fetch(fetchCtx, c.cfg.BatchSize)
 	if len(msgs) > 0 {
 		c.forward(ctx, msgs)
 		return
 	}
 
 	if err != nil && fetchCtx.Err() == nil {
-		c.logger.Warn(fmt.Sprintf("Failed to fetch messages for subject %s: %s", c.sub.Subject, err))
+		c.logger.Warn(fmt.Sprintf("Failed to fetch messages: %s", err))
 		sleep(ctx, c.cfg.RetryDelay)
 	}
 }

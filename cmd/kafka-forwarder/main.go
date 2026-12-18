@@ -90,11 +90,6 @@ const (
 	envKafkaTLSSkipVerify     = "MF_KAFKA_FORWARDER_KAFKA_TLS_SKIP_VERIFY"
 )
 
-var subscriptions = map[string]string{
-	nats.SubjectMessages:             svcName + "-messages",
-	nats.SubjectMessagesWithSubtopic: svcName + "-messages-subtopic",
-}
-
 type config struct {
 	httpConfig        servers.Config
 	brokerURL         string
@@ -145,18 +140,17 @@ func main() {
 		os.Exit(1)
 	}
 
-	conn, js, err := nats.Connect(cfg.brokerURL, cfg.jetStreamConfig)
+	sub, err := nats.NewPullSubscriber(cfg.brokerURL, nats.SubjectKafka, svcName, cfg.jetStreamConfig)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
 	}
-	defer conn.Close()
+	defer sub.Close()
 
-	for subject, durable := range subscriptions {
-		g.Go(func() error {
-			return forwarder.Consume(ctx, js, subject, durable, svc, cfg.consumerConfig, logger)
-		})
-	}
+	g.Go(func() error {
+		forwarder.Consume(ctx, sub, svc, cfg.consumerConfig, logger)
+		return nil
+	})
 
 	g.Go(func() error {
 		return servershttp.Start(ctx, api.MakeHandler(svcName), cfg.httpConfig, logger)

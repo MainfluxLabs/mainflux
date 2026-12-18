@@ -12,6 +12,7 @@ import (
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
 	"github.com/MainfluxLabs/mainflux/kafka-forwarder/mocks"
 	"github.com/MainfluxLabs/mainflux/logger"
+	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/segmentio/kafka-go"
 	"github.com/stretchr/testify/assert"
@@ -94,6 +95,9 @@ func TestConsume(t *testing.T) {
 	for i, tc := range cases {
 		subject := fmt.Sprintf("things.consume-%d.messages", i)
 		durable := fmt.Sprintf("%s-%d", durablePrefix, i)
+		sub, err := nats.NewPullSubscriber(address, subject, durable, nats.StreamConfig{})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
 		for _, payload := range tc.payloads {
 			_, err := js.Publish(subject, payload)
 			require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
@@ -103,9 +107,10 @@ func TestConsume(t *testing.T) {
 		svc := newService(t, writer, mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, tc.thingsFailures), forwarder.FormatJSON)
 
 		ctx, cancel := context.WithCancel(context.Background())
-		done := make(chan error)
+		done := make(chan struct{})
 		go func() {
-			done <- forwarder.Consume(ctx, js, subject, durable, svc, consumerConfig, logger.NewMock())
+			forwarder.Consume(ctx, sub, svc, consumerConfig, logger.NewMock())
+			close(done)
 		}()
 
 		settled := assert.Eventually(t, func() bool {
@@ -114,7 +119,8 @@ func TestConsume(t *testing.T) {
 		}, waitFor, tick, fmt.Sprintf("%s: messages were not acknowledged", tc.desc))
 
 		cancel()
-		assert.Nil(t, <-done, fmt.Sprintf("%s: unexpected consume error", tc.desc))
+		<-done
+		sub.Close()
 		if !settled {
 			continue
 		}
@@ -122,13 +128,6 @@ func TestConsume(t *testing.T) {
 		assert.ElementsMatch(t, tc.records, writer.Records(), fmt.Sprintf("%s: unexpected records", tc.desc))
 		assert.GreaterOrEqual(t, writer.Calls(), tc.minWrites, fmt.Sprintf("%s: unexpected number of writes", tc.desc))
 	}
-}
-
-func TestConsumeInvalidSubject(t *testing.T) {
-	svc := newService(t, mocks.NewWriter(0, 0), mocks.NewTopicCreator(false), mocks.NewThings(thingGroups, groupOrgs, 0), forwarder.FormatJSON)
-
-	err := forwarder.Consume(context.Background(), js, "unknown.subject", durablePrefix+"-invalid", svc, consumerConfig, logger.NewMock())
-	assert.NotNil(t, err, "consume on a subject outside the stream: expected error got nil")
 }
 
 func marshal(t *testing.T, msg protomfx.Message) []byte {

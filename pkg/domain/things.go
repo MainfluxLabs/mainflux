@@ -135,6 +135,7 @@ type ProfileConfig struct {
 	WriteEnabled   bool        `json:"write_enabled"`
 	WebhookEnabled bool        `json:"webhook_enabled"`
 	RuleEnabled    bool        `json:"rule_enabled"`
+	KafkaEnabled   bool        `json:"kafka_enabled"`
 }
 
 // Transformer represents message transformation config.

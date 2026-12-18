@@ -1,7 +1,12 @@
 # Kafka forwarder
 
-Kafka forwarder consumes every message published on the Mainflux message broker and
-forwards it to an external Apache Kafka cluster, with a separate topic for every org.
+Kafka forwarder consumes the messages of things whose profile has `kafka_enabled` set and
+forwards them to an external Apache Kafka cluster, with a separate topic for every org.
+
+Adapters publish a message to the `kafka` subject of the message broker when the profile config
+of its thing has `"kafka_enabled": true`, independently of `write_enabled`, `rule_enabled` and
+`webhook_enabled`. The flag is off by default, so forwarding is enabled per profile, for example
+from the UI or with `PUT /profiles/<profile_id>`.
 
 ## Topics
 
@@ -143,3 +148,4 @@ $GOBIN/mainfluxlabs-kafka-forwarder
 ## Usage
 
 Starting the service will start consuming messages and forwarding them to the topics of their orgs.
+Set `"kafka_enabled": true` in the config of the profiles whose messages should be forwarded.
