@@ -1446,6 +1446,15 @@ func TestCreatePlatformInvite(t *testing.T) {
 	}
 }
 
+// failingRevokeAuth fails to revoke dormant org invites.
+type failingRevokeAuth struct {
+	domain.AuthClient
+}
+
+func (failingRevokeAuth) RevokeDormantOrgInvite(context.Context, string, string) error {
+	return dbutil.ErrUpdateEntity
+}
+
 func TestRevokePlatformInvite(t *testing.T) {
 	svc := newService()
 	tokenPlatformOwner, err := svc.Login(context.Background(), platformOwner)
@@ -1476,6 +1485,33 @@ func TestRevokePlatformInvite(t *testing.T) {
 		err := svc.RevokePlatformInvite(context.Background(), tc.token, tc.inviteID)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", desc, tc.err, err))
 	}
+
+	failingSvc := users.New(
+		usmocks.NewUserRepository(usersList),
+		usmocks.NewEmailVerificationRepository(verificationsList),
+		usmocks.NewPlatformInvitesRepository(),
+		usmocks.NewIdentityRepository(),
+		usmocks.NewHasher(),
+		usmocks.NewLegacyHasher(),
+		failingRevokeAuth{mocks.NewAuthService(platformOwner.ID, usersList, nil)},
+		usmocks.NewEmailer(),
+		idProvider,
+		logger.NewMock(),
+		users.Config{InviteDuration: inviteDuration},
+	)
+
+	invite, err := failingSvc.CreatePlatformInvite(context.Background(), platformOwner.Email, inviteRedirectPath, "test3@example.com", auth.OrgInvite{})
+	require.Nil(t, err, fmt.Sprintf("Creating platform invite expected to succeed: %s", err))
+
+	desc := "revoke platform invite with failed org invite revoke"
+	err = failingSvc.RevokePlatformInvite(context.Background(), platformOwner.Email, invite.ID)
+	msg := fmt.Sprintf("%s: expected %s got %s\n", desc, dbutil.ErrUpdateEntity, err)
+	assert.True(t, errors.Contains(err, dbutil.ErrUpdateEntity), msg)
+
+	invite, err = failingSvc.ViewPlatformInvite(context.Background(), invite.ID)
+	require.Nil(t, err, fmt.Sprintf("Viewing platform invite expected to succeed: %s", err))
+	msg = fmt.Sprintf("%s: expected state %s got %s\n", desc, users.InviteStatePending, invite.State)
+	assert.Equal(t, users.InviteStatePending, invite.State, msg)
 }
 
 func TestViewPlatformInvite(t *testing.T) {

@@ -206,7 +206,8 @@ func decodeOrgInviteCreated(e redisEvent) OrgInviteCreated {
 	return oi
 }
 
-// OrgInviteRevoked signals that an organization invite was revoked by its inviter.
+// OrgInviteRevoked signals that an organization invite was revoked by its inviter,
+// or together with its platform invite.
 type OrgInviteRevoked struct {
 	ID string
 }

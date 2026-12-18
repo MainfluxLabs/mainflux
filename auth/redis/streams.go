@@ -212,6 +212,28 @@ func (es eventStore) CreateDormantOrgInvite(ctx context.Context, token string, o
 	return invite, nil
 }
 
+func (es eventStore) RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) ([]auth.OrgInvite, error) {
+	revoker, err := es.Service.Identify(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+
+	invites, err := es.Service.RevokeDormantOrgInvite(ctx, token, platformInviteID)
+	if err != nil {
+		return invites, err
+	}
+
+	for _, invite := range invites {
+		es.pub.Publish(ctx, events.Event{
+			Action:          events.OrgInviteRevoked{ID: invite.ID},
+			OrgID:           invite.OrgID,
+			JWTUserIdentity: revoker,
+		})
+	}
+
+	return invites, nil
+}
+
 func (es eventStore) RevokeOrgInvite(ctx context.Context, token, inviteID string) (auth.OrgInvite, error) {
 	invite, err := es.Service.RevokeOrgInvite(ctx, token, inviteID)
 	if err != nil {

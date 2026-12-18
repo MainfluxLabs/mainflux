@@ -38,6 +38,7 @@ type grpcClient struct {
 	assignRole                          endpoint.Endpoint
 	unassignRole                        endpoint.Endpoint
 	createDormantOrgInvite              endpoint.Endpoint
+	revokeDormantOrgInvite              endpoint.Endpoint
 	activateOrgInvite                   endpoint.Endpoint
 	getDormantOrgInviteByPlatformInvite endpoint.Endpoint
 	viewOrg                             endpoint.Endpoint
@@ -151,6 +152,14 @@ func NewClient(conn *grpc.ClientConn, tracer opentracing.Tracer, timeout time.Du
 			svcName,
 			"CreateDormantOrgInvite",
 			encodeCreateDormantOrgInviteRequest,
+			decodeEmptyResponse,
+			emptypb.Empty{},
+		).Endpoint()),
+		revokeDormantOrgInvite: kitot.TraceClient(tracer, "revoke_dormant_org_invite")(kitgrpc.NewClient(
+			conn,
+			svcName,
+			"RevokeDormantOrgInvite",
+			encodeRevokeDormantOrgInviteRequest,
 			decodeEmptyResponse,
 			emptypb.Empty{},
 		).Endpoint()),
@@ -548,6 +557,32 @@ func encodeCreateDormantOrgInviteRequest(_ context.Context, grpcReq any) (any, e
 		OrgId:            req.orgID,
 		InviteeRole:      req.inviteeRole,
 		GroupInvites:     gis,
+		PlatformInviteId: req.platformInviteID,
+	}, nil
+}
+
+func (client grpcClient) RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) error {
+	ctx, cancel := context.WithTimeout(ctx, client.timeout)
+	defer cancel()
+
+	res, err := client.revokeDormantOrgInvite(ctx, revokeDormantOrgInviteReq{
+		token:            token,
+		platformInviteID: platformInviteID,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	er := res.(emptyRes)
+	return er.err
+}
+
+func encodeRevokeDormantOrgInviteRequest(_ context.Context, grpcReq any) (any, error) {
+	req := grpcReq.(revokeDormantOrgInviteReq)
+
+	return &protomfx.RevokeDormantOrgInviteReq{
+		Token:            req.token,
 		PlatformInviteId: req.platformInviteID,
 	}, nil
 }

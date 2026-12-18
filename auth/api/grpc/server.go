@@ -35,6 +35,7 @@ type grpcServer struct {
 	retrieveRoles                       kitgrpc.Handler
 	unassignRole                        kitgrpc.Handler
 	createDormantOrgInvite              kitgrpc.Handler
+	revokeDormantOrgInvite              kitgrpc.Handler
 	activateOrgInvite                   kitgrpc.Handler
 	getDormantOrgInviteByPlatformInvite kitgrpc.Handler
 	viewOrg                             kitgrpc.Handler
@@ -109,6 +110,11 @@ func NewServer(tracer opentracing.Tracer, svc auth.Service) protomfx.AuthService
 		createDormantOrgInvite: kitgrpc.NewServer(
 			kitot.TraceServer(tracer, "create_dormant_org_invite")(createDormantOrgInviteEndpoint(svc)),
 			decodeCreateDormantOrgInviteRequest,
+			encodeEmptyResponse,
+		),
+		revokeDormantOrgInvite: kitgrpc.NewServer(
+			kitot.TraceServer(tracer, "revoke_dormant_org_invite")(revokeDormantOrgInviteEndpoint(svc)),
+			decodeRevokeDormantOrgInviteRequest,
 			encodeEmptyResponse,
 		),
 		activateOrgInvite: kitgrpc.NewServer(
@@ -243,6 +249,15 @@ func (s *grpcServer) UnassignRole(ctx context.Context, req *protomfx.UnassignRol
 
 func (s *grpcServer) CreateDormantOrgInvite(ctx context.Context, req *protomfx.CreateDormantOrgInviteReq) (*emptypb.Empty, error) {
 	_, res, err := s.createDormantOrgInvite.ServeGRPC(ctx, req)
+	if err != nil {
+		return nil, encodeError(err)
+	}
+
+	return res.(*emptypb.Empty), nil
+}
+
+func (s *grpcServer) RevokeDormantOrgInvite(ctx context.Context, req *protomfx.RevokeDormantOrgInviteReq) (*emptypb.Empty, error) {
+	_, res, err := s.revokeDormantOrgInvite.ServeGRPC(ctx, req)
 	if err != nil {
 		return nil, encodeError(err)
 	}
@@ -458,6 +473,14 @@ func decodeCreateDormantOrgInviteRequest(_ context.Context, grpcReq any) (any, e
 		orgID:            req.GetOrgId(),
 		inviteeRole:      req.GetInviteeRole(),
 		groupInvites:     gis,
+		platformInviteID: req.GetPlatformInviteId(),
+	}, nil
+}
+
+func decodeRevokeDormantOrgInviteRequest(_ context.Context, grpcReq any) (any, error) {
+	req := grpcReq.(*protomfx.RevokeDormantOrgInviteReq)
+	return revokeDormantOrgInviteReq{
+		token:            req.GetToken(),
 		platformInviteID: req.GetPlatformInviteId(),
 	}, nil
 }

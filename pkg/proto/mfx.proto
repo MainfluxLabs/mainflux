@@ -107,6 +107,7 @@ service AuthService {
     rpc RetrieveRoles(RetrieveRolesReq) returns (RetrieveRolesRes) {}
     rpc UnassignRole(UnassignRoleReq) returns (google.protobuf.Empty) {}
     rpc CreateDormantOrgInvite(CreateDormantOrgInviteReq) returns (google.protobuf.Empty) {}
+    rpc RevokeDormantOrgInvite(RevokeDormantOrgInviteReq) returns (google.protobuf.Empty) {}
     rpc ActivateOrgInvite(ActivateOrgInviteReq) returns (google.protobuf.Empty) {}
     rpc GetDormantOrgInviteByPlatformInvite(GetDormantOrgInviteByPlatformInviteReq) returns (OrgInvite) {}
     rpc ViewOrg(ViewOrgReq) returns (Org) {}
@@ -324,6 +325,11 @@ message CreateDormantOrgInviteReq {
     string invitee_role = 3;
     string platform_invite_id = 4;
     repeated GroupInvite group_invites = 5;
+}
+
+message RevokeDormantOrgInviteReq {
+    string token = 1;
+    string platform_invite_id = 2;
 }
 
 message ActivateOrgInviteReq {

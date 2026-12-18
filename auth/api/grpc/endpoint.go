@@ -317,6 +317,22 @@ func createDormantOrgInviteEndpoint(svc auth.Service) endpoint.Endpoint {
 	}
 }
 
+func revokeDormantOrgInviteEndpoint(svc auth.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(revokeDormantOrgInviteReq)
+
+		if err := req.validate(); err != nil {
+			return emptyRes{}, err
+		}
+
+		if _, err := svc.RevokeDormantOrgInvite(ctx, req.token, req.platformInviteID); err != nil {
+			return emptyRes{}, err
+		}
+
+		return emptyRes{}, nil
+	}
+}
+
 func activateOrgInviteEndpoint(svc auth.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(activateOrgInviteReq)

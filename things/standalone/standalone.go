@@ -95,6 +95,10 @@ func (repo singleUserRepo) CreateDormantOrgInvite(ctx context.Context, token, or
 	panic("not implemented")
 }
 
+func (repo singleUserRepo) RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) error {
+	panic("not implemented")
+}
+
 func (repo singleUserRepo) ActivateOrgInvite(ctx context.Context, platformInviteID, userID, redirectPath string) error {
 	panic("not implemented")
 }
