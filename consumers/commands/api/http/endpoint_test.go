@@ -4,6 +4,7 @@
 package http_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -340,4 +341,232 @@ func TestCommandPayload(t *testing.T) {
 	assert.Equal(t, "base64", body.Commands[2].PayloadEncoding, "expected base64 payload encoding")
 	assert.JSONEq(t, `"eyJuYW1lIjoiY2Fm6SJ9"`, string(body.Commands[3].Payload), "expected JSON payload with invalid UTF-8 returned as base64")
 	assert.Equal(t, "base64", body.Commands[3].PayloadEncoding, "expected base64 payload encoding")
+}
+
+func TestRemoveThingCommands(t *testing.T) {
+	cases := []struct {
+		desc      string
+		id        string
+		query     string
+		token     string
+		status    int
+		remaining uint64
+	}{
+		{
+			desc:      "remove thing commands",
+			id:        thingID,
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 0,
+		},
+		{
+			desc:      "remove thing commands filtered by protocol",
+			id:        thingID,
+			query:     "?protocol=certs",
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 3,
+		},
+		{
+			desc:      "remove thing commands filtered by subtopic",
+			id:        thingID,
+			query:     "?subtopic=cert",
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 3,
+		},
+		{
+			desc:      "remove thing commands filtered by time range",
+			id:        thingID,
+			query:     "?from=2&to=4",
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "remove thing commands filtered by sender",
+			id:        thingID,
+			query:     "?sender_id=" + senderID,
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 1,
+		},
+		{
+			desc:      "remove thing commands filtered by another sender",
+			id:        thingID,
+			query:     "?sender_id=" + otherThingID,
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 4,
+		},
+		{
+			desc:      "remove thing commands filtered by sender type",
+			id:        thingID,
+			query:     "?sender_type=thing",
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 1,
+		},
+		{
+			desc:      "remove thing commands with invalid sender id",
+			id:        thingID,
+			query:     "?sender_id=invalid",
+			token:     token,
+			status:    http.StatusBadRequest,
+			remaining: 4,
+		},
+		{
+			desc:      "remove thing commands with invalid sender type",
+			id:        thingID,
+			query:     "?sender_type=invalid",
+			token:     token,
+			status:    http.StatusBadRequest,
+			remaining: 4,
+		},
+		{
+			desc:      "remove thing commands with invalid from",
+			id:        thingID,
+			query:     "?from=wrong",
+			token:     token,
+			status:    http.StatusBadRequest,
+			remaining: 4,
+		},
+		{
+			desc:      "remove thing commands with invalid token",
+			id:        thingID,
+			token:     wrongValue,
+			status:    http.StatusUnauthorized,
+			remaining: 4,
+		},
+		{
+			desc:      "remove thing commands with empty token",
+			id:        thingID,
+			token:     "",
+			status:    http.StatusUnauthorized,
+			remaining: 4,
+		},
+		{
+			desc:      "remove thing commands the user cannot access",
+			id:        otherThingID,
+			token:     token,
+			status:    http.StatusForbidden,
+			remaining: 4,
+		},
+	}
+
+	for _, tc := range cases {
+		svc := newService()
+		ts := newHTTPServer(svc)
+
+		for i := range 3 {
+			cmd := protomfx.Command{ThingId: senderID, Protocol: protocol, Payload: []byte(`{"n":1}`), Created: int64(i + 1)}
+			consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), cmd)
+		}
+		consume(t, svc, nats.GetThingCommandsSubject(thingID, "cert"), protomfx.Command{Subtopic: "cert", Protocol: "certs", Created: 4})
+
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodDelete,
+			url:    fmt.Sprintf("%s/things/%s/commands%s", ts.URL, tc.id, tc.query),
+			token:  tc.token,
+		}
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, tc.status, res.StatusCode))
+		res.Body.Close()
+		ts.Close()
+
+		page, err := svc.ListCommandsByThing(context.Background(), token, thingID, commands.PageMetadata{})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error listing commands: %s", tc.desc, err))
+		assert.Equal(t, tc.remaining, page.Total, fmt.Sprintf("%s: expected %d remaining commands got %d", tc.desc, tc.remaining, page.Total))
+	}
+}
+
+func TestRemoveGroupCommands(t *testing.T) {
+	cases := []struct {
+		desc      string
+		id        string
+		query     string
+		token     string
+		status    int
+		remaining uint64
+	}{
+		{
+			desc:      "remove group commands",
+			id:        groupID,
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 0,
+		},
+		{
+			desc:      "remove group commands filtered by time range",
+			id:        groupID,
+			query:     "?from=2",
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 1,
+		},
+		{
+			desc:      "remove group commands filtered by another sender",
+			id:        groupID,
+			query:     "?sender_id=" + otherThingID,
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "remove group commands filtered by sender type",
+			id:        groupID,
+			query:     "?sender_type=user",
+			token:     token,
+			status:    http.StatusNoContent,
+			remaining: 2,
+		},
+		{
+			desc:      "remove group commands with invalid sender type",
+			id:        groupID,
+			query:     "?sender_type=invalid",
+			token:     token,
+			status:    http.StatusBadRequest,
+			remaining: 2,
+		},
+		{
+			desc:      "remove group commands with invalid token",
+			id:        groupID,
+			token:     wrongValue,
+			status:    http.StatusUnauthorized,
+			remaining: 2,
+		},
+		{
+			desc:      "remove group commands the user cannot access",
+			id:        otherGroupID,
+			token:     token,
+			status:    http.StatusForbidden,
+			remaining: 2,
+		},
+	}
+
+	for _, tc := range cases {
+		svc := newService()
+		ts := newHTTPServer(svc)
+
+		consume(t, svc, nats.GetGroupCommandsSubject(groupID, ""), protomfx.Command{ThingId: senderID, Created: 1})
+		consume(t, svc, nats.GetGroupCommandsSubject(groupID, ""), protomfx.Command{ThingId: senderID, Created: 2})
+
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodDelete,
+			url:    fmt.Sprintf("%s/groups/%s/commands%s", ts.URL, tc.id, tc.query),
+			token:  tc.token,
+		}
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, tc.status, res.StatusCode))
+		res.Body.Close()
+		ts.Close()
+
+		page, err := svc.ListCommandsByGroup(context.Background(), token, groupID, commands.PageMetadata{})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error listing commands: %s", tc.desc, err))
+		assert.Equal(t, tc.remaining, page.Total, fmt.Sprintf("%s: expected %d remaining commands got %d", tc.desc, tc.remaining, page.Total))
+	}
 }

@@ -61,18 +61,7 @@ func (cr commandRepository) RetrieveByRecipient(ctx context.Context, recipientTy
 		ORDER BY created %s, id %s %s;`, whereClause, dq, dq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM commands %s;`, whereClause)
 
-	params := map[string]any{
-		"recipient_type": recipientType,
-		"recipient_id":   recipientID,
-		"protocol":       pm.Protocol,
-		"subtopic":       pm.Subtopic,
-		"sender_type":    pm.SenderType,
-		"sender_id":      pm.SenderID,
-		"from":           pm.From,
-		"to":             pm.To,
-		"limit":          pm.Limit,
-		"offset":         pm.Offset,
-	}
+	params := queryParams(recipientType, recipientID, pm)
 
 	rows, err := cr.db.NamedQueryContext(ctx, q, params)
 	if err != nil {
@@ -98,6 +87,50 @@ func (cr commandRepository) RetrieveByRecipient(ctx context.Context, recipientTy
 		Total:    total,
 		Commands: items,
 	}, nil
+}
+
+func (cr commandRepository) Remove(ctx context.Context, recipientType, recipientID string, pm commands.PageMetadata) error {
+	q := fmt.Sprintf(`DELETE FROM commands %s;`, dbutil.BuildWhereClause(conditions(pm)...))
+
+	if _, err := cr.db.NamedExecContext(ctx, q, queryParams(recipientType, recipientID, pm)); err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return nil
+}
+
+func (cr commandRepository) RemoveByGroup(ctx context.Context, groupID string, thingIDs []string) error {
+	q := `DELETE FROM commands
+		WHERE (recipient_type = :group_type AND recipient_id = :group_id)
+		OR (recipient_type = :thing_type AND recipient_id = ANY(CAST(:thing_ids AS uuid[])));`
+
+	params := map[string]any{
+		"group_type": commands.RecipientGroup,
+		"group_id":   groupID,
+		"thing_type": commands.RecipientThing,
+		"thing_ids":  thingIDs,
+	}
+
+	if _, err := cr.db.NamedExecContext(ctx, q, params); err != nil {
+		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return nil
+}
+
+func queryParams(recipientType, recipientID string, pm commands.PageMetadata) map[string]any {
+	return map[string]any{
+		"recipient_type": recipientType,
+		"recipient_id":   recipientID,
+		"protocol":       pm.Protocol,
+		"subtopic":       pm.Subtopic,
+		"sender_type":    pm.SenderType,
+		"sender_id":      pm.SenderID,
+		"from":           pm.From,
+		"to":             pm.To,
+		"limit":          pm.Limit,
+		"offset":         pm.Offset,
+	}
 }
 
 func conditions(pm commands.PageMetadata) []string {

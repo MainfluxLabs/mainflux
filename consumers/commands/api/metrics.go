@@ -51,6 +51,42 @@ func (ms *metricsMiddleware) ListCommandsByGroup(ctx context.Context, token, gro
 	return ms.svc.ListCommandsByGroup(ctx, token, groupID, pm)
 }
 
+func (ms *metricsMiddleware) RemoveThingCommands(ctx context.Context, token, thingID string, pm commands.PageMetadata) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "remove_thing_commands").Add(1)
+		ms.latency.With("method", "remove_thing_commands").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.RemoveThingCommands(ctx, token, thingID, pm)
+}
+
+func (ms *metricsMiddleware) RemoveGroupCommands(ctx context.Context, token, groupID string, pm commands.PageMetadata) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "remove_group_commands").Add(1)
+		ms.latency.With("method", "remove_group_commands").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.RemoveGroupCommands(ctx, token, groupID, pm)
+}
+
+func (ms *metricsMiddleware) RemoveCommandsByThing(ctx context.Context, thingID string) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "remove_commands_by_thing").Add(1)
+		ms.latency.With("method", "remove_commands_by_thing").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.RemoveCommandsByThing(ctx, thingID)
+}
+
+func (ms *metricsMiddleware) RemoveCommandsByGroup(ctx context.Context, groupID string, thingIDs []string) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "remove_commands_by_group").Add(1)
+		ms.latency.With("method", "remove_commands_by_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.RemoveCommandsByGroup(ctx, groupID, thingIDs)
+}
+
 func (ms *metricsMiddleware) ConsumeCommand(subject string, cmd protomfx.Command) error {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "consume_command").Add(1)

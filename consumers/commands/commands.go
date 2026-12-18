@@ -65,4 +65,10 @@ type CommandRepository interface {
 	// RetrieveByRecipient retrieves a page of commands sent to the given thing or group, newest first
 	// unless the page metadata asks for ascending order.
 	RetrieveByRecipient(ctx context.Context, recipientType, recipientID string, pm PageMetadata) (CommandsPage, error)
+
+	// Remove removes the commands sent to the given thing or group that match the page metadata filters.
+	Remove(ctx context.Context, recipientType, recipientID string, pm PageMetadata) error
+
+	// RemoveByGroup removes the commands sent to the given group and the commands sent to the given things.
+	RemoveByGroup(ctx context.Context, groupID string, thingIDs []string) error
 }

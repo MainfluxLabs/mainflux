@@ -14,6 +14,8 @@ import (
 const (
 	saveCommand                 = "save_command"
 	retrieveCommandsByRecipient = "retrieve_commands_by_recipient"
+	removeCommands              = "remove_commands"
+	removeCommandsByGroup       = "remove_commands_by_group"
 )
 
 var _ commands.CommandRepository = (*commandRepositoryMiddleware)(nil)
@@ -46,4 +48,20 @@ func (crm commandRepositoryMiddleware) RetrieveByRecipient(ctx context.Context, 
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return crm.repo.RetrieveByRecipient(ctx, recipientType, recipientID, pm)
+}
+
+func (crm commandRepositoryMiddleware) Remove(ctx context.Context, recipientType, recipientID string, pm commands.PageMetadata) error {
+	span := dbutil.CreateSpan(ctx, crm.tracer, removeCommands)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return crm.repo.Remove(ctx, recipientType, recipientID, pm)
+}
+
+func (crm commandRepositoryMiddleware) RemoveByGroup(ctx context.Context, groupID string, thingIDs []string) error {
+	span := dbutil.CreateSpan(ctx, crm.tracer, removeCommandsByGroup)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return crm.repo.RemoveByGroup(ctx, groupID, thingIDs)
 }

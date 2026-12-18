@@ -284,3 +284,139 @@ func TestRetrieveCommandsByRecipient(t *testing.T) {
 		assert.Equal(t, tc.commands, page.Commands, fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.commands, page.Commands))
 	}
 }
+
+func TestRemoveCommands(t *testing.T) {
+	repo := postgres.NewCommandRepository(dbutil.NewDatabase(db))
+
+	cases := []struct {
+		desc      string
+		pm        commands.PageMetadata
+		remaining uint64
+	}{
+		{
+			desc:      "remove commands by recipient",
+			remaining: 0,
+		},
+		{
+			desc:      "remove commands filtered by protocol",
+			pm:        commands.PageMetadata{Protocol: "certs"},
+			remaining: 3,
+		},
+		{
+			desc:      "remove commands filtered by subtopic",
+			pm:        commands.PageMetadata{Subtopic: "cert"},
+			remaining: 3,
+		},
+		{
+			desc:      "remove commands filtered by time range",
+			pm:        commands.PageMetadata{From: 2, To: 4},
+			remaining: 2,
+		},
+	}
+
+	for _, tc := range cases {
+		thingID := newID(t)
+		groupID := newID(t)
+		for i := range 3 {
+			err := repo.Save(context.Background(), newCommand(t, commands.RecipientThing, thingID, "", int64(i+1)))
+			require.Nil(t, err, fmt.Sprintf("%s: saving command failed: %s", tc.desc, err))
+		}
+		certsCmd := newCommand(t, commands.RecipientThing, thingID, "", 4)
+		certsCmd.Protocol = "certs"
+		certsCmd.Subtopic = "cert"
+		err := repo.Save(context.Background(), certsCmd)
+		require.Nil(t, err, fmt.Sprintf("%s: saving command failed: %s", tc.desc, err))
+		err = repo.Save(context.Background(), newCommand(t, commands.RecipientGroup, groupID, "", 5))
+		require.Nil(t, err, fmt.Sprintf("%s: saving command failed: %s", tc.desc, err))
+
+		err = repo.Remove(context.Background(), commands.RecipientThing, thingID, tc.pm)
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		page, err := repo.RetrieveByRecipient(context.Background(), commands.RecipientThing, thingID, commands.PageMetadata{})
+		require.Nil(t, err, fmt.Sprintf("%s: retrieving commands failed: %s", tc.desc, err))
+		assert.Equal(t, tc.remaining, page.Total, fmt.Sprintf("%s: expected %d remaining commands got %d", tc.desc, tc.remaining, page.Total))
+
+		page, err = repo.RetrieveByRecipient(context.Background(), commands.RecipientGroup, groupID, commands.PageMetadata{})
+		require.Nil(t, err, fmt.Sprintf("%s: retrieving commands failed: %s", tc.desc, err))
+		assert.Equal(t, uint64(1), page.Total, fmt.Sprintf("%s: expected group command to remain", tc.desc))
+	}
+}
+
+func TestRemoveCommandsByGroup(t *testing.T) {
+	repo := postgres.NewCommandRepository(dbutil.NewDatabase(db))
+
+	groupID := newID(t)
+	otherGroupID := newID(t)
+	thingIDs := []string{newID(t), newID(t)}
+	otherThingID := newID(t)
+	emptyGroupID := newID(t)
+
+	saved := []commands.Command{
+		newCommand(t, commands.RecipientGroup, groupID, "", 1),
+		newCommand(t, commands.RecipientGroup, otherGroupID, "", 2),
+		newCommand(t, commands.RecipientThing, thingIDs[0], "", 3),
+		newCommand(t, commands.RecipientThing, thingIDs[1], "", 4),
+		newCommand(t, commands.RecipientThing, otherThingID, thingIDs[0], 5),
+		newCommand(t, commands.RecipientGroup, emptyGroupID, "", 6),
+	}
+	for _, cmd := range saved {
+		err := repo.Save(context.Background(), cmd)
+		require.Nil(t, err, fmt.Sprintf("saving command failed: %s", err))
+	}
+
+	err := repo.RemoveByGroup(context.Background(), groupID, thingIDs)
+	assert.Nil(t, err, fmt.Sprintf("remove commands by group: unexpected error: %s", err))
+
+	err = repo.RemoveByGroup(context.Background(), emptyGroupID, nil)
+	assert.Nil(t, err, fmt.Sprintf("remove commands by group without things: unexpected error: %s", err))
+
+	cases := []struct {
+		desc          string
+		recipientType string
+		recipientID   string
+		remaining     uint64
+	}{
+		{
+			desc:          "commands sent to the removed group",
+			recipientType: commands.RecipientGroup,
+			recipientID:   groupID,
+			remaining:     0,
+		},
+		{
+			desc:          "commands sent to the first thing of the removed group",
+			recipientType: commands.RecipientThing,
+			recipientID:   thingIDs[0],
+			remaining:     0,
+		},
+		{
+			desc:          "commands sent to the second thing of the removed group",
+			recipientType: commands.RecipientThing,
+			recipientID:   thingIDs[1],
+			remaining:     0,
+		},
+		{
+			desc:          "commands sent to the removed group without things",
+			recipientType: commands.RecipientGroup,
+			recipientID:   emptyGroupID,
+			remaining:     0,
+		},
+		{
+			desc:          "commands sent to another group",
+			recipientType: commands.RecipientGroup,
+			recipientID:   otherGroupID,
+			remaining:     1,
+		},
+		{
+			desc:          "commands sent by a thing of the removed group to another thing",
+			recipientType: commands.RecipientThing,
+			recipientID:   otherThingID,
+			remaining:     1,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := repo.RetrieveByRecipient(context.Background(), tc.recipientType, tc.recipientID, commands.PageMetadata{})
+		require.Nil(t, err, fmt.Sprintf("%s: retrieving commands failed: %s", tc.desc, err))
+		assert.Equal(t, tc.remaining, page.Total, fmt.Sprintf("%s: expected %d remaining commands got %d", tc.desc, tc.remaining, page.Total))
+	}
+}

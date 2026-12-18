@@ -28,6 +28,18 @@ type Service interface {
 	// ListCommandsByGroup retrieves a page of commands sent to the given group.
 	ListCommandsByGroup(ctx context.Context, token, groupID string, pm PageMetadata) (CommandsPage, error)
 
+	// RemoveThingCommands removes the commands sent to the given thing that match the page metadata filters.
+	RemoveThingCommands(ctx context.Context, token, thingID string, pm PageMetadata) error
+
+	// RemoveGroupCommands removes the commands sent to the given group that match the page metadata filters.
+	RemoveGroupCommands(ctx context.Context, token, groupID string, pm PageMetadata) error
+
+	// RemoveCommandsByThing removes all commands sent to the given thing.
+	RemoveCommandsByThing(ctx context.Context, thingID string) error
+
+	// RemoveCommandsByGroup removes all commands sent to the given group and to the given things of the group.
+	RemoveCommandsByGroup(ctx context.Context, groupID string, thingIDs []string) error
+
 	consumers.CommandConsumer
 }
 
@@ -72,6 +84,40 @@ func (cs *commandsService) ListCommandsByGroup(ctx context.Context, token, group
 	}
 
 	return cs.commands.RetrieveByRecipient(ctx, RecipientGroup, groupID, pm)
+}
+
+func (cs *commandsService) RemoveThingCommands(ctx context.Context, token, thingID string, pm PageMetadata) error {
+	ar := domain.UserAccessReq{
+		Token:  token,
+		ID:     thingID,
+		Action: domain.GroupAdmin,
+	}
+	if err := cs.things.CanUserAccessThing(ctx, ar); err != nil {
+		return err
+	}
+
+	return cs.commands.Remove(ctx, RecipientThing, thingID, pm)
+}
+
+func (cs *commandsService) RemoveGroupCommands(ctx context.Context, token, groupID string, pm PageMetadata) error {
+	ar := domain.UserAccessReq{
+		Token:  token,
+		ID:     groupID,
+		Action: domain.GroupAdmin,
+	}
+	if err := cs.things.CanUserAccessGroup(ctx, ar); err != nil {
+		return err
+	}
+
+	return cs.commands.Remove(ctx, RecipientGroup, groupID, pm)
+}
+
+func (cs *commandsService) RemoveCommandsByThing(ctx context.Context, thingID string) error {
+	return cs.commands.Remove(ctx, RecipientThing, thingID, PageMetadata{})
+}
+
+func (cs *commandsService) RemoveCommandsByGroup(ctx context.Context, groupID string, thingIDs []string) error {
+	return cs.commands.RemoveByGroup(ctx, groupID, thingIDs)
 }
 
 func (cs *commandsService) ConsumeCommand(subject string, cmd protomfx.Command) error {
