@@ -132,6 +132,7 @@ message Config {
     bool write_enabled      = 3;
     bool webhook_enabled    = 4;
     bool rule_enabled       = 5;
+    bool kafka_enabled      = 6;
 }
 
 message ConfigByThingRes{

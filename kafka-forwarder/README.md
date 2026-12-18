@@ -40,7 +40,7 @@ The record value depends on `MF_KAFKA_FORWARDER_FORMAT`:
 
 ## Delivery
 
-The service reads messages from the broker in batches through its own durable consumers, so
+The service reads messages from the broker in batches through its own durable consumer, so
 messages published while it is down are forwarded once it starts. Each batch is written to Kafka
 synchronously and must be acknowledged by all in-sync replicas. Only then are the messages
 acknowledged on the broker; if the write fails they are redelivered after
@@ -91,6 +91,10 @@ default values.
 | `MF_KAFKA_FORWARDER_KAFKA_TLS_SKIP_VERIFY`    | Flag that disables verification of the Kafka broker certificate       | false                 |
 
 ## Deployment
+
+Every service that connects to the message broker sets the subjects of the shared stream, and
+only versions that include the `kafka` subject keep it. Upgrade all services together: while an
+older service is running, publishing a message of a profile with `kafka_enabled` fails.
 
 The service is distributed as a Docker container. The addon composition starts it together with a
 single-node Kafka broker, whose topics get `MF_KAFKA_PARTITIONS` partitions by default:
