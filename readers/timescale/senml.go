@@ -57,18 +57,7 @@ func (sr *senmlRepository) RemoveByThing(ctx context.Context, thingID string) er
 func (sr *senmlRepository) Remove(ctx context.Context, rpm readers.SenMLPageMetadata) error {
 	condition := sr.fmtCondition(rpm)
 	q := fmt.Sprintf("DELETE FROM %s %s", mfreaders.SenMLTable, condition)
-	params := map[string]any{
-		"subtopic":     rpm.Subtopic,
-		"thing_id":     rpm.ThingID,
-		"name":         rpm.Name,
-		"protocol":     rpm.Protocol,
-		"value":        rpm.Value,
-		"bool_value":   rpm.BoolValue,
-		"string_value": rpm.StringValue,
-		"data_value":   rpm.DataValue,
-		"from":         rpm.From,
-		"to":           rpm.To,
-	}
+	params := sr.buildQueryParams(rpm)
 
 	if _, err := sr.db.NamedExecContext(ctx, q, params); err != nil {
 		return handlePgError(err, errors.ErrDeleteMessages)
@@ -206,14 +195,7 @@ func (sr *senmlRepository) fmtCondition(rpm readers.SenMLPageMetadata) string {
 }
 
 func (sr *senmlRepository) buildQueryParams(rpm readers.SenMLPageMetadata) map[string]any {
-	params := mfreaders.BaseQueryParams(rpm.MessagesPageMetadata)
-	params["name"] = rpm.Name
-	params["value"] = rpm.Value
-	params["bool_value"] = rpm.BoolValue
-	params["string_value"] = rpm.StringValue
-	params["data_value"] = rpm.DataValue
-
-	return params
+	return mfreaders.SenMLQueryParams(rpm)
 }
 
 func handlePgError(err error, wrapErr error) error {

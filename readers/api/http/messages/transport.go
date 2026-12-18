@@ -42,6 +42,7 @@ const (
 	thingIDKey             = "thing_id"
 	thingIDParamKey        = "thingID"
 	timeFormatKey          = "time_format"
+	areaKey                = "area"
 	jsonFormat             = "json"
 	csvFormat              = "csv"
 )
@@ -292,6 +293,11 @@ func decodeDeleteAllJSONMessages(_ context.Context, r *http.Request) (any, error
 		return nil, err
 	}
 
+	area, err := readAreaQuery(r)
+	if err != nil {
+		return nil, err
+	}
+
 	req := deleteAllJSONMessagesReq{
 		token: apiutil.ExtractBearerToken(r),
 		pageMeta: readers.JSONPageMetadata{
@@ -300,6 +306,7 @@ func decodeDeleteAllJSONMessages(_ context.Context, r *http.Request) (any, error
 				Protocol: protocol,
 				From:     from,
 				To:       to,
+				Area:     area,
 			},
 		},
 	}
@@ -330,6 +337,11 @@ func decodeDeleteJSONMessages(_ context.Context, r *http.Request) (any, error) {
 		return nil, err
 	}
 
+	area, err := readAreaQuery(r)
+	if err != nil {
+		return nil, err
+	}
+
 	req := deleteJSONMessagesReq{
 		token: apiutil.ExtractBearerToken(r),
 		pageMeta: readers.JSONPageMetadata{
@@ -339,6 +351,7 @@ func decodeDeleteJSONMessages(_ context.Context, r *http.Request) (any, error) {
 				Protocol: protocol,
 				From:     from,
 				To:       to,
+				Area:     area,
 			},
 		},
 	}
@@ -357,12 +370,18 @@ func decodeDeleteAllSenMLMessages(_ context.Context, r *http.Request) (any, erro
 		return nil, err
 	}
 
+	area, err := readAreaQuery(r)
+	if err != nil {
+		return nil, err
+	}
+
 	req := deleteAllSenMLMessagesReq{
 		token: apiutil.ExtractBearerToken(r),
 		pageMeta: readers.SenMLPageMetadata{
 			MessagesPageMetadata: readers.MessagesPageMetadata{
 				From: from,
 				To:   to,
+				Area: area,
 			},
 		},
 	}
@@ -393,6 +412,11 @@ func decodeDeleteSenMLMessages(_ context.Context, r *http.Request) (any, error) 
 		return nil, err
 	}
 
+	area, err := readAreaQuery(r)
+	if err != nil {
+		return nil, err
+	}
+
 	req := deleteSenMLMessagesReq{
 		token: apiutil.ExtractBearerToken(r),
 		pageMeta: readers.SenMLPageMetadata{
@@ -402,6 +426,7 @@ func decodeDeleteSenMLMessages(_ context.Context, r *http.Request) (any, error) 
 				Protocol: protocol,
 				From:     from,
 				To:       to,
+				Area:     area,
 			},
 		},
 	}
@@ -574,6 +599,11 @@ func buildMessagesPageMetadata(r *http.Request) (readers.MessagesPageMetadata, e
 		return readers.MessagesPageMetadata{}, err
 	}
 
+	area, err := readAreaQuery(r)
+	if err != nil {
+		return readers.MessagesPageMetadata{}, err
+	}
+
 	return readers.MessagesPageMetadata{
 		Subtopic:    subtopic,
 		Protocol:    protocol,
@@ -585,7 +615,23 @@ func buildMessagesPageMetadata(r *http.Request) (readers.MessagesPageMetadata, e
 		AggFields:   af,
 		Dir:         d,
 		NoTotal:     nt,
+		Area:        area,
 	}, nil
+}
+
+// readAreaQuery reads one area point from each area query parameter.
+func readAreaQuery(r *http.Request) (domain.Area, error) {
+	var area domain.Area
+	for _, value := range r.URL.Query()[areaKey] {
+		point, err := domain.ParsePoint(value)
+		if err != nil {
+			return nil, apiutil.ErrInvalidQueryParams
+		}
+
+		area = append(area, point)
+	}
+
+	return area, nil
 }
 
 func BuildJSONPageMetadata(r *http.Request) (readers.JSONPageMetadata, error) {

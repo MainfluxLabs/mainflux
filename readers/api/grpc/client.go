@@ -96,7 +96,17 @@ func encodeListJSONMessagesRequest(_ context.Context, grpcReq any) (any, error) 
 		Dir:         req.pm.Dir,
 		Comparator:  req.pm.Comparator,
 		KeyValues:   encodeKeyValues(req.pm.KeyValues),
+		Area:        encodeArea(req.pm.Area),
 	}, nil
+}
+
+func encodeArea(area domain.Area) []*protomfx.Location {
+	var locations []*protomfx.Location
+	for _, point := range area {
+		locations = append(locations, &protomfx.Location{Lat: point.Lat, Lon: point.Lon})
+	}
+
+	return locations
 }
 
 func encodeKeyValues(kvs []domain.KeyValue) []*protomfx.KeyValue {
@@ -130,6 +140,7 @@ func encodeListSenMLMessagesRequest(_ context.Context, grpcReq any) (any, error)
 		AggType:     req.pm.AggType,
 		AggFields:   req.pm.AggFields,
 		Dir:         req.pm.Dir,
+		Area:        encodeArea(req.pm.Area),
 	}, nil
 }
 
