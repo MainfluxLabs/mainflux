@@ -110,30 +110,23 @@ type pending struct {
 	records []kafka.Message
 }
 
+type lookup struct {
+	orgID string
+	err   error
+}
+
 func (f *forwarder) Forward(ctx context.Context, msgs []protomfx.Message) []error {
 	errs := make([]error, len(msgs))
-	thingOrgs := make(map[string]string)
+	lookups := f.orgIDs(ctx, msgs)
 	topics := make(map[string][]pending)
 
-	var resolveErr error
 	for i, msg := range msgs {
-		orgID, ok := thingOrgs[msg.ThingId]
-		if !ok {
-			if resolveErr != nil {
-				errs[i] = resolveErr
-				continue
-			}
-
-			var err error
-			if orgID, err = f.orgID(ctx, msg.ThingId); err != nil {
-				if !errors.Contains(err, ErrUnknownThing) {
-					resolveErr = err
-				}
-				errs[i] = err
-				continue
-			}
-			thingOrgs[msg.ThingId] = orgID
+		l := lookups[msg.ThingId]
+		if l.err != nil {
+			errs[i] = l.err
+			continue
 		}
+		orgID := l.orgID
 
 		if len(f.orgs) > 0 && !f.orgs[orgID] {
 			continue
@@ -201,6 +194,26 @@ func (f *forwarder) write(ctx context.Context, topic string, msgs []pending, err
 	for _, p := range msgs {
 		errs[p.index] = err
 	}
+}
+
+func (f *forwarder) orgIDs(ctx context.Context, msgs []protomfx.Message) map[string]*lookup {
+	lookups := make(map[string]*lookup)
+	var wg sync.WaitGroup
+	for _, msg := range msgs {
+		if _, ok := lookups[msg.ThingId]; ok {
+			continue
+		}
+
+		l := &lookup{}
+		lookups[msg.ThingId] = l
+
+		wg.Go(func() {
+			l.orgID, l.err = f.orgID(ctx, msg.ThingId)
+		})
+	}
+	wg.Wait()
+
+	return lookups
 }
 
 func (f *forwarder) orgID(ctx context.Context, thingID string) (string, error) {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
 	"github.com/MainfluxLabs/mainflux/kafka-forwarder/mocks"
@@ -239,15 +240,6 @@ func TestForward(t *testing.T) {
 			errs:           []error{forwarder.ErrResolveOrg},
 		},
 		{
-			desc:           "forward batch with failing things service without further lookups",
-			format:         forwarder.FormatJSON,
-			thingsFailures: 1,
-			msgs:           []protomfx.Message{jsonMsg, senmlMsg},
-			records:        nil,
-			topics:         nil,
-			errs:           []error{forwarder.ErrResolveOrg, forwarder.ErrResolveOrg},
-		},
-		{
 			desc:     "forward message with failing writer",
 			format:   forwarder.FormatJSON,
 			failures: 1,
@@ -327,6 +319,33 @@ func TestForwardReusesLookups(t *testing.T) {
 	assert.Equal(t, 1, things.GroupCalls(), "unexpected number of group lookups")
 	assert.Equal(t, []string{topic}, creator.Topics(), "unexpected created topics")
 	assert.Len(t, writer.Records(), 3*len(jsonMsg.Records), "unexpected number of records")
+}
+
+func TestForwardLooksUpThingsConcurrently(t *testing.T) {
+	const (
+		numThings = 10
+		delay     = 100 * time.Millisecond
+	)
+
+	groups := make(map[string]string, numThings)
+	var msgs []protomfx.Message
+	for i := 0; i < numThings; i++ {
+		msg := jsonMsg
+		msg.ThingId = fmt.Sprintf("%s-%d", thingID, i)
+		groups[msg.ThingId] = groupID
+		msgs = append(msgs, msg)
+	}
+
+	things := mocks.NewThings(groups, groupOrgs, 0)
+	things.Delay(delay)
+	svc := newService(t, mocks.NewWriter(0, 0), mocks.NewTopicCreator(false), things, forwarder.FormatJSON)
+
+	start := time.Now()
+	errs := svc.Forward(context.Background(), msgs)
+	elapsed := time.Since(start)
+
+	require.Equal(t, make([]error, numThings), errs, fmt.Sprintf("unexpected errors: %v", errs))
+	assert.Less(t, elapsed, numThings*delay/2, fmt.Sprintf("things lookups took %s", elapsed))
 }
 
 func TestForwardRecreatesDeletedTopic(t *testing.T) {

@@ -6,6 +6,7 @@ package mocks
 import (
 	"context"
 	"sync"
+	"time"
 
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
@@ -24,13 +25,20 @@ type Things struct {
 	groupOrgs   map[string]string
 	failures    int
 	groupCalls  int
+	delay       time.Duration
 }
 
 func NewThings(thingGroups, groupOrgs map[string]string, failures int) *Things {
 	return &Things{thingGroups: thingGroups, groupOrgs: groupOrgs, failures: failures}
 }
 
+func (th *Things) Delay(d time.Duration) {
+	th.delay = d
+}
+
 func (th *Things) GetGroupIDByThing(_ context.Context, thingID string) (string, error) {
+	time.Sleep(th.delay)
+
 	th.mu.Lock()
 	defer th.mu.Unlock()
 
