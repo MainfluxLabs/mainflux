@@ -6,6 +6,7 @@ package timescale
 import (
 	"testing"
 
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/readers"
 	"github.com/stretchr/testify/assert"
@@ -180,6 +181,18 @@ func TestJsonAggExpr(t *testing.T) {
 			res:       "first(thing_id, created) AS agg_thing_id",
 		},
 		{
+			desc:      "first picks the position of the picked row",
+			aggType:   readers.AggregationFirst,
+			aggFields: []string{"temperature"},
+			res:       "first(lat, created) AS agg_lat",
+		},
+		{
+			desc:      "last picks the position of the picked row",
+			aggType:   readers.AggregationLast,
+			aggFields: []string{"temperature"},
+			res:       "last(lon, created) AS agg_lon",
+		},
+		{
 			desc:      "first without agg fields is still valid",
 			aggType:   readers.AggregationFirst,
 			aggFields: []string{},
@@ -247,6 +260,13 @@ func TestJsonSelectFields(t *testing.T) {
 			aggType:   readers.AggregationLast,
 			aggFields: []string{"temperature"},
 			resPart:   "agg.agg_thing_id AS thing_id",
+			timeCol:   "agg.agg_time AS created",
+		},
+		{
+			desc:      "position comes from the picked row",
+			aggType:   readers.AggregationFirst,
+			aggFields: []string{"temperature"},
+			resPart:   "agg.agg_lat AS lat, agg.agg_lon AS lon",
 			timeCol:   "agg.agg_time AS created",
 		},
 		{
@@ -326,6 +346,12 @@ func TestJsonHaving(t *testing.T) {
 }
 
 func TestBaseConditions(t *testing.T) {
+	area := domain.Area{
+		{Lat: 45, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46, Lon: 8},
+	}
+
 	cases := []struct {
 		desc       string
 		subtopic   string
@@ -333,6 +359,7 @@ func TestBaseConditions(t *testing.T) {
 		protocol   string
 		from       int64
 		to         int64
+		area       domain.Area
 		timeColumn string
 		res        []string
 	}{
@@ -367,6 +394,16 @@ func TestBaseConditions(t *testing.T) {
 				"created >= :from",
 			},
 		},
+		{
+			desc:       "area",
+			area:       area,
+			timeColumn: "created",
+			res: []string{
+				"lat BETWEEN :min_lat AND :max_lat",
+				"lon BETWEEN :min_lon AND :max_lon",
+				"CAST(:area AS polygon) @> point(lon * 1000, lat * 1000)",
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -377,6 +414,7 @@ func TestBaseConditions(t *testing.T) {
 				Protocol: tc.protocol,
 				From:     tc.from,
 				To:       tc.to,
+				Area:     tc.area,
 			}, tc.timeColumn)
 			assert.Equal(t, tc.res, result)
 		})
@@ -508,6 +546,14 @@ func TestSenmlFirstLastSubquery(t *testing.T) {
 				"first(subtopic, time) AS subtopic",
 				"first(thing_id, time) AS thing_id",
 				"first(protocol, time) AS protocol",
+			},
+		},
+		{
+			desc:    "position comes from the picked row",
+			aggType: readers.AggregationLast,
+			resParts: []string{
+				"last(lat, time) AS lat",
+				"last(lon, time) AS lon",
 			},
 		},
 		{

@@ -44,8 +44,8 @@ type WebhookRepository interface {
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, w Webhook) error
 
-	// Remove removes the webhooks identified with the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes the webhooks identified with the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Webhook, error)
 
 	// RemoveByThing removes webhooks related to the given thing ID.
 	RemoveByThing(ctx context.Context, thingID string) error

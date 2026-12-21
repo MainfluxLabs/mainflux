@@ -61,7 +61,7 @@ func TestHandleThingGroupAndProfileUpdated(t *testing.T) {
 			thingID: {ID: thingID, GroupID: groupID},
 		}
 		groups := map[string]domain.Group{token: {ID: groupID}}
-		tcl := mocks.NewThingsServiceClient(nil, things, groups)
+		tcl := mocks.NewThingsService(nil, things, groups)
 		svc := ota.New(tcl, otamocks.NewUpdateRepository(), otamocks.NewCommandPublisher(), uuid.NewMock(), "https://localhost/fs/groupfiles", logger.NewMock())
 		handler := otaevents.NewEventHandler(svc)
 

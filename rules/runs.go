@@ -23,6 +23,8 @@ type RuleRun struct {
 	FinishedAt time.Time
 	Status     string
 	Details    RuleRunDetails
+	// GroupID is the group of the run's rule, set only on removed runs.
+	GroupID string
 }
 
 type RuleRunsPage struct {

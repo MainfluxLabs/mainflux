@@ -51,7 +51,7 @@ func newService() (ota.Service, *otamocks.CommandPublisher) {
 		thingID:  {ID: thingID, GroupID: groupID},
 	}
 	groups := map[string]domain.Group{token: {ID: groupID}}
-	tc := mocks.NewThingsServiceClient(nil, things, groups)
+	tc := mocks.NewThingsService(nil, things, groups)
 	pub := otamocks.NewCommandPublisher()
 
 	return ota.New(tc, otamocks.NewUpdateRepository(), pub, uuid.NewMock(), firmwareURL, logger.NewMock()), pub
@@ -358,17 +358,22 @@ func TestRetryFailed(t *testing.T) {
 	err := svc.ReportStatus(context.Background(), key(), ota.StatusReport{UpdateID: u.ID, Status: ota.StatusFailed, Error: "checksum mismatch"})
 	require.Nil(t, err, fmt.Sprintf("reporting status failed: %s", err))
 
-	err = svc.RetryFailed(context.Background(), wrongValue, u.ID)
+	_, err = svc.RetryFailed(context.Background(), wrongValue, u.ID)
 	assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("expected %s got %s", errors.ErrAuthentication, err))
 
-	err = svc.RetryFailed(context.Background(), token, u.ID)
+	retried, err := svc.RetryFailed(context.Background(), token, u.ID)
 	require.Nil(t, err, fmt.Sprintf("retrying failed update failed: %s", err))
+	assert.Equal(t, []string{thingID}, retried, "retried things mismatch")
 
 	page, err := svc.ListThingUpdates(context.Background(), token, u.ID, ota.PageMetadata{})
 	require.Nil(t, err, fmt.Sprintf("listing thing updates failed: %s", err))
 	assert.Equal(t, ota.StatusPending, page.ThingUpdates[0].Status, "retried thing must be pending")
 	assert.Empty(t, page.ThingUpdates[0].Error, "retry must clear the error")
 	assert.Len(t, pub.Commands(nats.GetOTASubject(thingID, nats.OTAUpdateSubtopic)), 2, "retry must send the command again")
+
+	retried, err = svc.RetryFailed(context.Background(), token, u.ID)
+	require.Nil(t, err, fmt.Sprintf("retrying update without failed things failed: %s", err))
+	assert.Empty(t, retried, "update without failed things must retry nothing")
 }
 
 func TestRetryFailedMovedThing(t *testing.T) {
@@ -378,7 +383,7 @@ func TestRetryFailedMovedThing(t *testing.T) {
 		thingID:  {ID: thingID, GroupID: groupID},
 	}
 	groups := map[string]domain.Group{token: {ID: groupID}}
-	tc := mocks.NewThingsServiceClient(nil, things, groups)
+	tc := mocks.NewThingsService(nil, things, groups)
 	pub := otamocks.NewCommandPublisher()
 	svc := ota.New(tc, otamocks.NewUpdateRepository(), pub, uuid.NewMock(), firmwareURL, logger.NewMock())
 	u := createUpdate(t, svc, firmware)
@@ -388,7 +393,7 @@ func TestRetryFailedMovedThing(t *testing.T) {
 
 	things[thingID] = domain.Thing{ID: thingID, GroupID: otherGroupID}
 
-	err = svc.RetryFailed(context.Background(), token, u.ID)
+	_, err = svc.RetryFailed(context.Background(), token, u.ID)
 	assert.True(t, errors.Contains(err, errors.ErrAuthorization), fmt.Sprintf("expected %s got %s", errors.ErrAuthorization, err))
 
 	page, err := svc.ListThingUpdates(context.Background(), token, u.ID, ota.PageMetadata{})

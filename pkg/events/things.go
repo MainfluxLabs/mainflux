@@ -10,6 +10,35 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 )
 
+const (
+	ThingsStream = mainfluxPrefix + "things"
+
+	thingPrefix           = "thing."
+	profilePrefix         = "profile."
+	groupPrefix           = "group."
+	groupMembershipPrefix = "group_membership."
+
+	ThingCreate                = thingPrefix + opCreate
+	ThingUpdate                = thingPrefix + opUpdate
+	ThingUpdateGroupAndProfile = thingPrefix + "update_group_and_profile"
+	ThingUpdateMetadata        = thingPrefix + "update_metadata"
+	ThingUpdateExternalKey     = thingPrefix + "update_external_key"
+	ThingRemoveExternalKey     = thingPrefix + "remove_external_key"
+	ThingRemove                = thingPrefix + opRemove
+
+	ProfileCreate = profilePrefix + opCreate
+	ProfileUpdate = profilePrefix + opUpdate
+	ProfileRemove = profilePrefix + opRemove
+
+	GroupCreate = groupPrefix + opCreate
+	GroupUpdate = groupPrefix + opUpdate
+	GroupRemove = groupPrefix + opRemove
+
+	GroupMembershipCreate = groupMembershipPrefix + opCreate
+	GroupMembershipUpdate = groupMembershipPrefix + opUpdate
+	GroupMembershipRemove = groupMembershipPrefix + opRemove
+)
+
 // ThingCreated signals the creation of a thing.
 type ThingCreated struct {
 	ID        string

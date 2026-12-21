@@ -13,6 +13,8 @@ default values.
 | `MF_SMTP_NOTIFIER_LOG_LEVEL`        | Log level for SMTP Notifier (debug, info, warn, error)                     | error                    |
 | `MF_JAEGER_URL`                     | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_BROKER_URL`                     | Message broker URL                                                         | nats://localhost:4222    |
+| `MF_NATS_JETSTREAM_MAX_AGE`         | Max age of JetStream stream messages                                       | 168h                     |
+| `MF_NATS_JETSTREAM_MAX_BYTES`       | Max size of the JetStream stream in bytes                                  | 8589934592               |
 | `MF_EMAIL_HOST`                     | Mail server host                                                           | localhost                |
 | `MF_EMAIL_PORT`                     | Mail server port                                                           | 25                       |
 | `MF_EMAIL_USERNAME`                 | Mail server username                                                       | root                     |
@@ -39,9 +41,10 @@ default values.
 | `MF_SMTP_NOTIFIER_DB_SSL_KEY`       | Path to the PEM encoded key file                                           |                          |
 | `MF_SMTP_NOTIFIER_DB_SSL_ROOT_CERT` | Path to the PEM encoded root certificate file                              |                          |
 | `MF_SMTP_NOTIFIER_ES_URL`           | Event store URL                                                            | redis://localhost:6379/0 |
-| `MF_SMTP_NOTIFIER_EVENT_CONSUMER`   | Event store consumer name                                                  | smtp-notifier            |
-| `MF_THINGS_AUTH_GRPC_URL`           | Things auth service gRPC URL                                               | localhost:8183           |
-| `MF_THINGS_AUTH_GRPC_TIMEOUT`       | Things auth service gRPC request timeout in seconds                        | 1s                       |
+| `MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN` | Approximate maximum number of entries kept in the event stream             | 100000                   |
+| `MF_SMTP_NOTIFIER_ES_BUFFER_SIZE`   | Capacity of the in-memory buffer for events awaiting publishing            | 10000                    |
+| `MF_THINGS_GRPC_URL`                | Things service gRPC URL                                                    | localhost:8183           |
+| `MF_THINGS_GRPC_TIMEOUT`            | Things service gRPC request timeout                                        | 1s                       |
 
 The thing and rule paths can contain the `{org_id}`, `{group_id}`, `{thing_id}` and `{rule_id}`
 placeholders, e.g. `/pages/orgs/{org_id}/groups/{group_id}/devices/{thing_id}`. When a path is empty,

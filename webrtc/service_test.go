@@ -49,7 +49,7 @@ const (
 var candidate = webrtc.ICECandidate{Candidate: "candidate:1 1 UDP 1 127.0.0.1 5000 typ host"}
 
 func newService(turn bool) (webrtc.Service, *wmocks.SFU, *wmocks.Publisher) {
-	things := mocks.NewThingsServiceClient(nil, map[string]domain.Thing{
+	things := mocks.NewThingsService(nil, map[string]domain.Thing{
 		token:      {ID: thingID},
 		otherToken: {ID: otherThingID},
 	}, nil)

@@ -46,29 +46,33 @@ const (
 	svcName      = "smtp-notifier"
 	stopWaitTime = 5 * time.Second
 
-	defLogLevel          = "error"
-	defFrom              = ""
-	defJaegerURL         = ""
-	defBrokerURL         = "nats://localhost:4222"
-	defDBHost            = "localhost"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = "smtp-notifiers"
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defThingsTLS         = "false"
-	defThingsCACerts     = ""
-	defHTTPPort          = "9023"
-	defServerCert        = ""
-	defServerKey         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defESURL             = "redis://localhost:6379/0"
+	defLogLevel              = "error"
+	defFromAddr              = ""
+	defJaegerURL             = ""
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = "smtp-notifiers"
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defThingsTLS             = "false"
+	defThingsCACerts         = ""
+	defHTTPPort              = "9023"
+	defServerCert            = ""
+	defServerKey             = ""
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
+	defESStreamMaxLen        = "100000"
+	defESBufferSize          = "10000"
 
 	defEmailHost         = "localhost"
 	defEmailPort         = "25"
@@ -82,29 +86,33 @@ const (
 	defThingPath = ""
 	defRulePath  = ""
 
-	envLogLevel          = "MF_SMTP_NOTIFIER_LOG_LEVEL"
-	envFrom              = "MF_SMTP_NOTIFIER_FROM_ADDR"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envBrokerURL         = "MF_BROKER_URL"
-	envDBHost            = "MF_SMTP_NOTIFIER_DB_HOST"
-	envDBPort            = "MF_SMTP_NOTIFIER_DB_PORT"
-	envDBUser            = "MF_SMTP_NOTIFIER_DB_USER"
-	envDBPass            = "MF_SMTP_NOTIFIER_DB_PASS"
-	envDB                = "MF_SMTP_NOTIFIER_DB"
-	envDBSSLMode         = "MF_SMTP_NOTIFIER_DB_SSL_MODE"
-	envDBSSLCert         = "MF_SMTP_NOTIFIER_DB_SSL_CERT"
-	envDBSSLKey          = "MF_SMTP_NOTIFIER_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_SMTP_NOTIFIER_DB_SSL_ROOT_CERT"
-	envThingsTLS         = "MF_SMTP_NOTIFIER_THINGS_TLS"
-	envThingsCACerts     = "MF_SMTP_NOTIFIER_THINGS_CA_CERTS"
-	envHTTPPort          = "MF_SMTP_NOTIFIER_PORT"
-	envServerCert        = "MF_SMTP_NOTIFIER_SERVER_CERT"
-	envServerKey         = "MF_SMTP_NOTIFIER_SERVER_KEY"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL             = "MF_SMTP_NOTIFIER_ES_URL"
+	envLogLevel              = "MF_SMTP_NOTIFIER_LOG_LEVEL"
+	envFromAddr              = "MF_SMTP_NOTIFIER_FROM_ADDR"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
+	envDBHost                = "MF_SMTP_NOTIFIER_DB_HOST"
+	envDBPort                = "MF_SMTP_NOTIFIER_DB_PORT"
+	envDBUser                = "MF_SMTP_NOTIFIER_DB_USER"
+	envDBPass                = "MF_SMTP_NOTIFIER_DB_PASS"
+	envDB                    = "MF_SMTP_NOTIFIER_DB"
+	envDBSSLMode             = "MF_SMTP_NOTIFIER_DB_SSL_MODE"
+	envDBSSLCert             = "MF_SMTP_NOTIFIER_DB_SSL_CERT"
+	envDBSSLKey              = "MF_SMTP_NOTIFIER_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_SMTP_NOTIFIER_DB_SSL_ROOT_CERT"
+	envThingsTLS             = "MF_SMTP_NOTIFIER_THINGS_TLS"
+	envThingsCACerts         = "MF_SMTP_NOTIFIER_THINGS_CA_CERTS"
+	envHTTPPort              = "MF_SMTP_NOTIFIER_PORT"
+	envServerCert            = "MF_SMTP_NOTIFIER_SERVER_CERT"
+	envServerKey             = "MF_SMTP_NOTIFIER_SERVER_KEY"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_SMTP_NOTIFIER_ES_URL"
+	envESStreamMaxLen        = "MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_SMTP_NOTIFIER_ES_BUFFER_SIZE"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -121,6 +129,7 @@ const (
 
 type config struct {
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
@@ -132,6 +141,8 @@ type config struct {
 	thingsGRPCTimeout time.Duration
 	authGRPCTimeout   time.Duration
 	esURL             string
+	esStreamMaxLen    int64
+	esBufferSize      int
 	linksConfig       smtp.LinksConfig
 }
 
@@ -145,7 +156,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
+	db := connectToDB(cfg.dbConfig, logger)
+	defer db.Close()
+
+	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -154,9 +168,6 @@ func main() {
 
 	notifiersTracer, notifiersCloser := jaeger.Init(svcName, cfg.jaegerURL, logger)
 	defer notifiersCloser.Close()
-
-	db := connectToDB(cfg.dbConfig, logger)
-	defer db.Close()
 
 	thingsTracer, thingsCloser := jaeger.Init("smtp_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()
@@ -177,7 +188,26 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("smtp_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(cfg, logger, dbTracer, db, tc)
+	eventPub, err := mfevents.NewPublisher(mfevents.PublisherConfig{
+		URL:                  cfg.esURL,
+		Stream:               mfevents.SMTPNotifierStream,
+		MaxLen:               cfg.esStreamMaxLen,
+		BufferSize:           cfg.esBufferSize,
+		DrainInitialInterval: mfevents.DefDrainInitialInterval,
+		DrainMaxBackoff:      mfevents.DefDrainMaxBackoff,
+		ShutdownDrainTimeout: mfevents.DefShutdownDrainTimeout,
+	}, logger)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to initialise event publisher: %s", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := eventPub.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close event publisher: %s", err))
+		}
+	}()
+
+	svc := newService(cfg, logger, dbTracer, db, tc, eventPub)
 
 	if err = consumers.Notifications(svcName, pubSub, svc, nats.SubjectSmtp); err != nil {
 		logger.Error(fmt.Sprintf("Failed to create SMTP notifier: %s", err))
@@ -271,19 +301,44 @@ func loadConfig() config {
 		RulePath:  mainflux.Env(envRulePath, defRulePath),
 	}
 
+	esStreamMaxLen, err := strconv.ParseInt(
+		mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64,
+	)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESStreamMaxLen, err.Error())
+	}
+
+	esBufferSize, err := strconv.Atoi(mainflux.Env(envESBufferSize, defESBufferSize))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
+	}
+
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		emailConf:         emailConf,
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
-		from:              mainflux.Env(envFrom, defFrom),
+		from:              mainflux.Env(envFromAddr, defFromAddr),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
 		esURL:             mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:    esStreamMaxLen,
+		esBufferSize:      esBufferSize,
 		linksConfig:       linksConfig,
 	}
 
@@ -319,7 +374,7 @@ func subscribeToThingsES(ctx context.Context, svc notifiers.Service, cfg config,
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(c config, logger logger.Logger, dbTracer opentracing.Tracer, db *sqlx.DB, tc domain.ThingsClient) notifiers.Service {
+func newService(c config, logger logger.Logger, dbTracer opentracing.Tracer, db *sqlx.DB, tc domain.ThingsClient, eventPub mfevents.Publisher) notifiers.Service {
 	idp := uuid.New()
 	database := dbutil.NewDatabase(db)
 
@@ -333,6 +388,7 @@ func newService(c config, logger logger.Logger, dbTracer opentracing.Tracer, db 
 	notifierRepo := postgres.NewNotifierRepository(database)
 	notifierRepo = tracing.NotifierRepositoryMiddleware(dbTracer, notifierRepo)
 	svc := notifiers.New(idp, notifier, notifierRepo, tc)
+	svc = events.NewEventStoreMiddleware(svc, tc, eventPub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
 		svc,

@@ -86,20 +86,7 @@ func (as *aggregationService) readAggregatedJSONMessages(ctx context.Context, rp
 }
 
 func (as *aggregationService) readAggregatedSenMLMessages(ctx context.Context, rpm readers.SenMLPageMetadata) ([]readers.Message, uint64, error) {
-	params := map[string]any{
-		"limit":        rpm.Limit,
-		"offset":       rpm.Offset,
-		"subtopic":     rpm.Subtopic,
-		"thing_id":     rpm.ThingID,
-		"name":         rpm.Name,
-		"protocol":     rpm.Protocol,
-		"value":        rpm.Value,
-		"bool_value":   rpm.BoolValue,
-		"string_value": rpm.StringValue,
-		"data_value":   rpm.DataValue,
-		"from":         rpm.From,
-		"to":           rpm.To,
-	}
+	params := mfreaders.SenMLQueryParams(rpm)
 
 	condition := dbutil.BuildWhereClause(mfreaders.SenMLConditions(rpm)...)
 	bucket := timeBucketExpr(rpm.AggValue, rpm.AggInterval, mfreaders.SenMLOrder)
@@ -161,7 +148,9 @@ func senmlFirstLastSubquery(aggType, condition, bucket string) string {
           first(bool_value, time) AS bool_value,
           first(data_value, time) AS data_value,
           first(sum, time) AS sum,
-          COALESCE(first(update_time, time), 0) AS update_time
+          COALESCE(first(update_time, time), 0) AS update_time,
+          first(lat, time) AS lat,
+          first(lon, time) AS lon
           FROM %s %s
           GROUP BY %s`
 
@@ -178,7 +167,9 @@ func senmlFirstLastSubquery(aggType, condition, bucket string) string {
           last(bool_value, time) AS bool_value,
           last(data_value, time) AS data_value,
           last(sum, time) AS sum,
-          COALESCE(last(update_time, time), 0) AS update_time
+          COALESCE(last(update_time, time), 0) AS update_time,
+          last(lat, time) AS lat,
+          last(lon, time) AS lon
           FROM %s %s
           GROUP BY %s`
 	}
@@ -315,7 +306,9 @@ func jsonAggExpr(aggType string, aggFields []string) (string, error) {
                   first(created, created) AS agg_time,
                   first(subtopic, created) AS agg_subtopic,
                   first(thing_id, created) AS agg_thing_id,
-                  first(protocol, created) AS agg_protocol`
+                  first(protocol, created) AS agg_protocol,
+                  first(lat, created) AS agg_lat,
+                  first(lon, created) AS agg_lon`
 		return jsonFirstAggExpr, nil
 	}
 
@@ -324,7 +317,9 @@ func jsonAggExpr(aggType string, aggFields []string) (string, error) {
                   last(created, created) AS agg_time,
                   last(subtopic, created) AS agg_subtopic,
                   last(thing_id, created) AS agg_thing_id,
-                  last(protocol, created) AS agg_protocol`
+                  last(protocol, created) AS agg_protocol,
+                  last(lat, created) AS agg_lat,
+                  last(lon, created) AS agg_lon`
 		return jsonLastAggExpr, nil
 	}
 
@@ -353,7 +348,8 @@ func jsonAggExpr(aggType string, aggFields []string) (string, error) {
 func jsonSelectFields(aggFields []string, aggType string) (string, error) {
 	if isFirstLast(aggType) {
 		const head = `agg.agg_time AS created, agg.agg_subtopic AS subtopic,
-          agg.agg_thing_id AS thing_id, agg.agg_protocol AS protocol,`
+          agg.agg_thing_id AS thing_id, agg.agg_protocol AS protocol,
+          agg.agg_lat AS lat, agg.agg_lon AS lon,`
 		if len(aggFields) == 0 {
 			return head + " agg.agg_payload AS payload", nil
 		}

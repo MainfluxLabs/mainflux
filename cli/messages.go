@@ -103,7 +103,7 @@ var cmdDeleteMessages = []cobra.Command{
 	{
 		Use:   "json <thing_id> <token>",
 		Short: "Delete JSON messages by thing",
-		Long:  `Deletes JSON messages for the specified thing. Use --from and --to flags for time range.`,
+		Long:  `Deletes JSON messages for the specified thing. Use --from, --to and --area flags to filter them.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			if len(args) != 2 {
 				logUsage(cmd.Use)
@@ -122,7 +122,7 @@ var cmdDeleteMessages = []cobra.Command{
 	{
 		Use:   "senml <thing_id> <token>",
 		Short: "Delete SenML messages by thing",
-		Long:  `Deletes SenML messages for the specified thing. Use --from and --to flags for time range.`,
+		Long:  `Deletes SenML messages for the specified thing. Use --from, --to and --area flags to filter them.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			if len(args) != 2 {
 				logUsage(cmd.Use)
@@ -141,7 +141,7 @@ var cmdDeleteMessages = []cobra.Command{
 	{
 		Use:   "all-json <token>",
 		Short: "Delete all JSON messages (admin)",
-		Long:  `Deletes all JSON messages. Requires admin privileges. Use --from and --to flags for time range.`,
+		Long:  `Deletes all JSON messages. Requires admin privileges. Use --from, --to and --area flags to filter them.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			if len(args) != 1 {
 				logUsage(cmd.Use)
@@ -160,7 +160,7 @@ var cmdDeleteMessages = []cobra.Command{
 	{
 		Use:   "all-senml <token>",
 		Short: "Delete all SenML messages (admin)",
-		Long:  `Deletes all SenML messages. Requires admin privileges. Use --from and --to flags for time range.`,
+		Long:  `Deletes all SenML messages. Requires admin privileges. Use --from, --to and --area flags to filter them.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			if len(args) != 1 {
 				logUsage(cmd.Use)

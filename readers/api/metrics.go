@@ -49,6 +49,24 @@ func (mm *metricsMiddleware) ListSenMLMessages(ctx context.Context, token string
 	return mm.svc.ListSenMLMessages(ctx, token, key, rpm)
 }
 
+func (mm *metricsMiddleware) SearchJSONMessages(ctx context.Context, token string, rpms []readers.JSONPageMetadata) []readers.JSONSearchResult {
+	defer func(begin time.Time) {
+		mm.counter.With("method", "search_json_messages").Add(1)
+		mm.latency.With("method", "search_json_messages").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return mm.svc.SearchJSONMessages(ctx, token, rpms)
+}
+
+func (mm *metricsMiddleware) SearchSenMLMessages(ctx context.Context, token string, rpms []readers.SenMLPageMetadata) []readers.SenMLSearchResult {
+	defer func(begin time.Time) {
+		mm.counter.With("method", "search_senml_messages").Add(1)
+		mm.latency.With("method", "search_senml_messages").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return mm.svc.SearchSenMLMessages(ctx, token, rpms)
+}
+
 func (mm *metricsMiddleware) Backup(ctx context.Context, token string) (readers.Backup, error) {
 	defer func(begin time.Time) {
 		mm.counter.With("method", "backup").Add(1)

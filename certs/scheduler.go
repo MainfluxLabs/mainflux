@@ -205,10 +205,11 @@ func (cs *CertScheduler) publishCertEvent(cert Cert) error {
 	}
 
 	cmd := protomfx.Command{
-		ThingId:  cert.ThingID,
-		Protocol: "certs",
-		Payload:  payload,
-		Created:  time.Now().UnixNano(),
+		RecipientId: cert.ThingID,
+		Subtopic:    certRotationTopic,
+		Protocol:    "certs",
+		Payload:     payload,
+		Created:     time.Now().UnixNano(),
 	}
 
 	subject := nats.GetThingCommandsSubject(cert.ThingID, certRotationTopic)

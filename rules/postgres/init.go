@@ -218,6 +218,31 @@ func migrateDB(db *sqlx.DB) error {
 					`DROP INDEX IF EXISTS idx_rule_runs_thing_id`,
 				},
 			},
+			{
+				Id: "rules_13",
+				Up: []string{
+					`DROP TABLE IF EXISTS lua_script_runs`,
+				},
+				Down: []string{
+					`CREATE TABLE IF NOT EXISTS lua_script_runs (
+						id          UUID NOT NULL,
+						script_id   UUID NOT NULL,
+						rule_id     UUID NULL,
+						thing_id    UUID NOT NULL,
+						logs        JSONB NOT NULL,
+						started_at  TIMESTAMPTZ NOT NULL,
+						finished_at TIMESTAMPTZ NOT NULL,
+						status      TEXT NOT NULL,
+						error       TEXT NULL,
+						PRIMARY KEY (id),
+						FOREIGN KEY (script_id) REFERENCES lua_scripts (id) ON DELETE CASCADE,
+						FOREIGN KEY (rule_id) REFERENCES rules (id) ON DELETE CASCADE
+					)`,
+					`CREATE INDEX IF NOT EXISTS idx_lua_script_runs_thing_id ON lua_script_runs (thing_id)`,
+					`CREATE INDEX IF NOT EXISTS idx_lua_script_runs_script_id ON lua_script_runs (script_id)`,
+					`CREATE INDEX IF NOT EXISTS idx_lua_script_runs_rule_id ON lua_script_runs (rule_id)`,
+				},
+			},
 		},
 	}
 

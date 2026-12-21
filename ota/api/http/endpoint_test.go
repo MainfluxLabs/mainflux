@@ -53,7 +53,7 @@ func newService() ota.Service {
 		thingID:  {ID: thingID, GroupID: groupID},
 	}
 	groups := map[string]domain.Group{token: {ID: groupID}}
-	tc := mocks.NewThingsServiceClient(nil, things, groups)
+	tc := mocks.NewThingsService(nil, things, groups)
 
 	return ota.New(tc, otamocks.NewUpdateRepository(), otamocks.NewCommandPublisher(), uuid.NewMock(), firmwareURL, logger.NewMock())
 }

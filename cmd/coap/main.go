@@ -39,29 +39,33 @@ const (
 	stopWaitTime = 5 * time.Second
 	svcName      = "coap-adapter"
 
-	defPort              = "5683"
-	defPlainEnabled      = "true"
-	defDTLSPort          = "5684"
-	defDTLSIdleTimeout   = "5m"
-	defBrokerURL         = "nats://localhost:4222"
-	defLogLevel          = "error"
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defJaegerURL         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
+	defPort                  = "5683"
+	defPlainEnabled          = "true"
+	defDTLSPort              = "5684"
+	defDTLSIdleTimeout       = "5m"
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
+	defLogLevel              = "error"
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defJaegerURL             = ""
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
 
-	envPort              = "MF_COAP_ADAPTER_PORT"
-	envPlainEnabled      = "MF_COAP_ADAPTER_PLAIN_ENABLED"
-	envDTLSPort          = "MF_COAP_ADAPTER_DTLS_PORT"
-	envDTLSIdleTimeout   = "MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT"
-	envBrokerURL         = "MF_BROKER_URL"
-	envLogLevel          = "MF_COAP_ADAPTER_LOG_LEVEL"
-	envClientTLS         = "MF_COAP_ADAPTER_CLIENT_TLS"
-	envCACerts           = "MF_COAP_ADAPTER_CA_CERTS"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envPort                  = "MF_COAP_ADAPTER_PORT"
+	envPlainEnabled          = "MF_COAP_ADAPTER_PLAIN_ENABLED"
+	envDTLSPort              = "MF_COAP_ADAPTER_DTLS_PORT"
+	envDTLSIdleTimeout       = "MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT"
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
+	envLogLevel              = "MF_COAP_ADAPTER_LOG_LEVEL"
+	envClientTLS             = "MF_COAP_ADAPTER_CLIENT_TLS"
+	envCACerts               = "MF_COAP_ADAPTER_CA_CERTS"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
 )
 
 type config struct {
@@ -71,6 +75,7 @@ type config struct {
 	dtlsIdleTimeout   time.Duration
 	thingsConfig      clients.Config
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	logLevel          string
 	jaegerURL         string
 	thingsGRPCTimeout time.Duration
@@ -94,7 +99,7 @@ func main() {
 
 	tc := thingsapi.NewClient(tConn, thingsTracer, cfg.thingsGRPCTimeout)
 
-	nps, err := nats.NewPubSub(cfg.brokerURL, "", logger)
+	nps, err := nats.NewPubSub(cfg.brokerURL, "", cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -174,6 +179,16 @@ func loadConfig() config {
 		ClientName: clients.Things,
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		coapConfig:        coapConfig,
 		plainEnabled:      plainEnabled,
@@ -181,6 +196,7 @@ func loadConfig() config {
 		dtlsIdleTimeout:   dtlsIdleTimeout,
 		thingsConfig:      thingsConfig,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,

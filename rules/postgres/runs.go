@@ -116,17 +116,54 @@ func (rr ruleRepository) RetrieveRunsByRule(ctx context.Context, ruleID string, 
 	return rr.retrieveRuns(ctx, "rule_id", ruleID, pm)
 }
 
-func (rr ruleRepository) RemoveRuns(ctx context.Context, ids ...string) error {
+func (rr ruleRepository) RemoveRuns(ctx context.Context, ids ...string) ([]rules.RuleRun, error) {
 	query := `
-		DELETE FROM rule_runs
-		WHERE id = ANY(:ids)
+		DELETE FROM rule_runs rr
+		USING rules r
+		WHERE rr.rule_id = r.id AND rr.id = ANY(:ids)
+		RETURNING rr.id, rr.rule_id, rr.thing_id, r.group_id, rr.started_at, rr.finished_at, rr.status, rr.details
 	`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := rr.db.NamedExecContext(ctx, query, params); err != nil {
+	rows, err := rr.db.NamedQueryContext(ctx, query, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var runs []rules.RuleRun
+	for rows.Next() {
+		var dbr dbRuleRun
+		if err := rows.StructScan(&dbr); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		run, err := toRun(dbr)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		runs = append(runs, run)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return runs, nil
+}
+
+func (rr ruleRepository) RemoveRunsByThing(ctx context.Context, thingID string) error {
+	q := `DELETE FROM rule_runs WHERE thing_id = :thing_id;`
+
+	params := map[string]any{
+		"thing_id": thingID,
+	}
+
+	if _, err := rr.db.NamedExecContext(ctx, q, params); err != nil {
 		return errors.Wrap(dbutil.ErrRemoveEntity, err)
 	}
 
@@ -134,8 +171,7 @@ func (rr ruleRepository) RemoveRuns(ctx context.Context, ids ...string) error {
 }
 
 func (rr ruleRepository) retrieveRuns(ctx context.Context, col, val string, pm rules.PageMetadata) (rules.RuleRunsPage, error) {
-	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleRunOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.RuleRunOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
 	cq := fmt.Sprintf("%s = :%s", col, col)
@@ -157,12 +193,12 @@ func (rr ruleRepository) retrieveRuns(ctx context.Context, col, val string, pm r
 
 	query := `
 		SELECT id, rule_id, thing_id, started_at, finished_at, status, details
-		FROM rule_runs %s ORDER BY %s %s %s;
+		FROM rule_runs %s ORDER BY %s %s;
 	`
 
 	queryCount := `SELECT COUNT(*) FROM rule_runs %s;`
 
-	query = fmt.Sprintf(query, whereClause, oq, dq, olq)
+	query = fmt.Sprintf(query, whereClause, oq, olq)
 	queryCount = fmt.Sprintf(queryCount, whereClause)
 
 	params := map[string]any{
@@ -221,6 +257,7 @@ type dbRuleRun struct {
 	ID         string    `db:"id"`
 	RuleID     string    `db:"rule_id"`
 	ThingID    string    `db:"thing_id"`
+	GroupID    string    `db:"group_id"`
 	StartedAt  time.Time `db:"started_at"`
 	FinishedAt time.Time `db:"finished_at"`
 	Status     string    `db:"status"`
@@ -254,6 +291,7 @@ func toRun(dbr dbRuleRun) (rules.RuleRun, error) {
 		ID:         dbr.ID,
 		RuleID:     dbr.RuleID,
 		ThingID:    dbr.ThingID,
+		GroupID:    dbr.GroupID,
 		StartedAt:  dbr.StartedAt,
 		FinishedAt: dbr.FinishedAt,
 		Status:     dbr.Status,

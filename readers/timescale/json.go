@@ -57,13 +57,7 @@ func (jr *jsonRepository) RemoveByThing(ctx context.Context, thingID string) err
 func (jr *jsonRepository) Remove(ctx context.Context, rpm readers.JSONPageMetadata) error {
 	condition := jr.fmtCondition(rpm)
 	q := fmt.Sprintf("DELETE FROM json %s", condition)
-	params := map[string]any{
-		"subtopic": rpm.Subtopic,
-		"thing_id": rpm.ThingID,
-		"protocol": rpm.Protocol,
-		"from":     rpm.From,
-		"to":       rpm.To,
-	}
+	params := jr.buildQueryParams(rpm)
 
 	if _, err := jr.db.NamedExecContext(ctx, q, params); err != nil {
 		return handlePgError(err, errors.ErrDeleteMessages)
@@ -73,8 +67,8 @@ func (jr *jsonRepository) Remove(ctx context.Context, rpm readers.JSONPageMetada
 }
 
 func (jr *jsonRepository) Restore(ctx context.Context, messages ...readers.Message) error {
-	q := `INSERT INTO json (subtopic, thing_id, protocol, payload, created)
-          VALUES (:subtopic, :thing_id, :protocol, :payload, :created);`
+	q := `INSERT INTO json (subtopic, thing_id, protocol, payload, created, lat, lon)
+          VALUES (:subtopic, :thing_id, :protocol, :payload, :created, :lat, :lon);`
 
 	jsonMsgs := make([]mfjson.Message, 0, len(messages))
 	for _, msg := range messages {
@@ -160,7 +154,13 @@ func (jr *jsonRepository) readMessages(ctx context.Context, rpm readers.JSONPage
 	dq := dbutil.GetDirQuery(rpm.Dir)
 	condition := jr.fmtCondition(rpm)
 
-	q := fmt.Sprintf(`SELECT created, subtopic, thing_id, protocol, payload FROM json %s ORDER BY created %s %s;`, condition, dq, olq)
+	q := fmt.Sprintf(
+		`SELECT created, subtopic, thing_id, protocol, payload, lat, lon
+		FROM json %s ORDER BY created %s %s;`,
+		condition,
+		dq,
+		olq,
+	)
 	rows, err := jr.db.NamedQueryContext(ctx, q, params)
 	if err != nil {
 		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == pgerrcode.UndefinedTable {

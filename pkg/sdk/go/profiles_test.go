@@ -626,3 +626,253 @@ func TestDeleteProfiles(t *testing.T) {
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
 	}
 }
+
+func TestListProfilesByOrg(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+	pr, err := mainfluxSDK.GetProfile(th.ProfileID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc  string
+		orgID string
+		pm    sdk.PageMetadata
+		token string
+		err   error
+		res   []sdk.Profile
+	}{
+		{
+			desc:  "list profiles by org",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: token,
+			err:   nil,
+			res:   []sdk.Profile{pr},
+		},
+		{
+			desc:  "list profiles by org with limit greater than max",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token: token,
+			err:   createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:   nil,
+		},
+		{
+			desc:  "list profiles by org with empty token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: emptyValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+		{
+			desc:  "list profiles by org with invalid token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: wrongValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.ListProfilesByOrg(tc.orgID, tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Profiles, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Profiles))
+	}
+}
+
+func TestSearchProfiles(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+	pr, err := mainfluxSDK.GetProfile(th.ProfileID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc  string
+		pm    sdk.PageMetadata
+		token string
+		err   error
+		res   []sdk.Profile
+	}{
+		{
+			desc:  "search profiles",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: token,
+			err:   nil,
+			res:   []sdk.Profile{pr},
+		},
+		{
+			desc:  "search profiles by non-existent name",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit, Name: wrongValue},
+			token: token,
+			err:   nil,
+			res:   []sdk.Profile{},
+		},
+		{
+			desc:  "search profiles with limit greater than max",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token: token,
+			err:   createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:   nil,
+		},
+		{
+			desc:  "search profiles with empty token",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: emptyValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+		{
+			desc:  "search profiles with invalid token",
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: wrongValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchProfiles(tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Profiles, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Profiles))
+	}
+}
+
+func TestSearchProfilesByGroup(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+	pr, err := mainfluxSDK.GetProfile(th.ProfileID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc    string
+		groupID string
+		pm      sdk.PageMetadata
+		token   string
+		err     error
+		res     []sdk.Profile
+	}{
+		{
+			desc:    "search profiles by group",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:   token,
+			err:     nil,
+			res:     []sdk.Profile{pr},
+		},
+		{
+			desc:    "search profiles by non-existent name",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: limit, Name: wrongValue},
+			token:   token,
+			err:     nil,
+			res:     []sdk.Profile{},
+		},
+		{
+			desc:    "search profiles by group with limit greater than max",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token:   token,
+			err:     createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:     nil,
+		},
+		{
+			desc:    "search profiles by group with empty token",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:   emptyValue,
+			err:     createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:     nil,
+		},
+		{
+			desc:    "search profiles by group with invalid token",
+			groupID: th.GroupID,
+			pm:      sdk.PageMetadata{Offset: offset, Limit: limit},
+			token:   wrongValue,
+			err:     createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:     nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchProfilesByGroup(tc.groupID, tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Profiles, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Profiles))
+	}
+}
+
+func TestSearchProfilesByOrg(t *testing.T) {
+	ts := newThingsServer(newThingsService())
+	defer ts.Close()
+	mainfluxSDK := newThingsSDK(ts.URL)
+
+	th := createTestThing(t, mainfluxSDK)
+	pr, err := mainfluxSDK.GetProfile(th.ProfileID, token)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc  string
+		orgID string
+		pm    sdk.PageMetadata
+		token string
+		err   error
+		res   []sdk.Profile
+	}{
+		{
+			desc:  "search profiles by org",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: token,
+			err:   nil,
+			res:   []sdk.Profile{pr},
+		},
+		{
+			desc:  "search profiles by non-existent name",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit, Name: wrongValue},
+			token: token,
+			err:   nil,
+			res:   []sdk.Profile{},
+		},
+		{
+			desc:  "search profiles by org with limit greater than max",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: invalidLimit},
+			token: token,
+			err:   createError(sdk.ErrFailedFetch, http.StatusBadRequest),
+			res:   nil,
+		},
+		{
+			desc:  "search profiles by org with empty token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: emptyValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+		{
+			desc:  "search profiles by org with invalid token",
+			orgID: orgID,
+			pm:    sdk.PageMetadata{Offset: offset, Limit: limit},
+			token: wrongValue,
+			err:   createError(sdk.ErrFailedFetch, http.StatusUnauthorized),
+			res:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		page, err := mainfluxSDK.SearchProfilesByOrg(tc.orgID, tc.pm, tc.token)
+		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, page.Profiles, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, page.Profiles))
+	}
+}

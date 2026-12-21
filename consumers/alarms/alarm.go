@@ -60,8 +60,8 @@ type AlarmRepository interface {
 	// RetrieveByGroups retrieves the subset of alarms related to groups identified by the given group IDs.
 	RetrieveByGroups(ctx context.Context, groupIDs []string, pm PageMetadata) (AlarmsPage, error)
 
-	// Remove removes alarms having the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes alarms having the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Alarm, error)
 
 	// RemoveByThing removes alarms related to a certain thing,
 	// identified by a given thing ID.

@@ -5,6 +5,27 @@ package events
 
 import "encoding/json"
 
+const (
+	UsersStream = mainfluxPrefix + "users"
+
+	userPrefix           = "user."
+	platformInvitePrefix = "platform_invite."
+
+	UserRegister          = userPrefix + "register"
+	UserLogin             = userPrefix + "login"
+	UserLoginFail         = userPrefix + "login_fail"
+	UserUpdate            = userPrefix + opUpdate
+	UserChangePassword    = userPrefix + "change_password"
+	UserResetPassword     = userPrefix + "reset_password"
+	UserEnable            = userPrefix + "enable"
+	UserDisable           = userPrefix + "disable"
+	UserAssignAdminRole   = userPrefix + "assign_admin_role"
+	UserUnassignAdminRole = userPrefix + "unassign_admin_role"
+
+	PlatformInviteCreate = platformInvitePrefix + opCreate
+	PlatformInviteRevoke = platformInvitePrefix + opRevoke
+)
+
 // UserRegistered signals that a new user account was created.
 type UserRegistered struct {
 	ID       string

@@ -138,18 +138,21 @@ func (nrm *notifierRepositoryMock) Update(_ context.Context, nf notifiers.Notifi
 	return nil
 }
 
-func (nrm *notifierRepositoryMock) Remove(_ context.Context, ids ...string) error {
+func (nrm *notifierRepositoryMock) Remove(_ context.Context, ids ...string) ([]notifiers.Notifier, error) {
 	nrm.mu.Lock()
 	defer nrm.mu.Unlock()
 
+	var removed []notifiers.Notifier
 	for _, id := range ids {
-		if _, ok := nrm.notifiers[id]; !ok {
-			return dbutil.ErrNotFound
+		nf, ok := nrm.notifiers[id]
+		if !ok {
+			continue
 		}
 		delete(nrm.notifiers, id)
+		removed = append(removed, nf)
 	}
 
-	return nil
+	return removed, nil
 }
 
 func (nrm *notifierRepositoryMock) RemoveByGroup(_ context.Context, groupID string) error {

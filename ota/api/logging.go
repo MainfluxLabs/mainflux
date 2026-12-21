@@ -98,7 +98,7 @@ func (lm *loggingMiddleware) ListThingUpdates(ctx context.Context, token, update
 	return lm.svc.ListThingUpdates(ctx, token, updateID, pm)
 }
 
-func (lm *loggingMiddleware) RetryFailed(ctx context.Context, token, updateID string) (err error) {
+func (lm *loggingMiddleware) RetryFailed(ctx context.Context, token, updateID string) (response []string, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf(

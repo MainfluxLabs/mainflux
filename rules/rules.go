@@ -69,11 +69,6 @@ const (
 	ComparatorLTE = "<="
 	ComparatorGT  = ">"
 	ComparatorLT  = "<"
-
-	// ConditionTypeThreshold compares a payload field against a numeric threshold.
-	ConditionTypeThreshold = "threshold"
-	// ConditionTypeScript runs a Lua script and uses its boolean return value.
-	ConditionTypeScript = "script"
 )
 
 // runRule runs the actions of rule when the message fires it and returns the run details.
@@ -187,12 +182,13 @@ func (rs *rulesService) evaluateMessagePayload(ctx context.Context, msg *protomf
 	switch data := parsedPayload.(type) {
 	case []any:
 		var failed []RuleRunCondition
-		for _, item := range data {
+		for i, item := range data {
 			obj, ok := item.(map[string]any)
 			if !ok {
 				continue
 			}
-			results, triggered, err := rs.evaluateMessageConditions(ctx, msg, obj, rule)
+			location := recordLocation(msg, i)
+			results, triggered, err := rs.evaluateMessageConditions(ctx, msg, obj, location, rule)
 			if err != nil || triggered {
 				return results, triggered, err
 			}
@@ -202,21 +198,38 @@ func (rs *rulesService) evaluateMessagePayload(ctx context.Context, msg *protomf
 		}
 		return failed, false, nil
 	case map[string]any:
-		return rs.evaluateMessageConditions(ctx, msg, data, rule)
+		location := recordLocation(msg, 0)
+		return rs.evaluateMessageConditions(ctx, msg, data, location, rule)
 	default:
 		return nil, false, errors.ErrInvalidPayload
 	}
 }
 
+// recordLocation returns the position of the record behind the payload item at index.
+// A payload item without a matching record, such as an item of a raw array payload, has none.
+func recordLocation(msg *protomfx.Message, index int) *protomfx.Location {
+	if index >= len(msg.Records) {
+		return nil
+	}
+
+	return msg.Records[index].GetLocation()
+}
+
 // evaluateMessageConditions evaluates every condition of a message-input rule against a
-// single payload object, running script conditions along the way, and reduces the results
-// under the rule's operator.
-func (rs *rulesService) evaluateMessageConditions(ctx context.Context, msg *protomfx.Message, payload map[string]any, rule Rule) ([]RuleRunCondition, bool, error) {
+// single payload object and its record position, running script conditions along the way,
+// and reduces the results under the rule's operator.
+func (rs *rulesService) evaluateMessageConditions(ctx context.Context, msg *protomfx.Message, payload map[string]any, location *protomfx.Location, rule Rule) ([]RuleRunCondition, bool, error) {
 	results := make([]RuleRunCondition, 0, len(rule.Conditions))
 
 	for _, condition := range rule.Conditions {
-		if condition.Type == ConditionTypeScript {
-			results = append(results, rs.runScriptCondition(ctx, msg, payload, rule.ID, condition.ScriptID))
+		if condition.Type == domain.ConditionTypeScript {
+			results = append(results, rs.runScriptCondition(ctx, msg, payload, condition.ScriptID))
+			continue
+		}
+
+		if condition.Type == domain.ConditionTypeGeofence {
+			met := evaluateGeofence(condition, location)
+			results = append(results, RuleRunCondition{Type: condition.Type, Met: met})
 			continue
 		}
 
@@ -265,6 +278,21 @@ func evaluateThreshold(payload map[string]any, condition Condition, contentType 
 	}
 
 	return isConditionMet(condition.Comparator, payloadValue, *condition.Threshold), nil
+}
+
+// evaluateGeofence reports whether location matches the area of condition under its mode.
+// A record without a position matches neither mode.
+func evaluateGeofence(condition Condition, location *protomfx.Location) bool {
+	if location == nil {
+		return false
+	}
+
+	isInside := condition.Area.Contains(location.Lat, location.Lon)
+	if condition.Mode == domain.GeofenceModeOutside {
+		return !isInside
+	}
+
+	return isInside
 }
 
 // evaluateOperator combines per-condition results under the rule's operator (AND if unset).
@@ -346,12 +374,4 @@ func findParam(payload map[string]any, param string) any {
 var RuleOrderFields = map[string]string{
 	"id":   "id",
 	"name": "LOWER(name)",
-}
-
-// ScriptRunOrderFields maps API-facing order keys to SQL column expressions for the lua_script_runs table.
-var ScriptRunOrderFields = map[string]string{
-	"id":          "id",
-	"started_at":  "started_at",
-	"finished_at": "finished_at",
-	"status":      "status",
 }

@@ -28,6 +28,7 @@ volumes:
   mainfluxlabs-downlinks-db-volume:
   mainfluxlabs-shadows-db-volume:
   mainfluxlabs-ota-db-volume:
+  mainfluxlabs-commands-db-volume:
   mainfluxlabs-modbus-db-volume:
   mainfluxlabs-alarms-db-volume:
   mainfluxlabs-rules-db-volume:
@@ -92,7 +93,7 @@ services:
 
   ## AUTH SERVICE
   auth-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-auth-db
     restart: unless-stopped
     environment:
@@ -126,11 +127,10 @@ services:
       MF_AUTH_MAX_SESSION_DURATION: ${MF_AUTH_MAX_SESSION_DURATION}
       MF_INVITE_DURATION: ${MF_INVITE_DURATION}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_USERS_PLATFORM_OWNER_EMAIL: ${MF_USERS_PLATFORM_OWNER_EMAIL}
       MF_USERS_GRPC_URL: ${MF_USERS_GRPC_URL}
       MF_USERS_CA_CERTS: ${MF_USERS_CA_CERTS}
       MF_USERS_CLIENT_TLS: ${MF_USERS_CLIENT_TLS}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
       MF_THINGS_CA_CERTS: ${MF_THINGS_CA_CERTS}
       MF_THINGS_CLIENT_TLS: ${MF_THINGS_CLIENT_TLS}
       MF_EMAIL_HOST: ${MF_EMAIL_HOST}
@@ -155,7 +155,7 @@ services:
 
   ## AUDIT SERVICE
   audit-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-audit-db
     restart: unless-stopped
     environment:
@@ -188,7 +188,7 @@ services:
       MF_JAEGER_URL: ${MF_JAEGER_URL}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
       MF_THINGS_CA_CERTS: ${MF_THINGS_CA_CERTS}
       MF_THINGS_CLIENT_TLS: ${MF_THINGS_CLIENT_TLS}
     ports:
@@ -197,7 +197,7 @@ services:
       - mainfluxlabs-base-net
 
   users-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-users-db
     restart: unless-stopped
     environment:
@@ -273,7 +273,7 @@ services:
       - mainfluxlabs-base-net
 
   things-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-things-db
     restart: unless-stopped
     environment:
@@ -312,7 +312,7 @@ services:
       MF_THINGS_ES_URL: redis://es-redis:${MF_REDIS_TCP_PORT}/0
       MF_THINGS_HTTP_PORT: ${MF_THINGS_HTTP_PORT}
       MF_THINGS_AUTH_HTTP_PORT: ${MF_THINGS_AUTH_HTTP_PORT}
-      MF_THINGS_AUTH_GRPC_PORT: ${MF_THINGS_AUTH_GRPC_PORT}
+      MF_THINGS_GRPC_PORT: ${MF_THINGS_GRPC_PORT}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
@@ -332,7 +332,7 @@ services:
     ports:
       - ${MF_THINGS_HTTP_PORT}:${MF_THINGS_HTTP_PORT}
       - ${MF_THINGS_AUTH_HTTP_PORT}:${MF_THINGS_AUTH_HTTP_PORT}
-      - ${MF_THINGS_AUTH_GRPC_PORT}:${MF_THINGS_AUTH_GRPC_PORT}
+      - ${MF_THINGS_GRPC_PORT}:${MF_THINGS_GRPC_PORT}
     networks:
       - mainfluxlabs-base-net
     volumes:
@@ -362,7 +362,7 @@ services:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
 
   mqtt-adapter-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-mqtt-adapter-db
     restart: unless-stopped
     environment:
@@ -390,14 +390,16 @@ services:
       MF_MQTT_ADAPTER_HTTP_PORT: ${MF_MQTT_ADAPTER_HTTP_PORT}
       MF_MQTT_ADAPTER_FORWARDER: ${MF_MQTT_ADAPTER_FORWARDER}
       MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_MQTT_ADAPTER_MQTT_TARGET_HOST: mosquitto
       MF_MQTT_ADAPTER_MQTT_TARGET_PORT: ${MF_MQTT_BROKER_PORT}
       MF_MQTT_ADAPTER_MQTT_TARGET_HEALTH_CHECK: ""
       MF_MQTT_ADAPTER_WS_TARGET_HOST: mosquitto
       MF_MQTT_ADAPTER_WS_TARGET_PORT: ${MF_MQTT_BROKER_WS_PORT}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_CACHE_URL: redis://auth-redis:${MF_REDIS_TCP_PORT}/0
       MF_MQTT_ADAPTER_ES_URL: ${MF_MQTT_ADAPTER_ES_URL}
       MF_MQTT_ADAPTER_DB_PORT: ${MF_MQTT_ADAPTER_DB_PORT}
@@ -423,10 +425,14 @@ services:
     environment:
       MF_HTTP_ADAPTER_LOG_LEVEL: debug
       MF_HTTP_ADAPTER_PORT: ${MF_HTTP_ADAPTER_PORT}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
+      MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
+      MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
     ports:
       - ${MF_HTTP_ADAPTER_PORT}:${MF_HTTP_ADAPTER_PORT}
     networks:
@@ -454,10 +460,12 @@ services:
       MF_COAP_ADAPTER_PLAIN_ENABLED: ${MF_COAP_ADAPTER_PLAIN_ENABLED}
       MF_COAP_ADAPTER_DTLS_PORT: ${MF_COAP_ADAPTER_DTLS_PORT}
       MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT: ${MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
     ports:
       - ${MF_COAP_ADAPTER_PORT}:${MF_COAP_ADAPTER_PORT}/udp
       - ${MF_COAP_ADAPTER_PORT}:${MF_COAP_ADAPTER_PORT}/tcp
@@ -476,9 +484,13 @@ services:
       MF_WS_ADAPTER_LOG_LEVEL: ${MF_WS_ADAPTER_LOG_LEVEL}
       MF_WS_ADAPTER_PORT: ${MF_WS_ADAPTER_PORT}
       MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
+      MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
+      MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
     ports:
       - ${MF_WS_ADAPTER_PORT}:${MF_WS_ADAPTER_PORT}
     networks:
@@ -506,6 +518,8 @@ services:
     restart: unless-stopped
     environment:
       MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_TIMESCALE_WRITER_LOG_LEVEL: ${MF_TIMESCALE_WRITER_LOG_LEVEL}
       MF_TIMESCALE_WRITER_PORT: ${MF_TIMESCALE_WRITER_PORT}
       MF_TIMESCALE_WRITER_DB_HOST: ${MF_TIMESCALE_WRITER_DB_HOST}
@@ -541,8 +555,8 @@ services:
       MF_TIMESCALE_READER_DB_SSL_KEY: ${MF_TIMESCALE_READER_DB_SSL_KEY}
       MF_TIMESCALE_READER_DB_SSL_ROOT_CERT: ${MF_TIMESCALE_READER_DB_SSL_ROOT_CERT}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_TIMESCALE_READER_ES_URL: ${MF_TIMESCALE_READER_ES_URL}
@@ -552,7 +566,7 @@ services:
       - mainfluxlabs-base-net
 
   filestore-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-filestore-db
     restart: unless-stopped
     environment:
@@ -653,9 +667,11 @@ services:
       MF_FILESTORE_SERVER_KEY: ${MF_FILESTORE_SERVER_KEY}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
       MF_FILESTORE_SECRET: ${MF_FILESTORE_SECRET}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_FILESTORE_ES_URL: ${MF_FILESTORE_ES_URL}
+      MF_FILESTORE_ES_STREAM_MAXLEN: ${MF_FILESTORE_ES_STREAM_MAXLEN}
+      MF_FILESTORE_ES_BUFFER_SIZE: ${MF_FILESTORE_ES_BUFFER_SIZE}
       MF_FILESTORE_BACKEND: ${MF_FILESTORE_BACKEND}
       MF_FILESTORE_SEAWEED_URL: ${MF_FILESTORE_SEAWEED_URL}
       MF_FILESTORE_SEAWEED_PREFIX: ${MF_FILESTORE_SEAWEED_PREFIX}
@@ -674,7 +690,7 @@ services:
 
   ## WEBHOOKS
   webhooks-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-webhooks-db
     restart: unless-stopped
     environment:
@@ -696,7 +712,9 @@ services:
     restart: unless-stopped
     environment:
       MF_WEBHOOKS_LOG_LEVEL: ${MF_WEBHOOKS_LOG_LEVEL}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_WEBHOOKS_DB_HOST: webhooks-db
       MF_WEBHOOKS_DB_PORT: ${MF_WEBHOOKS_DB_PORT}
       MF_WEBHOOKS_DB_USER: ${MF_WEBHOOKS_DB_USER}
@@ -706,18 +724,20 @@ services:
       MF_WEBHOOKS_SERVER_CERT: ${MF_WEBHOOKS_SERVER_CERT}
       MF_WEBHOOKS_SERVER_KEY: ${MF_WEBHOOKS_SERVER_KEY}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_WEBHOOKS_ES_URL: ${MF_WEBHOOKS_ES_URL}
+      MF_WEBHOOKS_ES_STREAM_MAXLEN: ${MF_WEBHOOKS_ES_STREAM_MAXLEN}
+      MF_WEBHOOKS_ES_BUFFER_SIZE: ${MF_WEBHOOKS_ES_BUFFER_SIZE}
     ports:
       - ${MF_WEBHOOKS_HTTP_PORT}:${MF_WEBHOOKS_HTTP_PORT}
     networks:
       - mainfluxlabs-base-net
 
   pyscripts-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-pyscripts-db
     restart: unless-stopped
     environment:
@@ -749,8 +769,8 @@ services:
       MF_PYSCRIPTS_CLIENT_TLS: ${MF_PYSCRIPTS_CLIENT_TLS}
       MF_PYSCRIPTS_CA_CERTS: ${MF_PYSCRIPTS_CA_CERTS}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_PYSCRIPTS_ES_URL: ${MF_PYSCRIPTS_ES_URL}
@@ -792,6 +812,8 @@ services:
     environment:
       MF_WEBRTC_LOG_LEVEL: ${MF_WEBRTC_LOG_LEVEL}
       MF_BROKER_URL: ${MF_NATS_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_WEBRTC_HTTP_PORT: ${MF_WEBRTC_HTTP_PORT}
       MF_WEBRTC_UDP_PORT: ${MF_WEBRTC_UDP_PORT}
       MF_WEBRTC_SERVER_CERT: ${MF_WEBRTC_SERVER_CERT}
@@ -815,7 +837,7 @@ services:
       - mainfluxlabs-base-net
 
   smtp-notifier-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-smtp-notifier-db
     restart: unless-stopped
     environment:
@@ -838,6 +860,8 @@ services:
       MF_SMTP_NOTIFIER_LOG_LEVEL: ${MF_SMTP_NOTIFIER_LOG_LEVEL}
       MF_SMTP_NOTIFIER_PORT: ${MF_SMTP_NOTIFIER_PORT}
       MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
       MF_EMAIL_USERNAME: ${MF_EMAIL_USERNAME}
       MF_EMAIL_PASSWORD: ${MF_EMAIL_PASSWORD}
@@ -857,13 +881,15 @@ services:
       MF_SMTP_NOTIFIER_DB: ${MF_SMTP_NOTIFIER_DB}
       MF_SMTP_NOTIFIER_SERVER_CERT: ${MF_SMTP_NOTIFIER_SERVER_CERT}
       MF_SMTP_NOTIFIER_SERVER_KEY: ${MF_SMTP_NOTIFIER_SERVER_KEY}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_SMTP_NOTIFIER_THINGS_TLS: ${MF_SMTP_NOTIFIER_THINGS_TLS}
       MF_SMTP_NOTIFIER_THINGS_CA_CERTS: ${MF_SMTP_NOTIFIER_THINGS_CA_CERTS}
       MF_SMTP_NOTIFIER_ES_URL: ${MF_SMTP_NOTIFIER_ES_URL}
+      MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN: ${MF_SMTP_NOTIFIER_ES_STREAM_MAXLEN}
+      MF_SMTP_NOTIFIER_ES_BUFFER_SIZE: ${MF_SMTP_NOTIFIER_ES_BUFFER_SIZE}
     ports:
       - ${MF_SMTP_NOTIFIER_PORT}:${MF_SMTP_NOTIFIER_PORT}
     networks:
@@ -874,7 +900,7 @@ services:
       - ./templates/smtp/alarm.tmpl:/alarm.tmpl
 
   downlinks-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-downlinks-db
     restart: unless-stopped
     environment:
@@ -905,19 +931,23 @@ services:
       MF_DOWNLINKS_DB: ${MF_DOWNLINKS_DB}
       MF_DOWNLINKS_SERVER_CERT: ${MF_DOWNLINKS_SERVER_CERT}
       MF_DOWNLINKS_SERVER_KEY: ${MF_DOWNLINKS_SERVER_KEY}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_DOWNLINKS_ES_URL: ${MF_DOWNLINKS_ES_URL}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_DOWNLINKS_ES_STREAM_MAXLEN: ${MF_DOWNLINKS_ES_STREAM_MAXLEN}
+      MF_DOWNLINKS_ES_BUFFER_SIZE: ${MF_DOWNLINKS_ES_BUFFER_SIZE}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
     ports:
       - ${MF_DOWNLINKS_HTTP_PORT}:${MF_DOWNLINKS_HTTP_PORT}
     networks:
       - mainfluxlabs-base-net
 
   shadows-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-shadows-db
     restart: unless-stopped
     environment:
@@ -948,19 +978,23 @@ services:
       MF_SHADOWS_DB: ${MF_SHADOWS_DB}
       MF_SHADOWS_SERVER_CERT: ${MF_SHADOWS_SERVER_CERT}
       MF_SHADOWS_SERVER_KEY: ${MF_SHADOWS_SERVER_KEY}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_SHADOWS_ES_URL: ${MF_SHADOWS_ES_URL}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_SHADOWS_ES_STREAM_MAXLEN: ${MF_SHADOWS_ES_STREAM_MAXLEN}
+      MF_SHADOWS_ES_BUFFER_SIZE: ${MF_SHADOWS_ES_BUFFER_SIZE}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
     ports:
       - ${MF_SHADOWS_HTTP_PORT}:${MF_SHADOWS_HTTP_PORT}
     networks:
       - mainfluxlabs-base-net
 
   ota-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-ota-db
     restart: unless-stopped
     environment:
@@ -993,21 +1027,72 @@ services:
       MF_OTA_SERVER_KEY: ${MF_OTA_SERVER_KEY}
       MF_OTA_CA_CERTS: ${MF_OTA_CA_CERTS}
       MF_OTA_CLIENT_TLS: ${MF_OTA_CLIENT_TLS}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_OTA_ES_URL: ${MF_OTA_ES_URL}
+      MF_OTA_ES_STREAM_MAXLEN: ${MF_OTA_ES_STREAM_MAXLEN}
+      MF_OTA_ES_BUFFER_SIZE: ${MF_OTA_ES_BUFFER_SIZE}
       MF_OTA_FIRMWARE_URL: ${MF_OTA_FIRMWARE_URL}
       MF_OTA_TIMEOUT_CHECK_INTERVAL: ${MF_OTA_TIMEOUT_CHECK_INTERVAL}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
     ports:
       - ${MF_OTA_HTTP_PORT}:${MF_OTA_HTTP_PORT}
     networks:
       - mainfluxlabs-base-net
 
+  commands-db:
+    image: postgres:16-alpine
+    container_name: mainfluxlabs-commands-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${MF_COMMANDS_DB_USER}
+      POSTGRES_PASSWORD: ${MF_COMMANDS_DB_PASS}
+      POSTGRES_DB: ${MF_COMMANDS_DB}
+    networks:
+      - mainfluxlabs-base-net
+    volumes:
+      - mainfluxlabs-commands-db-volume:/var/lib/postgresql/data
+
+  commands:
+    image: ${MF_RELEASE_PREFIX}/commands:${MF_RELEASE_TAG}
+    container_name: mainfluxlabs-commands
+    depends_on:
+      - things
+      - commands-db
+      - broker
+    restart: unless-stopped
+    environment:
+      MF_COMMANDS_LOG_LEVEL: ${MF_COMMANDS_LOG_LEVEL}
+      MF_COMMANDS_HTTP_PORT: ${MF_COMMANDS_HTTP_PORT}
+      MF_JAEGER_URL: ${MF_JAEGER_URL}
+      MF_COMMANDS_DB_HOST: commands-db
+      MF_COMMANDS_DB_PORT: ${MF_COMMANDS_DB_PORT}
+      MF_COMMANDS_DB_USER: ${MF_COMMANDS_DB_USER}
+      MF_COMMANDS_DB_PASS: ${MF_COMMANDS_DB_PASS}
+      MF_COMMANDS_DB: ${MF_COMMANDS_DB}
+      MF_COMMANDS_SERVER_CERT: ${MF_COMMANDS_SERVER_CERT}
+      MF_COMMANDS_SERVER_KEY: ${MF_COMMANDS_SERVER_KEY}
+      MF_COMMANDS_CA_CERTS: ${MF_COMMANDS_CA_CERTS}
+      MF_COMMANDS_CLIENT_TLS: ${MF_COMMANDS_CLIENT_TLS}
+      MF_COMMANDS_ES_URL: ${MF_COMMANDS_ES_URL}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
+      MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
+      MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
+    ports:
+      - ${MF_COMMANDS_HTTP_PORT}:${MF_COMMANDS_HTTP_PORT}
+    networks:
+      - mainfluxlabs-base-net
+
   modbus-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-modbus-db
     restart: unless-stopped
     environment:
@@ -1038,10 +1123,14 @@ services:
       MF_MODBUS_DB: ${MF_MODBUS_DB}
       MF_MODBUS_SERVER_CERT: ${MF_MODBUS_SERVER_CERT}
       MF_MODBUS_SERVER_KEY: ${MF_MODBUS_SERVER_KEY}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_MODBUS_ES_URL: ${MF_MODBUS_ES_URL}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_MODBUS_ES_STREAM_MAXLEN: ${MF_MODBUS_ES_STREAM_MAXLEN}
+      MF_MODBUS_ES_BUFFER_SIZE: ${MF_MODBUS_ES_BUFFER_SIZE}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
     ports:
@@ -1062,9 +1151,11 @@ services:
       MF_CONVERTERS_CA_CERTS: ${MF_CONVERTERS_CA_CERTS}
       MF_CONVERTERS_PORT: ${MF_CONVERTERS_PORT}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
     ports:
@@ -1073,7 +1164,7 @@ services:
       - mainfluxlabs-base-net
 
   alarms-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-alarms-db
     restart: unless-stopped
     environment:
@@ -1094,7 +1185,9 @@ services:
     restart: unless-stopped
     environment:
       MF_ALARMS_LOG_LEVEL: ${MF_ALARMS_LOG_LEVEL}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_ALARMS_DB_HOST: alarms-db
       MF_ALARMS_DB_PORT: ${MF_ALARMS_DB_PORT}
       MF_ALARMS_DB_USER: ${MF_ALARMS_DB_USER}
@@ -1104,9 +1197,11 @@ services:
       MF_ALARMS_SERVER_CERT: ${MF_ALARMS_SERVER_CERT}
       MF_ALARMS_SERVER_KEY: ${MF_ALARMS_SERVER_KEY}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_ALARMS_ES_URL: ${MF_ALARMS_ES_URL}
+      MF_ALARMS_ES_STREAM_MAXLEN: ${MF_ALARMS_ES_STREAM_MAXLEN}
+      MF_ALARMS_ES_BUFFER_SIZE: ${MF_ALARMS_ES_BUFFER_SIZE}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
     ports:
@@ -1115,7 +1210,7 @@ services:
       - mainfluxlabs-base-net
 
   rules-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-rules-db
     restart: unless-stopped
     environment:
@@ -1136,7 +1231,9 @@ services:
     restart: unless-stopped
     environment:
       MF_RULES_LOG_LEVEL: ${MF_RULES_LOG_LEVEL}
-      MF_BROKER_URL: ${MF_NATS_URL}
+      MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_RULES_DB_HOST: rules-db
       MF_RULES_DB_PORT: ${MF_RULES_DB_PORT}
       MF_RULES_DB_USER: ${MF_RULES_DB_USER}
@@ -1146,18 +1243,20 @@ services:
       MF_RULES_SERVER_CERT: ${MF_RULES_SERVER_CERT}
       MF_RULES_SERVER_KEY: ${MF_RULES_SERVER_KEY}
       MF_JAEGER_URL: ${MF_JAEGER_URL}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_RULES_ES_URL: ${MF_RULES_ES_URL}
+      MF_RULES_ES_STREAM_MAXLEN: ${MF_RULES_ES_STREAM_MAXLEN}
+      MF_RULES_ES_BUFFER_SIZE: ${MF_RULES_ES_BUFFER_SIZE}
     ports:
       - ${MF_RULES_HTTP_PORT}:${MF_RULES_HTTP_PORT}
     networks:
       - mainfluxlabs-base-net
 
   certs-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-certs-db
     restart: unless-stopped
     environment:
@@ -1206,6 +1305,8 @@ services:
       MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
       MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_CERTS_CHECK_TIME: ${MF_CERTS_CHECK_TIME}
       MF_CERTS_CRL_PATH: ${MF_CERTS_CRL_PATH}
       MF_CERTS_ES_URL: ${MF_CERTS_ES_URL}
@@ -1216,7 +1317,7 @@ services:
       - ./ssl/certs/ca.crt:/etc/ssl/certs/ca.crt
       - mainfluxlabs-crl-volume:/etc/ssl/certs/crl
   uiconfigs-db:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-uiconfigs-db
     restart: unless-stopped
     environment:
@@ -1245,8 +1346,8 @@ services:
       MF_UI_CONFIGS_DB: ${MF_UI_CONFIGS_DB}
       MF_UI_CONFIGS_SERVER_CERT: ${MF_UI_CONFIGS_SERVER_CERT}
       MF_UI_CONFIGS_SERVER_KEY: ${MF_UI_CONFIGS_SERVER_KEY}
-      MF_THINGS_AUTH_GRPC_URL: ${MF_THINGS_AUTH_GRPC_URL}
-      MF_THINGS_AUTH_GRPC_TIMEOUT: ${MF_THINGS_AUTH_GRPC_TIMEOUT}
+      MF_THINGS_GRPC_URL: ${MF_THINGS_GRPC_URL}
+      MF_THINGS_GRPC_TIMEOUT: ${MF_THINGS_GRPC_TIMEOUT}
       MF_AUTH_GRPC_URL: ${MF_AUTH_GRPC_URL}
       MF_AUTH_GRPC_TIMEOUT: ${MF_AUTH_GRPC_TIMEOUT}
       MF_UI_CONFIGS_ES_URL: ${MF_UI_CONFIGS_ES_URL}

@@ -74,6 +74,7 @@ type messagesPageMetadataReq interface {
 	GetAggType() string
 	GetAggFields() []string
 	GetDir() string
+	GetArea() []*protomfx.Location
 }
 
 func decodeMessagesPageMetadata(req messagesPageMetadataReq) domain.MessagesPageMetadata {
@@ -90,7 +91,17 @@ func decodeMessagesPageMetadata(req messagesPageMetadataReq) domain.MessagesPage
 		AggType:     req.GetAggType(),
 		AggFields:   req.GetAggFields(),
 		Dir:         req.GetDir(),
+		Area:        decodeArea(req.GetArea()),
 	}
+}
+
+func decodeArea(locations []*protomfx.Location) domain.Area {
+	var area domain.Area
+	for _, location := range locations {
+		area = append(area, domain.Point{Lat: location.GetLat(), Lon: location.GetLon()})
+	}
+
+	return area
 }
 
 func decodeListJSONMessagesRequest(_ context.Context, grpcReq any) (any, error) {

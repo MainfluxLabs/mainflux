@@ -48,55 +48,64 @@ const (
 	svcName      = "webhooks"
 	stopWaitTime = 5 * time.Second
 
-	defBrokerURL         = "nats://localhost:4222"
-	defLogLevel          = "error"
-	defDBHost            = "localhost"
-	defDBPort            = "5432"
-	defDBUser            = "mainflux"
-	defDBPass            = "mainflux"
-	defDB                = svcName
-	defDBSSLMode         = "disable"
-	defDBSSLCert         = ""
-	defDBSSLKey          = ""
-	defDBSSLRootCert     = ""
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defHTTPPort          = "9021"
-	defJaegerURL         = ""
-	defServerCert        = ""
-	defServerKey         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defESURL             = "redis://localhost:6379/0"
+	defBrokerURL             = "nats://localhost:4222"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
+	defLogLevel              = "error"
+	defDBHost                = "localhost"
+	defDBPort                = "5432"
+	defDBUser                = "mainflux"
+	defDBPass                = "mainflux"
+	defDB                    = svcName
+	defDBSSLMode             = "disable"
+	defDBSSLCert             = ""
+	defDBSSLKey              = ""
+	defDBSSLRootCert         = ""
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defHTTPPort              = "9021"
+	defJaegerURL             = ""
+	defServerCert            = ""
+	defServerKey             = ""
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
+	defESStreamMaxLen        = "100000"
+	defESBufferSize          = "10000"
 
-	envBrokerURL         = "MF_BROKER_URL"
-	envLogLevel          = "MF_WEBHOOKS_LOG_LEVEL"
-	envDBHost            = "MF_WEBHOOKS_DB_HOST"
-	envDBPort            = "MF_WEBHOOKS_DB_PORT"
-	envDBUser            = "MF_WEBHOOKS_DB_USER"
-	envDBPass            = "MF_WEBHOOKS_DB_PASS"
-	envDB                = "MF_WEBHOOKS_DB"
-	envDBSSLMode         = "MF_WEBHOOKS_DB_SSL_MODE"
-	envDBSSLCert         = "MF_WEBHOOKS_DB_SSL_CERT"
-	envDBSSLKey          = "MF_WEBHOOKS_DB_SSL_KEY"
-	envDBSSLRootCert     = "MF_WEBHOOKS_DB_SSL_ROOT_CERT"
-	envClientTLS         = "MF_WEBHOOKS_CLIENT_TLS"
-	envCACerts           = "MF_WEBHOOKS_CA_CERTS"
-	envHTTPPort          = "MF_WEBHOOKS_HTTP_PORT"
-	envServerCert        = "MF_WEBHOOKS_SERVER_CERT"
-	envServerKey         = "MF_WEBHOOKS_SERVER_KEY"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envESURL             = "MF_WEBHOOKS_ES_URL"
+	envBrokerURL             = "MF_BROKER_URL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
+	envLogLevel              = "MF_WEBHOOKS_LOG_LEVEL"
+	envDBHost                = "MF_WEBHOOKS_DB_HOST"
+	envDBPort                = "MF_WEBHOOKS_DB_PORT"
+	envDBUser                = "MF_WEBHOOKS_DB_USER"
+	envDBPass                = "MF_WEBHOOKS_DB_PASS"
+	envDB                    = "MF_WEBHOOKS_DB"
+	envDBSSLMode             = "MF_WEBHOOKS_DB_SSL_MODE"
+	envDBSSLCert             = "MF_WEBHOOKS_DB_SSL_CERT"
+	envDBSSLKey              = "MF_WEBHOOKS_DB_SSL_KEY"
+	envDBSSLRootCert         = "MF_WEBHOOKS_DB_SSL_ROOT_CERT"
+	envClientTLS             = "MF_WEBHOOKS_CLIENT_TLS"
+	envCACerts               = "MF_WEBHOOKS_CA_CERTS"
+	envHTTPPort              = "MF_WEBHOOKS_HTTP_PORT"
+	envServerCert            = "MF_WEBHOOKS_SERVER_CERT"
+	envServerKey             = "MF_WEBHOOKS_SERVER_KEY"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_WEBHOOKS_ES_URL"
+	envESStreamMaxLen        = "MF_WEBHOOKS_ES_STREAM_MAXLEN"
+	envESBufferSize          = "MF_WEBHOOKS_ES_BUFFER_SIZE"
 )
 
 type config struct {
 	brokerURL         string
+	jetStreamConfig   nats.StreamConfig
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
@@ -106,6 +115,8 @@ type config struct {
 	thingsGRPCTimeout time.Duration
 	authGRPCTimeout   time.Duration
 	esURL             string
+	esStreamMaxLen    int64
+	esBufferSize      int
 }
 
 func main() {
@@ -118,7 +129,10 @@ func main() {
 		log.Fatal(err.Error())
 	}
 
-	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
+	db := connectToDB(cfg.dbConfig, logger)
+	defer db.Close()
+
+	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -127,9 +141,6 @@ func main() {
 
 	webhooksTracer, webhooksCloser := jaeger.Init(svcName, cfg.jaegerURL, logger)
 	defer webhooksCloser.Close()
-
-	db := connectToDB(cfg.dbConfig, logger)
-	defer db.Close()
 
 	thingsTracer, thingsCloser := jaeger.Init("webhooks_things", cfg.jaegerURL, logger)
 	defer thingsCloser.Close()
@@ -150,7 +161,26 @@ func main() {
 	dbTracer, dbCloser := jaeger.Init("webhooks_db", cfg.jaegerURL, logger)
 	defer dbCloser.Close()
 
-	svc := newService(things, dbTracer, db, logger)
+	eventPub, err := mfevents.NewPublisher(mfevents.PublisherConfig{
+		URL:                  cfg.esURL,
+		Stream:               mfevents.WebhooksStream,
+		MaxLen:               cfg.esStreamMaxLen,
+		BufferSize:           cfg.esBufferSize,
+		DrainInitialInterval: mfevents.DefDrainInitialInterval,
+		DrainMaxBackoff:      mfevents.DefDrainMaxBackoff,
+		ShutdownDrainTimeout: mfevents.DefShutdownDrainTimeout,
+	}, logger)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to initialise event publisher: %s", err))
+		os.Exit(1)
+	}
+	defer func() {
+		if err := eventPub.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close event publisher: %s", err))
+		}
+	}()
+
+	svc := newService(things, dbTracer, db, eventPub, logger)
 
 	g.Go(func() error {
 		return subscribeToThingsES(ctx, svc, cfg, logger)
@@ -183,7 +213,7 @@ func loadConfig() config {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
 	}
 
-	thingsAuthGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
+	thingsGRPCTimeout, err := time.ParseDuration(mainflux.Env(envThingsGRPCTimeout, defThingsGRPCTimeout))
 	if err != nil {
 		log.Fatalf("Invalid %s value: %s", envThingsGRPCTimeout, err.Error())
 	}
@@ -227,17 +257,42 @@ func loadConfig() config {
 		ClientName: clients.Auth,
 	}
 
+	esStreamMaxLen, err := strconv.ParseInt(
+		mainflux.Env(envESStreamMaxLen, defESStreamMaxLen), 10, 64,
+	)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESStreamMaxLen, err.Error())
+	}
+
+	esBufferSize, err := strconv.Atoi(mainflux.Env(envESBufferSize, defESBufferSize))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
+	}
+
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
+	}
+
 	return config{
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
-		thingsGRPCTimeout: thingsAuthGRPCTimeout,
+		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
 		esURL:             mainflux.Env(envESURL, defESURL),
+		esStreamMaxLen:    esStreamMaxLen,
+		esBufferSize:      esBufferSize,
 	}
 }
 
@@ -271,7 +326,7 @@ func subscribeToThingsES(ctx context.Context, svc webhooks.Service, cfg config, 
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(ts domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, logger logger.Logger) webhooks.Service {
+func newService(ts domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, eventPub mfevents.Publisher, logger logger.Logger) webhooks.Service {
 	database := dbutil.NewDatabase(db)
 	webhooksRepo := postgres.NewWebhookRepository(database)
 	webhooksRepo = tracing.WebhookRepositoryMiddleware(dbTracer, webhooksRepo)
@@ -279,6 +334,7 @@ func newService(ts domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB
 	idProvider := uuid.New()
 
 	svc := webhooks.New(ts, webhooksRepo, forwarder, idProvider)
+	svc = events.NewEventStoreMiddleware(svc, ts, eventPub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
 		svc,

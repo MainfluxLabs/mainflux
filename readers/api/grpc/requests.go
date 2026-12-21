@@ -15,6 +15,10 @@ type listJSONMessagesReq struct {
 }
 
 func (req listJSONMessagesReq) validate() error {
+	if err := mfreaders.ValidateArea(req.pm.Area); err != nil {
+		return err
+	}
+
 	if len(req.pm.KeyValues) > mfreaders.MaxKeyValues {
 		return apiutil.ErrInvalidQueryParams
 	}
@@ -55,4 +59,8 @@ func (req listJSONMessagesReq) validate() error {
 type listSenMLMessagesReq struct {
 	thingKey domain.ThingKey
 	pm       domain.SenMLPageMetadata
+}
+
+func (req listSenMLMessagesReq) validate() error {
+	return mfreaders.ValidateArea(req.pm.Area)
 }

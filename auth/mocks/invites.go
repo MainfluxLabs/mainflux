@@ -2,6 +2,7 @@ package mocks
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -63,6 +64,25 @@ func (irm *invitesRepositoryMock) ActivateOrgInvite(ctx context.Context, platfor
 	panic("not implemented")
 }
 
+func (irm *invitesRepositoryMock) RevokeDormantOrgInvite(ctx context.Context, platformInviteID string) ([]auth.OrgInvite, error) {
+	irm.mu.Lock()
+	defer irm.mu.Unlock()
+
+	var invites []auth.OrgInvite
+	for _, orgInviteID := range irm.dormantOrgInvitesByPlatformInvite[platformInviteID] {
+		invite, ok := irm.orgInvites[orgInviteID]
+		if !ok || invite.State != auth.InviteStatePending {
+			continue
+		}
+
+		invite.State = auth.InviteStateRevoked
+		irm.orgInvites[orgInviteID] = invite
+		invites = append(invites, invite)
+	}
+
+	return invites, nil
+}
+
 func (irm *invitesRepositoryMock) RetrieveOrgInviteByID(ctx context.Context, inviteID string) (auth.OrgInvite, error) {
 	irm.mu.Lock()
 	defer irm.mu.Unlock()
@@ -116,12 +136,21 @@ func (irm *invitesRepositoryMock) RetrieveOrgInvitesByOrg(ctx context.Context, o
 	}, nil
 }
 
-func (irm *invitesRepositoryMock) RetrieveOrgInvitesByUser(ctx context.Context, userType, userID string, pm auth.PageMetadata) (auth.OrgInvitesPage, error) {
+func (irm *invitesRepositoryMock) RetrieveOrgInvitesByUser(ctx context.Context, userType, userID string, pm auth.PageMetadata, userIDs ...string) (auth.OrgInvitesPage, error) {
 	irm.mu.Lock()
 	defer irm.mu.Unlock()
 
 	keys := make([]string, 0)
-	for k := range irm.orgInvites {
+	for k, inv := range irm.orgInvites {
+		id, exchangedID := inviteUserIDs(inv, userType)
+		if id != userID {
+			continue
+		}
+
+		if len(userIDs) > 0 && !slices.Contains(userIDs, exchangedID) {
+			continue
+		}
+
 		keys = append(keys, k)
 	}
 
@@ -134,22 +163,37 @@ func (irm *invitesRepositoryMock) RetrieveOrgInvitesByUser(ctx context.Context, 
 	}
 
 	for _, key := range keys[pm.Offset:idxEnd] {
-		switch userType {
-		case auth.UserTypeInvitee:
-			if irm.orgInvites[key].InviteeID == userID {
-				invites = append(invites, irm.orgInvites[key])
-			}
-		case auth.UserTypeInviter:
-			if irm.orgInvites[key].InviterID == userID {
-				invites = append(invites, irm.orgInvites[key])
-			}
-		}
+		invites = append(invites, irm.orgInvites[key])
 	}
 
 	return auth.OrgInvitesPage{
 		Invites: invites,
-		Total:   uint64(len(irm.orgInvites)),
+		Total:   uint64(len(keys)),
 	}, nil
+}
+
+func (irm *invitesRepositoryMock) RetrieveOrgInviteUserIDs(ctx context.Context, userType, userID string) ([]string, error) {
+	irm.mu.Lock()
+	defer irm.mu.Unlock()
+
+	var ids []string
+	for _, inv := range irm.orgInvites {
+		id, exchangedID := inviteUserIDs(inv, userType)
+		if id == userID && inv.InviteeID != "" && !slices.Contains(ids, exchangedID) {
+			ids = append(ids, exchangedID)
+		}
+	}
+
+	return ids, nil
+}
+
+// Returns the ID of the invite's user of the given type, and the ID of the user they exchanged the invite with.
+func inviteUserIDs(inv auth.OrgInvite, userType string) (string, string) {
+	if userType == auth.UserTypeInvitee {
+		return inv.InviteeID, inv.InviterID
+	}
+
+	return inv.InviterID, inv.InviteeID
 }
 
 func (irm *invitesRepositoryMock) RetrieveDormantOrgInviteByPlatformInvite(ctx context.Context, platformInviteID string) (auth.OrgInvite, error) {

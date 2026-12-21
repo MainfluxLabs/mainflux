@@ -602,6 +602,9 @@ func TestRemove(t *testing.T) {
 	_, err = repo.RetrieveThingUpdate(context.Background(), u.ID, thingID)
 	assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("thing updates must be removed with the update: got %s", err))
 
+	err = repo.Remove(context.Background(), u.ID)
+	assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("removing a removed update: expected %s got %s", dbutil.ErrNotFound, err))
+
 	err = repo.RemoveByGroup(context.Background(), groupID)
 	require.Nil(t, err, fmt.Sprintf("removing updates by group failed: %s", err))
 

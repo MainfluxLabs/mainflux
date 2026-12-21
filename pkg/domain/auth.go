@@ -202,6 +202,9 @@ type AuthClient interface {
 	// CreateDormantOrgInvite creates a dormant org invite.
 	CreateDormantOrgInvite(ctx context.Context, token, orgID, inviteeRole, platformInviteID string, groupInvites []GroupInvite) error
 
+	// RevokeDormantOrgInvite revokes the dormant org invite associated with the platform invite.
+	RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) error
+
 	// ActivateOrgInvite activates an org invite.
 	ActivateOrgInvite(ctx context.Context, platformInviteID, userID, redirectPath string) error
 

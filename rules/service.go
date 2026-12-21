@@ -59,8 +59,8 @@ type ServiceScripts interface {
 	// UpdateScript updates the Script identified by the provided ID.
 	UpdateScript(ctx context.Context, token string, script LuaScript) error
 
-	// RemoveScripts removes the Scripts identified by the provided IDs.
-	RemoveScripts(ctx context.Context, token string, ids ...string) error
+	// RemoveScripts removes the Scripts identified by the provided IDs and returns the removed ones.
+	RemoveScripts(ctx context.Context, token string, ids ...string) ([]LuaScript, error)
 
 	// RemoveScriptsByGroup removes all Scripts belonging to a specific Group.
 	RemoveScriptsByGroup(ctx context.Context, groupID string) error
@@ -88,11 +88,11 @@ type ServiceRules interface {
 	// AssignThings assigns one or more things to a specific rule.
 	AssignThings(ctx context.Context, token, ruleID string, thingIDs ...string) error
 
-	// UnassignThings unassigns one or more things from a specific rule.
-	UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) error
+	// UnassignThings unassigns one or more things from a specific rule and returns the IDs of the unassigned ones.
+	UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) ([]string, error)
 
-	// RemoveRules removes the rules identified with the provided IDs.
-	RemoveRules(ctx context.Context, token string, ids ...string) error
+	// RemoveRules removes the rules identified with the provided IDs and returns the removed ones.
+	RemoveRules(ctx context.Context, token string, ids ...string) ([]Rule, error)
 
 	// RemoveRulesByGroup removes the rules identified with the provided IDs.
 	RemoveRulesByGroup(ctx context.Context, groupID string) error
@@ -106,8 +106,11 @@ type ServiceRules interface {
 	// ListRunsByRule retrieves a list of Rule Runs associated with a specific Rule.
 	ListRunsByRule(ctx context.Context, token, ruleID string, pm PageMetadata) (RuleRunsPage, error)
 
-	// RemoveRuns removes the Rule Runs identified by the provided IDs.
-	RemoveRuns(ctx context.Context, token string, ids ...string) error
+	// RemoveRuns removes the Rule Runs identified by the provided IDs and returns the removed ones.
+	RemoveRuns(ctx context.Context, token string, ids ...string) ([]RuleRun, error)
+
+	// RemoveRunsByThing removes all Rule Runs associated with a specific Thing.
+	RemoveRunsByThing(ctx context.Context, thingID string) error
 }
 
 const (
@@ -191,7 +194,7 @@ func (rs *rulesService) CreateRules(ctx context.Context, token, groupID string, 
 // exists and belongs to groupID (the rule's group).
 func (rs *rulesService) authorizeScripts(ctx context.Context, groupID string, conditions []Condition) error {
 	for _, c := range conditions {
-		if c.Type != ConditionTypeScript {
+		if c.Type != domain.ConditionTypeScript {
 			continue
 		}
 
@@ -298,28 +301,28 @@ func (rs *rulesService) AssignThings(ctx context.Context, token, ruleID string, 
 	return rs.rules.AssignThings(ctx, ruleID, thingIDs...)
 }
 
-func (rs *rulesService) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) error {
+func (rs *rulesService) UnassignThings(ctx context.Context, token, ruleID string, thingIDs ...string) ([]string, error) {
 	rule, err := rs.rules.RetrieveByID(ctx, ruleID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: rule.GroupID, Action: domain.GroupEditor}); err != nil {
-		return err
+		return nil, err
 	}
 
 	return rs.rules.UnassignThings(ctx, ruleID, thingIDs...)
 }
 
-func (rs *rulesService) RemoveRules(ctx context.Context, token string, ids ...string) error {
+func (rs *rulesService) RemoveRules(ctx context.Context, token string, ids ...string) ([]Rule, error) {
 	for _, id := range ids {
 		rule, err := rs.rules.RetrieveByID(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: rule.GroupID, Action: domain.GroupEditor}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -388,15 +391,15 @@ func (rs *rulesService) UpdateScript(ctx context.Context, token string, script L
 	return rs.rules.UpdateScript(ctx, script)
 }
 
-func (rs *rulesService) RemoveScripts(ctx context.Context, token string, ids ...string) error {
+func (rs *rulesService) RemoveScripts(ctx context.Context, token string, ids ...string) ([]LuaScript, error) {
 	for _, id := range ids {
 		script, err := rs.rules.RetrieveScriptByID(ctx, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		if err := rs.things.CanUserAccessGroup(ctx, domain.UserAccessReq{Token: token, ID: script.GroupID, Action: domain.GroupEditor}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -428,10 +431,10 @@ func (rs *rulesService) ListRunsByRule(ctx context.Context, token, ruleID string
 	return rs.rules.RetrieveRunsByRule(ctx, ruleID, pm)
 }
 
-func (rs *rulesService) RemoveRuns(ctx context.Context, token string, ids ...string) error {
+func (rs *rulesService) RemoveRuns(ctx context.Context, token string, ids ...string) ([]RuleRun, error) {
 	runs, err := rs.rules.RetrieveRunsByIDs(ctx, ids...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	thingIDs := make([]string, 0, len(runs))
@@ -440,10 +443,14 @@ func (rs *rulesService) RemoveRuns(ctx context.Context, token string, ids ...str
 	}
 
 	if err := rs.things.CanUserAccessThings(ctx, domain.UserAccessThingsReq{Token: token, IDs: thingIDs, Action: domain.GroupEditor}); err != nil {
-		return err
+		return nil, err
 	}
 
 	return rs.rules.RemoveRuns(ctx, ids...)
+}
+
+func (rs *rulesService) RemoveRunsByThing(ctx context.Context, thingID string) error {
+	return rs.rules.RemoveRunsByThing(ctx, thingID)
 }
 
 func (rs *rulesService) ConsumeMessage(_ string, msg protomfx.Message) error {
@@ -587,26 +594,11 @@ type RepositoryScripts interface {
 	// UpdateScript updates the script denoted by script.ID.
 	UpdateScript(ctx context.Context, script LuaScript) error
 
-	// RemoveScripts removes Lua scripts with the provided ids.
-	RemoveScripts(ctx context.Context, ids ...string) error
+	// RemoveScripts removes Lua scripts with the provided ids and returns the removed ones.
+	RemoveScripts(ctx context.Context, ids ...string) ([]LuaScript, error)
 
 	// RemoveScriptsByGroup removes all Lua scripts belonging to a specific Group.
 	RemoveScriptsByGroup(ctx context.Context, groupID string) error
-
-	// SaveScriptRuns preserves multiple ScriptRuns.
-	SaveScriptRuns(ctx context.Context, runs ...ScriptRun) ([]ScriptRun, error)
-
-	// RetrieveScriptRunByID retrieves a single ScriptRun based on its ID.
-	RetrieveScriptRunByID(ctx context.Context, id string) (ScriptRun, error)
-
-	// RetrieveScriptRunsByThing retrieves a list of Script runs by Thing ID.
-	RetrieveScriptRunsByThing(ctx context.Context, thingID string, pm PageMetadata) (ScriptRunsPage, error)
-
-	// RetrieveScriptRunsByRule retrieves a list of Script runs by Rule ID.
-	RetrieveScriptRunsByRule(ctx context.Context, ruleID string, pm PageMetadata) (ScriptRunsPage, error)
-
-	// RemoveScriptRuns removes one or more Script runs by IDs.
-	RemoveScriptRuns(ctx context.Context, ids ...string) error
 }
 
 type RepositoryRules interface {
@@ -637,11 +629,11 @@ type RepositoryRules interface {
 	// AssignThings assigns one or more things to a specific rule.
 	AssignThings(ctx context.Context, ruleID string, thingIDs ...string) error
 
-	// UnassignThings unassigns one or more things from a specific rule.
-	UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) error
+	// UnassignThings unassigns one or more things from a specific rule and returns the IDs of the unassigned ones.
+	UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) ([]string, error)
 
-	// Remove removes rules having the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes rules having the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Rule, error)
 
 	// RemoveByGroup removes rules related to a certain group,
 	// identified by a given group ID.
@@ -664,6 +656,9 @@ type RepositoryRuns interface {
 	// RetrieveRunsByRule retrieves a list of rule runs by Rule ID.
 	RetrieveRunsByRule(ctx context.Context, ruleID string, pm PageMetadata) (RuleRunsPage, error)
 
-	// RemoveRuns removes one or more rule runs by IDs.
-	RemoveRuns(ctx context.Context, ids ...string) error
+	// RemoveRuns removes one or more rule runs by IDs and returns the removed ones.
+	RemoveRuns(ctx context.Context, ids ...string) ([]RuleRun, error)
+
+	// RemoveRunsByThing removes all rule runs associated with a specific Thing.
+	RemoveRunsByThing(ctx context.Context, thingID string) error
 }

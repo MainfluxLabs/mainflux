@@ -74,8 +74,7 @@ func (nr notifierRepository) RetrieveByGroup(ctx context.Context, groupID string
 		return notifiers.NotifiersPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, notifiers.NotifierOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, notifiers.NotifierOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	cq, contact := dbutil.GetLikeQuery("contacts", pm.Contact)
@@ -87,7 +86,7 @@ func (nr notifierRepository) RetrieveByGroup(ctx context.Context, groupID string
 	groupFilter := "group_id = :group_id"
 	whereClause := dbutil.BuildWhereClause(groupFilter, nq, cq, mq)
 
-	q := fmt.Sprintf(`SELECT id, group_id, name, contacts, metadata FROM notifiers %s ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+	q := fmt.Sprintf(`SELECT id, group_id, name, contacts, metadata FROM notifiers %s ORDER BY %s %s;`, whereClause, oq, olq)
 	qc := fmt.Sprintf(`SELECT COUNT(*) FROM notifiers %s;`, whereClause)
 
 	params := map[string]any{
@@ -181,18 +180,39 @@ func (nr notifierRepository) Update(ctx context.Context, n notifiers.Notifier) e
 	return nil
 }
 
-func (nr notifierRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM notifiers WHERE id = ANY(:ids);`
+func (nr notifierRepository) Remove(ctx context.Context, ids ...string) ([]notifiers.Notifier, error) {
+	q := `DELETE FROM notifiers WHERE id = ANY(:ids) RETURNING id, group_id, name, contacts, metadata;`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := nr.db.NamedExecContext(ctx, q, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := nr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var nfs []notifiers.Notifier
+	for rows.Next() {
+		dbNf := dbNotifier{}
+		if err := rows.StructScan(&dbNf); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		nf, err := toNotifier(dbNf)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		nfs = append(nfs, nf)
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return nfs, nil
 }
 
 func (nr notifierRepository) RemoveByGroup(ctx context.Context, groupID string) error {

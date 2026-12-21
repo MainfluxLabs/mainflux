@@ -66,8 +66,8 @@ type NotifierRepository interface {
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, n Notifier) error
 
-	// Remove removes notifiers having the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes notifiers having the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Notifier, error)
 
 	// RemoveByGroup removes notifiers related to a certain group,
 	// identified by a given group ID.

@@ -82,7 +82,7 @@ func newService() auth.Service {
 	emailerMock := mocks.NewEmailer()
 
 	uc := mocks.NewUsersService(usersByIDs, usersByEmails)
-	tc := thmocks.NewThingsServiceClient(nil, nil, nil)
+	tc := thmocks.NewThingsService(nil, nil, nil)
 	t := jwt.New(secret)
 
 	return auth.New(orgRepo, tc, uc, keyRepo, mocks.NewSessionRepository(), roleRepo, membsRepo, invitesRepo, emailerMock, idMockProvider, t, loginDuration, maxSessionDuration, inviteDuration)
@@ -756,6 +756,73 @@ func TestCreateDormantOrgInvite(t *testing.T) {
 		if tc.event != nil {
 			tc.event["id"] = invite.ID
 		}
+
+		var event map[string]any
+		event, lastID = nextEvent(t, tc.desc, lastID)
+		msg = fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.event, event)
+		assert.Equal(t, tc.event, event, msg)
+	}
+}
+
+func TestRevokeDormantOrgInvite(t *testing.T) {
+	_ = redisClient.FlushAll(context.Background()).Err()
+
+	svc := newService()
+	ownerToken, o := setupOrg(t, svc)
+	adminToken := loginToken(t, svc, other)
+	err := svc.AssignRole(context.Background(), otherID, auth.PlatformAdmin)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	platformInviteID := "platform-invite-id"
+	oi := auth.OrgInvite{OrgID: o.ID, InviteeRole: auth.Viewer}
+	invite, err := svc.CreateDormantOrgInvite(context.Background(), ownerToken, oi, platformInviteID)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	svc = withEventStore(t, svc)
+
+	cases := []struct {
+		desc  string
+		token string
+		err   error
+		event map[string]any
+	}{
+		{
+			desc:  "revoke dormant org invite with invalid credentials",
+			token: "invalid",
+			err:   errors.ErrAuthentication,
+			event: nil,
+		},
+		{
+			desc:  "revoke dormant org invite without platform role",
+			token: ownerToken,
+			err:   errors.ErrAuthorization,
+			event: nil,
+		},
+		{
+			desc:  "revoke dormant org invite as platform admin",
+			token: adminToken,
+			err:   nil,
+			event: map[string]any{
+				"id":                      invite.ID,
+				"operation":               events.OrgInviteRevoke,
+				"jwt_identity_user_id":    otherID,
+				"jwt_identity_user_email": otherEmail,
+				"evt_org_id":              o.ID,
+				"evt_group_id":            "",
+			},
+		},
+		{
+			desc:  "revoke already revoked dormant org invite",
+			token: adminToken,
+			err:   nil,
+			event: nil,
+		},
+	}
+
+	lastID := "0"
+	for _, tc := range cases {
+		_, err := svc.RevokeDormantOrgInvite(context.Background(), tc.token, platformInviteID)
+		msg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), msg)
 
 		var event map[string]any
 		event, lastID = nextEvent(t, tc.desc, lastID)

@@ -83,7 +83,7 @@ func (crm clientRepositoryMiddleware) Update(ctx context.Context, c modbus.Clien
 	return crm.repo.Update(ctx, c)
 }
 
-func (crm clientRepositoryMiddleware) Remove(ctx context.Context, ids ...string) error {
+func (crm clientRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]modbus.Client, error) {
 	span := dbutil.CreateSpan(ctx, crm.tracer, removeClients)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)

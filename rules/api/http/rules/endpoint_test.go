@@ -15,6 +15,7 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	pkgmocks "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"github.com/MainfluxLabs/mainflux/rules"
@@ -41,9 +42,19 @@ const (
 
 var (
 	threshold1, threshold2 = 30.0, 80.0
-	condTemp               = rules.Condition{Type: rules.ConditionTypeThreshold, Field: "temperature", Comparator: ">", Threshold: &threshold1}
-	condHum                = rules.Condition{Type: rules.ConditionTypeThreshold, Field: "humidity", Comparator: "<", Threshold: &threshold2}
+	condTemp               = rules.Condition{Type: domain.ConditionTypeThreshold, Field: "temperature", Comparator: ">", Threshold: &threshold1}
+	condHum                = rules.Condition{Type: domain.ConditionTypeThreshold, Field: "humidity", Comparator: "<", Threshold: &threshold2}
 	action                 = rules.Action{Type: rules.ActionTypeAlarm, Level: 1}
+
+	condGeofence = rules.Condition{
+		Type: domain.ConditionTypeGeofence,
+		Mode: domain.GeofenceModeInside,
+		Area: domain.Area{
+			{Lat: 45, Lon: 19},
+			{Lat: 46, Lon: 19},
+			{Lat: 46, Lon: 20},
+		},
+	}
 )
 
 type rule struct {
@@ -91,7 +102,7 @@ func newService() rules.Service {
 }
 
 func newServiceWithRepo(rulesRepo rules.Repository) rules.Service {
-	ths := pkgmocks.NewThingsServiceClient(
+	ths := pkgmocks.NewThingsService(
 		nil,
 		map[string]things.Thing{
 			token:    {ID: thingID, GroupID: groupID},
@@ -189,11 +200,17 @@ func TestCreateRules(t *testing.T) {
 	savedScripts, err := svc.CreateScripts(context.Background(), token, groupID, rules.LuaScript{Name: "cond-script", Script: "return true"})
 	require.Nil(t, err)
 	scriptID := savedScripts[0].ID
-	condScript := rules.Condition{Type: rules.ConditionTypeScript, ScriptID: scriptID}
+	condScript := rules.Condition{Type: domain.ConditionTypeScript, ScriptID: scriptID}
 
 	validReq := rulesReq{Rules: []rule{
 		{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condTemp}, Actions: []rules.Action{action}},
 	}}
+
+	condGeofenceInvalidMode := condGeofence
+	condGeofenceInvalidMode.Mode = wrongValue
+
+	condGeofenceInvalidArea := condGeofence
+	condGeofenceInvalidArea.Area = condGeofence.Area[:2]
 
 	cases := []struct {
 		desc        string
@@ -437,7 +454,7 @@ func TestCreateRules(t *testing.T) {
 			groupID:     groupID,
 			contentType: contentType,
 			body: rulesReq{Rules: []rule{
-				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{{Type: rules.ConditionTypeScript}}, Actions: []rules.Action{action}},
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{{Type: domain.ConditionTypeScript}}, Actions: []rules.Action{action}},
 			}},
 			status: http.StatusBadRequest,
 			size:   0,
@@ -471,6 +488,50 @@ func TestCreateRules(t *testing.T) {
 			contentType: contentType,
 			body: rulesReq{Rules: []rule{
 				{Name: ruleName, Input: alarmInput, Conditions: []rules.Condition{condScript}, Actions: []rules.Action{{Type: rules.ActionTypeSMTP, ID: "notifier-1"}}},
+			}},
+			status: http.StatusBadRequest,
+			size:   0,
+		},
+		{
+			desc:        "create rule with geofence inside condition",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condGeofence}, Actions: []rules.Action{action}},
+			}},
+			status: http.StatusCreated,
+			size:   1,
+		},
+		{
+			desc:        "create rule with geofence condition on alarm input",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: alarmInput, Conditions: []rules.Condition{condGeofence}, Actions: []rules.Action{{Type: rules.ActionTypeSMTP, ID: "notifier-1"}}},
+			}},
+			status: http.StatusBadRequest,
+			size:   0,
+		},
+		{
+			desc:        "create rule with geofence condition with invalid mode",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condGeofenceInvalidMode}, Actions: []rules.Action{action}},
+			}},
+			status: http.StatusBadRequest,
+			size:   0,
+		},
+		{
+			desc:        "create rule with geofence condition with invalid area",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condGeofenceInvalidArea}, Actions: []rules.Action{action}},
 			}},
 			status: http.StatusBadRequest,
 			size:   0,
@@ -829,7 +890,7 @@ func TestUpdateRule(t *testing.T) {
 	updatedRule := rule{
 		Name:       "updated-rule",
 		Input:      rules.Input{Type: rules.InputTypeMessage},
-		Conditions: []rules.Condition{{Type: rules.ConditionTypeThreshold, Field: "temperature", Comparator: ">", Threshold: &updThreshold}},
+		Conditions: []rules.Condition{{Type: domain.ConditionTypeThreshold, Field: "temperature", Comparator: ">", Threshold: &updThreshold}},
 		Actions:    []rules.Action{action},
 	}
 

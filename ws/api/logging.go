@@ -59,9 +59,9 @@ func (lm *loggingMiddleware) Subscribe(ctx context.Context, key domain.ThingKey,
 	return lm.svc.Subscribe(ctx, key, subtopic, c)
 }
 
-func (lm *loggingMiddleware) Unsubscribe(ctx context.Context, key domain.ThingKey, subtopic string) (err error) {
+func (lm *loggingMiddleware) Unsubscribe(ctx context.Context, c *ws.Client) (err error) {
 	defer func(begin time.Time) {
-		message := fmt.Sprintf("Method unsubscribe for subtopic %s took %s to complete", subtopic, time.Since(begin))
+		message := fmt.Sprintf("Method unsubscribe for subject %s took %s to complete", c.Subject(), time.Since(begin))
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
@@ -69,7 +69,7 @@ func (lm *loggingMiddleware) Unsubscribe(ctx context.Context, key domain.ThingKe
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.Unsubscribe(ctx, key, subtopic)
+	return lm.svc.Unsubscribe(ctx, c)
 }
 
 func (lm *loggingMiddleware) SendCommandToThing(ctx context.Context, token, recipientID string, cmd protomfx.Command) (err error) {

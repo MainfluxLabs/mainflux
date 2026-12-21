@@ -40,7 +40,7 @@ var (
 )
 
 func newService() webhooks.Service {
-	ths := mocks.NewThingsServiceClient(nil, map[string]things.Thing{thingID: {ID: thingID, GroupID: groupID}, token: {ID: thingID, GroupID: groupID}}, map[string]things.Group{token: {ID: groupID}})
+	ths := mocks.NewThingsService(nil, map[string]things.Thing{thingID: {ID: thingID, GroupID: groupID}, token: {ID: thingID, GroupID: groupID}}, map[string]things.Group{token: {ID: groupID}})
 	webhookRepo := whmock.NewWebhookRepository()
 	forwarder := whmock.NewForwarder()
 	idProvider := uuid.NewMock()
@@ -467,8 +467,11 @@ func TestRemoveWebhooks(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		err := svc.RemoveWebhooks(context.Background(), tc.token, tc.id)
+		removed, err := svc.RemoveWebhooks(context.Background(), tc.token, tc.id)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		if err == nil {
+			assert.Equal(t, []webhooks.Webhook{wh}, removed, fmt.Sprintf("%s: expected removed webhooks %v got %v\n", tc.desc, wh, removed))
+		}
 	}
 }
 

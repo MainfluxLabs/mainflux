@@ -87,8 +87,8 @@ The service is configured using the environment variables from the following tab
 | `MF_PYSCRIPTS_SERVER_CERT`       | Path to server certificate in pem format                                         |                          |
 | `MF_PYSCRIPTS_SERVER_KEY`        | Path to server key in pem format                                                 |                          |
 | `MF_JAEGER_URL`                  | Jaeger server URL for distributed tracing. Leave empty to disable tracing.       |                          |
-| `MF_THINGS_AUTH_GRPC_URL`        | Things auth service gRPC URL                                                     | localhost:8183           |
-| `MF_THINGS_AUTH_GRPC_TIMEOUT`    | Things auth service gRPC request timeout                                         | 1s                       |
+| `MF_THINGS_GRPC_URL`             | Things service gRPC URL                                                          | localhost:8183           |
+| `MF_THINGS_GRPC_TIMEOUT`         | Things service gRPC request timeout                                              | 1s                       |
 | `MF_AUTH_GRPC_URL`               | Auth service gRPC URL                                                            | localhost:8181           |
 | `MF_AUTH_GRPC_TIMEOUT`           | Auth service gRPC request timeout                                                | 1s                       |
 | `MF_PYSCRIPTS_ES_URL`            | Event store URL                                                                  | redis://localhost:6379/0 |
@@ -133,7 +133,7 @@ MF_PYSCRIPTS_DB_USER=[Database user] \
 MF_PYSCRIPTS_DB_PASS=[Database password] \
 MF_PYSCRIPTS_DB=[Name of the database used by the service] \
 MF_PYSCRIPTS_HTTP_PORT=[Service HTTP port] \
-MF_THINGS_AUTH_GRPC_URL=[Things auth service gRPC URL] \
+MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_AUTH_GRPC_URL=[Auth service gRPC URL] \
 MF_PYSCRIPTS_ES_URL=[Event store URL] \
 MF_PYSCRIPTS_PYTHON=[Python interpreter] \

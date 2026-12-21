@@ -83,7 +83,7 @@ func newService() auth.Service {
 	}
 
 	uc := mocks.NewUsersService(usersByIDs, usersByEmails)
-	tc := thmocks.NewThingsServiceClient(nil, nil, createGroups())
+	tc := thmocks.NewThingsService(nil, nil, createGroups())
 	t := jwt.New(secret)
 
 	return auth.New(orgRepo, tc, uc, keyRepo, mocks.NewSessionRepository(), roleRepo, membsRepo, invitesRepo, emailerMock, idMockProvider, t, loginDuration, maxSessionDuration, inviteDuration)
@@ -94,7 +94,7 @@ func newService() auth.Service {
 func newServiceWithMaxSessionDuration(maxDuration time.Duration) auth.Service {
 	membsRepo := mocks.NewOrgMembershipsRepository()
 
-	return auth.New(mocks.NewOrgRepository(membsRepo), thmocks.NewThingsServiceClient(nil, nil, createGroups()),
+	return auth.New(mocks.NewOrgRepository(membsRepo), thmocks.NewThingsService(nil, nil, createGroups()),
 		mocks.NewUsersService(usersByIDs, usersByEmails), mocks.NewKeyRepository(), mocks.NewSessionRepository(),
 		mocks.NewRolesRepository(), membsRepo, mocks.NewInvitesRepository(), mocks.NewEmailer(),
 		uuid.NewMock(), jwt.New(secret), loginDuration, maxDuration, inviteDuration)
@@ -1468,7 +1468,7 @@ func TestRemoveOrgMemberships(t *testing.T) {
 
 func TestRemoveOrgMembershipsWithFailedGroupMembershipsRemoval(t *testing.T) {
 	tc := failingGroupMembershipsRemoval{
-		ThingsClient: thmocks.NewThingsServiceClient(nil, nil, createGroups()),
+		ThingsClient: thmocks.NewThingsService(nil, nil, createGroups()),
 	}
 	svc := newServiceWithThings(tc)
 
@@ -1957,6 +1957,20 @@ func TestRespondInvite(t *testing.T) {
 			err:      nil,
 		},
 		{
+			desc:     "accept already accepted invite",
+			token:    example1Token,
+			inviteID: testInvites[0].ID,
+			accept:   true,
+			err:      apiutil.ErrInvalidInviteState,
+		},
+		{
+			desc:     "respond to already accepted invite as unauthorized user",
+			token:    unauthToken,
+			inviteID: testInvites[0].ID,
+			accept:   true,
+			err:      errors.ErrAuthorization,
+		},
+		{
 			desc:     "decline invite",
 			token:    example2Token,
 			inviteID: testInvites[1].ID,
@@ -2184,6 +2198,51 @@ func TestListInvitesByUser(t *testing.T) {
 			userID:   ownerID,
 			userType: auth.UserTypeInviter,
 			size:     1,
+			err:      nil,
+		},
+		{
+			desc:     "list invites filtered by inviter email as invitee",
+			token:    inviteeToken,
+			pm:       auth.PageMetadata{Limit: n, Offset: 0, Email: ownerEmail},
+			userID:   invitee.ID,
+			userType: auth.UserTypeInvitee,
+			size:     n,
+			err:      nil,
+		},
+		{
+			desc:     "list invites filtered by email without matches as invitee",
+			token:    inviteeToken,
+			pm:       auth.PageMetadata{Limit: n, Offset: 0, Email: invitee.Email},
+			userID:   invitee.ID,
+			userType: auth.UserTypeInvitee,
+			size:     0,
+			err:      nil,
+		},
+		{
+			desc:     "list sent invites filtered by part of invitee email as inviter",
+			token:    ownerToken,
+			pm:       auth.PageMetadata{Limit: n, Offset: 0, Email: "example1"},
+			userID:   ownerID,
+			userType: auth.UserTypeInviter,
+			size:     n,
+			err:      nil,
+		},
+		{
+			desc:     "list sent invites filtered by email without matches as inviter",
+			token:    ownerToken,
+			pm:       auth.PageMetadata{Limit: n, Offset: 0, Email: ownerEmail},
+			userID:   ownerID,
+			userType: auth.UserTypeInviter,
+			size:     0,
+			err:      nil,
+		},
+		{
+			desc:     "list invites filtered by email as user without invites",
+			token:    unauthToken,
+			pm:       auth.PageMetadata{Limit: n, Offset: 0, Email: ownerEmail},
+			userID:   "example3",
+			userType: auth.UserTypeInvitee,
+			size:     0,
 			err:      nil,
 		},
 	}

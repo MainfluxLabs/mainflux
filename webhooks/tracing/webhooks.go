@@ -77,7 +77,7 @@ func (wrm webhookRepositoryMiddleware) Update(ctx context.Context, w webhooks.We
 	return wrm.repo.Update(ctx, w)
 }
 
-func (wrm webhookRepositoryMiddleware) Remove(ctx context.Context, ids ...string) error {
+func (wrm webhookRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]webhooks.Webhook, error) {
 	span := dbutil.CreateSpan(ctx, wrm.tracer, removeWebhooks)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)

@@ -40,8 +40,8 @@ type publisher struct {
 }
 
 // NewPublisher returns NATS message Publisher.
-func NewPublisher(url string) (*publisher, error) {
-	conn, js, err := connect(url)
+func NewPublisher(url string, cfg StreamConfig) (*publisher, error) {
+	conn, js, err := connect(url, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +144,24 @@ func IsCommandsSubject(subject string) bool {
 	}
 
 	return (elems[0] == thingsPrefix || elems[0] == groupsPrefix) && elems[2] == commandsSuffix
+}
+
+// ParseCommandsSubject returns the thing ID of a thing commands subject or the group ID of a
+// group commands subject; ok is false for any other subject.
+func ParseCommandsSubject(subject string) (thingID, groupID string, ok bool) {
+	elems := strings.SplitN(subject, ".", 4)
+	if len(elems) < 3 || elems[1] == "" || elems[2] != commandsSuffix {
+		return "", "", false
+	}
+
+	switch elems[0] {
+	case thingsPrefix:
+		return elems[1], "", true
+	case groupsPrefix:
+		return "", elems[1], true
+	default:
+		return "", "", false
+	}
 }
 
 // IsOTASubject reports whether subject is a thing's OTA subject with the given subtopic.

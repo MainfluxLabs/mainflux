@@ -12,12 +12,16 @@ default values.
 |-------------------------------|----------------------------------------------------------------------------|-----------------------|
 | `MF_WS_ADAPTER_PORT`          | Service WS port                                                            | 8190                  |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |
+| `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                       | 168h                  |
+| `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                  | 8589934592            |
 | `MF_WS_ADAPTER_LOG_LEVEL`     | Log level for the WS Adapter                                               | error                 |
 | `MF_WS_ADAPTER_CLIENT_TLS`    | Flag that indicates if TLS should be turned on                             | false                 |
 | `MF_WS_ADAPTER_CA_CERTS`      | Path to trusted CAs in PEM format                                          |                       |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                       |
-| `MF_THINGS_AUTH_GRPC_URL`     | Things service Auth gRPC URL                                               | localhost:8183        |
-| `MF_THINGS_AUTH_GRPC_TIMEOUT` | Things service Auth gRPC request timeout in seconds                        | 1s                    |
+| `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183        |
+| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout                                        | 1s                    |
+| `MF_AUTH_GRPC_URL`            | Auth service gRPC URL                                                      | localhost:8181        |
+| `MF_AUTH_GRPC_TIMEOUT`        | Auth service gRPC request timeout in seconds                               | 1s                    |
 
 ## Deployment
 
@@ -45,8 +49,10 @@ MF_WS_ADAPTER_LOG_LEVEL=[WS adapter log level] \
 MF_WS_ADAPTER_CLIENT_TLS=[Flag that indicates if TLS should be turned on] \
 MF_WS_ADAPTER_CA_CERTS=[Path to trusted CAs in PEM format] \
 MF_JAEGER_URL=[Jaeger server URL] \
-MF_THINGS_AUTH_GRPC_URL=[Things service Auth gRPC URL] \
-MF_THINGS_AUTH_GRPC_TIMEOUT=[Things service Auth gRPC request timeout in seconds] \
+MF_THINGS_GRPC_URL=[Things service gRPC URL] \
+MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
+MF_AUTH_GRPC_URL=[Auth service gRPC URL] \
+MF_AUTH_GRPC_TIMEOUT=[Auth service gRPC request timeout] \
 $GOBIN/mainfluxlabs-ws
 ```
 
@@ -66,6 +72,8 @@ ws://localhost:8190/messages/sensors/temperature?key=<thing_key>&keyType=<key_ty
 ```
 
 Once connected, each message sent over the socket is published to the platform.
+
+The connection also receives the thing's own messages with the same subtopic, i.e. those on the `things.<thing_id>.messages.<subtopic>` subject. A subtopic part can be the wildcard `*` or `>`, which matches only within the thing's own messages. Each connection is subscribed independently, so several connections of the same thing don't affect each other.
 
 The subtopic `webrtc` and every subtopic starting with `webrtc.` (`webrtc.offer`, `webrtc.candidate`, `webrtc.config`) are reserved for WebRTC signaling. Such messages are delivered unmodified only to the WebRTC service. They are not stored, and they are not passed to rules or webhooks. See the WebRTC service README.
 

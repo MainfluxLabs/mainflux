@@ -81,6 +81,8 @@ Any unset variable is replaced with its default value.
 | `MF_WEBRTC_TURN_SECRET`       | Shared secret with coturn. TURN is disabled when empty                              |                                  |
 | `MF_WEBRTC_TURN_TTL`          | Lifetime of TURN credentials                                                        | 24h                              |
 | `MF_BROKER_URL`               | Message broker URL                                                                  | nats://localhost:4222            |
+| `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                                | 168h                             |
+| `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                           | 8589934592                       |
 | `MF_JAEGER_URL`               | Jaeger server URL. Leave empty to disable tracing                                   |                                  |
 | `MF_THINGS_AUTH_GRPC_URL`     | Things auth service gRPC URL                                                        | localhost:8183                   |
 | `MF_THINGS_AUTH_GRPC_TIMEOUT` | Things auth service gRPC request timeout                                            | 1s                               |

@@ -52,7 +52,7 @@ func newServer(t *testing.T) *httptest.Server {
 	groups := map[string]domain.Group{
 		token: {ID: groupID},
 	}
-	tc := mocks.NewThingsServiceClient(nil, things, groups)
+	tc := mocks.NewThingsService(nil, things, groups)
 
 	svc := filestore.New(tc, fsmocks.NewThingsRepository(), fsmocks.NewGroupsRepository(), store.NewLocal(t.TempDir()), logger.NewMock())
 

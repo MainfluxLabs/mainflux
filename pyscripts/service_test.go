@@ -49,7 +49,7 @@ func newService() (pyscripts.Service, *psmocks.Runner) {
 }
 
 func newCountingService() (pyscripts.Service, *psmocks.Runner, *countingThings) {
-	things := &countingThings{ThingsClient: pkgmocks.NewThingsServiceClient(
+	things := &countingThings{ThingsClient: pkgmocks.NewThingsService(
 		nil,
 		map[string]domain.Thing{token: {ID: "thing", GroupID: groupID}},
 		map[string]domain.Group{token: {ID: groupID}},
@@ -585,7 +585,7 @@ func TestRunScriptRateLimit(t *testing.T) {
 		group2 = "22222222-2222-2222-2222-222222222222"
 	)
 
-	things := pkgmocks.NewThingsServiceClient(
+	things := pkgmocks.NewThingsService(
 		nil,
 		map[string]domain.Thing{},
 		map[string]domain.Group{
@@ -628,7 +628,7 @@ func TestRunScriptGroupConcurrency(t *testing.T) {
 		group2 = "22222222-2222-2222-2222-222222222222"
 	)
 
-	things := pkgmocks.NewThingsServiceClient(
+	things := pkgmocks.NewThingsService(
 		nil,
 		map[string]domain.Thing{},
 		map[string]domain.Group{
@@ -699,7 +699,7 @@ func TestRunScriptUserConcurrency(t *testing.T) {
 	alice2 := userToken("alice@example.com", "a2")
 	bob := userToken("bob@example.com", "b1")
 
-	things := pkgmocks.NewThingsServiceClient(
+	things := pkgmocks.NewThingsService(
 		nil,
 		map[string]domain.Thing{},
 		map[string]domain.Group{

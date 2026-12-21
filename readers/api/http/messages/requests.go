@@ -45,6 +45,10 @@ func (req listSenMLMessagesReq) validate() error {
 		return err
 	}
 
+	if err := mfreaders.ValidateArea(req.pageMeta.Area); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -69,6 +73,10 @@ func (req listJSONMessagesReq) validate() error {
 	}
 
 	if err := validateAggregation(req.pageMeta.AggType, req.pageMeta.AggInterval, req.pageMeta.AggValue); err != nil {
+		return err
+	}
+
+	if err := mfreaders.ValidateArea(req.pageMeta.Area); err != nil {
 		return err
 	}
 
@@ -99,6 +107,10 @@ func (req exportSenMLMessagesReq) validate() error {
 		return err
 	}
 
+	if err := mfreaders.ValidateArea(req.pageMeta.Area); err != nil {
+		return err
+	}
+
 	if err := validateDir(req.pageMeta.Dir); err != nil {
 		return err
 	}
@@ -126,6 +138,10 @@ func (req exportJSONMessagesReq) validate() error {
 		return err
 	}
 
+	if err := mfreaders.ValidateArea(req.pageMeta.Area); err != nil {
+		return err
+	}
+
 	if err := validateDir(req.pageMeta.Dir); err != nil {
 		return err
 	}
@@ -145,7 +161,7 @@ func (req deleteAllSenMLMessagesReq) validate() error {
 		return apiutil.ErrMissingAuth
 	}
 
-	return nil
+	return mfreaders.ValidateArea(req.pageMeta.Area)
 }
 
 type deleteAllJSONMessagesReq struct {
@@ -159,7 +175,8 @@ func (req deleteAllJSONMessagesReq) validate() error {
 	if req.token == "" && err != nil {
 		return apiutil.ErrMissingAuth
 	}
-	return nil
+
+	return mfreaders.ValidateArea(req.pageMeta.Area)
 }
 
 type deleteJSONMessagesReq struct {
@@ -176,7 +193,7 @@ func (req deleteJSONMessagesReq) validate() error {
 		return apiutil.ErrMissingThingID
 	}
 
-	return nil
+	return mfreaders.ValidateArea(req.pageMeta.Area)
 }
 
 type deleteSenMLMessagesReq struct {
@@ -193,7 +210,7 @@ func (req deleteSenMLMessagesReq) validate() error {
 		return apiutil.ErrMissingThingID
 	}
 
-	return nil
+	return mfreaders.ValidateArea(req.pageMeta.Area)
 }
 
 type searchJSONMessagesReq struct {
@@ -259,6 +276,10 @@ func validateSearchParams(pm readers.MessagesPageMetadata) error {
 	}
 
 	if err := validateDir(pm.Dir); err != nil {
+		return err
+	}
+
+	if err := mfreaders.ValidateArea(pm.Area); err != nil {
 		return err
 	}
 

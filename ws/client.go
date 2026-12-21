@@ -6,24 +6,36 @@ package ws
 import (
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
+	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"github.com/gorilla/websocket"
 )
 
 // Client handles messaging and websocket connection
 type Client struct {
-	conn *websocket.Conn
-	id   string
+	id      string
+	subject string
+	conn    *websocket.Conn
 }
 
-// NewClient returns a new Client object
-func NewClient(c *websocket.Conn) *Client {
-	return &Client{
-		conn: c,
-		id:   "",
+// NewClient returns a new Client object with a unique ID.
+func NewClient(c *websocket.Conn) (*Client, error) {
+	id, err := uuid.New().ID()
+	if err != nil {
+		return nil, err
 	}
+
+	return &Client{
+		id:   id,
+		conn: c,
+	}, nil
 }
 
-// Cancel handles the websocket connection after unsubscribing
+// Subject returns the subject the client is subscribed to.
+func (c *Client) Subject() string {
+	return c.subject
+}
+
+// Cancel closes the websocket connection.
 func (c *Client) Cancel() error {
 	if c.conn == nil {
 		return nil
@@ -31,12 +43,8 @@ func (c *Client) Cancel() error {
 	return c.conn.Close()
 }
 
-// Handle handles the sending and receiving of messages via the broker
+// Handle writes the message received from the broker to the websocket connection.
 func (c *Client) Handle(_ string, msg protomfx.Message) error {
-	// To prevent a thing from receiving its own published message
-	if msg.GetThingId() == c.id {
-		return nil
-	}
 	payload, err := messaging.ToPayload(msg)
 	if err != nil {
 		return err

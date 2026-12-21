@@ -6,7 +6,10 @@
 
 ### Open-Source IoT Platform
 
-[![Go Report Card](https://goreportcard.com/badge/github.com/MainfluxLabs/mainflux)](https://goreportcard.com/report/github.com/MainfluxLabs/mainflux)
+[![Test](https://github.com/MainfluxLabs/mainflux/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/MainfluxLabs/mainflux/actions/workflows/test.yml)
+[![Security](https://github.com/MainfluxLabs/mainflux/actions/workflows/security.yml/badge.svg?branch=master)](https://github.com/MainfluxLabs/mainflux/actions/workflows/security.yml)
+[![Release](https://img.shields.io/github/v/release/MainfluxLabs/mainflux?style=flat-square)](https://github.com/MainfluxLabs/mainflux/releases)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/MainfluxLabs/mainflux?style=flat-square)](go.mod)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square)](LICENSE)
 
 [Documentation](https://mainfluxlabs.github.io/docs) | [Contributing](CONTRIBUTING.md) | [Releases](https://github.com/MainfluxLabs/mainflux/releases)
@@ -47,7 +50,7 @@ The following are needed to run Mainflux:
 
 Developing Mainflux will also require:
 
-- [Go](https://golang.org/dl/) (version 1.25.8)
+- [Go](https://golang.org/dl/) (version 1.27)
 - [Protobuf](https://github.com/protocolbuffers/protobuf) (version 3.x)
 
 ## Installation

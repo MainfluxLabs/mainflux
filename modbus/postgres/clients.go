@@ -113,8 +113,7 @@ func (cr clientRepository) RetrieveByThing(ctx context.Context, thingID string, 
 		return modbus.ClientsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, modbus.ClientOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, modbus.ClientOrderFields, "id")
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -139,7 +138,7 @@ func (cr clientRepository) RetrieveByThing(ctx context.Context, thingID string, 
 	query := fmt.Sprintf(`SELECT id, group_id, thing_id, name, ip_address, port, slave_id, function_code,
           scheduler, data_fields, metadata
           FROM clients %s
-          ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+          ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM clients %s`, whereClause)
 
 	params := map[string]any{
@@ -163,8 +162,7 @@ func (cr clientRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 		return modbus.ClientsPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, modbus.ClientOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, modbus.ClientOrderFields, "id")
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 
@@ -189,7 +187,7 @@ func (cr clientRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 	query := fmt.Sprintf(`SELECT id, group_id, thing_id, name, ip_address, port, slave_id, function_code,
           scheduler, data_fields, metadata
           FROM clients %s
-          ORDER BY %s %s %s`, whereClause, oq, dq, olq)
+          ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM clients %s`, whereClause)
 
 	params := map[string]any{
@@ -304,18 +302,40 @@ func (cr clientRepository) Update(ctx context.Context, c modbus.Client) error {
 	return nil
 }
 
-func (cr clientRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM clients WHERE id = ANY(:ids);`
+func (cr clientRepository) Remove(ctx context.Context, ids ...string) ([]modbus.Client, error) {
+	q := `DELETE FROM clients WHERE id = ANY(:ids)
+		RETURNING id, group_id, thing_id, name, ip_address, port, slave_id, function_code, scheduler, data_fields, metadata;`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := cr.db.NamedExecContext(ctx, q, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := cr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var cls []modbus.Client
+	for rows.Next() {
+		dbCl := dbClient{}
+		if err := rows.StructScan(&dbCl); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		cl, err := toClient(dbCl)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		cls = append(cls, cl)
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return cls, nil
 }
 
 func (cr clientRepository) RemoveByThing(ctx context.Context, thingID string) error {

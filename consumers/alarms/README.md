@@ -28,6 +28,8 @@ default values.
 | ----------------------------- | -------------------------------------------------------------------------- | ------------------------ |
 | `MF_ALARMS_LOG_LEVEL`         | Log level for the Alarms service (debug, info, warn, error)                | error                    |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222    |
+| `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                       | 168h                     |
+| `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                  | 8589934592               |
 | `MF_ALARMS_HTTP_PORT`         | Alarms service HTTP port                                                   | 9026                     |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_ALARMS_DB_HOST`           | Database host address                                                      | localhost                |
@@ -43,10 +45,11 @@ default values.
 | `MF_ALARMS_CA_CERTS`          | Path to trusted CAs in PEM format                                          |                          |
 | `MF_ALARMS_SERVER_CERT`       | Path to server certificate in PEM format                                   |                          |
 | `MF_ALARMS_SERVER_KEY`        | Path to server key in PEM format                                           |                          |
-| `MF_THINGS_AUTH_GRPC_URL`     | Things service Auth gRPC URL                                               | localhost:8183           |
-| `MF_THINGS_AUTH_GRPC_TIMEOUT` | Things service Auth gRPC request timeout in seconds                        | 1s                       |
+| `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183           |
+| `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout                                        | 1s                       |
 | `MF_ALARMS_ES_URL`            | Event store URL                                                            | redis://localhost:6379/0 |
-| `MF_ALARMS_EVENT_CONSUMER`    | Event store consumer name                                                  | alarms                   |
+| `MF_ALARMS_ES_STREAM_MAXLEN`  | Approximate maximum number of entries kept in the event stream             | 100000                   |
+| `MF_ALARMS_ES_BUFFER_SIZE`    | Capacity of the in-memory buffer for events awaiting publishing            | 10000                    |
 
 ## Deployment
 
@@ -69,14 +72,16 @@ make install
 # Set the environment variables and run the service
 MF_ALARMS_LOG_LEVEL=[Alarms log level] \
 MF_BROKER_URL=[Message broker instance URL] \
+MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
+MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_ALARMS_HTTP_PORT=[Alarms service HTTP port] \
 MF_ALARMS_DB_HOST=[Database host address] \
 MF_ALARMS_DB_PORT=[Database host port] \
 MF_ALARMS_DB_USER=[Database user] \
 MF_ALARMS_DB_PASS=[Database password] \
 MF_ALARMS_DB=[Alarms database name] \
-MF_THINGS_AUTH_GRPC_URL=[Things service Auth gRPC URL] \
-MF_THINGS_AUTH_GRPC_TIMEOUT=[Things service Auth gRPC request timeout] \
+MF_THINGS_GRPC_URL=[Things service gRPC URL] \
+MF_THINGS_GRPC_TIMEOUT=[Things service gRPC request timeout] \
 $GOBIN/mainfluxlabs-alarms
 ```
 

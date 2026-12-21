@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
@@ -20,7 +21,8 @@ const (
 	tokensEndpoint       = "tokens"
 	passwordEndpoint     = "password"
 
-	redirectPathEmailVerify = "/auth/email-verify"
+	redirectPathEmailVerify   = "/auth/email-verify"
+	redirectPathPasswordReset = "/auth/password-reset"
 )
 
 func (sdk mfSDK) CreateUser(u User, token string) (string, error) {
@@ -222,4 +224,284 @@ func (sdk mfSDK) UpdatePassword(oldPass, newPass, token string) error {
 	}
 
 	return nil
+}
+
+func (sdk mfSDK) GetUserProfile(token string) (User, error) {
+	url := fmt.Sprintf("%s/%s/profile", sdk.usersURL, usersEndpoint)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return User{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return User{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return User{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return User{}, err
+	}
+
+	var u User
+	if err := json.Unmarshal(body, &u); err != nil {
+		return User{}, err
+	}
+
+	return u, nil
+}
+
+func (sdk mfSDK) SearchUsers(pm PageMetadata, token string) (UsersPage, error) {
+	data, err := json.Marshal(pm)
+	if err != nil {
+		return UsersPage{}, err
+	}
+
+	url := fmt.Sprintf("%s/%s/search", sdk.usersURL, usersEndpoint)
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return UsersPage{}, err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return UsersPage{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return UsersPage{}, errors.Wrap(ErrFailedFetch, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return UsersPage{}, err
+	}
+
+	var up UsersPage
+	if err := json.Unmarshal(body, &up); err != nil {
+		return UsersPage{}, err
+	}
+
+	return up, nil
+}
+
+func (sdk mfSDK) VerifyEmail(emailToken string) (string, error) {
+	q := url.Values{}
+	q.Set("token", emailToken)
+	verifyURL := fmt.Sprintf("%s/%s/verify?%s", sdk.usersURL, registrationEndpoint, q.Encode())
+	req, err := http.NewRequest(http.MethodPost, verifyURL, nil)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := sdk.sendRequest(req, "", string(CTJSON))
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated {
+		return "", errors.Wrap(ErrFailedCreation, errors.New(resp.Status))
+	}
+
+	id := strings.TrimPrefix(resp.Header.Get("Location"), fmt.Sprintf("/%s/", usersEndpoint))
+	return id, nil
+}
+
+func (sdk mfSDK) RequestPasswordReset(email string) error {
+	prr := passwordResetReq{Email: email, RedirectPath: redirectPathPasswordReset}
+	data, err := json.Marshal(prr)
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/%s/reset-request", sdk.usersURL, passwordEndpoint)
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, "", string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated {
+		return errors.Wrap(ErrFailedCreation, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
+func (sdk mfSDK) ResetPassword(resetToken, password, confPassword string) error {
+	rpr := resetPasswordReq{Token: resetToken, Password: password, ConfPassword: confPassword}
+	data, err := json.Marshal(rpr)
+	if err != nil {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/%s/reset", sdk.usersURL, passwordEndpoint)
+	req, err := http.NewRequest(http.MethodPut, url, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, "", string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated {
+		return errors.Wrap(ErrFailedUpdate, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
+func (sdk mfSDK) RefreshToken(token string) (string, error) {
+	url := fmt.Sprintf("%s/%s/refresh", sdk.usersURL, tokensEndpoint)
+	req, err := http.NewRequest(http.MethodPost, url, nil)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated {
+		return "", errors.Wrap(ErrFailedCreation, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+
+	var tr tokenRes
+	if err := json.Unmarshal(body, &tr); err != nil {
+		return "", err
+	}
+
+	return tr.Token, nil
+}
+
+func (sdk mfSDK) EnableUser(id, token string) error {
+	url := fmt.Sprintf("%s/%s/%s/enable", sdk.usersURL, usersEndpoint, id)
+	req, err := http.NewRequest(http.MethodPost, url, nil)
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		return errors.Wrap(ErrFailedUpdate, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
+func (sdk mfSDK) DisableUser(id, token string) error {
+	url := fmt.Sprintf("%s/%s/%s/disable", sdk.usersURL, usersEndpoint, id)
+	req, err := http.NewRequest(http.MethodPost, url, nil)
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		return errors.Wrap(ErrFailedUpdate, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
+func (sdk mfSDK) AssignAdminRole(id, token string) error {
+	url := fmt.Sprintf("%s/%s/%s/admin", sdk.usersURL, usersEndpoint, id)
+	req, err := http.NewRequest(http.MethodPost, url, nil)
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		return errors.Wrap(ErrFailedUpdate, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
+func (sdk mfSDK) UnassignAdminRole(id, token string) error {
+	url := fmt.Sprintf("%s/%s/%s/admin", sdk.usersURL, usersEndpoint, id)
+	req, err := http.NewRequest(http.MethodDelete, url, nil)
+	if err != nil {
+		return err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		return errors.Wrap(ErrFailedUpdate, errors.New(resp.Status))
+	}
+
+	return nil
+}
+
+func (sdk mfSDK) ImpersonateUser(id, token string) (string, error) {
+	url := fmt.Sprintf("%s/%s/%s/impersonate", sdk.usersURL, usersEndpoint, id)
+	req, err := http.NewRequest(http.MethodPost, url, nil)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := sdk.sendRequest(req, token, string(CTJSON))
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated {
+		return "", errors.Wrap(ErrFailedCreation, errors.New(resp.Status))
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+
+	var tr tokenRes
+	if err := json.Unmarshal(body, &tr); err != nil {
+		return "", err
+	}
+
+	return tr.Token, nil
 }

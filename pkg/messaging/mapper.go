@@ -63,7 +63,7 @@ func transformRecord(config *domain.ProfileConfig, record *protomfx.Record) ([]*
 	case JSONContentType:
 		return mfjson.TransformPayload(config.Transformer, record.Payload, record.Time)
 	case SenMLContentType:
-		return senml.TransformPayload(senml.JSON, record.Payload, record.Time)
+		return senml.TransformPayload(config.Transformer, senml.JSON, record.Payload, record.Time)
 	default:
 		return nil, ErrInvalidContentType
 	}
@@ -109,13 +109,20 @@ func ToJSONMessage(message protomfx.Message) (mfjson.Message, error) {
 func ToJSONMessages(message protomfx.Message) []mfjson.Message {
 	var msgs []mfjson.Message
 	for _, record := range message.Records {
-		msgs = append(msgs, mfjson.Message{
+		msg := mfjson.Message{
 			Created:  record.Time,
 			Subtopic: message.Subtopic,
 			ThingID:  message.ThingId,
 			Protocol: message.Protocol,
 			Payload:  record.Payload,
-		})
+		}
+
+		if record.Location != nil {
+			msg.Lat = &record.Location.Lat
+			msg.Lon = &record.Location.Lon
+		}
+
+		msgs = append(msgs, msg)
 	}
 
 	return msgs
@@ -144,6 +151,12 @@ func ToSenMLMessages(message protomfx.Message) ([]senml.Message, error) {
 		msg.ThingID = message.ThingId
 		msg.Subtopic = message.Subtopic
 		msg.Protocol = message.Protocol
+
+		if record.Location != nil {
+			msg.Lat = &record.Location.Lat
+			msg.Lon = &record.Location.Lon
+		}
+
 		msgs = append(msgs, msg)
 	}
 

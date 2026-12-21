@@ -119,8 +119,8 @@ type ClientRepository interface {
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, w Client) error
 
-	// Remove removes Modbus clients having the provided IDs.
-	Remove(ctx context.Context, ids ...string) error
+	// Remove removes Modbus clients having the provided IDs and returns the removed ones.
+	Remove(ctx context.Context, ids ...string) ([]Client, error)
 
 	// RemoveByThing removes Modbus clients related to
 	// a certain thing identified by a given thing ID.

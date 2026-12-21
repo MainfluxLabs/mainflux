@@ -59,17 +59,20 @@ A profile defines the message format and processing rules for all things assigne
 
 The `config` object controls how messages published by things on this profile are processed:
 
-| Field                       | Description                                                     |
-|-----------------------------|-----------------------------------------------------------------|
-| `content_type`              | MIME content type of the messages (e.g. `application/json`)     |
-| `transformer.data_filters`  | List of message field names to retain; all others are discarded |
-| `transformer.data_field`    | Field name containing the payload data                          |
-| `transformer.time_field`    | Field name containing the message timestamp                     |
-| `transformer.time_format`   | Format string for parsing the timestamp field                   |
-| `transformer.time_location` | Timezone for timestamp normalization                            |
-| `write_enabled`             | Publish messages to the storage (writers) topic                 |
-| `webhook_enabled`           | Forward messages to configured webhooks                         |
-| `rule_enabled`              | Forward messages to the rules engine                            |
+| Field                       | Description                                                                                                             |
+|-----------------------------|-------------------------------------------------------------------------------------------------------------------------|
+| `content_type`              | MIME content type of the messages (e.g. `application/json`)                                                             |
+| `transformer.data_filters`  | List of message field names to retain; all others are discarded                                                         |
+| `transformer.data_field`    | Field name containing the payload data                                                                                  |
+| `transformer.time_field`    | Field name containing the message timestamp                                                                             |
+| `transformer.time_format`   | Format string for parsing the timestamp field                                                                           |
+| `transformer.time_location` | Timezone for timestamp normalization                                                                                    |
+| `transformer.lat_field`     | JSON field name or SenML record name containing the latitude; set together with `lon_field`                             |
+| `transformer.lon_field`     | JSON field name or SenML record name containing the longitude; set together with `lat_field`                            |
+| `transformer.lat_lon_field` | JSON field name or SenML record name containing a "latitude,longitude" string; not set with `lat_field` and `lon_field` |
+| `write_enabled`             | Publish messages to the storage (writers) topic                                                                         |
+| `webhook_enabled`           | Forward messages to configured webhooks                                                                                 |
+| `rule_enabled`              | Forward messages to the rules engine                                                                                    |
 
 `write_enabled`, `webhook_enabled`, and `rule_enabled` are dispatcher flags that control where messages are delivered. They are independent of each other and default to `false` if not set.
 
@@ -149,7 +152,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_THINGS_ES_URL`           | Redis URL for the event store                                              | redis://localhost:6379/0 |
 | `MF_THINGS_HTTP_PORT`        | Things service HTTP port                                                   | 8182                     |
 | `MF_THINGS_AUTH_HTTP_PORT`   | Things service internal auth HTTP port                                     | 8989                     |
-| `MF_THINGS_AUTH_GRPC_PORT`   | Things service auth gRPC port                                              | 8183                     |
+| `MF_THINGS_GRPC_PORT`        | Things service gRPC port                                                   | 8183                     |
 | `MF_THINGS_SERVER_CERT`      | Path to server certificate in PEM format                                   |                          |
 | `MF_THINGS_SERVER_KEY`       | Path to server key in PEM format                                           |                          |
 | `MF_THINGS_STANDALONE_EMAIL` | User email for standalone mode (disables Auth gRPC communication)          |                          |

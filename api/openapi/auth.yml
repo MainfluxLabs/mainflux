@@ -444,6 +444,8 @@ paths:
           description: Failed to perform authorization over the entity.
         '404':
           description: Failed due to non existing Invite.
+        '409':
+          description: Failed due to the Invite not being in the pending state.
         '500':
           $ref: "#/components/responses/ServiceError"
   /invites/{inviteId}/accept:
@@ -463,6 +465,8 @@ paths:
           description: Failed to perform authorization over the entity.
         '404':
           description: Failed due to non existing Invite.
+        '409':
+          description: Failed due to the Invite not being in the pending state.
         '500':
           $ref: "#/components/responses/ServiceError"
   /invites/{inviteId}/decline:
@@ -484,6 +488,8 @@ paths:
           description: Failed to perform authorization over the entity.
         '404':
           description: Failed due to non existing Invite.
+        '409':
+          description: Failed due to the Invite not being in the pending state.
         '500':
           $ref: "#/components/responses/ServiceError"
   /users/{userId}/invites/received:
@@ -498,6 +504,10 @@ paths:
         - $ref: "#/components/parameters/UserId"
         - $ref: "#/components/parameters/Offset"
         - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/InviteOrder"
+        - $ref: "#/components/parameters/Dir"
+        - $ref: "#/components/parameters/InviteState"
+        - $ref: "#/components/parameters/InviterEmail"
       responses:
         '200':
           $ref: "#/components/responses/InvitesPageRes"
@@ -521,6 +531,10 @@ paths:
         - $ref: "#/components/parameters/UserId"
         - $ref: "#/components/parameters/Offset"
         - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/InviteOrder"
+        - $ref: "#/components/parameters/Dir"
+        - $ref: "#/components/parameters/InviteState"
+        - $ref: "#/components/parameters/InviteeEmail"
       responses:
         '200':
           $ref: "#/components/responses/InvitesPageRes"
@@ -1082,6 +1096,46 @@ components:
         type: integer
         default: 0
         minimum: 0
+      required: false
+    InviteOrder:
+      name: order
+      description: Field to sort results by.
+      in: query
+      schema:
+        type: string
+        default: id
+        enum: [id, invitee_id, inviter_id, org_id, state, created_at]
+      required: false
+    Dir:
+      name: dir
+      description: Sort direction.
+      in: query
+      schema:
+        type: string
+        default: desc
+        enum: [asc, desc]
+      required: false
+    InviteState:
+      name: state
+      description: Invite state.
+      in: query
+      schema:
+        type: string
+        enum: [pending, expired, revoked, accepted, declined]
+      required: false
+    InviteeEmail:
+      name: email
+      description: Filter invites by invitee email. Case-sensitive partial match.
+      in: query
+      schema:
+        type: string
+      required: false
+    InviterEmail:
+      name: email
+      description: Filter invites by inviter email. Case-sensitive partial match.
+      in: query
+      schema:
+        type: string
       required: false
 
   requestBodies:

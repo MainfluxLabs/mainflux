@@ -3,6 +3,17 @@
 
 package events
 
+const (
+	CertsStream = mainfluxPrefix + "certs"
+
+	certPrefix = "cert."
+
+	CertIssue  = certPrefix + opIssue
+	CertRotate = certPrefix + "rotate"
+	CertRevoke = certPrefix + opRevoke
+	CertRenew  = certPrefix + "renew"
+)
+
 // CertIssued signals that a certificate was issued for a thing, without the key or certificate.
 type CertIssued struct {
 	Serial  string

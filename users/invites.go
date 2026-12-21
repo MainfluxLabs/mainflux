@@ -57,7 +57,7 @@ type PlatformInvites interface {
 	ListPlatformInvites(ctx context.Context, token string, pm PageMetadata) (PlatformInvitesPage, error)
 
 	// ValidatePlatformInvite checks if there exists a valid, pending, non-expired platform invite in the database that matches
-	// the passed ID and user e-mail. If so, it marks that invite's state as 'accepted', and returns nil.
+	// the passed ID and user e-mail, and returns nil if so.
 	// If no such valid platform invite is found in the database, it instead returns errors.ErrAuthorization.
 	ValidatePlatformInvite(ctx context.Context, inviteID, email string) error
 
@@ -144,6 +144,10 @@ func (svc usersService) RevokePlatformInvite(ctx context.Context, token, inviteI
 		return apiutil.ErrInvalidInviteState
 	}
 
+	if err := svc.auth.RevokeDormantOrgInvite(ctx, token, inviteID); err != nil {
+		return err
+	}
+
 	if err := svc.invites.UpdatePlatformInviteState(ctx, inviteID, InviteStateRevoked); err != nil {
 		return err
 	}
@@ -203,10 +207,6 @@ func (svc usersService) ValidatePlatformInvite(ctx context.Context, inviteID, em
 		}
 
 		return errors.Wrap(errors.ErrAuthorization, apiutil.ErrInvalidInviteState)
-	}
-
-	if err := svc.invites.UpdatePlatformInviteState(ctx, inviteID, InviteStateAccepted); err != nil {
-		return err
 	}
 
 	return nil

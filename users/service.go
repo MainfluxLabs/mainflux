@@ -347,6 +347,11 @@ func (svc usersService) RegisterByInvite(ctx context.Context, user User, inviteI
 		return "", err
 	}
 
+	// The invite is accepted only after the user is saved, so that a failed registration leaves it usable.
+	if err := svc.invites.UpdatePlatformInviteState(ctx, inviteID, InviteStateAccepted); err != nil {
+		return "", err
+	}
+
 	// gRPC call to activate dormant Org Invites associated with this particular Platform Invite
 	if err := svc.auth.ActivateOrgInvite(ctx, inviteID, userID, orgInviteRedirectPath); err != nil {
 		return "", err
@@ -797,6 +802,10 @@ func (svc usersService) handleIdentity(ctx context.Context, providerUser oauthUs
 		}
 		registered = true
 		if inviteID != "" {
+			// The invite is accepted only after the user is saved, so that a failed registration leaves it usable.
+			if err := svc.invites.UpdatePlatformInviteState(ctx, inviteID, InviteStateAccepted); err != nil {
+				return User{}, false, err
+			}
 			if err := svc.auth.ActivateOrgInvite(ctx, inviteID, user.ID, redirectPath); err != nil {
 				return User{}, false, err
 			}

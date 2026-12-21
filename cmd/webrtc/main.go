@@ -38,43 +38,47 @@ const (
 	svcName      = "webrtc"
 	stopWaitTime = 5 * time.Second
 
-	defBrokerURL         = "nats://localhost:4222"
-	defLogLevel          = "error"
-	defClientTLS         = "false"
-	defCACerts           = ""
-	defHTTPPort          = "9034"
-	defJaegerURL         = ""
-	defServerCert        = ""
-	defServerKey         = ""
-	defThingsGRPCURL     = "localhost:8183"
-	defThingsGRPCTimeout = "1s"
-	defAuthGRPCURL       = "localhost:8181"
-	defAuthGRPCTimeout   = "1s"
-	defUDPPort           = "50000"
-	defPublicIPs         = ""
-	defSTUNURLs          = "stun:stun.l.google.com:19302"
-	defTURNURLs          = ""
-	defTURNSecret        = ""
-	defTURNTTL           = "24h"
+	defBrokerURL             = "nats://localhost:4222"
+	defLogLevel              = "error"
+	defClientTLS             = "false"
+	defCACerts               = ""
+	defHTTPPort              = "9034"
+	defJaegerURL             = ""
+	defServerCert            = ""
+	defServerKey             = ""
+	defThingsGRPCURL         = "localhost:8183"
+	defThingsGRPCTimeout     = "1s"
+	defAuthGRPCURL           = "localhost:8181"
+	defAuthGRPCTimeout       = "1s"
+	defUDPPort               = "50000"
+	defPublicIPs             = ""
+	defSTUNURLs              = "stun:stun.l.google.com:19302"
+	defTURNURLs              = ""
+	defTURNSecret            = ""
+	defTURNTTL               = "24h"
+	defNATSJetStreamMaxAge   = "168h"
+	defNATSJetStreamMaxBytes = "8589934592"
 
-	envBrokerURL         = "MF_BROKER_URL"
-	envLogLevel          = "MF_WEBRTC_LOG_LEVEL"
-	envClientTLS         = "MF_WEBRTC_CLIENT_TLS"
-	envCACerts           = "MF_WEBRTC_CA_CERTS"
-	envHTTPPort          = "MF_WEBRTC_HTTP_PORT"
-	envServerCert        = "MF_WEBRTC_SERVER_CERT"
-	envServerKey         = "MF_WEBRTC_SERVER_KEY"
-	envJaegerURL         = "MF_JAEGER_URL"
-	envThingsGRPCURL     = "MF_THINGS_AUTH_GRPC_URL"
-	envThingsGRPCTimeout = "MF_THINGS_AUTH_GRPC_TIMEOUT"
-	envAuthGRPCURL       = "MF_AUTH_GRPC_URL"
-	envAuthGRPCTimeout   = "MF_AUTH_GRPC_TIMEOUT"
-	envUDPPort           = "MF_WEBRTC_UDP_PORT"
-	envPublicIPs         = "MF_WEBRTC_PUBLIC_IPS"
-	envSTUNURLs          = "MF_WEBRTC_STUN_URLS"
-	envTURNURLs          = "MF_WEBRTC_TURN_URLS"
-	envTURNSecret        = "MF_WEBRTC_TURN_SECRET"
-	envTURNTTL           = "MF_WEBRTC_TURN_TTL"
+	envBrokerURL             = "MF_BROKER_URL"
+	envLogLevel              = "MF_WEBRTC_LOG_LEVEL"
+	envClientTLS             = "MF_WEBRTC_CLIENT_TLS"
+	envCACerts               = "MF_WEBRTC_CA_CERTS"
+	envHTTPPort              = "MF_WEBRTC_HTTP_PORT"
+	envServerCert            = "MF_WEBRTC_SERVER_CERT"
+	envServerKey             = "MF_WEBRTC_SERVER_KEY"
+	envJaegerURL             = "MF_JAEGER_URL"
+	envThingsGRPCURL         = "MF_THINGS_AUTH_GRPC_URL"
+	envThingsGRPCTimeout     = "MF_THINGS_AUTH_GRPC_TIMEOUT"
+	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
+	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envUDPPort               = "MF_WEBRTC_UDP_PORT"
+	envPublicIPs             = "MF_WEBRTC_PUBLIC_IPS"
+	envSTUNURLs              = "MF_WEBRTC_STUN_URLS"
+	envTURNURLs              = "MF_WEBRTC_TURN_URLS"
+	envTURNSecret            = "MF_WEBRTC_TURN_SECRET"
+	envTURNTTL               = "MF_WEBRTC_TURN_TTL"
+	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
+	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
 )
 
 type config struct {
@@ -89,6 +93,7 @@ type config struct {
 	udpPort           string
 	publicIPs         []string
 	webrtc            webrtc.Config
+	jetStreamConfig   nats.StreamConfig
 }
 
 func main() {
@@ -101,7 +106,7 @@ func main() {
 		log.Fatal(err.Error())
 	}
 
-	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, logger)
+	pubSub, err := nats.NewPubSub(cfg.brokerURL, svcName, cfg.jetStreamConfig, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to connect to message broker: %s", err))
 		os.Exit(1)
@@ -199,6 +204,16 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envTURNTTL, err.Error())
 	}
 
+	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
+	}
+
+	jetStreamMaxBytes, err := strconv.ParseInt(mainflux.Env(envNATSJetStreamMaxBytes, defNATSJetStreamMaxBytes), 10, 64)
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxBytes, err.Error())
+	}
+
 	httpConfig := servers.Config{
 		ServerName:   svcName,
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
@@ -238,6 +253,7 @@ func loadConfig() config {
 			TURNSecret: mainflux.Env(envTURNSecret, defTURNSecret),
 			TURNTTL:    turnTTL,
 		},
+		jetStreamConfig: nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
 	}
 }
 

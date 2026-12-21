@@ -19,7 +19,7 @@ volumes:
 
 services:
   postgres:
-    image: postgres:13.3-alpine
+    image: postgres:16-alpine
     container_name: mainfluxlabs-postgres
     restart: on-failure
     environment:
@@ -39,6 +39,8 @@ services:
     restart: on-failure
     environment:
       MF_BROKER_URL: ${MF_BROKER_URL}
+      MF_NATS_JETSTREAM_MAX_AGE: ${MF_NATS_JETSTREAM_MAX_AGE}
+      MF_NATS_JETSTREAM_MAX_BYTES: ${MF_NATS_JETSTREAM_MAX_BYTES}
       MF_POSTGRES_WRITER_LOG_LEVEL: ${MF_POSTGRES_WRITER_LOG_LEVEL}
       MF_POSTGRES_WRITER_PORT: ${MF_POSTGRES_WRITER_PORT}
       MF_POSTGRES_WRITER_DB_HOST: postgres

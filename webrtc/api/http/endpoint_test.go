@@ -72,7 +72,7 @@ func (tr testRequest) make() (*http.Response, error) {
 }
 
 func newServer(t *testing.T, publisher bool) (*httptest.Server, string) {
-	things := mocks.NewThingsServiceClient(nil, map[string]domain.Thing{token: {ID: thingID}}, nil)
+	things := mocks.NewThingsService(nil, map[string]domain.Thing{token: {ID: thingID}}, nil)
 	auth := mocks.NewAuthService("", []users.User{{ID: userID, Email: token}}, nil)
 	sfu := wmocks.NewSFU()
 

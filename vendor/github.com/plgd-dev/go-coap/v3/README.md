@@ -10,36 +10,73 @@
 [![GoDoc](https://pkg.go.dev/badge/github.com/plgd-dev/go-coap/v3?utm_source=godoc)](https://pkg.go.dev/github.com/plgd-dev/go-coap/v3?utm_source=godoc)
 <!-- [![Go Report](https://goreportcard.com/badge/github.com/plgd-dev/go-coap)](https://goreportcard.com/report/github.com/plgd-dev/go-coap) -->
 
-The Constrained Application Protocol (CoAP) is a specialized web transfer protocol for use with constrained nodes and constrained networks in the Internet of Things.
-The protocol is designed for machine-to-machine (M2M) applications such as smart energy and building automation.
-
-The go-coap provides servers and clients for DTLS, TCP-TLS, UDP, TCP in golang language.
+Go-CoAP provides CoAP servers and clients for UDP, DTLS, TCP and TLS.
 
 ## Features
 
 * CoAP over UDP [RFC 7252][coap].
-* CoAP over TCP/TLS [RFC 8232][coap-tcp]
 * Observe resources in CoAP [RFC 7641][coap-observe]
 * Block-wise transfers in CoAP [RFC 7959][coap-block-wise-transfers]
+* CoAP NoResponse option in CoAP [RFC 7967][coap-noresponse]
+* FETCH, PATCH, and iPATCH methods [RFC 8132][coap-fetch-patch]
+* CoAP over TCP/TLS [RFC 8323][coap-tcp]
+* Too many requests response code [RFC 8516][coap-429]
+* Object Security for Constrained RESTful Environments (OSCORE) [RFC 8613][oscore]
+* CoAP Echo and Request-Tag options [RFC 9175][coap-echo-request-tag]
+* Experimental Q-Block datagram transfers [RFC 9177][coap-q-block-wise-transfers]
+* CoAP over DTLS [pion/dtls][pion-dtls]
 * request multiplexer
 * multicast
-* CoAP NoResponse option in CoAP [RFC 7967][coap-noresponse]
-* CoAP over DTLS [pion/dtls][pion-dtls]
-* Too many requests response code [RFC 8516][coap-429]
 
 [coap]: http://tools.ietf.org/html/rfc7252
-[coap-tcp]: https://tools.ietf.org/html/rfc8323
-[coap-block-wise-transfers]: https://tools.ietf.org/html/rfc7959
 [coap-observe]: https://tools.ietf.org/html/rfc7641
+[coap-block-wise-transfers]: https://tools.ietf.org/html/rfc7959
 [coap-noresponse]: https://tools.ietf.org/html/rfc7967
-[pion-dtls]: https://github.com/pion/dtls
+[coap-fetch-patch]: https://www.rfc-editor.org/rfc/rfc8132.html
+[coap-tcp]: https://tools.ietf.org/html/rfc8323
 [coap-429]: https://datatracker.ietf.org/doc/html/rfc8516
+[coap-echo-request-tag]: https://www.rfc-editor.org/rfc/rfc9175.html
+[coap-q-block-wise-transfers]: https://www.rfc-editor.org/rfc/rfc9177.html
+[pion-dtls]: https://github.com/pion/dtls
+[oscore]: https://www.rfc-editor.org/rfc/rfc8613.html
 
 ## Requirements
 
 * Go 1.26 or higher
 
+## Documentation
+
+- [UDP](docs/udp/udp.md)
+- [DTLS](docs/dtls/dtls.md)
+- [TCP and TLS](docs/tcp/tcp.md)
+- [Kubernetes networking and UDP peer matching](docs/kubernetes/kubernetes.md)
+- [Q-Blockwise](docs/qblockwise/qblockwise.md)
+- [OSCORE](docs/oscore/oscore.md)
+
 ## Samples
+
+### FETCH, PATCH, and iPATCH (RFC 8132)
+
+The [simple client](examples/simple/client/main.go) and
+[server](examples/simple/server/main.go) demonstrate all three methods on
+`/object`: FETCH selects a JSON field, PATCH appends with JSON Patch, and iPATCH
+replaces the value with JSON Merge Patch. The
+[Q-Blockwise client](examples/qblockwise/client/main.go) and
+[server](examples/qblockwise/server/main.go) demonstrate the methods with large
+payloads; their application-defined octet-stream behavior uses FETCH to read,
+PATCH to append, and iPATCH to replace data.
+
+Run either pair in separate terminals:
+
+```sh
+go run ./examples/simple/server
+go run ./examples/simple/client
+```
+
+```sh
+go run ./examples/qblockwise/server
+go run ./examples/qblockwise/client
+```
 
 ### Simple
 
@@ -92,7 +129,7 @@ The go-coap provides servers and clients for DTLS, TCP-TLS, UDP, TCP in golang l
 
 ```go
     // Client
-    // See /examples/simpler/client/main.go
+    // See /examples/simple/client/main.go
     func main() {
         co, err := udp.Dial("localhost:5688")
 
@@ -123,42 +160,11 @@ The go-coap provides servers and clients for DTLS, TCP-TLS, UDP, TCP in golang l
     }
 ```
 
-### DTLS Options-based API (pion/dtls v3)
+### DTLS
 
-> **Deprecation notice:** `*dtls.Config` is [deprecated in pion/dtls v3](https://github.com/pion/dtls) in favour of immutable options-based configurations. Its use in go-coap is consequently deprecated as well and may be removed in a future major version. Migrate to `net.NewDTLSServerOptions` / `dtls.NewDTLSClientOptions` as shown below.
-
-In addition to the legacy `*dtls.Config`, go-coap supports the **options-based API** introduced in pion/dtls v3. Both approaches are currently accepted by the same generic functions (`ListenAndServeDTLS`, `Dial`, `NewDTLSListener`).
-
-Use `net.NewDTLSServerOptions(...)` / `dtls.NewDTLSClientOptions(...)` to compose DTLS configurations from individual options:
-
-```go
-import (
-    coap   "github.com/plgd-dev/go-coap/v3"
-    coapnet "github.com/plgd-dev/go-coap/v3/net"
-    coapdtls "github.com/plgd-dev/go-coap/v3/dtls"
-    piondtls "github.com/pion/dtls/v3"
-)
-
-// Server
-serverOpts := coapnet.NewDTLSServerOptions(
-    piondtls.WithPSK(func(hint []byte) ([]byte, error) {
-        return []byte{0xAB, 0xC1, 0x23}, nil
-    }),
-    piondtls.WithCipherSuites(piondtls.TLS_PSK_WITH_AES_128_CCM_8),
-)
-log.Fatal(coap.ListenAndServeDTLS("udp", ":5688", serverOpts, r))
-
-// Client
-clientOpts := coapdtls.NewDTLSClientOptions(
-    piondtls.WithPSK(func(hint []byte) ([]byte, error) {
-        return []byte{0xAB, 0xC1, 0x23}, nil
-    }),
-    piondtls.WithCipherSuites(piondtls.TLS_PSK_WITH_AES_128_CCM_8),
-)
-co, err := coapdtls.Dial("localhost:5688", clientOpts)
-```
-
-See [examples/options/server/](examples/options/server/) and [examples/options/client/](examples/options/client/) for complete working examples using the options-based API.
+See the [DTLS guide](docs/dtls/dtls.md) and the
+[options-based server](examples/options/server/) and
+[client](examples/options/client/) examples.
 
 ### Observe / Notify
 
@@ -172,14 +178,12 @@ See [examples/options/server/](examples/options/server/) and [examples/options/c
 
 [Client](examples/mcast/client/main.go) example.
 
+### OSCORE
+
+[Client/server example](examples/oscore/README.md).
+
 ## License
 
-Apache 2.0
+[Apache 2.0](LICENSE) | [Sponsor plgd-dev](https://github.com/sponsors/plgd-dev)
 
 [![FOSSA Status](https://app.fossa.io/api/projects/git%2Bgithub.com%2Fplgd-dev%2Fgo-coap.svg?type=large)](https://app.fossa.io/projects/git%2Bgithub.com%2Fplgd-dev%2Fgo-coap?ref=badge_large)
-
-## Support go-coap
-
-If go-coap is useful to you, you can buy us a coffee for $3 or choose another amount.
-
-- **By card:** [Sponsor plgd-dev on GitHub](https://github.com/sponsors/plgd-dev) and choose a one-time $3 sponsorship or enter a custom amount. This requires GitHub Sponsors to be enabled for the `plgd-dev` organization.

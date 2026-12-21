@@ -60,6 +60,10 @@ type Invites interface {
 	// be assigned as a member of each group after they accept the Org invite.
 	CreateDormantOrgInvite(ctx context.Context, token string, oi OrgInvite, platformInviteID string) (OrgInvite, error)
 
+	// RevokeDormantOrgInvite revokes all pending dormant Org Invites associated with the specific
+	// Platform Invite. Requires platform admin privileges. Returns the revoked Invites, if any.
+	RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) ([]OrgInvite, error)
+
 	// RevokeOrgInvite revokes a specific pending Invite. An existing pending Invite can only be revoked
 	// by its original inviter (creator). Returns the revoked Invite.
 	RevokeOrgInvite(ctx context.Context, token, inviteID string) (OrgInvite, error)
@@ -108,6 +112,11 @@ type OrgInvitesRepository interface {
 	// Returns slice of activated Org Invites.
 	ActivateOrgInvite(ctx context.Context, platformInviteID, userID string, expirationTime time.Time) ([]OrgInvite, error)
 
+	// RevokeDormantOrgInvite revokes all pending dormant Org Invites corresponding to the specified
+	// Platform Invite. The associated rows in the "dormant_org_invites" table are kept.
+	// Returns slice of revoked Org Invites.
+	RevokeDormantOrgInvite(ctx context.Context, platformInviteID string) ([]OrgInvite, error)
+
 	// RetrieveOrgInviteByID retrieves a specific OrgInvite by its ID.
 	RetrieveOrgInviteByID(ctx context.Context, inviteID string) (OrgInvite, error)
 
@@ -116,7 +125,12 @@ type OrgInvitesRepository interface {
 
 	// RetrieveOrgInviteByUser retrieves a list of invites either directed towards a specific Invitee, or sent out by a
 	// specific Inviter, depending on the value of the `userType` argument, which must be either 'invitee' or 'inviter'.
-	RetrieveOrgInvitesByUser(ctx context.Context, userType, userID string, pm PageMetadata) (OrgInvitesPage, error)
+	// If `userIDs` are passed, only invites exchanged with those users are retrieved.
+	RetrieveOrgInvitesByUser(ctx context.Context, userType, userID string, pm PageMetadata, userIDs ...string) (OrgInvitesPage, error)
+
+	// RetrieveOrgInviteUserIDs retrieves distinct IDs of users who exchanged invites with a specific user: inviters
+	// if the `userType` argument is 'invitee', or invitees if it is 'inviter'.
+	RetrieveOrgInviteUserIDs(ctx context.Context, userType, userID string) ([]string, error)
 
 	// RetrieveOrgInvitesByOrg retrieves a list of invites towards any user(s) to join the Org identified
 	// by its ID.
@@ -269,6 +283,14 @@ func (svc service) CreateDormantOrgInvite(ctx context.Context, token string, oi 
 	return oi, nil
 }
 
+func (svc service) RevokeDormantOrgInvite(ctx context.Context, token, platformInviteID string) ([]OrgInvite, error) {
+	if err := svc.canAccessPlatform(ctx, token); err != nil {
+		return nil, err
+	}
+
+	return svc.invites.RevokeDormantOrgInvite(ctx, platformInviteID)
+}
+
 func (svc service) RevokeOrgInvite(ctx context.Context, token, inviteID string) (OrgInvite, error) {
 	user, err := svc.identify(ctx, token)
 	if err != nil {
@@ -368,17 +390,17 @@ func (svc service) RespondOrgInvite(ctx context.Context, token, inviteID string,
 		return OrgInvite{}, err
 	}
 
+	// An Invite can only be responded to by the invitee
+	if user.ID != invite.InviteeID {
+		return OrgInvite{}, errors.ErrAuthorization
+	}
+
 	if invite.State != InviteStatePending {
 		if invite.State == InviteStateExpired {
 			return OrgInvite{}, apiutil.ErrInviteExpired
 		}
 
 		return OrgInvite{}, apiutil.ErrInvalidInviteState
-	}
-
-	// An Invite can only be responded to by the invitee
-	if user.ID != invite.InviteeID {
-		return OrgInvite{}, errors.ErrAuthorization
 	}
 
 	newState := InviteStateDeclined
@@ -435,7 +457,21 @@ func (svc service) ListOrgInvitesByUser(ctx context.Context, token, userType, us
 		}
 	}
 
-	invitesPage, err := svc.invites.RetrieveOrgInvitesByUser(ctx, userType, userID, pm)
+	var userIDs []string
+	if pm.Email != "" {
+		ids, err := svc.retrieveOrgInviteUserIDsByEmail(ctx, userType, userID, pm.Email)
+		if err != nil {
+			return OrgInvitesPage{}, err
+		}
+
+		if len(ids) == 0 {
+			return OrgInvitesPage{}, nil
+		}
+
+		userIDs = ids
+	}
+
+	invitesPage, err := svc.invites.RetrieveOrgInvitesByUser(ctx, userType, userID, pm, userIDs...)
 	if err != nil {
 		return OrgInvitesPage{}, err
 	}
@@ -447,6 +483,31 @@ func (svc service) ListOrgInvitesByUser(ctx context.Context, token, userType, us
 	}
 
 	return invitesPage, nil
+}
+
+// Retrieves IDs of users who exchanged invites with the given user and whose email contains the given text.
+func (svc service) retrieveOrgInviteUserIDsByEmail(ctx context.Context, userType, userID, email string) ([]string, error) {
+	userIDs, err := svc.invites.RetrieveOrgInviteUserIDs(ctx, userType, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	// The users service rejects requests without IDs.
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+
+	page, err := svc.users.GetUsersByIDs(ctx, userIDs, domain.UsersPageMetadata{Email: email})
+	if err != nil {
+		return nil, err
+	}
+
+	ids := make([]string, 0, len(page.Users))
+	for _, user := range page.Users {
+		ids = append(ids, user.ID)
+	}
+
+	return ids, nil
 }
 
 // Sets the invite.InviterEmail, invite.InviteeEmail and invite.OrgName fields of the passed invite.

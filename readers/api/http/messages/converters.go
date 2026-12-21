@@ -5,8 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
-	"io"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +27,8 @@ var senmlHeader = []string{
 	"sum",
 	"time",
 	"update_time",
+	"lat",
+	"lon",
 }
 
 var jsonHeader = []string{
@@ -35,6 +36,8 @@ var jsonHeader = []string{
 	"subtopic",
 	"thing_id",
 	"protocol",
+	"lat",
+	"lon",
 }
 
 func ConvertSenMLToCSVFile(page readers.SenMLMessagesPage, timeFormat string) ([]byte, error) {
@@ -60,6 +63,8 @@ func ConvertSenMLToCSVFile(page readers.SenMLMessagesPage, timeFormat string) ([
 				getValue(m.Sum, ""),
 				fmt.Sprintf("%v", formatTime(m.Time, timeFormat)),
 				fmt.Sprintf("%v", m.UpdateTime),
+				getValue(m.Lat, ""),
+				getValue(m.Lon, ""),
 			}
 
 			if err := writer.Write(row); err != nil {
@@ -108,7 +113,7 @@ func ConvertJSONToCSVFile(page readers.JSONMessagesPage, timeFormat string) ([]b
 		}
 	}
 
-	header := append(jsonHeader, payload...)
+	header := append(jsonHeader, payloadColumns(payload)...)
 	if err := writer.Write(header); err != nil {
 		return nil, err
 	}
@@ -126,6 +131,8 @@ func ConvertJSONToCSVFile(page readers.JSONMessagesPage, timeFormat string) ([]b
 			getStringValue(m, "subtopic"),
 			getStringValue(m, "thing_id"),
 			getStringValue(m, "protocol"),
+			getFloatValue(m, "lat"),
+			getFloatValue(m, "lon"),
 		}
 
 		flat := flattened[i]
@@ -147,9 +154,31 @@ func ConvertJSONToCSVFile(page readers.JSONMessagesPage, timeFormat string) ([]b
 	return buf.Bytes(), writer.Error()
 }
 
+// payloadColumns prefixes payload keys that clash with the message columns.
+func payloadColumns(keys []string) []string {
+	columns := make([]string, 0, len(keys))
+	for _, key := range keys {
+		column := key
+		if slices.Contains(jsonHeader, key) {
+			column = "payload." + key
+		}
+
+		columns = append(columns, column)
+	}
+
+	return columns
+}
+
 func getStringValue(m map[string]any, key string) string {
 	if v, ok := m[key].(string); ok {
 		return v
+	}
+	return ""
+}
+
+func getFloatValue(m map[string]any, key string) string {
+	if v, ok := m[key].(float64); ok {
+		return fmt.Sprint(v)
 	}
 	return ""
 }
@@ -270,6 +299,10 @@ func ConvertSenMLToJSONFile(page readers.SenMLMessagesPage, timeFormat string) (
 			if m.Sum != nil {
 				msgMap["sum"] = *m.Sum
 			}
+			if m.Lat != nil && m.Lon != nil {
+				msgMap["lat"] = *m.Lat
+				msgMap["lon"] = *m.Lon
+			}
 
 			out = append(out, msgMap)
 		}
@@ -286,6 +319,8 @@ func ConvertJSONToJSONMessages(data []byte) ([]mfjson.Message, error) {
 		ThingID  string         `json:"thing_id"`
 		Protocol string         `json:"protocol"`
 		Payload  map[string]any `json:"payload"`
+		Lat      *float64       `json:"lat"`
+		Lon      *float64       `json:"lon"`
 	}
 
 	if err := json.Unmarshal(data, &tempMessages); err != nil {
@@ -298,16 +333,28 @@ func ConvertJSONToJSONMessages(data []byte) ([]mfjson.Message, error) {
 			return nil, err
 		}
 
+		lat, lon := completeCoordinates(temp.Lat, temp.Lon)
 		messages[i] = mfjson.Message{
 			Created:  temp.Created,
 			Subtopic: temp.Subtopic,
 			ThingID:  temp.ThingID,
 			Protocol: temp.Protocol,
 			Payload:  payloadBytes,
+			Lat:      lat,
+			Lon:      lon,
 		}
 	}
 
 	return messages, nil
+}
+
+// completeCoordinates drops a position that has only one coordinate.
+func completeCoordinates(lat, lon *float64) (*float64, *float64) {
+	if lat == nil || lon == nil {
+		return nil, nil
+	}
+
+	return lat, lon
 }
 
 func ConvertJSONToSenMLMessages(data []byte) ([]senml.Message, error) {
@@ -315,119 +362,9 @@ func ConvertJSONToSenMLMessages(data []byte) ([]senml.Message, error) {
 	if err := json.Unmarshal(data, &messages); err != nil {
 		return nil, err
 	}
-	return messages, nil
-}
 
-func ConvertCSVToSenMLMessages(data []byte) ([]senml.Message, error) {
-	reader := csv.NewReader(bytes.NewReader(data))
-
-	header, err := reader.Read()
-	if err != nil {
-		return nil, err
-	}
-
-	var messages []senml.Message
-	for {
-		record, err := reader.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return nil, err
-		}
-
-		msg := senml.Message{}
-		for i, value := range record {
-			if i >= len(header) {
-				continue
-			}
-
-			switch header[i] {
-			case "subtopic":
-				msg.Subtopic = value
-			case "thing_id":
-				msg.ThingID = value
-			case "protocol":
-				msg.Protocol = value
-			case "name":
-				msg.Name = value
-			case "unit":
-				msg.Unit = value
-			case "time":
-				if v, err := strconv.ParseInt(value, 10, 64); err == nil {
-					msg.Time = v
-				}
-			case "update_time":
-				if v, err := strconv.ParseFloat(value, 64); err == nil {
-					msg.UpdateTime = v
-				}
-			case "value":
-				if v, err := strconv.ParseFloat(value, 64); err == nil {
-					msg.Value = &v
-				}
-			case "string_value":
-				msg.StringValue = &value
-			case "data_value":
-				msg.DataValue = &value
-			case "bool_value":
-				if v, err := strconv.ParseBool(value); err == nil {
-					msg.BoolValue = &v
-				}
-			case "sum":
-				if v, err := strconv.ParseFloat(value, 64); err == nil {
-					msg.Sum = &v
-				}
-			}
-		}
-
-		messages = append(messages, msg)
-	}
-
-	return messages, nil
-}
-
-func ConvertCSVToJSONMessages(csvMessages []byte) ([]mfjson.Message, error) {
-	reader := csv.NewReader(bytes.NewReader(csvMessages))
-	header, err := reader.Read()
-	if err != nil {
-		return nil, err
-	}
-
-	var messages []mfjson.Message
-	for {
-		record, err := reader.Read()
-		if err == io.EOF {
-			break
-		}
-
-		if err != nil {
-			return nil, err
-		}
-
-		msg := mfjson.Message{}
-		for i, value := range record {
-			if i >= len(header) {
-				continue
-			}
-
-			switch header[i] {
-			case "created":
-				if value != "" {
-					if v, err := strconv.ParseInt(value, 10, 64); err == nil {
-						msg.Created = v
-					}
-				}
-			case "subtopic":
-				msg.Subtopic = value
-			case "thing_id":
-				msg.ThingID = value
-			case "protocol":
-				msg.Protocol = value
-			case "payload":
-				msg.Payload = []byte(value)
-			}
-		}
-		messages = append(messages, msg)
+	for i := range messages {
+		messages[i].Lat, messages[i].Lon = completeCoordinates(messages[i].Lat, messages[i].Lon)
 	}
 
 	return messages, nil

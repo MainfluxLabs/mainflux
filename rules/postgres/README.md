@@ -26,21 +26,6 @@ CREATE TABLE IF NOT EXISTS lua_scripts (
     PRIMARY KEY (id)
 );
 
-CREATE TABLE IF NOT EXISTS lua_script_runs (
-    id          UUID NOT NULL,
-    script_id   UUID NOT NULL,
-    rule_id     UUID NULL,
-    thing_id    UUID NOT NULL,
-    logs        JSONB NOT NULL,
-    started_at  TIMESTAMPTZ NOT NULL,
-    finished_at TIMESTAMPTZ NOT NULL,
-    status      TEXT NOT NULL,
-    error       TEXT NULL,
-    PRIMARY KEY (id),
-    FOREIGN KEY (script_id) REFERENCES lua_scripts (id) ON DELETE CASCADE,
-    FOREIGN KEY (rule_id) REFERENCES rules (id) ON DELETE CASCADE
-);
-
 CREATE TABLE IF NOT EXISTS rule_runs (
     id          UUID NOT NULL,
     rule_id     UUID NOT NULL,

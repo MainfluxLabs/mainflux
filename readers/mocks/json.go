@@ -108,6 +108,10 @@ func (repo *jsonRepositoryMock) readAll(rpm readers.JSONPageMetadata) (readers.J
 						"protocol": msg.Protocol,
 						"payload":  msg.Payload,
 					}
+					if msg.Lat != nil && msg.Lon != nil {
+						msgMap["lat"] = *msg.Lat
+						msgMap["lon"] = *msg.Lon
+					}
 					filteredMessages = append(filteredMessages, msgMap)
 				case map[string]any:
 					filteredMessages = append(filteredMessages, msg)
@@ -171,6 +175,9 @@ func (repo *jsonRepositoryMock) checkJSONMessageFilter(jsonMsg mfjson.Message, r
 	if rpm.To != 0 && jsonMsg.Created >= rpm.To {
 		return false
 	}
+	if !isInArea(jsonMsg.Lat, jsonMsg.Lon, rpm.MessagesPageMetadata) {
+		return false
+	}
 	return true
 }
 
@@ -196,9 +203,34 @@ func (repo *jsonRepositoryMock) checkJSONMapFilter(jsonMap map[string]any, rpm r
 		}
 	}
 	if rpm.To != 0 {
-		if created, ok := jsonMap["created"].(int64); !ok || created >= rpm.From {
+		if created, ok := jsonMap["created"].(int64); !ok || created >= rpm.To {
 			return false
 		}
 	}
+
+	var lat, lon *float64
+	if value, ok := jsonMap["lat"].(float64); ok {
+		lat = &value
+	}
+	if value, ok := jsonMap["lon"].(float64); ok {
+		lon = &value
+	}
+	if !isInArea(lat, lon, rpm.MessagesPageMetadata) {
+		return false
+	}
+
 	return true
+}
+
+// isInArea reports whether a position matches the area, when it is set.
+func isInArea(lat, lon *float64, pm readers.MessagesPageMetadata) bool {
+	if len(pm.Area) == 0 {
+		return true
+	}
+
+	if lat == nil || lon == nil {
+		return false
+	}
+
+	return pm.Area.Contains(*lat, *lon)
 }

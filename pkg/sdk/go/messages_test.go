@@ -25,11 +25,16 @@ var (
 	atoken       = "auth_token"
 	invalidValue = "invalid"
 	msg          = `[{"n":"current","t":-1,"v":1.6}]`
+	area         = domain.Area{
+		{Lat: 45, Lon: 7},
+		{Lat: 46, Lon: 7},
+		{Lat: 46.5, Lon: 8},
+	}
 )
 
 func newMessageService(tc domain.ThingsClient) adapter.Service {
 	pub := mocks.NewPublisher()
-	return adapter.New(pub, tc)
+	return adapter.New(pub, tc, mocks.NewAuthService("", nil, nil))
 }
 
 func newMessageServer(svc adapter.Service) *httptest.Server {
@@ -39,7 +44,7 @@ func newMessageServer(svc adapter.Service) *httptest.Server {
 }
 
 func TestSendMessage(t *testing.T) {
-	tc := mocks.NewThingsServiceClient(nil, map[string]things.Thing{atoken: {ID: thingID}}, nil)
+	tc := mocks.NewThingsService(nil, map[string]things.Thing{atoken: {ID: thingID}}, nil)
 	pub := newMessageService(tc)
 	ts := newMessageServer(pub)
 	defer ts.Close()
@@ -89,7 +94,7 @@ func TestSendMessage(t *testing.T) {
 }
 
 func TestValidateContentType(t *testing.T) {
-	tc := mocks.NewThingsServiceClient(nil, map[string]things.Thing{atoken: {ID: thingID}}, nil)
+	tc := mocks.NewThingsService(nil, map[string]things.Thing{atoken: {ID: thingID}}, nil)
 	pub := newMessageService(tc)
 	ts := newMessageServer(pub)
 	defer ts.Close()
@@ -120,5 +125,38 @@ func TestValidateContentType(t *testing.T) {
 	for _, tc := range cases {
 		err := mainfluxSDK.ValidateContentType(tc.cType)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+	}
+}
+
+func TestListMessagesByArea(t *testing.T) {
+	var sentArea []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sentArea = r.URL.Query()["area"]
+		fmt.Fprint(w, "{}")
+	}))
+	defer ts.Close()
+
+	mainfluxSDK := sdk.NewSDK(sdk.Config{
+		ReaderURL:      ts.URL,
+		MsgContentType: contentType,
+	})
+
+	cases := map[string]func() error{
+		"list json messages with area": func() error {
+			_, err := mainfluxSDK.ListJSONMessages(sdk.JSONPageMetadata{Area: area}, atoken, things.ThingKey{})
+			return err
+		},
+		"list senml messages with area": func() error {
+			_, err := mainfluxSDK.ListSenMLMessages(sdk.SenMLPageMetadata{Area: area}, atoken, things.ThingKey{})
+			return err
+		},
+	}
+
+	expectedArea := []string{"45,7", "46,7", "46.5,8"}
+	for desc, list := range cases {
+		sentArea = nil
+		err := list()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", desc, err))
+		assert.Equal(t, expectedArea, sentArea, fmt.Sprintf("%s: expected %v got %v", desc, expectedArea, sentArea))
 	}
 }

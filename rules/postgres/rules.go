@@ -86,8 +86,7 @@ func (rr ruleRepository) RetrieveByGroup(ctx context.Context, groupID string, pm
 	}
 
 	gq := "group_id = :group_id"
-	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.RuleOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 	itq := ""
@@ -98,9 +97,9 @@ func (rr ruleRepository) RetrieveByGroup(ctx context.Context, groupID string, pm
 
 	q := fmt.Sprintf(`SELECT id, group_id, name, description, input_type, input_config, conditions, operator, actions
 		FROM rules %s
-		ORDER BY %s %s %s;`, whereClause, oq, dq, olq)
+		ORDER BY %s %s;`, whereClause, oq, olq)
 
-	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules %s;`, dbutil.BuildWhereClause(gq, itq))
+	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules %s;`, whereClause)
 
 	params := map[string]any{
 		"group_id":   groupID,
@@ -118,8 +117,7 @@ func (rr ruleRepository) RetrieveByThing(ctx context.Context, thingID string, pm
 		return rules.RulesPage{}, errors.Wrap(dbutil.ErrNotFound, err)
 	}
 
-	oq := dbutil.GetOrderQuery(pm.Order, rules.RuleOrderFields)
-	dq := dbutil.GetDirQuery(pm.Dir)
+	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, rules.RuleOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
 	nq, name := dbutil.GetNameQuery(pm.Name)
 
@@ -131,14 +129,13 @@ func (rr ruleRepository) RetrieveByThing(ctx context.Context, thingID string, pm
 
 	joinClause := "JOIN rules_things rt ON rt.rule_id = r.id"
 	whereClause := dbutil.BuildWhereClause(tq, nq, itq)
-	countClause := dbutil.BuildWhereClause(tq, itq)
 
 	q := fmt.Sprintf(`SELECT r.id, r.group_id, r.name, r.description,
 		r.input_type, r.input_config, r.conditions, r.operator, r.actions
 		FROM rules r %s %s
-		ORDER BY %s %s %s;`, joinClause, whereClause, oq, dq, olq)
+		ORDER BY %s %s;`, joinClause, whereClause, oq, olq)
 
-	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules r %s %s;`, joinClause, countClause)
+	qc := fmt.Sprintf(`SELECT COUNT(*) FROM rules r %s %s;`, joinClause, whereClause)
 
 	params := map[string]any{
 		"thing_id":   thingID,
@@ -234,18 +231,40 @@ func (rr ruleRepository) Update(ctx context.Context, r rules.Rule) error {
 	return nil
 }
 
-func (rr ruleRepository) Remove(ctx context.Context, ids ...string) error {
-	q := `DELETE FROM rules WHERE id = ANY(:ids);`
+func (rr ruleRepository) Remove(ctx context.Context, ids ...string) ([]rules.Rule, error) {
+	q := `DELETE FROM rules WHERE id = ANY(:ids)
+		RETURNING id, group_id, name, description, input_type, input_config, conditions, operator, actions;`
 
 	params := map[string]any{
 		"ids": ids,
 	}
 
-	if _, err := rr.db.NamedExecContext(ctx, q, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := rr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var rls []rules.Rule
+	for rows.Next() {
+		var dbr dbRule
+		if err := rows.StructScan(&dbr); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		rule, err := toRule(dbr, nil)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		rls = append(rls, rule)
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return rls, nil
 }
 
 func (rr ruleRepository) RemoveByGroup(ctx context.Context, groupID string) error {
@@ -291,19 +310,35 @@ func (rr ruleRepository) AssignThings(ctx context.Context, ruleID string, thingI
 	return nil
 }
 
-func (rr ruleRepository) UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) error {
-	q := `DELETE FROM rules_things WHERE rule_id = :rule_id AND thing_id = ANY(:thing_ids);`
+func (rr ruleRepository) UnassignThings(ctx context.Context, ruleID string, thingIDs ...string) ([]string, error) {
+	q := `DELETE FROM rules_things WHERE rule_id = :rule_id AND thing_id = ANY(:thing_ids) RETURNING thing_id;`
 
 	params := map[string]any{
 		"rule_id":   ruleID,
 		"thing_ids": thingIDs,
 	}
 
-	if _, err := rr.db.NamedExecContext(ctx, q, params); err != nil {
-		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	rows, err := rr.db.NamedQueryContext(ctx, q, params)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+	defer rows.Close()
+
+	var unassigned []string
+	for rows.Next() {
+		var thingID string
+		if err := rows.Scan(&thingID); err != nil {
+			return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+		}
+
+		unassigned = append(unassigned, thingID)
 	}
 
-	return nil
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return unassigned, nil
 }
 
 func (rr ruleRepository) retrieveRules(ctx context.Context, query, cquery string, params map[string]any) (rules.RulesPage, error) {
