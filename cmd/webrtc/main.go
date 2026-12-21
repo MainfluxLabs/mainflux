@@ -42,7 +42,7 @@ const (
 	defLogLevel              = "error"
 	defClientTLS             = "false"
 	defCACerts               = ""
-	defHTTPPort              = "9034"
+	defHTTPPort              = "9035"
 	defJaegerURL             = ""
 	defServerCert            = ""
 	defServerKey             = ""
