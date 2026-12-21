@@ -30,7 +30,8 @@ the operator, and messages are retried until they are.
 ## Records
 
 Every record is keyed by the ID of the thing that published the message, so all records of
-one thing land on the same partition of its org's topic and keep their order.
+one thing land on the same partition of its org's topic, in publish order as long as writes
+succeed. A message that is retried can arrive after newer messages of the same thing.
 
 The record value depends on `MF_KAFKA_FORWARDER_FORMAT`:
 
@@ -54,10 +55,12 @@ default), so slow writes are not duplicated. Messages older than `MF_NATS_JETSTR
 The messages of a batch are written to the topic of each org separately, so a topic that cannot
 be written only delays the messages of its own org. Delivery is at-least-once: the messages of a
 topic write that Kafka partially accepted are retried together, so Kafka consumers may see
-duplicates. Messages are also redelivered while the things service is
-unreachable. A message that cannot be decoded or encoded, whose thing no longer exists, or whose
-record exceeds the maximum message size of the forwarder (1 MiB) or of the Kafka broker or topic
-(`max.message.bytes`), is logged and dropped without blocking the rest of its batch.
+duplicates. Messages are also redelivered while the things service is unreachable. Retried
+messages are not held back from newer ones, so Kafka consumers that need strict ordering should
+order records by their timestamp (`created`, or `time` for SenML). A message that cannot be
+decoded or encoded, whose thing no longer exists, or whose record exceeds the maximum message
+size of the forwarder (1 MiB) or of the Kafka broker or topic (`max.message.bytes`), is logged
+and dropped without blocking the rest of its batch.
 
 ## Configuration
 
