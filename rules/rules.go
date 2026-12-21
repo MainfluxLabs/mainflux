@@ -89,8 +89,8 @@ const (
 	ComparatorLT  = "<"
 )
 
-// recordLocations holds the location of a record and the location reported before it.
-type recordLocations struct {
+// locationTransition holds the location of a record and the location reported before it.
+type locationTransition struct {
 	current  *domain.Point
 	previous *domain.Point
 }
@@ -203,7 +203,7 @@ func evaluateAlarmConditions(payloadMap map[string]any, conditions []Condition, 
 // evaluateMessagePayload evaluates a message-input rule against each payload object and returns
 // the results of the first object that fires the rule or else has a failed condition.
 func (rs *rulesService) evaluateMessagePayload(ctx context.Context, msg *protomfx.Message, parsedPayload any, rule Rule) ([]RuleRunCondition, bool, error) {
-	locationsByRecord := recordLocationsByTime(msg.Records, rule.LastLocation)
+	locationsByRecord := findLocationTransitions(msg.Records, rule.LastLocation)
 
 	switch data := parsedPayload.(type) {
 	case []any:
@@ -231,11 +231,11 @@ func (rs *rulesService) evaluateMessagePayload(ctx context.Context, msg *protomf
 	}
 }
 
-// recordLocationsByTime returns the current and previous location of each record, compared by
+// findLocationTransitions returns the current and previous location of each record, compared by
 // record time. The oldest located record follows lastLocation. Records with the same time and
 // location, such as the records of one SenML reading, share the previous location.
-func recordLocationsByTime(records []*protomfx.Record, lastLocation *domain.Point) []recordLocations {
-	locations := make([]recordLocations, len(records))
+func findLocationTransitions(records []*protomfx.Record, lastLocation *domain.Point) []locationTransition {
+	locations := make([]locationTransition, len(records))
 	previous := lastLocation
 	var current *domain.Point
 	var currentTime int64
@@ -256,7 +256,7 @@ func recordLocationsByTime(records []*protomfx.Record, lastLocation *domain.Poin
 			currentTime = record.Time
 		}
 
-		locations[i] = recordLocations{
+		locations[i] = locationTransition{
 			current:  location,
 			previous: previous,
 		}
@@ -282,9 +282,9 @@ func timeOrder(records []*protomfx.Record) []int {
 
 // locationsAt returns the locations of the record behind the payload item at index.
 // A payload item without a matching record, such as an item of a raw array payload, has none.
-func locationsAt(locationsByRecord []recordLocations, index int) recordLocations {
+func locationsAt(locationsByRecord []locationTransition, index int) locationTransition {
 	if index >= len(locationsByRecord) {
-		return recordLocations{}
+		return locationTransition{}
 	}
 
 	return locationsByRecord[index]
@@ -313,7 +313,7 @@ func recordLocation(record *protomfx.Record) *domain.Point {
 // evaluateMessageConditions evaluates every condition of a message-input rule against a
 // single payload object and its record locations, running script conditions along the way,
 // and reduces the results under the rule's operator.
-func (rs *rulesService) evaluateMessageConditions(ctx context.Context, msg *protomfx.Message, payload map[string]any, locations recordLocations, rule Rule) ([]RuleRunCondition, bool, error) {
+func (rs *rulesService) evaluateMessageConditions(ctx context.Context, msg *protomfx.Message, payload map[string]any, locations locationTransition, rule Rule) ([]RuleRunCondition, bool, error) {
 	results := make([]RuleRunCondition, 0, len(rule.Conditions))
 
 	for _, condition := range rule.Conditions {
@@ -376,9 +376,9 @@ func evaluateThreshold(payload map[string]any, condition Condition, contentType 
 }
 
 // evaluateGeofence reports whether locations match the area of condition under its mode.
-// A record without a location matches no mode.
-// The enter and exit modes also need a previous location.
-func evaluateGeofence(condition Condition, locations recordLocations) bool {
+// A record without a position matches no mode.
+// The enter and exit modes also need a previous position.
+func evaluateGeofence(condition Condition, locations locationTransition) bool {
 	if locations.current == nil {
 		return false
 	}

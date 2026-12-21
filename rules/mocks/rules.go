@@ -164,9 +164,9 @@ func (rrm *ruleRepositoryMock) Update(_ context.Context, r rules.Rule) error {
 		return dbutil.ErrNotFound
 	}
 
-	isInputChanged := !reflect.DeepEqual(stored.Input.Config, r.Input.Config)
-	isConditionsChanged := !reflect.DeepEqual(stored.Conditions, r.Conditions)
-	if isInputChanged || isConditionsChanged {
+	hasChangedInput := !reflect.DeepEqual(stored.Input.Config, r.Input.Config)
+	hasChangedConditions := !reflect.DeepEqual(stored.Conditions, r.Conditions)
+	if hasChangedInput || hasChangedConditions {
 		rrm.removeLastLocations(r.ID)
 	}
 
