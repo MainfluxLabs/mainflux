@@ -22,7 +22,6 @@ import (
 	mfevents "github.com/MainfluxLabs/mainflux/pkg/events"
 	"github.com/MainfluxLabs/mainflux/pkg/jaeger"
 	"github.com/MainfluxLabs/mainflux/pkg/servers"
-	serversgrpc "github.com/MainfluxLabs/mainflux/pkg/servers/grpc"
 	servershttp "github.com/MainfluxLabs/mainflux/pkg/servers/http"
 	"github.com/MainfluxLabs/mainflux/readers"
 	"github.com/MainfluxLabs/mainflux/readers/api"
@@ -44,9 +43,6 @@ const (
 
 	defLogLevel          = "error"
 	defPort              = "8180"
-	defGRPCPort          = "8186"
-	defGRPCServerCert    = ""
-	defGRPCServerKey     = ""
 	defClientTLS         = "false"
 	defCACerts           = ""
 	defDBHost            = "localhost"
@@ -67,9 +63,6 @@ const (
 
 	envLogLevel          = "MF_POSTGRES_READER_LOG_LEVEL"
 	envPort              = "MF_POSTGRES_READER_PORT"
-	envGRPCPort          = "MF_POSTGRES_READER_GRPC_PORT"
-	envGRPCServerCert    = "MF_POSTGRES_READER_GRPC_SERVER_CERT"
-	envGRPCServerKey     = "MF_POSTGRES_READER_GRPC_SERVER_KEY"
 	envClientTLS         = "MF_POSTGRES_READER_CLIENT_TLS"
 	envCACerts           = "MF_POSTGRES_READER_CA_CERTS"
 	envDBHost            = "MF_POSTGRES_READER_DB_HOST"
@@ -93,7 +86,6 @@ type config struct {
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
-	grpcConfig        servers.Config
 	authConfig        clients.Config
 	thingsConfig      clients.Config
 	jaegerURL         string
@@ -143,13 +135,6 @@ func main() {
 		return servershttp.Start(ctx, httpapi.MakeHandler(svc, auth, postgresHttpTracer, svcName, logger), cfg.httpConfig, logger)
 	})
 
-	postgresGRPCTracer, postgresGRPCCloser := jaeger.Init("postgres_grpc", cfg.jaegerURL, logger)
-	defer postgresGRPCCloser.Close()
-
-	g.Go(func() error {
-		return serversgrpc.Start(ctx, postgresGRPCTracer, svc, cfg.grpcConfig, logger)
-	})
-
 	g.Go(func() error {
 		return subscribeToThingsES(ctx, svc, cfg, logger)
 	})
@@ -186,14 +171,6 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
-	grpcConfig := servers.Config{
-		ServerName:   svcName,
-		Port:         mainflux.Env(envGRPCPort, defGRPCPort),
-		ServerCert:   mainflux.Env(envGRPCServerCert, defGRPCServerCert),
-		ServerKey:    mainflux.Env(envGRPCServerKey, defGRPCServerKey),
-		StopWaitTime: stopWaitTime,
-	}
-
 	tls, err := strconv.ParseBool(mainflux.Env(envClientTLS, defClientTLS))
 	if err != nil {
 		log.Fatalf("Invalid value passed for %s\n", envClientTLS)
@@ -225,7 +202,6 @@ func loadConfig() config {
 
 	return config{
 		httpConfig:        httpConfig,
-		grpcConfig:        grpcConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
