@@ -273,8 +273,9 @@ func firstLastSelectedFields(qp queryParams) string {
 		ia.agg_lat AS lat, ia.agg_lon AS lon, ia.agg_payload AS payload`
 	}
 	var pairs []string
-	for _, field := range qp.aggFields {
-		pairs = append(pairs, fmt.Sprintf("'%s', ia.agg_payload->>'%s'", field, field))
+	for i := range qp.aggFields {
+		field := fmt.Sprintf(mfreaders.AggFieldBind, i)
+		pairs = append(pairs, fmt.Sprintf("%s, ia.agg_payload->>%s", field, field))
 	}
 	return fmt.Sprintf(`ia.agg_time AS created, ia.subtopic, ia.thing_id, ia.protocol,
 		ia.agg_lat AS lat, ia.agg_lon AS lon,
@@ -335,8 +336,8 @@ func (f sqlAggFunc) aggregateExpr(qp queryParams) string {
 	case mfreaders.SenMLTable:
 		exprs = append(exprs, fmt.Sprintf("%s(m.value) as agg_value", fn))
 	default:
-		for i, field := range qp.aggFields {
-			jsonPath := buildJSONPath(field)
+		for i := range qp.aggFields {
+			jsonPath := buildJSONPath(i)
 			if fn == "COUNT" {
 				exprs = append(exprs, fmt.Sprintf("%s(m.%s) as agg_value_%d", fn, jsonPath, i))
 			} else {
@@ -416,22 +417,8 @@ func (as *aggregationService) scanAggregatedMessages(rows *sqlx.Rows, format str
 	return messages, nil
 }
 
-func buildJSONPath(field string) string {
-	parts := strings.Split(field, ".")
-	if len(parts) == 1 {
-		return fmt.Sprintf("payload->>'%s'", parts[0])
-	}
-
-	var path strings.Builder
-	path.WriteString("payload")
-	for i, part := range parts {
-		if i == len(parts)-1 {
-			fmt.Fprintf(&path, "->>'%s'", part)
-		} else {
-			fmt.Fprintf(&path, "->'%s'", part)
-		}
-	}
-	return path.String()
+func buildJSONPath(index int) string {
+	return "payload #>> " + fmt.Sprintf(mfreaders.AggPathBind, index)
 }
 
 func buildJSONSelect(aggFields []string) string {
@@ -440,8 +427,8 @@ func buildJSONSelect(aggFields []string) string {
 	}
 
 	var pairs []string
-	for i, field := range aggFields {
-		pairs = append(pairs, fmt.Sprintf("'%s', ia.agg_value_%d", field, i))
+	for i := range aggFields {
+		pairs = append(pairs, fmt.Sprintf("%s, ia.agg_value_%d", fmt.Sprintf(mfreaders.AggFieldBind, i), i))
 	}
 
 	return fmt.Sprintf(`ia.max_time as created, ia.subtopic, ia.thing_id, ia.protocol,

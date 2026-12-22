@@ -65,6 +65,13 @@ const (
 	keyValuesKeyPath    = "CAST(:" + keyValuesKeyParam + " AS jsonpath)"
 	keyValuesValueBind  = ":" + keyValuesValueParam
 
+	aggFieldParam = "agg_field_%d"
+	aggPathParam  = "agg_path_%d"
+	// AggFieldBind is the text bind of the aggregation field with the given index.
+	AggFieldBind = "CAST(:" + aggFieldParam + " AS text)"
+	// AggPathBind is the JSON path bind of the aggregation field with the given index.
+	AggPathBind = "CAST(:" + aggPathParam + " AS text[])"
+
 	// MaxKeyValues is the maximum number of key-value pairs in one JSON messages query.
 	MaxKeyValues = 10
 
@@ -159,9 +166,15 @@ func JSONConditions(pm domain.JSONPageMetadata) []string {
 	return append(conds, keyValuesConditions(pm)...)
 }
 
-// JSONQueryParams returns the named parameters referenced by JSONConditions.
+// JSONQueryParams returns the named parameters referenced by JSONConditions, AggFieldBind and
+// AggPathBind.
 func JSONQueryParams(pm domain.JSONPageMetadata) map[string]any {
 	params := BaseQueryParams(pm.MessagesPageMetadata)
+
+	for i, field := range pm.AggFields {
+		params[fmt.Sprintf(aggFieldParam, i)] = field
+		params[fmt.Sprintf(aggPathParam, i)] = strings.Split(field, ".")
+	}
 
 	for i, kv := range pm.KeyValues {
 		params[fmt.Sprintf(keyValuesKeyParam, i)] = keyParam(kv.Key)
