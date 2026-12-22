@@ -424,6 +424,19 @@ func (lm *loggingMiddleware) GetGroupIDByThing(ctx context.Context, thingID stri
 	return lm.svc.GetGroupIDByThing(ctx, thingID)
 }
 
+func (lm *loggingMiddleware) GetGroupIDsByThings(ctx context.Context, thingIDs []string) (_ map[string]string, err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method get_group_ids_by_things for things %v took %s to complete", thingIDs, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetGroupIDsByThings(ctx, thingIDs)
+}
+
 func (lm *loggingMiddleware) GetGroupIDByProfile(ctx context.Context, profileID string) (_ string, err error) {
 	defer func(begin time.Time) {
 		message := fmt.Sprintf("Method get_group_id_by_profile for profile id %s took %s to complete", profileID, time.Since(begin))

@@ -38,21 +38,3 @@ func (mm *metricsMiddleware) Forward(ctx context.Context, msgs []protomfx.Messag
 
 	return mm.svc.Forward(ctx, msgs)
 }
-
-func (mm *metricsMiddleware) RemoveThing(ctx context.Context, thingID string) {
-	defer func(begin time.Time) {
-		mm.counter.With("method", "remove_thing").Add(1)
-		mm.latency.With("method", "remove_thing").Observe(time.Since(begin).Seconds())
-	}(time.Now())
-
-	mm.svc.RemoveThing(ctx, thingID)
-}
-
-func (mm *metricsMiddleware) RemoveGroup(ctx context.Context, groupID string, thingIDs []string) {
-	defer func(begin time.Time) {
-		mm.counter.With("method", "remove_group").Add(1)
-		mm.latency.With("method", "remove_group").Observe(time.Since(begin).Seconds())
-	}(time.Now())
-
-	mm.svc.RemoveGroup(ctx, groupID, thingIDs)
-}

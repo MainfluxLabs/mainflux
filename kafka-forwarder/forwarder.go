@@ -37,8 +37,6 @@ var (
 
 type Service interface {
 	Forward(ctx context.Context, msgs []protomfx.Message) []error
-	RemoveThing(ctx context.Context, thingID string)
-	RemoveGroup(ctx context.Context, groupID string, thingIDs []string)
 }
 
 type Writer interface {
@@ -50,7 +48,7 @@ type TopicCreator interface {
 }
 
 type Things interface {
-	GetGroupIDByThing(ctx context.Context, thingID string) (string, error)
+	GetGroupIDsByThings(ctx context.Context, thingIDs []string) (map[string]string, error)
 	GetGroup(ctx context.Context, groupID string) (domain.Group, error)
 }
 
@@ -78,11 +76,9 @@ type forwarder struct {
 	orgs        map[string]bool
 	logger      logger.Logger
 
-	mu          sync.Mutex
-	thingGroups map[string]string
-	groups      map[string]string
-	topics      map[string]bool
-	removals    uint64
+	mu     sync.Mutex
+	groups map[string]string
+	topics map[string]bool
 }
 
 func New(writer Writer, creator TopicCreator, things Things, routing Routing, logger logger.Logger) (Service, error) {
@@ -104,7 +100,6 @@ func New(writer Writer, creator TopicCreator, things Things, routing Routing, lo
 		topicPrefix: routing.TopicPrefix,
 		orgs:        orgs,
 		logger:      logger,
-		thingGroups: make(map[string]string),
 		groups:      make(map[string]string),
 		topics:      make(map[string]bool),
 	}, nil
@@ -216,42 +211,51 @@ func (f *forwarder) write(ctx context.Context, topic string, msgs []pending, err
 
 func (f *forwarder) orgIDs(ctx context.Context, msgs []protomfx.Message) map[string]*lookup {
 	lookups := make(map[string]*lookup)
-	var wg sync.WaitGroup
+	var thingIDs []string
 	for _, msg := range msgs {
-		if _, ok := lookups[msg.ThingId]; ok {
+		if _, ok := lookups[msg.ThingId]; !ok {
+			lookups[msg.ThingId] = &lookup{}
+			thingIDs = append(thingIDs, msg.ThingId)
+		}
+	}
+
+	groupIDs, err := f.things.GetGroupIDsByThings(ctx, thingIDs)
+	if err != nil {
+		for _, l := range lookups {
+			l.err = lookupError(err)
+		}
+		return lookups
+	}
+
+	orgs := make(map[string]*lookup)
+	var wg sync.WaitGroup
+	for _, groupID := range groupIDs {
+		if _, ok := orgs[groupID]; ok {
 			continue
 		}
 
 		l := &lookup{}
-		lookups[msg.ThingId] = l
+		orgs[groupID] = l
 
 		wg.Go(func() {
-			l.orgID, l.err = f.orgID(ctx, msg.ThingId)
+			l.orgID, l.err = f.orgID(ctx, groupID)
 		})
 	}
 	wg.Wait()
 
+	for thingID, l := range lookups {
+		groupID, ok := groupIDs[thingID]
+		if !ok {
+			l.err = ErrUnknownThing
+			continue
+		}
+		*l = *orgs[groupID]
+	}
+
 	return lookups
 }
 
-func (f *forwarder) orgID(ctx context.Context, thingID string) (string, error) {
-	f.mu.Lock()
-	groupID, ok := f.thingGroups[thingID]
-	removals := f.removals
-	f.mu.Unlock()
-	if !ok {
-		var err error
-		if groupID, err = f.things.GetGroupIDByThing(ctx, thingID); err != nil {
-			return "", lookupError(err)
-		}
-
-		f.mu.Lock()
-		if f.removals == removals {
-			f.thingGroups[thingID] = groupID
-		}
-		f.mu.Unlock()
-	}
-
+func (f *forwarder) orgID(ctx context.Context, groupID string) (string, error) {
 	f.mu.Lock()
 	orgID, ok := f.groups[groupID]
 	f.mu.Unlock()
@@ -269,25 +273,6 @@ func (f *forwarder) orgID(ctx context.Context, thingID string) (string, error) {
 	f.mu.Unlock()
 
 	return group.OrgID, nil
-}
-
-func (f *forwarder) RemoveThing(_ context.Context, thingID string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.removals++
-	delete(f.thingGroups, thingID)
-}
-
-func (f *forwarder) RemoveGroup(_ context.Context, groupID string, thingIDs []string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	f.removals++
-	delete(f.groups, groupID)
-	for _, thingID := range thingIDs {
-		delete(f.thingGroups, thingID)
-	}
 }
 
 func (f *forwarder) createTopics(ctx context.Context, topics map[string][]pending) {

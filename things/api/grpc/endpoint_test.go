@@ -6,6 +6,7 @@ package grpc_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -233,6 +234,61 @@ func TestCanUserAccessThings(t *testing.T) {
 		e, ok := status.FromError(err)
 		assert.True(t, ok, "OK expected to be true")
 		assert.Equal(t, tc.code, e.Code(), fmt.Sprintf("%s: expected %s got %s", desc, tc.code, e.Code()))
+	}
+}
+
+func TestGetGroupIDsByThings(t *testing.T) {
+	grs, err := svc.CreateGroups(context.Background(), token, orgID, things.Group{Name: "batch-lookup-group"})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	grID := grs[0].ID
+
+	prs, err := svc.CreateProfiles(context.Background(), token, grID, things.Profile{Name: "batch-lookup-profile"})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+	prID := prs[0].ID
+
+	ths, err := svc.CreateThings(context.Background(), token, prID, things.Thing{Name: "lookup-1"}, things.Thing{Name: "lookup-2"})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+
+	usersAddr := fmt.Sprintf("localhost:%d", port)
+	conn, err := grpc.NewClient(usersAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+	cli := grpcapi.NewClient(conn, mocktracer.New(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	cases := map[string]struct {
+		ids      []string
+		groupIDs map[string]string
+		code     codes.Code
+	}{
+		"get group ids by thing ids": {
+			ids:      []string{ths[0].ID, ths[1].ID},
+			groupIDs: map[string]string{ths[0].ID: grID, ths[1].ID: grID},
+			code:     codes.OK,
+		},
+		"get group ids by existing and non-existing thing ids": {
+			ids:      []string{ths[0].ID, wrong},
+			groupIDs: map[string]string{ths[0].ID: grID},
+			code:     codes.OK,
+		},
+		"get group ids by non-existing thing ids": {
+			ids:      []string{wrong},
+			groupIDs: map[string]string{},
+			code:     codes.OK,
+		},
+		"get group ids by empty list of thing ids": {
+			ids:      []string{},
+			groupIDs: map[string]string{},
+			code:     codes.OK,
+		},
+	}
+
+	for desc, tc := range cases {
+		groupIDs, err := cli.GetGroupIDsByThings(ctx, tc.ids)
+		e, ok := status.FromError(err)
+		assert.True(t, ok, "OK expected to be true")
+		assert.Equal(t, tc.code, e.Code(), fmt.Sprintf("%s: expected %s got %s", desc, tc.code, e.Code()))
+		assert.True(t, maps.Equal(tc.groupIDs, groupIDs), fmt.Sprintf("%s: expected %v got %v", desc, tc.groupIDs, groupIDs))
 	}
 }
 

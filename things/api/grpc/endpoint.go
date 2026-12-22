@@ -294,6 +294,19 @@ func getThingIDsByProfileEndpoint(svc things.Service) endpoint.Endpoint {
 	}
 }
 
+func getGroupIDsByThingsEndpoint(svc things.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(thingIDsReq)
+
+		groupIDs, err := svc.GetGroupIDsByThings(ctx, req.thingIDs)
+		if err != nil {
+			return groupIDsByThingsRes{}, err
+		}
+
+		return groupIDsByThingsRes{groupIDs: groupIDs}, nil
+	}
+}
+
 func createGroupMembershipsEndpoint(svc things.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(createGroupMembershipsReq)

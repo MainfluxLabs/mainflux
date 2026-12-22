@@ -7,7 +7,6 @@ import (
 	"context"
 	"maps"
 	"sync"
-	"time"
 
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
@@ -27,15 +26,10 @@ type Things struct {
 	failures    int
 	groupCalls  int
 	thingCalls  int
-	delay       time.Duration
 }
 
 func NewThings(thingGroups, groupOrgs map[string]string, failures int) *Things {
 	return &Things{thingGroups: maps.Clone(thingGroups), groupOrgs: maps.Clone(groupOrgs), failures: failures}
-}
-
-func (th *Things) Delay(d time.Duration) {
-	th.delay = d
 }
 
 func (th *Things) MoveThing(thingID, groupID string) {
@@ -45,26 +39,31 @@ func (th *Things) MoveThing(thingID, groupID string) {
 	th.thingGroups[thingID] = groupID
 }
 
-func (th *Things) GetGroupIDByThing(_ context.Context, thingID string) (string, error) {
+func (th *Things) RemoveThing(thingID string) {
 	th.mu.Lock()
+	defer th.mu.Unlock()
+
+	delete(th.thingGroups, thingID)
+}
+
+func (th *Things) GetGroupIDsByThings(_ context.Context, thingIDs []string) (map[string]string, error) {
+	th.mu.Lock()
+	defer th.mu.Unlock()
+
 	th.thingCalls++
-	failed := th.failures > 0
-	if failed {
+	if th.failures > 0 {
 		th.failures--
+		return nil, ErrThingsUnavailable
 	}
-	groupID, ok := th.thingGroups[thingID]
-	th.mu.Unlock()
 
-	time.Sleep(th.delay)
-
-	switch {
-	case failed:
-		return "", ErrThingsUnavailable
-	case !ok:
-		return "", status.Error(codes.NotFound, "thing not found")
-	default:
-		return groupID, nil
+	groupIDs := make(map[string]string, len(thingIDs))
+	for _, thingID := range thingIDs {
+		if groupID, ok := th.thingGroups[thingID]; ok {
+			groupIDs[thingID] = groupID
+		}
 	}
+
+	return groupIDs, nil
 }
 
 func (th *Things) GetGroup(_ context.Context, groupID string) (domain.Group, error) {

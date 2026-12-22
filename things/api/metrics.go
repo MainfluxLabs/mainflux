@@ -291,6 +291,15 @@ func (ms *metricsMiddleware) GetGroupIDByThing(ctx context.Context, thingID stri
 	return ms.svc.GetGroupIDByThing(ctx, thingID)
 }
 
+func (ms *metricsMiddleware) GetGroupIDsByThings(ctx context.Context, thingIDs []string) (map[string]string, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "get_group_ids_by_things").Add(1)
+		ms.latency.With("method", "get_group_ids_by_things").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.GetGroupIDsByThings(ctx, thingIDs)
+}
+
 func (ms *metricsMiddleware) GetGroupIDByProfile(ctx context.Context, profileID string) (string, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "get_group_id_by_profile").Add(1)

@@ -15,12 +15,10 @@ import (
 	"github.com/MainfluxLabs/mainflux"
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
 	"github.com/MainfluxLabs/mainflux/kafka-forwarder/api"
-	"github.com/MainfluxLabs/mainflux/kafka-forwarder/events"
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/clients"
 	clientsgrpc "github.com/MainfluxLabs/mainflux/pkg/clients/grpc"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
-	mfevents "github.com/MainfluxLabs/mainflux/pkg/events"
 	"github.com/MainfluxLabs/mainflux/pkg/jaeger"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	"github.com/MainfluxLabs/mainflux/pkg/servers"
@@ -62,7 +60,6 @@ const (
 	defKafkaTLS               = "false"
 	defKafkaCACerts           = ""
 	defKafkaTLSSkipVerify     = "false"
-	defESURL                  = "redis://localhost:6379/0"
 
 	envBrokerURL              = "MF_BROKER_URL"
 	envNATSJetStreamMaxAge    = "MF_NATS_JETSTREAM_MAX_AGE"
@@ -91,7 +88,6 @@ const (
 	envKafkaTLS               = "MF_KAFKA_FORWARDER_KAFKA_TLS"
 	envKafkaCACerts           = "MF_KAFKA_FORWARDER_KAFKA_CA_CERTS"
 	envKafkaTLSSkipVerify     = "MF_KAFKA_FORWARDER_KAFKA_TLS_SKIP_VERIFY"
-	envESURL                  = "MF_KAFKA_FORWARDER_ES_URL"
 )
 
 type config struct {
@@ -105,7 +101,6 @@ type config struct {
 	routing           forwarder.Routing
 	kafkaConfig       forwarder.Config
 	consumerConfig    forwarder.ConsumerConfig
-	esURL             string
 }
 
 func main() {
@@ -155,10 +150,6 @@ func main() {
 	g.Go(func() error {
 		forwarder.Consume(ctx, sub, svc, cfg.consumerConfig, logger)
 		return nil
-	})
-
-	g.Go(func() error {
-		return subscribeToThingsES(ctx, svc, cfg, logger)
 	})
 
 	g.Go(func() error {
@@ -237,7 +228,6 @@ func loadConfig() config {
 		kafkaConfig:       kafkaConfig,
 		consumerConfig:    consumerConfig,
 		httpConfig:        httpConfig,
-		esURL:             mainflux.Env(envESURL, defESURL),
 	}
 }
 
@@ -266,25 +256,6 @@ func envBool(key, fallback string) bool {
 	}
 
 	return b
-}
-
-func subscribeToThingsES(ctx context.Context, svc forwarder.Service, cfg config, logger logger.Logger) error {
-	subscriber, err := mfevents.NewSubscriber(mfevents.SubscriberConfig{
-		URL:    cfg.esURL,
-		Stream: mfevents.ThingsStream,
-		Name:   svcName,
-	}, logger)
-	if err != nil {
-		return err
-	}
-
-	defer func() {
-		if err := subscriber.Close(); err != nil {
-			logger.Error(fmt.Sprintf("Failed to close subscriber: %s", err))
-		}
-	}()
-
-	return subscriber.Subscribe(ctx, events.NewEventHandler(svc))
 }
 
 func newService(writer forwarder.Writer, creator forwarder.TopicCreator, things forwarder.Things, routing forwarder.Routing, logger logger.Logger) (forwarder.Service, error) {
