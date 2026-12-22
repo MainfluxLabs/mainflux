@@ -1,10 +1,11 @@
 FROM golang:1.27-alpine AS builder
-RUN mkdir -p /etc/ssl/certs/crl
+RUN mkdir -p /etc/ssl/certs/crl /files
 
 # scratch has no user concept; distroless/static provides a non-root user required by security policy.
 FROM gcr.io/distroless/static:nonroot
 ARG SVC
 COPY mainfluxlabs-$SVC /exe
 COPY --from=builder --chown=65532:65532 /etc/ssl/certs/crl /etc/ssl/certs/crl
+COPY --from=builder --chown=65532:65532 /files /files
 USER nonroot
 ENTRYPOINT ["/exe"]
