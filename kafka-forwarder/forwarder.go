@@ -171,28 +171,41 @@ func (f *forwarder) write(ctx context.Context, topic string, msgs []pending, err
 
 	err := f.writer.WriteMessages(ctx, records...)
 	var werrs kafka.WriteErrors
-	tooLarge := stderrors.Is(err, kafka.MessageSizeTooLarge) ||
-		stderrors.As(err, &werrs) && slices.ContainsFunc(werrs, func(err error) bool { return stderrors.Is(err, kafka.MessageSizeTooLarge) })
-	switch {
-	case err == nil:
-	case tooLarge && len(msgs) > 1:
-		for _, p := range msgs {
-			f.write(ctx, topic, []pending{p}, errs)
+	partial := stderrors.As(err, &werrs)
+
+	var retry []pending
+	offset := 0
+	for _, p := range msgs {
+		perr := err
+		if partial {
+			perr = nil
+			if i := slices.IndexFunc(werrs[offset:offset+len(p.records)], func(err error) bool { return err != nil }); i >= 0 {
+				perr = werrs[offset+i]
+			}
 		}
-		return
-	case tooLarge:
-		err = errors.Wrap(ErrMessageTooLarge, err)
-	case stderrors.Is(err, kafka.UnknownTopicOrPartition):
-		f.mu.Lock()
-		delete(f.topics, topic)
-		f.mu.Unlock()
-		err = errors.Wrap(ErrForward, err)
-	default:
-		err = errors.Wrap(ErrForward, err)
+		offset += len(p.records)
+
+		switch {
+		case perr == nil:
+			continue
+		case stderrors.Is(perr, kafka.MessageSizeTooLarge) && len(msgs) > 1:
+			retry = append(retry, p)
+			continue
+		case stderrors.Is(perr, kafka.MessageSizeTooLarge):
+			perr = errors.Wrap(ErrMessageTooLarge, perr)
+		case stderrors.Is(perr, kafka.UnknownTopicOrPartition):
+			f.mu.Lock()
+			delete(f.topics, topic)
+			f.mu.Unlock()
+			perr = errors.Wrap(ErrForward, perr)
+		default:
+			perr = errors.Wrap(ErrForward, perr)
+		}
+		errs[p.index] = perr
 	}
 
-	for _, p := range msgs {
-		errs[p.index] = err
+	for _, p := range retry {
+		f.write(ctx, topic, []pending{p}, errs)
 	}
 }
 

@@ -53,14 +53,15 @@ default), so slow writes are not duplicated. Messages older than `MF_NATS_JETSTR
 `MF_NATS_JETSTREAM_MAX_BYTES`, are discarded by the broker before they can be forwarded.
 
 The messages of a batch are written to the topic of each org separately, so a topic that cannot
-be written only delays the messages of its own org. Delivery is at-least-once: the messages of a
-topic write that Kafka partially accepted are retried together, so Kafka consumers may see
-duplicates. Messages are also redelivered while the things service is unreachable. Retried
-messages are not held back from newer ones, so Kafka consumers that need strict ordering should
-order records by their timestamp (`created`, or `time` for SenML). A message that cannot be
-decoded or encoded, whose thing no longer exists, or whose record exceeds the maximum message
-size of the forwarder (1 MiB) or of the Kafka broker or topic (`max.message.bytes`), is logged
-and dropped without blocking the rest of its batch.
+be written only delays the messages of its own org. When Kafka accepts only part of a write, only
+the messages with rejected records are retried. Delivery is at-least-once: a message is retried
+as a whole, so Kafka consumers may see duplicates of the records it already wrote. Messages are
+also redelivered while the things service is unreachable. Retried messages are not held back
+from newer ones, so Kafka consumers that need strict ordering should order records by their
+timestamp (`created`, or `time` for SenML). A message that cannot be decoded or encoded, whose
+thing no longer exists, or whose record exceeds the maximum message size of the forwarder
+(1 MiB) or of the Kafka broker or topic (`max.message.bytes`), is logged and dropped without
+blocking the rest of its batch.
 
 ## Configuration
 

@@ -23,12 +23,13 @@ type Writer struct {
 	brokerBytes   int
 	topicFailures map[string]int
 	topicErrs     map[string]error
+	failKeys      map[string]bool
 	calls         int
 	records       []kafka.Message
 }
 
 func NewWriter(failures, maxBytes int) *Writer {
-	return &Writer{failures: failures, maxBytes: maxBytes, topicFailures: make(map[string]int), topicErrs: make(map[string]error)}
+	return &Writer{failures: failures, maxBytes: maxBytes, topicFailures: make(map[string]int), topicErrs: make(map[string]error), failKeys: make(map[string]bool)}
 }
 
 func (w *Writer) LimitBrokerBytes(n int) {
@@ -46,6 +47,13 @@ func (w *Writer) FailTopic(topic string, times int, err error) {
 	w.topicErrs[topic] = err
 }
 
+func (w *Writer) FailKey(key string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.failKeys[key] = true
+}
+
 func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -54,16 +62,6 @@ func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
 	for _, msg := range msgs {
 		if w.maxBytes > 0 && len(msg.Value) > w.maxBytes {
 			return kafka.MessageTooLargeError{Message: msg}
-		}
-	}
-
-	for _, msg := range msgs {
-		if w.brokerBytes > 0 && len(msg.Value) > w.brokerBytes {
-			errs := make(kafka.WriteErrors, len(msgs))
-			for i := range errs {
-				errs[i] = kafka.MessageSizeTooLarge
-			}
-			return errs
 		}
 	}
 
@@ -79,7 +77,22 @@ func (w *Writer) WriteMessages(_ context.Context, msgs ...kafka.Message) error {
 		return ErrWrite
 	}
 
-	w.records = append(w.records, msgs...)
+	errs := make(kafka.WriteErrors, len(msgs))
+	for i, msg := range msgs {
+		switch {
+		case w.brokerBytes > 0 && len(msg.Value) > w.brokerBytes:
+			errs[i] = kafka.MessageSizeTooLarge
+		case w.failKeys[string(msg.Key)]:
+			errs[i] = ErrWrite
+		default:
+			w.records = append(w.records, msg)
+		}
+	}
+
+	if errs.Count() > 0 {
+		return errs
+	}
+
 	return nil
 }
 

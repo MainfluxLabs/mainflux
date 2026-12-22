@@ -28,6 +28,7 @@ const (
 	thingID        = "5384fb1c-d0ae-4cbe-be52-c54223150fe0"
 	otherThingID   = "a0f5ec1b-c1a5-4a3e-a2b1-3f6d0b7e1c11"
 	unknownThingID = "f3b2c1d0-9e8f-4a7b-8c6d-5e4f3a2b1c00"
+	sameOrgThingID = "b6c7d8e9-f0a1-4b2c-9d3e-4f5a6b7c8d54"
 	groupID        = "1d4b6c3a-2f8e-4b9a-9c7d-6e5f4a3b2c10"
 	otherGroupID   = "7a8b9c0d-1e2f-4a3b-8c5d-6e7f8a9b0c21"
 	orgID          = "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e32"
@@ -75,7 +76,14 @@ var (
 		ContentType: messaging.JSONContentType,
 		Records:     []*protomfx.Record{{Payload: []byte(fmt.Sprintf(`{"data":"%s"}`, strings.Repeat("x", maxBytes)))}},
 	}
-	thingGroups = map[string]string{thingID: groupID, otherThingID: otherGroupID}
+	sameOrgMsg = protomfx.Message{
+		ThingId:     sameOrgThingID,
+		Protocol:    protocol,
+		ContentType: messaging.JSONContentType,
+		Created:     created,
+		Records:     []*protomfx.Record{{Payload: []byte(`{"temp":23}`), Time: created}},
+	}
+	thingGroups = map[string]string{thingID: groupID, otherThingID: otherGroupID, sameOrgThingID: groupID}
 	groupOrgs   = map[string]string{groupID: orgID, otherGroupID: otherOrgID}
 	topic       = topicPrefix + "." + orgID
 	otherTopic  = topicPrefix + "." + otherOrgID
@@ -132,6 +140,7 @@ func TestForward(t *testing.T) {
 		failTopics     map[string]int
 		maxBytes       int
 		brokerBytes    int
+		failKeys       []string
 		thingsFailures int
 		failCreate     bool
 		msgs           []protomfx.Message
@@ -284,11 +293,23 @@ func TestForward(t *testing.T) {
 			topics:      []string{otherTopic},
 			errs:        []error{forwarder.ErrMessageTooLarge, nil},
 		},
+		{
+			desc:     "forward messages of a topic partially written to kafka",
+			format:   forwarder.FormatJSON,
+			failKeys: []string{sameOrgThingID},
+			msgs:     []protomfx.Message{jsonMsg, sameOrgMsg},
+			records:  jsonRecords(t, topic, jsonMsg),
+			topics:   []string{topic},
+			errs:     []error{nil, forwarder.ErrForward},
+		},
 	}
 
 	for _, tc := range cases {
 		writer := mocks.NewWriter(tc.failures, tc.maxBytes)
 		writer.LimitBrokerBytes(tc.brokerBytes)
+		for _, key := range tc.failKeys {
+			writer.FailKey(key)
+		}
 		for topic, times := range tc.failTopics {
 			writer.FailTopic(topic, times, mocks.ErrWrite)
 		}
