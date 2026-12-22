@@ -43,6 +43,52 @@ func (sr *senmlRepository) Backup(ctx context.Context, rpm readers.SenMLPageMeta
 	return sr.readAll(ctx, backup)
 }
 
+func (sr *senmlRepository) RetrieveCounts(ctx context.Context, thingIDs []string, q readers.MessageStatsQuery) ([]readers.MessageCount, error) {
+	if len(thingIDs) == 0 {
+		return []readers.MessageCount{}, nil
+	}
+
+	type messageCount struct {
+		Time     int64  `db:"time"`
+		Protocol string `db:"protocol"`
+		ThingID  string `db:"thing_id"`
+		Count    uint64 `db:"count"`
+	}
+
+	bucket := timeBucketExpr(q.AggValue, q.AggInterval, mfreaders.SenMLOrder)
+	// Calendar buckets are timestamps, so they are converted to nanoseconds.
+	if _, ok := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval); !ok {
+		bucket = fmt.Sprintf("(EXTRACT(EPOCH FROM %s) * 1000000000)::BIGINT", bucket)
+	}
+	query := mfreaders.MessageCountsQuery(
+		mfreaders.SenMLTable,
+		mfreaders.SenMLOrder,
+		mfreaders.SenMLThingIDType,
+		bucket,
+	)
+
+	var rows []messageCount
+	if err := sr.db.SelectContext(ctx, &rows, query, thingIDs, q.From, q.To); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == pgerrcode.UndefinedTable {
+			return []readers.MessageCount{}, nil
+		}
+		return nil, errors.Wrap(readers.ErrReadMessages, err)
+	}
+
+	counts := make([]readers.MessageCount, 0, len(rows))
+	for _, row := range rows {
+		count := readers.MessageCount{
+			Time:     row.Time,
+			Protocol: row.Protocol,
+			ThingID:  row.ThingID,
+			Count:    row.Count,
+		}
+		counts = append(counts, count)
+	}
+
+	return counts, nil
+}
+
 func (sr *senmlRepository) RemoveByThing(ctx context.Context, thingID string) error {
 	q := `DELETE FROM senml WHERE thing_id = :thing_id;`
 	params := map[string]any{"thing_id": thingID}

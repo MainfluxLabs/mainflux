@@ -8,11 +8,16 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
+	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	"github.com/MainfluxLabs/mainflux/readers"
 )
 
-const maxLimitSize = 1000
+const (
+	maxLimitSize = 1000
+	// maxStatsBuckets limits the number of buckets of one message stats request.
+	maxStatsBuckets = 1000
+)
 
 type listSenMLMessagesReq struct {
 	token    string
@@ -289,6 +294,64 @@ func (req searchSenMLMessagesReq) validate() error {
 			return apiutil.ErrInvalidComparator
 		}
 	}
+	return nil
+}
+
+type getMessageStatsByGroupReq struct {
+	token   string
+	groupID string
+	query   readers.MessageStatsQuery
+}
+
+func (req getMessageStatsByGroupReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	if req.groupID == "" {
+		return apiutil.ErrMissingGroupID
+	}
+
+	return validateMessageStatsQuery(req.query)
+}
+
+type getMessageStatsByOrgReq struct {
+	token string
+	orgID string
+	query readers.MessageStatsQuery
+}
+
+func (req getMessageStatsByOrgReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	if req.orgID == "" {
+		return apiutil.ErrMissingOrgID
+	}
+
+	return validateMessageStatsQuery(req.query)
+}
+
+func validateMessageStatsQuery(q readers.MessageStatsQuery) error {
+	if q.From <= 0 || q.To <= q.From {
+		return apiutil.ErrInvalidQueryParams
+	}
+
+	if q.AggValue == 0 || !isValidAggInterval(q.AggInterval, q.AggValue) {
+		return errors.Wrap(apiutil.ErrInvalidQueryParams, apiutil.ErrInvalidAggInterval)
+	}
+
+	widthNs, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
+	if !isFixed {
+		return nil
+	}
+
+	bucketCount := uint64(q.To-q.From) / widthNs
+	if bucketCount > maxStatsBuckets {
+		return apiutil.ErrInvalidQueryParams
+	}
+
 	return nil
 }
 

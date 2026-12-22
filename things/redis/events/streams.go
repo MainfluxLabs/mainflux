@@ -228,7 +228,7 @@ func (es eventStore) RemoveProfiles(ctx context.Context, token string, ids ...st
 
 func (es eventStore) RemoveGroups(ctx context.Context, token string, ids ...string) error {
 	for _, id := range ids {
-		thingIDs, err := es.Service.GetThingIDsByGroup(ctx, id)
+		thingIDs, err := es.Service.GetThingIDsByGroupInternal(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -259,7 +259,7 @@ func (es eventStore) RemoveGroupsByOrg(ctx context.Context, orgID string) ([]str
 
 	thingsByGroup := make(map[string][]string, len(groupIDs))
 	for _, gid := range groupIDs {
-		tids, err := es.Service.GetThingIDsByGroup(ctx, gid)
+		tids, err := es.Service.GetThingIDsByGroupInternal(ctx, gid)
 		if err != nil {
 			return nil, err
 		}

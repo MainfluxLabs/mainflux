@@ -236,3 +236,58 @@ func exportSenMLMessagesEndpoint(svc readers.Service) endpoint.Endpoint {
 		}, nil
 	}
 }
+
+func getMessageStatsByGroupEndpoint(svc readers.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(getMessageStatsByGroupReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		stats, err := svc.GetMessageStatsByGroup(ctx, req.token, req.groupID, req.query)
+		if err != nil {
+			return nil, err
+		}
+
+		return buildMessageStatsResponse(req.query, stats), nil
+	}
+}
+
+func getMessageStatsByOrgEndpoint(svc readers.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(getMessageStatsByOrgReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		stats, err := svc.GetMessageStatsByOrg(ctx, req.token, req.orgID, req.query)
+		if err != nil {
+			return nil, err
+		}
+
+		return buildMessageStatsResponse(req.query, stats), nil
+	}
+}
+
+func buildMessageStatsResponse(q readers.MessageStatsQuery, stats []readers.MessageStat) messageStatsRes {
+	res := messageStatsRes{
+		From:        q.From,
+		To:          q.To,
+		AggInterval: q.AggInterval,
+		AggValue:    q.AggValue,
+		Counts:      make([]messageStatRes, 0, len(stats)),
+	}
+
+	for _, stat := range stats {
+		statRes := messageStatRes{
+			Time:     stat.Time,
+			Protocol: stat.Protocol,
+			ThingID:  stat.ThingID,
+			SenML:    stat.SenML,
+			JSON:     stat.JSON,
+		}
+		res.Counts = append(res.Counts, statRes)
+	}
+
+	return res
+}

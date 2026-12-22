@@ -17,6 +17,7 @@ const (
 	restoreJSONMessages       = "restore_json_messages"
 	removeJSONMessages        = "remove_json_messages"
 	removeJSONMessagesByThing = "remove_json_messages_by_thing"
+	retrieveJSONMessageCounts = "retrieve_json_message_counts"
 )
 
 var _ readers.JSONMessageRepository = (*jsonRepositoryMiddleware)(nil)
@@ -71,4 +72,12 @@ func (jrm jsonRepositoryMiddleware) RemoveByThing(ctx context.Context, thingID s
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return jrm.repo.RemoveByThing(ctx, thingID)
+}
+
+func (jrm jsonRepositoryMiddleware) RetrieveCounts(ctx context.Context, thingIDs []string, q readers.MessageStatsQuery) ([]readers.MessageCount, error) {
+	span := dbutil.CreateSpan(ctx, jrm.tracer, retrieveJSONMessageCounts)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return jrm.repo.RetrieveCounts(ctx, thingIDs, q)
 }

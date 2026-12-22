@@ -464,6 +464,44 @@ func (lm *loggingMiddleware) GetGroupIDsByOrg(ctx context.Context, orgID string,
 	return lm.svc.GetGroupIDsByOrg(ctx, orgID, token)
 }
 
+func (lm *loggingMiddleware) GetThingIDsByGroup(ctx context.Context, req things.UserAccessReq) (_ []string, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(req.Token)
+		message := fmt.Sprintf(
+			"Method get_thing_ids_by_group by user %s, group id %s took %s to complete",
+			email,
+			req.ID,
+			time.Since(begin),
+		)
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetThingIDsByGroup(ctx, req)
+}
+
+func (lm *loggingMiddleware) GetThingIDsByOrg(ctx context.Context, orgID string, token string) (_ []string, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf(
+			"Method get_thing_ids_by_org by user %s, org id %s took %s to complete",
+			email,
+			orgID,
+			time.Since(begin),
+		)
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetThingIDsByOrg(ctx, orgID, token)
+}
+
 func (lm *loggingMiddleware) Backup(ctx context.Context, token string) (_ things.Backup, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
@@ -782,9 +820,13 @@ func (lm *loggingMiddleware) GetThingIDsByProfile(ctx context.Context, profileID
 	return lm.svc.GetThingIDsByProfile(ctx, profileID)
 }
 
-func (lm *loggingMiddleware) GetThingIDsByGroup(ctx context.Context, groupID string) (_ []string, err error) {
+func (lm *loggingMiddleware) GetThingIDsByGroupInternal(ctx context.Context, groupID string) (_ []string, err error) {
 	defer func(begin time.Time) {
-		message := fmt.Sprintf("Method get_thing_ids_by_group for group id %s took %s to complete", groupID, time.Since(begin))
+		message := fmt.Sprintf(
+			"Method get_thing_ids_by_group_internal for group id %s took %s to complete",
+			groupID,
+			time.Since(begin),
+		)
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
@@ -792,7 +834,7 @@ func (lm *loggingMiddleware) GetThingIDsByGroup(ctx context.Context, groupID str
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.GetThingIDsByGroup(ctx, groupID)
+	return lm.svc.GetThingIDsByGroupInternal(ctx, groupID)
 }
 
 func (lm *loggingMiddleware) GetGroupIDsByOrgInternal(ctx context.Context, orgID string) (_ []string, err error) {

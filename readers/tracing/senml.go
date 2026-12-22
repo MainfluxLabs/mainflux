@@ -17,6 +17,7 @@ const (
 	restoreSenMLMessages       = "restore_senml_messages"
 	removeSenMLMessages        = "remove_senml_messages"
 	removeSenMLMessagesByThing = "remove_senml_messages_by_thing"
+	retrieveSenMLMessageCounts = "retrieve_senml_message_counts"
 )
 
 var _ readers.SenMLMessageRepository = (*senmlRepositoryMiddleware)(nil)
@@ -71,4 +72,12 @@ func (srm senmlRepositoryMiddleware) RemoveByThing(ctx context.Context, thingID 
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return srm.repo.RemoveByThing(ctx, thingID)
+}
+
+func (srm senmlRepositoryMiddleware) RetrieveCounts(ctx context.Context, thingIDs []string, q readers.MessageStatsQuery) ([]readers.MessageCount, error) {
+	span := dbutil.CreateSpan(ctx, srm.tracer, retrieveSenMLMessageCounts)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return srm.repo.RetrieveCounts(ctx, thingIDs, q)
 }

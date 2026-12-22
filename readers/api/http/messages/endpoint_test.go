@@ -1568,3 +1568,294 @@ func fromJSON(in []mfjson.Message) []readers.Message {
 	}
 	return ret
 }
+
+type messageStatsRes struct {
+	Counts []messageStatRes `json:"counts"`
+}
+
+type messageStatRes struct {
+	Time     int64  `json:"time"`
+	Protocol string `json:"protocol"`
+	ThingID  string `json:"thing_id"`
+	SenML    uint64 `json:"senml"`
+	JSON     uint64 `json:"json"`
+}
+
+type messageStatsFixture struct {
+	server        *httptest.Server
+	token         string
+	groupID       string
+	otherGroupID  string
+	orgID         string
+	emptyOrgID    string
+	from          int64
+	to            int64
+	expectedStats messageStatsRes
+	emptyStats    messageStatsRes
+}
+
+func newMessageStatsFixture(t *testing.T) messageStatsFixture {
+	firstThingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	secondThingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	outsideThingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	groupID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	otherGroupID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	orgID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	emptyOrgID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	authSvc := newAuthService()
+
+	token, err := authSvc.Issue(context.Background(), platformOwner.ID, platformOwner.Email, 0)
+	require.Nil(t, err, fmt.Sprintf("issue token got unexpected error: %s", err))
+
+	// The group access check matches groups by token.
+	thSvc := mocks.NewThingsService(nil, map[string]domain.Thing{
+		firstThingID:   {ID: firstThingID, GroupID: groupID},
+		secondThingID:  {ID: secondThingID, GroupID: groupID},
+		outsideThingID: {ID: outsideThingID, GroupID: otherGroupID},
+	}, map[string]domain.Group{
+		token: {ID: groupID, OrgID: orgID},
+	})
+
+	from := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC).UnixNano()
+	to := from + int64(2*time.Hour)
+	secondBucket := from + int64(time.Hour)
+
+	senmlMessages := []senml.Message{
+		{ThingID: firstThingID, Protocol: mqttProt, Time: from + int64(time.Minute)},
+		{ThingID: firstThingID, Protocol: mqttProt, Time: from + int64(2*time.Minute)},
+		{ThingID: firstThingID, Protocol: httpProt, Time: from + int64(3*time.Minute)},
+		{ThingID: firstThingID, Protocol: mqttProt, Time: from - int64(time.Minute)},
+		{ThingID: secondThingID, Protocol: mqttProt, Time: secondBucket + int64(5*time.Minute)},
+		{ThingID: outsideThingID, Protocol: mqttProt, Time: from + int64(time.Minute)},
+	}
+	jsonMessages := []mfjson.Message{
+		{ThingID: firstThingID, Protocol: mqttProt, Created: from + int64(10*time.Minute)},
+		{ThingID: secondThingID, Protocol: "", Created: secondBucket + int64(10*time.Minute)},
+		{ThingID: secondThingID, Protocol: httpProt, Created: to + int64(time.Hour)},
+	}
+
+	return messageStatsFixture{
+		server:       newServer(jsonMessages, senmlMessages, thSvc, authSvc),
+		token:        token,
+		groupID:      groupID,
+		otherGroupID: otherGroupID,
+		orgID:        orgID,
+		emptyOrgID:   emptyOrgID,
+		from:         from,
+		to:           to,
+		expectedStats: messageStatsRes{
+			Counts: []messageStatRes{
+				{Time: from, Protocol: httpProt, ThingID: firstThingID, SenML: 1, JSON: 0},
+				{Time: from, Protocol: mqttProt, ThingID: firstThingID, SenML: 2, JSON: 1},
+				{Time: secondBucket, Protocol: "", ThingID: secondThingID, SenML: 0, JSON: 1},
+				{Time: secondBucket, Protocol: mqttProt, ThingID: secondThingID, SenML: 1, JSON: 0},
+			},
+		},
+		emptyStats: messageStatsRes{
+			Counts: []messageStatRes{},
+		},
+	}
+}
+
+func TestGetMessageStatsByGroup(t *testing.T) {
+	fixture := newMessageStatsFixture(t)
+	defer fixture.server.Close()
+
+	groupURL := fmt.Sprintf("%s/groups/%s/messages/stats", fixture.server.URL, fixture.groupID)
+	otherGroupURL := fmt.Sprintf(
+		"%s/groups/%s/messages/stats",
+		fixture.server.URL,
+		fixture.otherGroupID,
+	)
+	from := fixture.from
+	to := fixture.to
+	validQuery := fmt.Sprintf("from=%d&to=%d&agg_interval=hour", from, to)
+
+	cases := []struct {
+		desc   string
+		url    string
+		token  string
+		status int
+		stats  *messageStatsRes
+	}{
+		{
+			desc:   "get message stats by group",
+			url:    fmt.Sprintf("%s?%s", groupURL, validQuery),
+			token:  fixture.token,
+			status: http.StatusOK,
+			stats:  &fixture.expectedStats,
+		},
+		{
+			desc:   "get message stats by group without access",
+			url:    fmt.Sprintf("%s?%s", otherGroupURL, validQuery),
+			token:  fixture.token,
+			status: http.StatusForbidden,
+		},
+		{
+			desc:   "get message stats by group with invalid token",
+			url:    fmt.Sprintf("%s?%s", groupURL, validQuery),
+			token:  invalid,
+			status: http.StatusUnauthorized,
+		},
+		{
+			desc:   "get message stats by group with empty token",
+			url:    fmt.Sprintf("%s?%s", groupURL, validQuery),
+			token:  "",
+			status: http.StatusUnauthorized,
+		},
+		{
+			desc:   "get message stats by group without from",
+			url:    fmt.Sprintf("%s?to=%d&agg_interval=hour", groupURL, to),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "get message stats by group with to before from",
+			url:    fmt.Sprintf("%s?from=%d&to=%d&agg_interval=hour", groupURL, to, from),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "get message stats by group without aggregation interval",
+			url:    fmt.Sprintf("%s?from=%d&to=%d", groupURL, from, to),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "get message stats by group with zero aggregation value",
+			url:    fmt.Sprintf("%s?%s&agg_value=0", groupURL, validQuery),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "get message stats by group with too many buckets",
+			url:    fmt.Sprintf("%s?from=%d&to=%d&agg_interval=second", groupURL, from, to),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: fixture.server.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  tc.token,
+		}
+
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		statusMsg := fmt.Sprintf("%s: expected %d got %d", tc.desc, tc.status, res.StatusCode)
+		assert.Equal(t, tc.status, res.StatusCode, statusMsg)
+
+		if tc.stats != nil {
+			var stats messageStatsRes
+			err := json.NewDecoder(res.Body).Decode(&stats)
+			require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+			statsMsg := fmt.Sprintf("%s: expected %v got %v", tc.desc, *tc.stats, stats)
+			assert.Equal(t, *tc.stats, stats, statsMsg)
+		}
+		res.Body.Close()
+	}
+}
+
+func TestGetMessageStatsByOrg(t *testing.T) {
+	fixture := newMessageStatsFixture(t)
+	defer fixture.server.Close()
+
+	orgURL := fmt.Sprintf("%s/orgs/%s/messages/stats", fixture.server.URL, fixture.orgID)
+	emptyOrgURL := fmt.Sprintf("%s/orgs/%s/messages/stats", fixture.server.URL, fixture.emptyOrgID)
+	from := fixture.from
+	to := fixture.to
+	validQuery := fmt.Sprintf("from=%d&to=%d&agg_interval=hour", from, to)
+
+	cases := []struct {
+		desc   string
+		url    string
+		token  string
+		status int
+		stats  *messageStatsRes
+	}{
+		{
+			desc:   "get message stats by org",
+			url:    fmt.Sprintf("%s?%s", orgURL, validQuery),
+			token:  fixture.token,
+			status: http.StatusOK,
+			stats:  &fixture.expectedStats,
+		},
+		{
+			desc:   "get message stats by org without groups",
+			url:    fmt.Sprintf("%s?%s", emptyOrgURL, validQuery),
+			token:  fixture.token,
+			status: http.StatusOK,
+			stats:  &fixture.emptyStats,
+		},
+		{
+			desc:   "get message stats by org with empty token",
+			url:    fmt.Sprintf("%s?%s", orgURL, validQuery),
+			token:  "",
+			status: http.StatusUnauthorized,
+		},
+		{
+			desc:   "get message stats by org without from",
+			url:    fmt.Sprintf("%s?to=%d&agg_interval=hour", orgURL, to),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "get message stats by org with to before from",
+			url:    fmt.Sprintf("%s?from=%d&to=%d&agg_interval=hour", orgURL, to, from),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "get message stats by org without aggregation interval",
+			url:    fmt.Sprintf("%s?from=%d&to=%d", orgURL, from, to),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "get message stats by org with zero aggregation value",
+			url:    fmt.Sprintf("%s?%s&agg_value=0", orgURL, validQuery),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "get message stats by org with too many buckets",
+			url:    fmt.Sprintf("%s?from=%d&to=%d&agg_interval=second", orgURL, from, to),
+			token:  fixture.token,
+			status: http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: fixture.server.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  tc.token,
+		}
+
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		statusMsg := fmt.Sprintf("%s: expected %d got %d", tc.desc, tc.status, res.StatusCode)
+		assert.Equal(t, tc.status, res.StatusCode, statusMsg)
+
+		if tc.stats != nil {
+			var stats messageStatsRes
+			err := json.NewDecoder(res.Body).Decode(&stats)
+			require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+			statsMsg := fmt.Sprintf("%s: expected %v got %v", tc.desc, *tc.stats, stats)
+			assert.Equal(t, *tc.stats, stats, statsMsg)
+		}
+		res.Body.Close()
+	}
+}

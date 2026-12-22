@@ -99,4 +99,10 @@ Starting the service exposes the HTTP API for querying persisted messages. Authe
 
 For the full API reference, see the [API documentation](https://mainfluxlabs.github.io/docs/swagger/).
 
+### Message stats
+
+`GET /groups/{groupId}/messages/stats` and `GET /orgs/{orgId}/messages/stats` take a user token and a
+`from`, `to` and `agg_interval` query. They return the SenML and JSON message counts of the things in the
+group or organization per time bucket, protocol and thing.
+
 [doc]: https://mainfluxlabs.github.io/docs

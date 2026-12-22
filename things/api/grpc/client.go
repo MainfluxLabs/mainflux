@@ -36,6 +36,8 @@ type grpcClient struct {
 	getGroupIDByProfile         endpoint.Endpoint
 	getGroupIDsByOrg            endpoint.Endpoint
 	getThingIDsByProfile        endpoint.Endpoint
+	getThingIDsByGroup          endpoint.Endpoint
+	getThingIDsByOrg            endpoint.Endpoint
 	createGroupMemberships      endpoint.Endpoint
 	removeGroupMembershipsByOrg endpoint.Endpoint
 	getGroup                    endpoint.Endpoint
@@ -157,6 +159,22 @@ func NewClient(conn *grpc.ClientConn, tracer opentracing.Tracer, timeout time.Du
 			svcName,
 			"GetThingIDsByProfile",
 			encodeGetThingIDsByProfileRequest,
+			decodeGetThingIDsResponse,
+			protomfx.ThingIDs{},
+		).Endpoint()),
+		getThingIDsByGroup: kitot.TraceClient(tracer, "get_thing_ids_by_group")(kitgrpc.NewClient(
+			conn,
+			svcName,
+			"GetThingIDsByGroup",
+			encodeGetThingIDsByGroupRequest,
+			decodeGetThingIDsResponse,
+			protomfx.ThingIDs{},
+		).Endpoint()),
+		getThingIDsByOrg: kitot.TraceClient(tracer, "get_thing_ids_by_org")(kitgrpc.NewClient(
+			conn,
+			svcName,
+			"GetThingIDsByOrg",
+			encodeGetThingIDsByOrgRequest,
 			decodeGetThingIDsResponse,
 			protomfx.ThingIDs{},
 		).Endpoint()),
@@ -342,6 +360,35 @@ func (client grpcClient) GetThingIDsByProfile(ctx context.Context, profileID str
 	return ids.thingIDs, nil
 }
 
+func (client grpcClient) GetThingIDsByGroup(ctx context.Context, ar domain.UserAccessReq) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, client.timeout)
+	defer cancel()
+
+	r := userAccessGroupReq{accessReq: accessReq{token: ar.Token, action: ar.Action}, id: ar.ID}
+	res, err := client.getThingIDsByGroup(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+
+	ids := res.(thingIDsRes)
+
+	return ids.thingIDs, nil
+}
+
+func (client grpcClient) GetThingIDsByOrg(ctx context.Context, ar domain.OrgAccessReq) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, client.timeout)
+	defer cancel()
+
+	res, err := client.getThingIDsByOrg(ctx, orgAccessReq{orgID: ar.OrgID, token: ar.Token})
+	if err != nil {
+		return nil, err
+	}
+
+	ids := res.(thingIDsRes)
+
+	return ids.thingIDs, nil
+}
+
 func (client grpcClient) CreateGroupMemberships(ctx context.Context, memberships ...domain.GroupMembership) error {
 	ctx, cancel := context.WithTimeout(ctx, client.timeout)
 	defer cancel()
@@ -473,6 +520,23 @@ func encodeGetThingIDsByProfileRequest(_ context.Context, grpcReq any) (any, err
 	req := grpcReq.(profileIDReq)
 	return &protomfx.ProfileID{
 		Value: req.profileID,
+	}, nil
+}
+
+func encodeGetThingIDsByGroupRequest(_ context.Context, grpcReq any) (any, error) {
+	req := grpcReq.(userAccessGroupReq)
+	return &protomfx.UserAccessReq{
+		Token:  req.token,
+		Id:     req.id,
+		Action: req.action,
+	}, nil
+}
+
+func encodeGetThingIDsByOrgRequest(_ context.Context, grpcReq any) (any, error) {
+	req := grpcReq.(orgAccessReq)
+	return &protomfx.OrgAccessReq{
+		OrgId: req.orgID,
+		Token: req.token,
 	}, nil
 }
 

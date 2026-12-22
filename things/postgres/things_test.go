@@ -441,6 +441,87 @@ func TestRetrieveByKey(t *testing.T) {
 	}
 }
 
+func TestRetrieveThingIDsByGroups(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	thingRepo := postgres.NewThingRepository(dbMiddleware)
+	profileRepo := postgres.NewProfileRepository(dbMiddleware)
+
+	groups := []things.Group{
+		createGroup(t, dbMiddleware),
+		createGroup(t, dbMiddleware),
+	}
+
+	idsByGroup := make(map[string][]string, len(groups))
+	for _, group := range groups {
+		prID := generateUUID(t)
+		p := things.Profile{
+			ID:      prID,
+			GroupID: group.ID,
+			Name:    profileName,
+		}
+		_, err := profileRepo.Save(context.Background(), p)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		for i := 0; i < 3; i++ {
+			th := things.Thing{
+				ID:        generateUUID(t),
+				GroupID:   group.ID,
+				ProfileID: prID,
+				Name:      fmt.Sprintf("%s-%d", thingName, i),
+				Key:       generateUUID(t),
+			}
+
+			ths, err := thingRepo.Save(context.Background(), th)
+			require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+			idsByGroup[group.ID] = append(idsByGroup[group.ID], ths[0].ID)
+		}
+	}
+
+	firstGroupID := groups[0].ID
+	secondGroupID := groups[1].ID
+	allIDs := append(append([]string{}, idsByGroup[firstGroupID]...), idsByGroup[secondGroupID]...)
+
+	cases := map[string]struct {
+		groupIDs []string
+		ids      []string
+		err      error
+	}{
+		"retrieve thing ids of one group": {
+			groupIDs: []string{firstGroupID},
+			ids:      idsByGroup[firstGroupID],
+			err:      nil,
+		},
+		"retrieve thing ids of several groups": {
+			groupIDs: []string{firstGroupID, secondGroupID},
+			ids:      allIDs,
+			err:      nil,
+		},
+		"retrieve thing ids with a non-existing group id": {
+			groupIDs: []string{generateUUID(t)},
+			ids:      []string{},
+			err:      nil,
+		},
+		"retrieve thing ids with an empty list of group ids": {
+			groupIDs: []string{},
+			ids:      []string{},
+			err:      nil,
+		},
+		"retrieve thing ids with a malformed group id": {
+			groupIDs: []string{invalidID},
+			ids:      []string{},
+			err:      dbutil.ErrMalformedEntity,
+		},
+	}
+
+	for desc, tc := range cases {
+		ids, err := thingRepo.RetrieveIDsByGroups(context.Background(), tc.groupIDs)
+		idsMsg := fmt.Sprintf("%s: expected %v got %v\n", desc, tc.ids, ids)
+		assert.ElementsMatch(t, tc.ids, ids, idsMsg)
+		errMsg := fmt.Sprintf("%s: expected %s got %s\n", desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+	}
+}
+
 func TestRetrieveThingsByGroupIDs(t *testing.T) {
 	dbMiddleware := dbutil.NewDatabase(db)
 	err := cleanTestTable(context.Background(), "things", dbMiddleware)
