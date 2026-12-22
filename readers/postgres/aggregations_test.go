@@ -28,8 +28,9 @@ func TestBuildJSONPath(t *testing.T) {
 			desc:  "nested field by its name or path",
 			field: "sensor.temperature",
 			index: 1,
-			res: "COALESCE(payload->>CAST(:agg_field_1 AS text), " +
-				"payload #>> CAST(:agg_path_1 AS text[]))",
+			res: "CASE WHEN jsonb_exists(payload, CAST(:agg_field_1 AS text)) " +
+				"THEN payload->>CAST(:agg_field_1 AS text) " +
+				"ELSE payload #>> CAST(:agg_path_1 AS text[]) END",
 		},
 	}
 
@@ -327,8 +328,9 @@ func TestFirstLastSelectedFields(t *testing.T) {
 			desc:      "nested field by its name or path",
 			aggFields: []string{"temperature.value"},
 			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), " +
-				"COALESCE(ia.agg_payload->>CAST(:agg_field_0 AS text), " +
-				"ia.agg_payload #>> CAST(:agg_path_0 AS text[])))",
+				"CASE WHEN jsonb_exists(ia.agg_payload, CAST(:agg_field_0 AS text)) " +
+				"THEN ia.agg_payload->>CAST(:agg_field_0 AS text) " +
+				"ELSE ia.agg_payload #>> CAST(:agg_path_0 AS text[]) END)",
 		},
 	}
 

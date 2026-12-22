@@ -479,6 +479,11 @@ func TestJSONAggregationNestedField(t *testing.T) {
 	payloads := map[string][]string{
 		"nested field":                         {`{"nested":{"value":1}}`, `{"nested":{"value":3}}`},
 		"nested field stored by a data filter": {`{"nested.value":1}`, `{"nested.value":3}`},
+		"dotted key holding null over a nested path value": {
+			`{"nested.value":1}`,
+			`{"nested.value":null,"nested":{"value":7}}`,
+			`{"nested.value":3}`,
+		},
 	}
 	values := map[string]any{
 		readers.AggregationMax:   3.0,

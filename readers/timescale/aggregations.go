@@ -372,8 +372,8 @@ func jsonFilterNullFields(aggFields []string, aggType string) string {
 }
 
 // buildJSONPath returns the value at the dot-separated field of the JSON source.
-// Profile data filters store a nested field under its dot-separated name, so that key takes
-// precedence over the path.
+// Profile data filters store a nested field under its dot-separated name, so an existing key
+// with that name takes precedence over the path.
 // The operator selects whether the value is returned as JSON or as text.
 func buildJSONPath(source, field string, index int, operator string) string {
 	pathOperator := "#>"
@@ -385,6 +385,8 @@ func buildJSONPath(source, field string, index int, operator string) string {
 		return path
 	}
 
-	key := fmt.Sprintf("%s%s%s", source, operator, fmt.Sprintf(mfreaders.AggFieldBind, index))
-	return fmt.Sprintf("COALESCE(%s, %s)", key, path)
+	field = fmt.Sprintf(mfreaders.AggFieldBind, index)
+	key := fmt.Sprintf("%s%s%s", source, operator, field)
+	return fmt.Sprintf("CASE WHEN jsonb_exists(%s, %s) THEN %s ELSE %s END",
+		source, field, key, path)
 }

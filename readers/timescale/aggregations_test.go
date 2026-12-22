@@ -29,8 +29,9 @@ func TestBuildJSONPath(t *testing.T) {
 			desc:  "nested field by its name or path",
 			field: "sensor.temperature",
 			index: 1,
-			res: "COALESCE(payload->>CAST(:agg_field_1 AS text), " +
-				"payload #>> CAST(:agg_path_1 AS text[]))",
+			res: "CASE WHEN jsonb_exists(payload, CAST(:agg_field_1 AS text)) " +
+				"THEN payload->>CAST(:agg_field_1 AS text) " +
+				"ELSE payload #>> CAST(:agg_path_1 AS text[]) END",
 		},
 	}
 
@@ -137,8 +138,9 @@ func TestJsonAggExpr(t *testing.T) {
 			desc:      "avg nested field",
 			aggType:   readers.AggregationAvg,
 			aggFields: []string{"sensor.temp"},
-			res: "AVG(CAST(COALESCE(payload->>CAST(:agg_field_0 AS text), " +
-				"payload #>> CAST(:agg_path_0 AS text[])) AS FLOAT)) AS agg_value_0",
+			res: "AVG(CAST(CASE WHEN jsonb_exists(payload, CAST(:agg_field_0 AS text)) " +
+				"THEN payload->>CAST(:agg_field_0 AS text) " +
+				"ELSE payload #>> CAST(:agg_path_0 AS text[]) END AS FLOAT)) AS agg_value_0",
 		},
 		{
 			desc:      "first picks the earliest payload",
@@ -247,8 +249,9 @@ func TestJsonSelectFields(t *testing.T) {
 			aggType:   readers.AggregationLast,
 			aggFields: []string{"temperature.value"},
 			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), " +
-				"COALESCE(agg.agg_payload->CAST(:agg_field_0 AS text), " +
-				"agg.agg_payload #> CAST(:agg_path_0 AS text[])))",
+				"CASE WHEN jsonb_exists(agg.agg_payload, CAST(:agg_field_0 AS text)) " +
+				"THEN agg.agg_payload->CAST(:agg_field_0 AS text) " +
+				"ELSE agg.agg_payload #> CAST(:agg_path_0 AS text[]) END)",
 			timeCol: "agg.agg_time AS created",
 		},
 		{
