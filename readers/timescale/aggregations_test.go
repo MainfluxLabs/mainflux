@@ -15,45 +15,24 @@ import (
 func TestBuildJSONPath(t *testing.T) {
 	cases := []struct {
 		desc  string
-		field string
+		index int
 		res   string
 	}{
 		{
-			desc:  "single field",
-			field: "temperature",
-			res:   "payload->>'temperature'",
+			desc:  "first field",
+			index: 0,
+			res:   "payload #>> CAST(:agg_path_0 AS text[])",
 		},
 		{
-			desc:  "nested field",
-			field: "sensor.temperature",
-			res:   "payload->'sensor'->>'temperature'",
-		},
-		{
-			desc:  "deeply nested field",
-			field: "data.sensor.readings.temperature",
-			res:   "payload->'data'->'sensor'->'readings'->>'temperature'",
-		},
-		{
-			desc:  "field with spaces, brackets and percent",
-			field: "Ambient T [%]",
-			res:   "payload->>'Ambient T [%]'",
-		},
-		{
-			desc:  "field with parentheses",
-			field: "Sensor MC A (38mm) [%]",
-			res:   "payload->>'Sensor MC A (38mm) [%]'",
-		},
-		{
-			desc:  "field with single quote is escaped",
-			field: "bob's field",
-			res:   "payload->>'bob''s field'",
+			desc:  "second field",
+			index: 1,
+			res:   "payload #>> CAST(:agg_path_1 AS text[])",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			result, err := buildJSONPath(tc.field)
-			assert.NoError(t, err)
+			result := buildJSONPath(tc.index)
 			assert.Equal(t, tc.res, result)
 		})
 	}
@@ -136,25 +115,25 @@ func TestJsonAggExpr(t *testing.T) {
 			desc:      "max single field",
 			aggType:   readers.AggregationMax,
 			aggFields: []string{"temperature"},
-			res:       "MAX(CAST(payload->>'temperature' AS FLOAT)) AS agg_value_0",
+			res:       "MAX(CAST(payload #>> CAST(:agg_path_0 AS text[]) AS FLOAT)) AS agg_value_0",
 		},
 		{
 			desc:      "count single field",
 			aggType:   readers.AggregationCount,
 			aggFields: []string{"temperature"},
-			res:       "COUNT(payload->>'temperature') AS agg_value_0",
+			res:       "COUNT(payload #>> CAST(:agg_path_0 AS text[])) AS agg_value_0",
 		},
 		{
 			desc:      "max multiple fields",
 			aggType:   readers.AggregationMax,
 			aggFields: []string{"temperature", "humidity"},
-			res:       "MAX(CAST(payload->>'temperature' AS FLOAT)) AS agg_value_0",
+			res:       "MAX(CAST(payload #>> CAST(:agg_path_0 AS text[]) AS FLOAT)) AS agg_value_0",
 		},
 		{
 			desc:      "avg nested field",
 			aggType:   readers.AggregationAvg,
 			aggFields: []string{"sensor.temp"},
-			res:       "AVG(CAST(payload->'sensor'->>'temp' AS FLOAT)) AS agg_value_0",
+			res:       "AVG(CAST(payload #>> CAST(:agg_path_0 AS text[]) AS FLOAT)) AS agg_value_0",
 		},
 		{
 			desc:      "first picks the earliest payload",
@@ -208,8 +187,7 @@ func TestJsonAggExpr(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			result, err := jsonAggExpr(tc.aggType, tc.aggFields)
-			assert.NoError(t, err)
+			result := jsonAggExpr(tc.aggType, tc.aggFields)
 			if tc.isEmpty {
 				assert.Empty(t, result)
 			} else {
@@ -231,29 +209,31 @@ func TestJsonSelectFields(t *testing.T) {
 			desc:      "single field",
 			aggType:   readers.AggregationMax,
 			aggFields: []string{"temperature"},
-			resPart:   "jsonb_build_object('temperature', agg.agg_value_0)",
+			resPart:   "jsonb_build_object(CAST(:agg_field_0 AS text), agg.agg_value_0)",
 			timeCol:   "agg.max_time AS created",
 		},
 		{
 			desc:      "multiple fields",
 			aggType:   readers.AggregationMax,
 			aggFields: []string{"temperature", "humidity"},
-			resPart:   "jsonb_build_object('temperature', agg.agg_value_0, 'humidity', agg.agg_value_1)",
-			timeCol:   "agg.max_time AS created",
+			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), agg.agg_value_0, " +
+				"CAST(:agg_field_1 AS text), agg.agg_value_1)",
+			timeCol: "agg.max_time AS created",
 		},
 		{
 			desc:      "first reads the payload of the picked row",
 			aggType:   readers.AggregationFirst,
 			aggFields: []string{"temperature"},
-			resPart:   "jsonb_build_object('temperature', agg.agg_payload->'temperature')",
+			resPart:   "jsonb_build_object(CAST(:agg_field_0 AS text), agg.agg_payload->CAST(:agg_field_0 AS text))",
 			timeCol:   "agg.agg_time AS created",
 		},
 		{
 			desc:      "last with multiple fields",
 			aggType:   readers.AggregationLast,
 			aggFields: []string{"temperature", "humidity"},
-			resPart:   "jsonb_build_object('temperature', agg.agg_payload->'temperature', 'humidity', agg.agg_payload->'humidity')",
-			timeCol:   "agg.agg_time AS created",
+			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), agg.agg_payload->CAST(:agg_field_0 AS text), " +
+				"CAST(:agg_field_1 AS text), agg.agg_payload->CAST(:agg_field_1 AS text))",
+			timeCol: "agg.agg_time AS created",
 		},
 		{
 			desc:      "identity columns come from the picked row",
@@ -280,8 +260,7 @@ func TestJsonSelectFields(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			result, err := jsonSelectFields(tc.aggFields, tc.aggType)
-			assert.NoError(t, err)
+			result := jsonSelectFields(tc.aggFields, tc.aggType)
 			assert.Contains(t, result, tc.resPart)
 			assert.Contains(t, result, tc.timeCol)
 		})
@@ -305,25 +284,26 @@ func TestJsonHaving(t *testing.T) {
 			desc:      "single field",
 			aggType:   readers.AggregationMax,
 			aggFields: []string{"temperature"},
-			res:       "MAX(CAST(payload->>'temperature' AS FLOAT)) IS NOT NULL",
+			res:       "MAX(CAST(payload #>> CAST(:agg_path_0 AS text[]) AS FLOAT)) IS NOT NULL",
 		},
 		{
 			desc:      "multiple fields",
 			aggType:   readers.AggregationMax,
 			aggFields: []string{"temperature", "humidity"},
-			res:       "MAX(CAST(payload->>'temperature' AS FLOAT)) IS NOT NULL OR MAX(CAST(payload->>'humidity' AS FLOAT)) IS NOT NULL",
+			res: "MAX(CAST(payload #>> CAST(:agg_path_0 AS text[]) AS FLOAT)) IS NOT NULL OR " +
+				"MAX(CAST(payload #>> CAST(:agg_path_1 AS text[]) AS FLOAT)) IS NOT NULL",
 		},
 		{
 			desc:      "first tests presence, not a numeric value",
 			aggType:   readers.AggregationFirst,
 			aggFields: []string{"temperature"},
-			res:       "MAX(payload->>'temperature') IS NOT NULL",
+			res:       "MAX(payload #>> CAST(:agg_path_0 AS text[])) IS NOT NULL",
 		},
 		{
 			desc:      "last with multiple fields",
 			aggType:   readers.AggregationLast,
 			aggFields: []string{"temperature", "humidity"},
-			res:       "MAX(payload->>'temperature') IS NOT NULL OR MAX(payload->>'humidity') IS NOT NULL",
+			res:       "MAX(payload #>> CAST(:agg_path_0 AS text[])) IS NOT NULL OR MAX(payload #>> CAST(:agg_path_1 AS text[])) IS NOT NULL",
 		},
 		{
 			desc:      "first with no fields",
@@ -335,8 +315,7 @@ func TestJsonHaving(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			result, err := jsonFilterNullFields(tc.aggFields, tc.aggType)
-			assert.NoError(t, err)
+			result := jsonFilterNullFields(tc.aggFields, tc.aggType)
 			assert.Equal(t, tc.res, result)
 			if isFirstLast(tc.aggType) {
 				assert.NotContains(t, result, "AS FLOAT")
