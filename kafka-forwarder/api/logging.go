@@ -42,3 +42,19 @@ func (lm *loggingMiddleware) Forward(ctx context.Context, msgs []protomfx.Messag
 
 	return lm.svc.Forward(ctx, msgs)
 }
+
+func (lm *loggingMiddleware) RemoveThing(ctx context.Context, thingID string) {
+	defer func(begin time.Time) {
+		lm.logger.Info(fmt.Sprintf("Method remove_thing for thing %s took %s to complete without errors.", thingID, time.Since(begin)))
+	}(time.Now())
+
+	lm.svc.RemoveThing(ctx, thingID)
+}
+
+func (lm *loggingMiddleware) RemoveGroup(ctx context.Context, groupID string, thingIDs []string) {
+	defer func(begin time.Time) {
+		lm.logger.Info(fmt.Sprintf("Method remove_group for group %s took %s to complete without errors.", groupID, time.Since(begin)))
+	}(time.Now())
+
+	lm.svc.RemoveGroup(ctx, groupID, thingIDs)
+}

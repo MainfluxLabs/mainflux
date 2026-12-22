@@ -12,9 +12,11 @@ import (
 	"time"
 
 	forwarder "github.com/MainfluxLabs/mainflux/kafka-forwarder"
+	fwdevents "github.com/MainfluxLabs/mainflux/kafka-forwarder/events"
 	"github.com/MainfluxLabs/mainflux/kafka-forwarder/mocks"
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	"github.com/MainfluxLabs/mainflux/pkg/events"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	mfjson "github.com/MainfluxLabs/mainflux/pkg/transformers/json"
@@ -337,6 +339,7 @@ func TestForwardReusesLookups(t *testing.T) {
 		require.Equal(t, []error{nil}, errs, fmt.Sprintf("unexpected errors: %v", errs))
 	}
 
+	assert.Equal(t, 1, things.ThingCalls(), "unexpected number of thing lookups")
 	assert.Equal(t, 1, things.GroupCalls(), "unexpected number of group lookups")
 	assert.Equal(t, []string{topic}, creator.Topics(), "unexpected created topics")
 	assert.Len(t, writer.Records(), 3*len(jsonMsg.Records), "unexpected number of records")
@@ -367,6 +370,83 @@ func TestForwardLooksUpThingsConcurrently(t *testing.T) {
 
 	require.Equal(t, make([]error, numThings), errs, fmt.Sprintf("unexpected errors: %v", errs))
 	assert.Less(t, elapsed, numThings*delay/2, fmt.Sprintf("things lookups took %s", elapsed))
+}
+
+func TestHandleEvents(t *testing.T) {
+	cases := []struct {
+		desc  string
+		event events.EventAction
+		topic string
+	}{
+		{
+			desc:  "handle thing group update",
+			event: events.ThingGroupAndProfileUpdated{ID: thingID, GroupID: otherGroupID},
+			topic: otherTopic,
+		},
+		{
+			desc:  "handle thing removal",
+			event: events.ThingRemoved{ID: thingID},
+			topic: otherTopic,
+		},
+		{
+			desc:  "handle group removal",
+			event: events.GroupRemoved{ID: groupID, ThingIDs: []string{thingID}},
+			topic: otherTopic,
+		},
+		{
+			desc:  "handle removal of another thing",
+			event: events.ThingRemoved{ID: otherThingID},
+			topic: topic,
+		},
+	}
+
+	for _, tc := range cases {
+		writer := mocks.NewWriter(0, 0)
+		things := mocks.NewThings(thingGroups, groupOrgs, 0)
+		svc := newService(t, writer, mocks.NewTopicCreator(false), things, forwarder.FormatJSON)
+		handler := fwdevents.NewEventHandler(svc)
+
+		errs := svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
+		require.Equal(t, []error{nil}, errs, fmt.Sprintf("%s: unexpected errors: %v", tc.desc, errs))
+
+		things.MoveThing(thingID, otherGroupID)
+		err := handler.Handle(context.Background(), events.Event{Action: tc.event})
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		errs = svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
+		require.Equal(t, []error{nil}, errs, fmt.Sprintf("%s: unexpected errors: %v", tc.desc, errs))
+
+		records := writer.Records()
+		assert.Equal(t, tc.topic, records[len(records)-1].Topic, fmt.Sprintf("%s: unexpected topic", tc.desc))
+	}
+}
+
+func TestForwardSkipsLookupsRemovedWhileRunning(t *testing.T) {
+	const delay = 200 * time.Millisecond
+
+	writer := mocks.NewWriter(0, 0)
+	things := mocks.NewThings(thingGroups, groupOrgs, 0)
+	things.Delay(delay)
+	svc := newService(t, writer, mocks.NewTopicCreator(false), things, forwarder.FormatJSON)
+	handler := fwdevents.NewEventHandler(svc)
+
+	done := make(chan []error)
+	go func() {
+		done <- svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
+	}()
+
+	time.Sleep(delay / 4)
+	things.MoveThing(thingID, otherGroupID)
+	err := handler.Handle(context.Background(), events.Event{Action: events.ThingGroupAndProfileUpdated{ID: thingID, GroupID: otherGroupID}})
+	assert.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	require.Equal(t, []error{nil}, <-done, "unexpected errors")
+
+	things.Delay(0)
+	errs := svc.Forward(context.Background(), []protomfx.Message{jsonMsg})
+	require.Equal(t, []error{nil}, errs, fmt.Sprintf("unexpected errors: %v", errs))
+
+	records := writer.Records()
+	assert.Equal(t, otherTopic, records[len(records)-1].Topic, "unexpected topic")
 }
 
 func TestForwardRecreatesDeletedTopic(t *testing.T) {

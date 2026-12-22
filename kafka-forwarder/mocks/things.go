@@ -5,6 +5,7 @@ package mocks
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 
@@ -25,34 +26,45 @@ type Things struct {
 	groupOrgs   map[string]string
 	failures    int
 	groupCalls  int
+	thingCalls  int
 	delay       time.Duration
 }
 
 func NewThings(thingGroups, groupOrgs map[string]string, failures int) *Things {
-	return &Things{thingGroups: thingGroups, groupOrgs: groupOrgs, failures: failures}
+	return &Things{thingGroups: maps.Clone(thingGroups), groupOrgs: maps.Clone(groupOrgs), failures: failures}
 }
 
 func (th *Things) Delay(d time.Duration) {
 	th.delay = d
 }
 
-func (th *Things) GetGroupIDByThing(_ context.Context, thingID string) (string, error) {
-	time.Sleep(th.delay)
-
+func (th *Things) MoveThing(thingID, groupID string) {
 	th.mu.Lock()
 	defer th.mu.Unlock()
 
-	if th.failures > 0 {
+	th.thingGroups[thingID] = groupID
+}
+
+func (th *Things) GetGroupIDByThing(_ context.Context, thingID string) (string, error) {
+	th.mu.Lock()
+	th.thingCalls++
+	failed := th.failures > 0
+	if failed {
 		th.failures--
-		return "", ErrThingsUnavailable
 	}
-
 	groupID, ok := th.thingGroups[thingID]
-	if !ok {
-		return "", status.Error(codes.NotFound, "thing not found")
-	}
+	th.mu.Unlock()
 
-	return groupID, nil
+	time.Sleep(th.delay)
+
+	switch {
+	case failed:
+		return "", ErrThingsUnavailable
+	case !ok:
+		return "", status.Error(codes.NotFound, "thing not found")
+	default:
+		return groupID, nil
+	}
 }
 
 func (th *Things) GetGroup(_ context.Context, groupID string) (domain.Group, error) {
@@ -73,4 +85,11 @@ func (th *Things) GroupCalls() int {
 	defer th.mu.Unlock()
 
 	return th.groupCalls
+}
+
+func (th *Things) ThingCalls() int {
+	th.mu.Lock()
+	defer th.mu.Unlock()
+
+	return th.thingCalls
 }

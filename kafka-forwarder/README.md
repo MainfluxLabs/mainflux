@@ -12,6 +12,10 @@ from the UI or with `PUT /profiles/<profile_id>`.
 
 The forwarder looks up the org of the thing that published each message through the things
 service, and writes the message to the topic `<MF_KAFKA_FORWARDER_TOPIC_PREFIX>.<org_id>`.
+The group of every thing and the org of every group are cached. The cache is cleared from the
+things event stream (`MF_KAFKA_FORWARDER_ES_URL`) when a thing is moved to another group or
+removed, or when a group is removed, so a thing moved to another org is forwarded to the topic
+of its new org once the forwarder receives the event.
 `MF_KAFKA_FORWARDER_ORGS` limits forwarding to the listed org IDs; messages of other orgs are
 acknowledged and skipped. When it is empty, the messages of all orgs are forwarded.
 
@@ -98,6 +102,7 @@ default values.
 | `MF_KAFKA_FORWARDER_KAFKA_TLS`                | Flag that indicates if TLS should be turned on for Kafka connections  | false                 |
 | `MF_KAFKA_FORWARDER_KAFKA_CA_CERTS`           | Path to trusted CAs in PEM format; system CAs are used when unset     |                       |
 | `MF_KAFKA_FORWARDER_KAFKA_TLS_SKIP_VERIFY`    | Flag that disables verification of the Kafka broker certificate       | false                 |
+| `MF_KAFKA_FORWARDER_ES_URL`                   | Event store (Redis) URL the service subscribes to                     | redis://localhost:6379/0 |
 
 ## Deployment
 
@@ -155,6 +160,7 @@ MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_KAFKA_FORWARDER_BROKERS=[Kafka bootstrap servers] \
 MF_THINGS_GRPC_URL=[Things service gRPC URL] \
 MF_KAFKA_FORWARDER_ORGS=[Comma-separated org IDs, empty for all orgs] \
+MF_KAFKA_FORWARDER_ES_URL=[Event store URL] \
 $GOBIN/mainfluxlabs-kafka-forwarder
 ```
 
