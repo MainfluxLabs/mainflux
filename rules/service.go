@@ -471,9 +471,14 @@ func (rs *rulesService) ConsumeMessage(_ string, msg protomfx.Message) error {
 		return err
 	}
 
+	var crossingRuleIDs []string
 	for _, rule := range rls {
 		if sub := rule.Input.Config.Subtopic(); sub != "" && sub != msg.Subtopic {
 			continue
+		}
+
+		if rule.hasCrossingCondition() {
+			crossingRuleIDs = append(crossingRuleIDs, rule.ID)
 		}
 
 		startedAt := time.Now()
@@ -486,7 +491,12 @@ func (rs *rulesService) ConsumeMessage(_ string, msg protomfx.Message) error {
 		}
 	}
 
-	return nil
+	location := latestLocation(msg.Records)
+	if location == nil || len(crossingRuleIDs) == 0 {
+		return nil
+	}
+
+	return rs.rules.UpdateLastLocation(ctx, msg.ThingId, *location, crossingRuleIDs...)
 }
 
 func (rs *rulesService) ConsumeAlarm(_ string, alarm protomfx.Alarm) error {
@@ -615,14 +625,15 @@ type RepositoryRules interface {
 	RetrieveByThing(ctx context.Context, thingID string, pm PageMetadata) (RulesPage, error)
 
 	// RetrieveByThingAndInputType retrieves all rules of the given input type assigned to
-	// the given thing.
+	// the given thing, with the last location of the thing for each rule.
 	RetrieveByThingAndInputType(ctx context.Context, thingID, inputType string) ([]Rule, error)
 
 	// RetrieveByGroup retrieves rules related to a certain group,
 	// identified by a given group ID.
 	RetrieveByGroup(ctx context.Context, groupID string, pm PageMetadata) (RulesPage, error)
 
-	// Update performs an update to the existing rule.
+	// Update performs an update to the existing rule. The last locations of the rule
+	// are removed when its conditions or input change.
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, r Rule) error
 
@@ -641,6 +652,9 @@ type RepositoryRules interface {
 
 	// UnassignRulesFromThing unassigns all rules from the given thing.
 	UnassignRulesFromThing(ctx context.Context, thingID string) error
+
+	// UpdateLastLocation updates the last location of the given thing for each of the given rules.
+	UpdateLastLocation(ctx context.Context, thingID string, location domain.Point, ruleIDs ...string) error
 }
 
 type RepositoryRuns interface {

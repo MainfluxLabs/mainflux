@@ -21,6 +21,10 @@ const (
 	GeofenceModeInside = "inside"
 	// GeofenceModeOutside matches a record positioned outside the area.
 	GeofenceModeOutside = "outside"
+	// GeofenceModeEnter matches a record inside the area whose previous position is outside it.
+	GeofenceModeEnter = "enter"
+	// GeofenceModeExit matches a record outside the area whose previous position is inside it.
+	GeofenceModeExit = "exit"
 )
 
 // Condition represents a single evaluatable condition used in rules and recorded on alarms.

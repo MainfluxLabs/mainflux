@@ -1237,55 +1237,135 @@ func TestConsumeMessageGeofence(t *testing.T) {
 		Mode: domain.GeofenceModeOutside,
 		Area: area,
 	}
+	enter := rules.Condition{
+		Type: domain.ConditionTypeGeofence,
+		Mode: domain.GeofenceModeEnter,
+		Area: area,
+	}
+	exit := rules.Condition{
+		Type: domain.ConditionTypeGeofence,
+		Mode: domain.GeofenceModeExit,
+		Area: area,
+	}
+	hot := rules.Condition{
+		Type:       domain.ConditionTypeThreshold,
+		Field:      "temperature",
+		Comparator: rules.ComparatorGT,
+		Threshold:  threshold(25),
+	}
 
 	insideLocation := &protomfx.Location{Lat: 45.2, Lon: 19.2}
 	outsideLocation := &protomfx.Location{Lat: 45.8, Lon: 19.8}
 	edgeLocation := &protomfx.Location{Lat: 45.5, Lon: 19.8}
 
+	insideRecord := &protomfx.Record{Payload: payload, Location: insideLocation}
+	outsideRecord := &protomfx.Record{Payload: payload, Location: outsideLocation}
+	edgeRecord := &protomfx.Record{Payload: payload, Location: edgeLocation}
+	unlocatedRecord := &protomfx.Record{Payload: payload}
+	coldInsideRecord := &protomfx.Record{
+		Payload:  []byte(`{"temperature":20}`),
+		Location: insideLocation,
+	}
+	olderOutsideRecord := &protomfx.Record{
+		Payload:  payload,
+		Time:     1,
+		Location: outsideLocation,
+	}
+	newerInsideRecord := &protomfx.Record{
+		Payload:  payload,
+		Time:     2,
+		Location: insideLocation,
+	}
+
 	cases := []struct {
 		desc       string
 		conditions []rules.Condition
-		records    []*protomfx.Record
+		messages   [][]*protomfx.Record
 		total      uint64
 	}{
 		{
 			desc:       "inside mode does not fire for position outside area",
 			conditions: []rules.Condition{inside},
-			records:    []*protomfx.Record{{Payload: payload, Location: outsideLocation}},
+			messages:   [][]*protomfx.Record{{outsideRecord}},
 			total:      0,
 		},
 		{
 			desc:       "outside mode fires for position outside area",
 			conditions: []rules.Condition{outside},
-			records:    []*protomfx.Record{{Payload: payload, Location: outsideLocation}},
+			messages:   [][]*protomfx.Record{{outsideRecord}},
 			total:      1,
 		},
 		{
 			desc:       "outside mode does not fire for position inside area",
 			conditions: []rules.Condition{outside},
-			records:    []*protomfx.Record{{Payload: payload, Location: insideLocation}},
+			messages:   [][]*protomfx.Record{{insideRecord}},
 			total:      0,
 		},
 		{
 			desc:       "inside mode fires for position on area edge",
 			conditions: []rules.Condition{inside},
-			records:    []*protomfx.Record{{Payload: payload, Location: edgeLocation}},
+			messages:   [][]*protomfx.Record{{edgeRecord}},
 			total:      1,
 		},
 		{
 			desc:       "outside mode does not fire for record without position",
 			conditions: []rules.Condition{outside},
-			records:    []*protomfx.Record{{Payload: payload}},
+			messages:   [][]*protomfx.Record{{unlocatedRecord}},
 			total:      0,
 		},
 		{
 			desc:       "inside mode fires for located record after record without position",
 			conditions: []rules.Condition{inside},
-			records: []*protomfx.Record{
-				{Payload: payload},
-				{Payload: payload, Location: insideLocation},
-			},
-			total: 1,
+			messages:   [][]*protomfx.Record{{unlocatedRecord, insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode does not fire for first position inside area",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{insideRecord}},
+			total:      0,
+		},
+		{
+			desc:       "enter mode fires once when thing enters area",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{outsideRecord}, {insideRecord}, {insideRecord}, {outsideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "exit mode fires once when thing leaves area",
+			conditions: []rules.Condition{exit},
+			messages:   [][]*protomfx.Record{{insideRecord}, {outsideRecord}, {outsideRecord}, {insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode fires after record without position",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{outsideRecord}, {unlocatedRecord}, {insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode compares with last position of previous message",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{outsideRecord, insideRecord}, {insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode fires with threshold met by later record of same reading",
+			conditions: []rules.Condition{enter, hot},
+			messages:   [][]*protomfx.Record{{outsideRecord}, {coldInsideRecord, insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode compares records by time",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{newerInsideRecord, olderOutsideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode compares with newest position of previous message",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{newerInsideRecord, olderOutsideRecord}, {insideRecord}},
+			total:      1,
 		},
 	}
 
@@ -1302,13 +1382,15 @@ func TestConsumeMessageGeofence(t *testing.T) {
 		_, err = svc.CreateRules(context.Background(), token, groupID, rule)
 		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
 
-		msg := protomfx.Message{
-			ThingId:     thingID,
-			Records:     tc.records,
-			ContentType: "application/json",
+		for _, records := range tc.messages {
+			msg := protomfx.Message{
+				ThingId:     thingID,
+				Records:     records,
+				ContentType: "application/json",
+			}
+			err = svc.ConsumeMessage(subject, msg)
+			require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
 		}
-		err = svc.ConsumeMessage(subject, msg)
-		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
 
 		pm := rules.PageMetadata{Limit: 10}
 		page, err := svc.ListRunsByThing(context.Background(), token, thingID, pm)

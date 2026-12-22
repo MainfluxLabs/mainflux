@@ -5,10 +5,12 @@ package mocks
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"sync"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"github.com/MainfluxLabs/mainflux/rules"
 )
@@ -21,6 +23,7 @@ type ruleRepositoryMock struct {
 	ruleAssignments map[string][]string // thingID -> []ruleID
 	scripts         map[string]rules.LuaScript
 	runs            map[string]rules.RuleRun
+	lastLocations   map[string]map[string]domain.Point // thingID -> ruleID -> location
 }
 
 // NewRuleRepository creates in-memory rule repository used for testing.
@@ -30,6 +33,7 @@ func NewRuleRepository() rules.Repository {
 		ruleAssignments: make(map[string][]string),
 		scripts:         make(map[string]rules.LuaScript),
 		runs:            make(map[string]rules.RuleRun),
+		lastLocations:   make(map[string]map[string]domain.Point),
 	}
 }
 
@@ -117,6 +121,9 @@ func (rrm *ruleRepositoryMock) RetrieveByThingAndInputType(_ context.Context, th
 		if r.Input.Type != inputType {
 			continue
 		}
+		if location, ok := rrm.lastLocations[thingID][ruleID]; ok {
+			r.LastLocation = &location
+		}
 		items = append(items, r)
 	}
 
@@ -152,8 +159,15 @@ func (rrm *ruleRepositoryMock) Update(_ context.Context, r rules.Rule) error {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
 
-	if _, ok := rrm.rules[r.ID]; !ok {
+	stored, ok := rrm.rules[r.ID]
+	if !ok {
 		return dbutil.ErrNotFound
+	}
+
+	hasChangedInput := !reflect.DeepEqual(stored.Input.Config, r.Input.Config)
+	hasChangedConditions := !reflect.DeepEqual(stored.Conditions, r.Conditions)
+	if hasChangedInput || hasChangedConditions {
+		rrm.removeLastLocations(r.ID)
 	}
 
 	rrm.rules[r.ID] = r
@@ -196,6 +210,7 @@ func (rrm *ruleRepositoryMock) UnassignThings(_ context.Context, ruleID string, 
 			}
 		}
 		rrm.ruleAssignments[thingID] = filtered
+		delete(rrm.lastLocations[thingID], ruleID)
 		unassigned = append(unassigned, thingID)
 	}
 
@@ -239,6 +254,21 @@ func (rrm *ruleRepositoryMock) UnassignRulesFromThing(_ context.Context, thingID
 	defer rrm.mu.Unlock()
 
 	delete(rrm.ruleAssignments, thingID)
+	delete(rrm.lastLocations, thingID)
+
+	return nil
+}
+
+func (rrm *ruleRepositoryMock) UpdateLastLocation(_ context.Context, thingID string, location domain.Point, ruleIDs ...string) error {
+	rrm.mu.Lock()
+	defer rrm.mu.Unlock()
+
+	if rrm.lastLocations[thingID] == nil {
+		rrm.lastLocations[thingID] = make(map[string]domain.Point)
+	}
+	for _, ruleID := range ruleIDs {
+		rrm.lastLocations[thingID][ruleID] = location
+	}
 
 	return nil
 }
@@ -252,5 +282,14 @@ func (rrm *ruleRepositoryMock) unassignThingsFromRule(ruleID string) {
 			}
 		}
 		rrm.ruleAssignments[thingID] = filtered
+	}
+
+	rrm.removeLastLocations(ruleID)
+}
+
+// removeLastLocations removes the last locations of the rule for every thing.
+func (rrm *ruleRepositoryMock) removeLastLocations(ruleID string) {
+	for _, locations := range rrm.lastLocations {
+		delete(locations, ruleID)
 	}
 }

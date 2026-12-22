@@ -243,6 +243,17 @@ func migrateDB(db *sqlx.DB) error {
 					`CREATE INDEX IF NOT EXISTS idx_lua_script_runs_rule_id ON lua_script_runs (rule_id)`,
 				},
 			},
+			{
+				Id: "rules_14",
+				Up: []string{
+					`ALTER TABLE rules_things ADD COLUMN IF NOT EXISTS last_lat DOUBLE PRECISION`,
+					`ALTER TABLE rules_things ADD COLUMN IF NOT EXISTS last_lon DOUBLE PRECISION`,
+				},
+				Down: []string{
+					`ALTER TABLE rules_things DROP COLUMN IF EXISTS last_lon`,
+					`ALTER TABLE rules_things DROP COLUMN IF EXISTS last_lat`,
+				},
+			},
 		},
 	}
 

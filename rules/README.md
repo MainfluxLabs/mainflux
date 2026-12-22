@@ -62,7 +62,7 @@ Each condition has a required `type`, which selects how it's evaluated.
 | `comparator` | Threshold only. Comparison operator: `==`, `>=`, `<=`, `>`, `<`                                                                                                                        |
 | `threshold`  | Threshold only. Numeric value to compare against                                                                                                                                       |
 | `script_id`  | Script only. ID of the [script](#scripts) to run                                                                                                                                       |
-| `mode`       | Geofence only. `inside` or `outside`                                                                                                                                                   |
+| `mode`       | Geofence only. `inside`, `outside`, `enter` or `exit`                                                                                                                                  |
 | `area`       | Geofence only. Polygon of 3 to 100 `{"lat", "lon"}` points, where the last point connects to the first and edges do not cross or touch                                                 |
 
 #### Script conditions
@@ -75,7 +75,16 @@ Script conditions are only supported on `message`-input rules, not `alarm`-input
 
 #### Geofence conditions
 
-A `geofence` condition checks the position of each message record against the area. A position on an edge counts as inside, and a record without a position matches neither mode. A polygon crossing the 180th meridian is not rejected, but covers the opposite side of the world.
+A `geofence` condition checks the position of each message record against the area. A position on an edge counts as inside, and a record without a position matches no mode. A polygon crossing the 180th meridian is not rejected, but covers the opposite side of the world.
+
+| Mode      | Matches                                                                              |
+| --------- | ------------------------------------------------------------------------------------ |
+| `inside`  | Every record inside the area                                                         |
+| `outside` | Every record outside the area                                                        |
+| `enter`   | A record inside the area when the previous position of the thing is outside the area |
+| `exit`    | A record outside the area when the previous position of the thing is inside the area |
+
+For `enter` and `exit`, the service stores the last position per rule and thing, in the order the messages arrive. The records of one message are compared by time. The first position only sets the starting point and matches neither mode. The stored positions are removed when the conditions or the input of the rule change.
 
 Geofence conditions are only supported on `message`-input rules, not `alarm`-input rules.
 
