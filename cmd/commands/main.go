@@ -17,6 +17,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/consumers/commands"
 	"github.com/MainfluxLabs/mainflux/consumers/commands/api"
 	httpapi "github.com/MainfluxLabs/mainflux/consumers/commands/api/http"
+	"github.com/MainfluxLabs/mainflux/consumers/commands/events"
 	"github.com/MainfluxLabs/mainflux/consumers/commands/postgres"
 	"github.com/MainfluxLabs/mainflux/consumers/commands/tracing"
 	"github.com/MainfluxLabs/mainflux/logger"
@@ -25,6 +26,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
+	mfevents "github.com/MainfluxLabs/mainflux/pkg/events"
 	"github.com/MainfluxLabs/mainflux/pkg/jaeger"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	"github.com/MainfluxLabs/mainflux/pkg/servers"
@@ -65,6 +67,7 @@ const (
 	defThingsGRPCTimeout     = "1s"
 	defAuthGRPCURL           = "localhost:8181"
 	defAuthGRPCTimeout       = "1s"
+	defESURL                 = "redis://localhost:6379/0"
 
 	envBrokerURL             = "MF_BROKER_URL"
 	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
@@ -89,6 +92,7 @@ const (
 	envThingsGRPCTimeout     = "MF_THINGS_GRPC_TIMEOUT"
 	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
+	envESURL                 = "MF_COMMANDS_ES_URL"
 )
 
 type config struct {
@@ -102,6 +106,7 @@ type config struct {
 	jaegerURL         string
 	thingsGRPCTimeout time.Duration
 	authGRPCTimeout   time.Duration
+	esURL             string
 }
 
 func main() {
@@ -161,6 +166,10 @@ func main() {
 
 	g.Go(func() error {
 		return servershttp.Start(ctx, httpapi.MakeHandler(commandsTracer, svc, auth, logger), cfg.httpConfig, logger)
+	})
+
+	g.Go(func() error {
+		return subscribeToThingsES(ctx, svc, cfg, logger)
 	})
 
 	g.Go(func() error {
@@ -247,6 +256,7 @@ func loadConfig() config {
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
+		esURL:             mainflux.Env(envESURL, defESURL),
 	}
 }
 
@@ -257,6 +267,27 @@ func connectToDB(dbConfig postgres.Config, logger logger.Logger) *sqlx.DB {
 		os.Exit(1)
 	}
 	return db
+}
+
+func subscribeToThingsES(ctx context.Context, svc commands.Service, cfg config, logger logger.Logger) error {
+	subscriber, err := mfevents.NewSubscriber(mfevents.SubscriberConfig{
+		URL:    cfg.esURL,
+		Stream: mfevents.ThingsStream,
+		Name:   svcName,
+	}, logger)
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		if err := subscriber.Close(); err != nil {
+			logger.Error(fmt.Sprintf("Failed to close subscriber: %s", err))
+		}
+	}()
+
+	handler := events.NewEventHandler(svc)
+
+	return subscriber.Subscribe(ctx, handler)
 }
 
 func newService(ts domain.ThingsClient, dbTracer opentracing.Tracer, db *sqlx.DB, logger logger.Logger) commands.Service {

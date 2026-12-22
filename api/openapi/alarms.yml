@@ -150,17 +150,55 @@ paths:
 
 components:
   schemas:
-    Condition:
+    Point:
       type: object
       properties:
+        lat:
+          type: number
+          format: double
+          example: 45.25
+        lon:
+          type: number
+          format: double
+          example: 19.85
+      required: [lat, lon]
+
+    Condition:
+      type: object
+      description: |
+        `type` selects how the condition is evaluated. "threshold": `field`, `comparator`
+        and `threshold` are set. "script": `script_id` is set. "geofence": `mode` and
+        `area` are set.
+      properties:
+        type:
+          type: string
+          enum: [threshold, script, geofence]
+          example: "threshold"
         field:
           type: string
+          example: "temperature"
         comparator:
           type: string
+          example: ">="
         threshold:
           type: number
           format: double
-      required: [field, comparator, threshold]
+          example: 45
+        script_id:
+          type: string
+          format: uuid
+          example: "456e4567-e89b-12d3-a456-426614174abc"
+        mode:
+          type: string
+          enum: [inside, outside, enter, exit]
+          example: "inside"
+        area:
+          type: array
+          description: |
+            Polygon points in order; the last point connects to the first.
+          items:
+            $ref: "#/components/schemas/Point"
+      required: [type]
 
     RuleInfo:
       type: object

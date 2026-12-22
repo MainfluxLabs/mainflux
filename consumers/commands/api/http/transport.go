@@ -60,6 +60,26 @@ func MakeHandler(tracer opentracing.Tracer, svc commands.Service, ac domain.Auth
 		opts...,
 	))
 
+	r.Delete("/things/:id/commands", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "remove_thing_commands"),
+			withIdentity,
+		)(removeThingCommandsEndpoint(svc)),
+		decodeRemoveThingCommands,
+		encodeResponse,
+		opts...,
+	))
+
+	r.Delete("/groups/:id/commands", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "remove_group_commands"),
+			withIdentity,
+		)(removeGroupCommandsEndpoint(svc)),
+		decodeRemoveGroupCommands,
+		encodeResponse,
+		opts...,
+	))
+
 	r.GetFunc("/health", mainflux.Health("commands"))
 	r.Handle("/metrics", promhttp.Handler())
 
@@ -96,28 +116,68 @@ func decodeListGroupCommands(_ context.Context, r *http.Request) (any, error) {
 	return req, nil
 }
 
+func decodeRemoveThingCommands(_ context.Context, r *http.Request) (any, error) {
+	pm, err := buildFilterPageMetadata(r)
+	if err != nil {
+		return nil, err
+	}
+
+	req := removeThingCommandsReq{
+		token:        apiutil.ExtractBearerToken(r),
+		thingID:      bone.GetValue(r, apiutil.IDKey),
+		pageMetadata: pm,
+	}
+
+	return req, nil
+}
+
+func decodeRemoveGroupCommands(_ context.Context, r *http.Request) (any, error) {
+	pm, err := buildFilterPageMetadata(r)
+	if err != nil {
+		return nil, err
+	}
+
+	req := removeGroupCommandsReq{
+		token:        apiutil.ExtractBearerToken(r),
+		groupID:      bone.GetValue(r, apiutil.IDKey),
+		pageMetadata: pm,
+	}
+
+	return req, nil
+}
+
 func buildPageMetadata(r *http.Request) (commands.PageMetadata, error) {
-	pm, err := apiutil.BuildPageMetadata(r)
+	base, err := apiutil.BuildPageMetadata(r)
 	if err != nil {
 		return commands.PageMetadata{}, err
 	}
 
+	filters, err := buildFilterPageMetadata(r)
+	if err != nil {
+		return commands.PageMetadata{}, err
+	}
+
+	return commands.PageMetadata{
+		Offset:     base.Offset,
+		Limit:      base.Limit,
+		Dir:        base.Dir,
+		Protocol:   filters.Protocol,
+		Subtopic:   filters.Subtopic,
+		SenderType: filters.SenderType,
+		SenderID:   filters.SenderID,
+		From:       filters.From,
+		To:         filters.To,
+	}, nil
+}
+
+// buildFilterPageMetadata reads the query parameters shared by listing and removing commands.
+func buildFilterPageMetadata(r *http.Request) (commands.PageMetadata, error) {
 	protocol, err := apiutil.ReadStringQuery(r, protocolKey, "")
 	if err != nil {
 		return commands.PageMetadata{}, err
 	}
 
 	subtopic, err := apiutil.ReadStringQuery(r, subtopicKey, "")
-	if err != nil {
-		return commands.PageMetadata{}, err
-	}
-
-	senderType, err := apiutil.ReadStringQuery(r, senderTypeKey, "")
-	if err != nil {
-		return commands.PageMetadata{}, err
-	}
-
-	senderID, err := apiutil.ReadStringQuery(r, senderIDKey, "")
 	if err != nil {
 		return commands.PageMetadata{}, err
 	}
@@ -132,10 +192,17 @@ func buildPageMetadata(r *http.Request) (commands.PageMetadata, error) {
 		return commands.PageMetadata{}, err
 	}
 
+	senderType, err := apiutil.ReadStringQuery(r, senderTypeKey, "")
+	if err != nil {
+		return commands.PageMetadata{}, err
+	}
+
+	senderID, err := apiutil.ReadStringQuery(r, senderIDKey, "")
+	if err != nil {
+		return commands.PageMetadata{}, err
+	}
+
 	return commands.PageMetadata{
-		Offset:     pm.Offset,
-		Limit:      pm.Limit,
-		Dir:        pm.Dir,
 		Protocol:   protocol,
 		Subtopic:   subtopic,
 		SenderType: senderType,

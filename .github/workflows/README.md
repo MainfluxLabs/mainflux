@@ -37,7 +37,7 @@ git push origin v<version>
 
 #### 1. Lint and Test
 
-Runs on `ubuntu-latest` with Go 1.25.8:
+Runs on `ubuntu-latest` with the latest Go 1.27 patch release:
 
 - Code formatting check (`go fmt`)
 - Static analysis (`go vet`)

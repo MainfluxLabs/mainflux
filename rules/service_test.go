@@ -12,6 +12,7 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	authmock "github.com/MainfluxLabs/mainflux/pkg/mocks"
@@ -1085,7 +1086,7 @@ func TestConsumeMessageScriptLogLimit(t *testing.T) {
 	rule := rules.Rule{
 		Name:       "script-rule",
 		Input:      rules.Input{Type: rules.InputTypeMessage, ThingIDs: []string{thingID}},
-		Conditions: []rules.Condition{{Type: rules.ConditionTypeScript, ScriptID: scripts[0].ID}},
+		Conditions: []rules.Condition{{Type: domain.ConditionTypeScript, ScriptID: scripts[0].ID}},
 		Actions:    []rules.Action{{Type: rules.ActionTypeAlarm, Level: 1}},
 	}
 	_, err = svc.CreateRules(context.Background(), token, groupID, rule)
@@ -1121,7 +1122,7 @@ func TestConsumeMessageScriptSandbox(t *testing.T) {
 	rule := rules.Rule{
 		Name:       "sandbox-rule",
 		Input:      rules.Input{Type: rules.InputTypeMessage, ThingIDs: []string{thingID}},
-		Conditions: []rules.Condition{{Type: rules.ConditionTypeScript, ScriptID: scripts[0].ID}},
+		Conditions: []rules.Condition{{Type: domain.ConditionTypeScript, ScriptID: scripts[0].ID}},
 		Actions:    []rules.Action{{Type: rules.ActionTypeAlarm, Level: 1}},
 	}
 	_, err = svc.CreateRules(context.Background(), token, groupID, rule)
@@ -1186,7 +1187,7 @@ func TestConsumeMessageScriptRuns(t *testing.T) {
 		rule := rules.Rule{
 			Name:       "script-rule",
 			Input:      rules.Input{Type: rules.InputTypeMessage, ThingIDs: []string{thingID}},
-			Conditions: []rules.Condition{{Type: rules.ConditionTypeScript, ScriptID: scripts[0].ID}},
+			Conditions: []rules.Condition{{Type: domain.ConditionTypeScript, ScriptID: scripts[0].ID}},
 			Actions:    []rules.Action{{Type: rules.ActionTypeAlarm, Level: 1}},
 		}
 		_, err = svc.CreateRules(context.Background(), token, groupID, rule)
@@ -1213,6 +1214,192 @@ func TestConsumeMessageScriptRuns(t *testing.T) {
 	}
 }
 
+func TestConsumeMessageGeofence(t *testing.T) {
+	payload, err := json.Marshal(map[string]any{"temperature": float64(30)})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	// An L-shaped area, so outsideLocation is outside it but within its bounds.
+	area := domain.Area{
+		{Lat: 45, Lon: 19},
+		{Lat: 46, Lon: 19},
+		{Lat: 46, Lon: 19.5},
+		{Lat: 45.5, Lon: 19.5},
+		{Lat: 45.5, Lon: 20},
+		{Lat: 45, Lon: 20},
+	}
+	inside := rules.Condition{
+		Type: domain.ConditionTypeGeofence,
+		Mode: domain.GeofenceModeInside,
+		Area: area,
+	}
+	outside := rules.Condition{
+		Type: domain.ConditionTypeGeofence,
+		Mode: domain.GeofenceModeOutside,
+		Area: area,
+	}
+	enter := rules.Condition{
+		Type: domain.ConditionTypeGeofence,
+		Mode: domain.GeofenceModeEnter,
+		Area: area,
+	}
+	exit := rules.Condition{
+		Type: domain.ConditionTypeGeofence,
+		Mode: domain.GeofenceModeExit,
+		Area: area,
+	}
+	hot := rules.Condition{
+		Type:       domain.ConditionTypeThreshold,
+		Field:      "temperature",
+		Comparator: rules.ComparatorGT,
+		Threshold:  threshold(25),
+	}
+
+	insideLocation := &protomfx.Location{Lat: 45.2, Lon: 19.2}
+	outsideLocation := &protomfx.Location{Lat: 45.8, Lon: 19.8}
+	edgeLocation := &protomfx.Location{Lat: 45.5, Lon: 19.8}
+
+	insideRecord := &protomfx.Record{Payload: payload, Location: insideLocation}
+	outsideRecord := &protomfx.Record{Payload: payload, Location: outsideLocation}
+	edgeRecord := &protomfx.Record{Payload: payload, Location: edgeLocation}
+	unlocatedRecord := &protomfx.Record{Payload: payload}
+	coldInsideRecord := &protomfx.Record{
+		Payload:  []byte(`{"temperature":20}`),
+		Location: insideLocation,
+	}
+	olderOutsideRecord := &protomfx.Record{
+		Payload:  payload,
+		Time:     1,
+		Location: outsideLocation,
+	}
+	newerInsideRecord := &protomfx.Record{
+		Payload:  payload,
+		Time:     2,
+		Location: insideLocation,
+	}
+
+	cases := []struct {
+		desc       string
+		conditions []rules.Condition
+		messages   [][]*protomfx.Record
+		total      uint64
+	}{
+		{
+			desc:       "inside mode does not fire for position outside area",
+			conditions: []rules.Condition{inside},
+			messages:   [][]*protomfx.Record{{outsideRecord}},
+			total:      0,
+		},
+		{
+			desc:       "outside mode fires for position outside area",
+			conditions: []rules.Condition{outside},
+			messages:   [][]*protomfx.Record{{outsideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "outside mode does not fire for position inside area",
+			conditions: []rules.Condition{outside},
+			messages:   [][]*protomfx.Record{{insideRecord}},
+			total:      0,
+		},
+		{
+			desc:       "inside mode fires for position on area edge",
+			conditions: []rules.Condition{inside},
+			messages:   [][]*protomfx.Record{{edgeRecord}},
+			total:      1,
+		},
+		{
+			desc:       "outside mode does not fire for record without position",
+			conditions: []rules.Condition{outside},
+			messages:   [][]*protomfx.Record{{unlocatedRecord}},
+			total:      0,
+		},
+		{
+			desc:       "inside mode fires for located record after record without position",
+			conditions: []rules.Condition{inside},
+			messages:   [][]*protomfx.Record{{unlocatedRecord, insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode does not fire for first position inside area",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{insideRecord}},
+			total:      0,
+		},
+		{
+			desc:       "enter mode fires once when thing enters area",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{outsideRecord}, {insideRecord}, {insideRecord}, {outsideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "exit mode fires once when thing leaves area",
+			conditions: []rules.Condition{exit},
+			messages:   [][]*protomfx.Record{{insideRecord}, {outsideRecord}, {outsideRecord}, {insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode fires after record without position",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{outsideRecord}, {unlocatedRecord}, {insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode compares with last position of previous message",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{outsideRecord, insideRecord}, {insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode fires with threshold met by later record of same reading",
+			conditions: []rules.Condition{enter, hot},
+			messages:   [][]*protomfx.Record{{outsideRecord}, {coldInsideRecord, insideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode compares records by time",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{newerInsideRecord, olderOutsideRecord}},
+			total:      1,
+		},
+		{
+			desc:       "enter mode compares with newest position of previous message",
+			conditions: []rules.Condition{enter},
+			messages:   [][]*protomfx.Record{{newerInsideRecord, olderOutsideRecord}, {insideRecord}},
+			total:      1,
+		},
+	}
+
+	for _, tc := range cases {
+		svc := newService()
+
+		rule := rules.Rule{
+			Name:       "geofence-rule",
+			Input:      rules.Input{Type: rules.InputTypeMessage, ThingIDs: []string{thingID}},
+			Conditions: tc.conditions,
+			Operator:   rules.OperatorAND,
+			Actions:    []rules.Action{{Type: rules.ActionTypeAlarm, Level: 1}},
+		}
+		_, err = svc.CreateRules(context.Background(), token, groupID, rule)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		for _, records := range tc.messages {
+			msg := protomfx.Message{
+				ThingId:     thingID,
+				Records:     records,
+				ContentType: "application/json",
+			}
+			err = svc.ConsumeMessage(subject, msg)
+			require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		}
+
+		pm := rules.PageMetadata{Limit: 10}
+		page, err := svc.ListRunsByThing(context.Background(), token, thingID, pm)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		desc := fmt.Sprintf("%s: expected %d runs got %d\n", tc.desc, tc.total, page.Total)
+		assert.Equal(t, tc.total, page.Total, desc)
+	}
+}
+
 // runsRepository records the rule runs saved through the embedded repository.
 type runsRepository struct {
 	rules.Repository
@@ -1225,7 +1412,7 @@ func (rr *runsRepository) SaveRuns(ctx context.Context, runs ...rules.RuleRun) (
 }
 
 func TestConsumeRuns(t *testing.T) {
-	met := rules.RuleRunCondition{Type: rules.ConditionTypeThreshold, Met: true}
+	met := rules.RuleRunCondition{Type: domain.ConditionTypeThreshold, Met: true}
 
 	cases := []struct {
 		desc    string
@@ -1275,7 +1462,7 @@ func TestConsumeRuns(t *testing.T) {
 			status: rules.RuleRunStatusFail,
 			details: rules.RuleRunDetails{
 				Conditions: []rules.RuleRunCondition{{
-					Type:  rules.ConditionTypeThreshold,
+					Type:  domain.ConditionTypeThreshold,
 					Error: `strconv.ParseFloat: parsing "invalid": invalid syntax`,
 				}},
 			},
@@ -1288,7 +1475,7 @@ func TestConsumeRuns(t *testing.T) {
 			status: rules.RuleRunStatusSuccess,
 			details: rules.RuleRunDetails{
 				Conditions: []rules.RuleRunCondition{{
-					Type:   rules.ConditionTypeScript,
+					Type:   domain.ConditionTypeScript,
 					Met:    true,
 					Result: true,
 					Logs:   []string{"fired"},
@@ -1304,7 +1491,7 @@ func TestConsumeRuns(t *testing.T) {
 			status: rules.RuleRunStatusFail,
 			details: rules.RuleRunDetails{
 				Conditions: []rules.RuleRunCondition{{
-					Type:  rules.ConditionTypeScript,
+					Type:  domain.ConditionTypeScript,
 					Logs:  []string{},
 					Error: `runtime error: [string "error('failure')"]:1: failure`,
 				}},
@@ -1353,7 +1540,7 @@ func TestConsumeRuns(t *testing.T) {
 		}
 
 		condition := rules.Condition{
-			Type:       rules.ConditionTypeThreshold,
+			Type:       domain.ConditionTypeThreshold,
 			Field:      field,
 			Comparator: ">",
 			Threshold:  threshold(25),
@@ -1362,7 +1549,7 @@ func TestConsumeRuns(t *testing.T) {
 			script := rules.LuaScript{Name: "script", Script: tc.script}
 			scripts, err := svc.CreateScripts(context.Background(), token, groupID, script)
 			require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
-			condition = rules.Condition{Type: rules.ConditionTypeScript, ScriptID: scripts[0].ID}
+			condition = rules.Condition{Type: domain.ConditionTypeScript, ScriptID: scripts[0].ID}
 			tc.details.Conditions[0].ScriptID = scripts[0].ID
 		}
 
@@ -1487,12 +1674,12 @@ func TestConsumeRunsScriptResult(t *testing.T) {
 			Input: rules.Input{Type: rules.InputTypeMessage, ThingIDs: []string{thingID}},
 			Conditions: []rules.Condition{
 				{
-					Type:       rules.ConditionTypeThreshold,
+					Type:       domain.ConditionTypeThreshold,
 					Field:      "temperature",
 					Comparator: ">",
 					Threshold:  threshold(25),
 				},
-				{Type: rules.ConditionTypeScript, ScriptID: scripts[0].ID},
+				{Type: domain.ConditionTypeScript, ScriptID: scripts[0].ID},
 			},
 			Operator: rules.OperatorOR,
 			Actions:  []rules.Action{{Type: rules.ActionTypeAlarm}},
@@ -1509,7 +1696,7 @@ func TestConsumeRunsScriptResult(t *testing.T) {
 		require.Len(t, repo.runs, 1, fmt.Sprintf("%s: expected one rule run", tc.desc))
 
 		want := tc.result
-		want.Type = rules.ConditionTypeScript
+		want.Type = domain.ConditionTypeScript
 		want.ScriptID = scripts[0].ID
 		want.Met = tc.result.Result == true
 		if want.Logs == nil {

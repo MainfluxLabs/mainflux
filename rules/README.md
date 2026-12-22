@@ -1,6 +1,6 @@
 # Rules Service
 
-The Rules service provides a **rule engine** for condition matching on incoming device messages — by threshold comparison, or by running a Lua script and using its result.
+The Rules service provides a **rule engine** for condition matching on incoming device messages — by threshold comparison, by checking the message position against an area, or by running a Lua script and using its result.
 
 The engine is driven by the event stream: every message published by a thing is evaluated against all rules assigned to that thing.
 
@@ -57,11 +57,13 @@ Each condition has a required `type`, which selects how it's evaluated.
 
 | Field        | Description                                                                                                                                                                            |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`       | `threshold` or `script`                                                                                                                                                                |
+| `type`       | `threshold`, `script` or `geofence`                                                                                                                                                    |
 | `field`      | Threshold only. The payload field name to evaluate. For SenML messages, this matches the `name` key. For JSON messages, dot-notation paths are supported (e.g. `sensors.temperature`). |
 | `comparator` | Threshold only. Comparison operator: `==`, `>=`, `<=`, `>`, `<`                                                                                                                        |
 | `threshold`  | Threshold only. Numeric value to compare against                                                                                                                                       |
 | `script_id`  | Script only. ID of the [script](#scripts) to run                                                                                                                                       |
+| `mode`       | Geofence only. `inside`, `outside`, `enter` or `exit`                                                                                                                                  |
+| `area`       | Geofence only. Polygon of 3 to 100 `{"lat", "lon"}` points, where the last point connects to the first and edges do not cross or touch                                                 |
 
 #### Script conditions
 
@@ -70,6 +72,21 @@ A `script` condition runs the referenced Lua script and uses its return value as
 Script conditions run with a **read-only** API — the only bound function is `mfx.log`, since a condition must not have side effects. The script's result, logs and runtime error are stored in the [rule run](#rule-runs).
 
 Script conditions are only supported on `message`-input rules, not `alarm`-input rules.
+
+#### Geofence conditions
+
+A `geofence` condition checks the position of each message record against the area. A position on an edge counts as inside, and a record without a position matches no mode. A polygon crossing the 180th meridian is not rejected, but covers the opposite side of the world.
+
+| Mode      | Matches                                                                              |
+| --------- | ------------------------------------------------------------------------------------ |
+| `inside`  | Every record inside the area                                                         |
+| `outside` | Every record outside the area                                                        |
+| `enter`   | A record inside the area when the previous position of the thing is outside the area |
+| `exit`    | A record outside the area when the previous position of the thing is inside the area |
+
+For `enter` and `exit`, the service stores the last position per rule and thing, in the order the messages arrive. The records of one message are compared by time. The first position only sets the starting point and matches neither mode. The stored positions are removed when the conditions or the input of the rule change.
+
+Geofence conditions are only supported on `message`-input rules, not `alarm`-input rules.
 
 ### Actions
 

@@ -36,11 +36,26 @@ const (
 var payload = []byte(`{"command":"reboot"}`)
 
 func newService() commands.Service {
+	svc, _ := newServiceWithRepo()
+	return svc
+}
+
+func newServiceWithRepo() (commands.Service, commands.CommandRepository) {
 	things := map[string]domain.Thing{token: {ID: thingID, GroupID: groupID}}
 	groups := map[string]domain.Group{token: {ID: groupID}}
 	tc := mocks.NewThingsService(nil, things, groups)
+	repo := cmdmocks.NewCommandRepository()
 
-	return commands.New(tc, cmdmocks.NewCommandRepository(), uuid.NewMock())
+	return commands.New(tc, repo, uuid.NewMock()), repo
+}
+
+func count(t *testing.T, repo commands.CommandRepository, recipientType, recipientID string) uint64 {
+	t.Helper()
+
+	page, err := repo.RetrieveByRecipient(context.Background(), recipientType, recipientID, commands.PageMetadata{})
+	require.Nil(t, err, fmt.Sprintf("retrieving commands failed: %s", err))
+
+	return page.Total
 }
 
 func consume(t *testing.T, svc commands.Service, subject string, cmd protomfx.Command) {
@@ -307,4 +322,160 @@ func TestListCommandsByGroup(t *testing.T) {
 		assert.Len(t, page.Commands, tc.size, fmt.Sprintf("%s: expected %d commands got %d", tc.desc, tc.size, len(page.Commands)))
 		assert.Equal(t, tc.total, page.Total, fmt.Sprintf("%s: expected total %d got %d", tc.desc, tc.total, page.Total))
 	}
+}
+
+func TestRemoveThingCommands(t *testing.T) {
+	cases := []struct {
+		desc      string
+		token     string
+		id        string
+		pm        commands.PageMetadata
+		remaining uint64
+		err       error
+	}{
+		{
+			desc:      "remove thing commands",
+			token:     token,
+			id:        thingID,
+			remaining: 0,
+		},
+		{
+			desc:      "remove thing commands filtered by protocol",
+			token:     token,
+			id:        thingID,
+			pm:        commands.PageMetadata{Protocol: "certs"},
+			remaining: 3,
+		},
+		{
+			desc:      "remove thing commands filtered by subtopic",
+			token:     token,
+			id:        thingID,
+			pm:        commands.PageMetadata{Subtopic: subtopic},
+			remaining: 3,
+		},
+		{
+			desc:      "remove thing commands filtered by time range",
+			token:     token,
+			id:        thingID,
+			pm:        commands.PageMetadata{From: 2, To: 4},
+			remaining: 2,
+		},
+		{
+			desc:      "remove thing commands with wrong credentials",
+			token:     wrongValue,
+			id:        thingID,
+			remaining: 4,
+			err:       errors.ErrAuthentication,
+		},
+		{
+			desc:      "remove thing commands the user cannot access",
+			token:     token,
+			id:        otherThingID,
+			remaining: 4,
+			err:       errors.ErrAuthorization,
+		},
+	}
+
+	for _, tc := range cases {
+		svc, repo := newServiceWithRepo()
+		for i := range 3 {
+			cmd := protomfx.Command{ThingId: senderID, Protocol: protocol, Payload: payload, Created: int64(i + 1)}
+			consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), cmd)
+		}
+		consume(t, svc, nats.GetThingCommandsSubject(thingID, subtopic), protomfx.Command{Subtopic: subtopic, Protocol: "certs", Created: 4})
+		consume(t, svc, nats.GetGroupCommandsSubject(groupID, ""), protomfx.Command{ThingId: senderID, Created: 5})
+
+		err := svc.RemoveThingCommands(context.Background(), tc.token, tc.id, tc.pm)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+
+		remaining := count(t, repo, commands.RecipientThing, thingID)
+		assert.Equal(t, tc.remaining, remaining, fmt.Sprintf("%s: expected %d remaining commands got %d", tc.desc, tc.remaining, remaining))
+		groupRemaining := count(t, repo, commands.RecipientGroup, groupID)
+		assert.Equal(t, uint64(1), groupRemaining, fmt.Sprintf("%s: expected group command to remain", tc.desc))
+	}
+}
+
+func TestRemoveGroupCommands(t *testing.T) {
+	cases := []struct {
+		desc      string
+		token     string
+		id        string
+		pm        commands.PageMetadata
+		remaining uint64
+		err       error
+	}{
+		{
+			desc:      "remove group commands",
+			token:     token,
+			id:        groupID,
+			remaining: 0,
+		},
+		{
+			desc:      "remove group commands filtered by time range",
+			token:     token,
+			id:        groupID,
+			pm:        commands.PageMetadata{From: 2},
+			remaining: 1,
+		},
+		{
+			desc:      "remove group commands with wrong credentials",
+			token:     wrongValue,
+			id:        groupID,
+			remaining: 2,
+			err:       errors.ErrAuthentication,
+		},
+		{
+			desc:      "remove group commands the user cannot access",
+			token:     token,
+			id:        otherGroupID,
+			remaining: 2,
+			err:       errors.ErrAuthorization,
+		},
+	}
+
+	for _, tc := range cases {
+		svc, repo := newServiceWithRepo()
+		consume(t, svc, nats.GetGroupCommandsSubject(groupID, ""), protomfx.Command{ThingId: senderID, Created: 1})
+		consume(t, svc, nats.GetGroupCommandsSubject(groupID, subtopic), protomfx.Command{ThingId: senderID, Created: 2})
+		consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), protomfx.Command{ThingId: senderID, Created: 3})
+
+		err := svc.RemoveGroupCommands(context.Background(), tc.token, tc.id, tc.pm)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
+
+		remaining := count(t, repo, commands.RecipientGroup, groupID)
+		assert.Equal(t, tc.remaining, remaining, fmt.Sprintf("%s: expected %d remaining commands got %d", tc.desc, tc.remaining, remaining))
+		thingRemaining := count(t, repo, commands.RecipientThing, thingID)
+		assert.Equal(t, uint64(1), thingRemaining, fmt.Sprintf("%s: expected thing command to remain", tc.desc))
+	}
+}
+
+func TestRemoveCommandsByThing(t *testing.T) {
+	svc, repo := newServiceWithRepo()
+	consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), protomfx.Command{ThingId: senderID, Created: 1})
+	consume(t, svc, nats.GetThingCommandsSubject(thingID, subtopic), protomfx.Command{Subtopic: subtopic, Created: 2})
+	consume(t, svc, nats.GetThingCommandsSubject(otherThingID, ""), protomfx.Command{ThingId: thingID, Created: 3})
+	consume(t, svc, nats.GetGroupCommandsSubject(groupID, ""), protomfx.Command{ThingId: thingID, Created: 4})
+
+	err := svc.RemoveCommandsByThing(context.Background(), thingID)
+	require.Nil(t, err, fmt.Sprintf("removing commands by thing failed: %s", err))
+
+	assert.Equal(t, uint64(0), count(t, repo, commands.RecipientThing, thingID), "expected commands sent to the thing to be removed")
+	assert.Equal(t, uint64(1), count(t, repo, commands.RecipientThing, otherThingID), "expected commands sent by the thing to remain")
+	assert.Equal(t, uint64(1), count(t, repo, commands.RecipientGroup, groupID), "expected group commands to remain")
+}
+
+func TestRemoveCommandsByGroup(t *testing.T) {
+	svc, repo := newServiceWithRepo()
+	consume(t, svc, nats.GetGroupCommandsSubject(groupID, ""), protomfx.Command{ThingId: senderID, Created: 1})
+	consume(t, svc, nats.GetGroupCommandsSubject(otherGroupID, ""), protomfx.Command{ThingId: senderID, Created: 2})
+	consume(t, svc, nats.GetThingCommandsSubject(thingID, ""), protomfx.Command{ThingId: senderID, Created: 3})
+	consume(t, svc, nats.GetThingCommandsSubject(otherThingID, ""), protomfx.Command{ThingId: thingID, Created: 4})
+
+	err := svc.RemoveCommandsByGroup(context.Background(), groupID, []string{thingID})
+	require.Nil(t, err, fmt.Sprintf("removing commands by group failed: %s", err))
+
+	assert.Equal(t, uint64(0), count(t, repo, commands.RecipientGroup, groupID), "expected commands sent to the group to be removed")
+	assert.Equal(t, uint64(0), count(t, repo, commands.RecipientThing, thingID), "expected commands sent to the group's things to be removed")
+	assert.Equal(t, uint64(1), count(t, repo, commands.RecipientGroup, otherGroupID), "expected commands of another group to remain")
+	assert.Equal(t, uint64(1), count(t, repo, commands.RecipientThing, otherThingID), "expected commands of another thing to remain")
 }

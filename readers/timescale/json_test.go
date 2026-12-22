@@ -488,6 +488,62 @@ func TestListJSONMessagesByKeyValue(t *testing.T) {
 	}
 }
 
+func TestJSONAggregationFieldName(t *testing.T) {
+	reader := treader.NewJSONRepository(db)
+	writer := twriter.New(db)
+
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	fields := map[string]float64{
+		"bob's field":   1,
+		"a:b":           2,
+		"Ambient T [%]": 3,
+		"x', 'y":        4,
+	}
+	payload, err := json.Marshal(fields)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	now := time.Now().Unix()
+	msg := protomfx.Message{
+		ThingId:     thingID,
+		Subtopic:    subtopic,
+		Protocol:    mqttProt,
+		ContentType: jsonCT,
+		Created:     now,
+		Records:     []*protomfx.Record{{Payload: payload, Time: now}},
+	}
+	err = writer.ConsumeMessage(subject, msg)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	for field, value := range fields {
+		values := map[string]any{
+			readers.AggregationMax:   value,
+			readers.AggregationCount: 1.0,
+			readers.AggregationLast:  value,
+		}
+
+		for aggType, expected := range values {
+			result, err := reader.Retrieve(context.Background(), readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:       noLimit,
+					ThingID:     thingID,
+					AggType:     aggType,
+					AggInterval: "hour",
+					AggValue:    1,
+					AggFields:   []string{field},
+				},
+			})
+			require.Nil(t, err, fmt.Sprintf("%s of %q: expected no error got %s", aggType, field, err))
+			require.Len(t, result.Messages, 1, fmt.Sprintf("%s of %q: expected one bucket", aggType, field))
+
+			got := result.Messages[0].(map[string]any)["payload"].(map[string]any)[field]
+			valueMsg := fmt.Sprintf("%s of %q: expected %v got %v", aggType, field, expected, got)
+			assert.Equal(t, expected, got, valueMsg)
+		}
+	}
+}
+
 func TestDeleteJSONMessagesByArea(t *testing.T) {
 	reader := treader.NewJSONRepository(db)
 	writer := twriter.New(db)

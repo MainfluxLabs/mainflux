@@ -49,14 +49,17 @@ func FormatConditions(ruleInfo []byte) string {
 }
 
 func formatCondition(condition domain.Condition) string {
-	if condition.ScriptID != "" {
+	switch condition.Type {
+	case domain.ConditionTypeScript:
 		return fmt.Sprintf("script %s", condition.ScriptID)
-	}
+	case domain.ConditionTypeGeofence:
+		return fmt.Sprintf("geofence %s area with %d points", condition.Mode, len(condition.Area))
+	default:
+		threshold := ""
+		if condition.Threshold != nil {
+			threshold = strconv.FormatFloat(*condition.Threshold, 'f', -1, 64)
+		}
 
-	threshold := ""
-	if condition.Threshold != nil {
-		threshold = strconv.FormatFloat(*condition.Threshold, 'f', -1, 64)
+		return fmt.Sprintf("%s %s %s", condition.Field, condition.Comparator, threshold)
 	}
-
-	return fmt.Sprintf("%s %s %s", condition.Field, condition.Comparator, threshold)
 }

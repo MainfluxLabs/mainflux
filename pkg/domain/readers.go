@@ -3,8 +3,6 @@
 
 package domain
 
-import "context"
-
 // Message represents any message format.
 type Message any
 
@@ -69,10 +67,4 @@ type JSONPageMetadata struct {
 	MessagesPageMetadata
 	KeyValues  []KeyValue `json:"key_values,omitempty"`
 	Comparator string     `json:"comparator,omitempty"`
-}
-
-// ReadersClient specifies the API for querying messages from the readers service via gRPC.
-type ReadersClient interface {
-	ListJSONMessages(ctx context.Context, key ThingKey, pm JSONPageMetadata) (JSONMessagesPage, error)
-	ListSenMLMessages(ctx context.Context, key ThingKey, pm SenMLPageMetadata) (SenMLMessagesPage, error)
 }

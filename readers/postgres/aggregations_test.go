@@ -14,29 +14,24 @@ import (
 func TestBuildJSONPath(t *testing.T) {
 	cases := []struct {
 		desc  string
-		field string
+		index int
 		res   string
 	}{
 		{
-			desc:  "single field",
-			field: "temperature",
-			res:   "payload->>'temperature'",
+			desc:  "first field",
+			index: 0,
+			res:   "payload #>> CAST(:agg_path_0 AS text[])",
 		},
 		{
-			desc:  "nested field",
-			field: "sensor.temperature",
-			res:   "payload->'sensor'->>'temperature'",
-		},
-		{
-			desc:  "deeply nested field",
-			field: "data.sensor.readings.temperature",
-			res:   "payload->'data'->'sensor'->'readings'->>'temperature'",
+			desc:  "second field",
+			index: 1,
+			res:   "payload #>> CAST(:agg_path_1 AS text[])",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			result := buildJSONPath(tc.field)
+			result := buildJSONPath(tc.index)
 			assert.Equal(t, tc.res, result)
 		})
 	}
@@ -56,12 +51,13 @@ func TestBuildJSONSelect(t *testing.T) {
 		{
 			desc:      "single field",
 			aggFields: []string{"temperature"},
-			resPart:   "jsonb_build_object('temperature', ia.agg_value_0)",
+			resPart:   "jsonb_build_object(CAST(:agg_field_0 AS text), ia.agg_value_0)",
 		},
 		{
 			desc:      "multiple fields",
 			aggFields: []string{"temperature", "humidity"},
-			resPart:   "jsonb_build_object('temperature', ia.agg_value_0, 'humidity', ia.agg_value_1)",
+			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), ia.agg_value_0, " +
+				"CAST(:agg_field_1 AS text), ia.agg_value_1)",
 		},
 	}
 
@@ -379,7 +375,7 @@ func TestSqlAggFuncAggregateExpr(t *testing.T) {
 				table:     mfreaders.JSONTable,
 				aggFields: []string{"temperature"},
 			},
-			resPart: "MAX(CAST(m.payload->>'temperature' as FLOAT)) as agg_value_0",
+			resPart: "MAX(CAST(m.payload #>> CAST(:agg_path_0 AS text[]) as FLOAT)) as agg_value_0",
 		},
 		{
 			desc: "json min",
@@ -388,7 +384,7 @@ func TestSqlAggFuncAggregateExpr(t *testing.T) {
 				table:     mfreaders.JSONTable,
 				aggFields: []string{"temperature"},
 			},
-			resPart: "MIN(CAST(m.payload->>'temperature' as FLOAT)) as agg_value_0",
+			resPart: "MIN(CAST(m.payload #>> CAST(:agg_path_0 AS text[]) as FLOAT)) as agg_value_0",
 		},
 		{
 			desc: "json avg",
@@ -397,7 +393,7 @@ func TestSqlAggFuncAggregateExpr(t *testing.T) {
 				table:     mfreaders.JSONTable,
 				aggFields: []string{"temperature"},
 			},
-			resPart: "AVG(CAST(m.payload->>'temperature' as FLOAT)) as agg_value_0",
+			resPart: "AVG(CAST(m.payload #>> CAST(:agg_path_0 AS text[]) as FLOAT)) as agg_value_0",
 		},
 		{
 			desc: "json count",
@@ -406,7 +402,7 @@ func TestSqlAggFuncAggregateExpr(t *testing.T) {
 				table:     mfreaders.JSONTable,
 				aggFields: []string{"temperature"},
 			},
-			resPart: "COUNT(m.payload->>'temperature') as agg_value_0",
+			resPart: "COUNT(m.payload #>> CAST(:agg_path_0 AS text[])) as agg_value_0",
 		},
 		{
 			desc: "json sum",
@@ -415,7 +411,7 @@ func TestSqlAggFuncAggregateExpr(t *testing.T) {
 				table:     mfreaders.JSONTable,
 				aggFields: []string{"temperature"},
 			},
-			resPart: "SUM(CAST(m.payload->>'temperature' as FLOAT)) as agg_value_0",
+			resPart: "SUM(CAST(m.payload #>> CAST(:agg_path_0 AS text[]) as FLOAT)) as agg_value_0",
 		},
 	}
 

@@ -1,9 +1,11 @@
 package rules
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,6 +42,22 @@ type Rule struct {
 	Conditions  []Condition
 	Operator    string
 	Actions     []Action
+	// LastLocation is set only by RetrieveByThingAndInputType, for the given thing.
+	LastLocation *domain.Point
+}
+
+// hasCrossingCondition reports whether the rule has an enter or exit geofence condition.
+func (r Rule) hasCrossingCondition() bool {
+	for _, condition := range r.Conditions {
+		if condition.Type != domain.ConditionTypeGeofence {
+			continue
+		}
+		if condition.Mode == domain.GeofenceModeEnter || condition.Mode == domain.GeofenceModeExit {
+			return true
+		}
+	}
+
+	return false
 }
 
 type Condition = domain.Condition
@@ -69,12 +87,13 @@ const (
 	ComparatorLTE = "<="
 	ComparatorGT  = ">"
 	ComparatorLT  = "<"
-
-	// ConditionTypeThreshold compares a payload field against a numeric threshold.
-	ConditionTypeThreshold = "threshold"
-	// ConditionTypeScript runs a Lua script and uses its boolean return value.
-	ConditionTypeScript = "script"
 )
+
+// locationTransition holds the location of a record and the location reported before it.
+type locationTransition struct {
+	current  *domain.Point
+	previous *domain.Point
+}
 
 // runRule runs the actions of rule when the message fires it and returns the run details.
 func (rs *rulesService) runRule(ctx context.Context, msg *protomfx.Message, payload []byte, parsedPayload any, rule Rule) (RuleRunDetails, bool, error) {
@@ -184,15 +203,18 @@ func evaluateAlarmConditions(payloadMap map[string]any, conditions []Condition, 
 // evaluateMessagePayload evaluates a message-input rule against each payload object and returns
 // the results of the first object that fires the rule or else has a failed condition.
 func (rs *rulesService) evaluateMessagePayload(ctx context.Context, msg *protomfx.Message, parsedPayload any, rule Rule) ([]RuleRunCondition, bool, error) {
+	locationsByRecord := findLocationTransitions(msg.Records, rule.LastLocation)
+
 	switch data := parsedPayload.(type) {
 	case []any:
 		var failed []RuleRunCondition
-		for _, item := range data {
+		for i, item := range data {
 			obj, ok := item.(map[string]any)
 			if !ok {
 				continue
 			}
-			results, triggered, err := rs.evaluateMessageConditions(ctx, msg, obj, rule)
+			locations := locationsAt(locationsByRecord, i)
+			results, triggered, err := rs.evaluateMessageConditions(ctx, msg, obj, locations, rule)
 			if err != nil || triggered {
 				return results, triggered, err
 			}
@@ -202,21 +224,107 @@ func (rs *rulesService) evaluateMessagePayload(ctx context.Context, msg *protomf
 		}
 		return failed, false, nil
 	case map[string]any:
-		return rs.evaluateMessageConditions(ctx, msg, data, rule)
+		locations := locationsAt(locationsByRecord, 0)
+		return rs.evaluateMessageConditions(ctx, msg, data, locations, rule)
 	default:
 		return nil, false, errors.ErrInvalidPayload
 	}
 }
 
+// findLocationTransitions returns the current and previous location of each record, compared by
+// record time. The oldest located record follows lastLocation. Records with the same time and
+// location, such as the records of one SenML reading, share the previous location.
+func findLocationTransitions(records []*protomfx.Record, lastLocation *domain.Point) []locationTransition {
+	locations := make([]locationTransition, len(records))
+	previous := lastLocation
+	var current *domain.Point
+	var currentTime int64
+
+	for _, i := range timeOrder(records) {
+		record := records[i]
+		location := recordLocation(record)
+		if location == nil {
+			continue
+		}
+
+		isSameReading := current != nil && record.Time == currentTime && *location == *current
+		if !isSameReading {
+			if current != nil {
+				previous = current
+			}
+			current = location
+			currentTime = record.Time
+		}
+
+		locations[i] = locationTransition{
+			current:  location,
+			previous: previous,
+		}
+	}
+
+	return locations
+}
+
+// timeOrder returns the record indexes from the oldest to the newest record.
+// Records with the same time keep their order.
+func timeOrder(records []*protomfx.Record) []int {
+	order := make([]int, len(records))
+	for i := range order {
+		order[i] = i
+	}
+
+	slices.SortStableFunc(order, func(a, b int) int {
+		return cmp.Compare(records[a].Time, records[b].Time)
+	})
+
+	return order
+}
+
+// locationsAt returns the locations of the record behind the payload item at index.
+// A payload item without a matching record, such as an item of a raw array payload, has none.
+func locationsAt(locationsByRecord []locationTransition, index int) locationTransition {
+	if index >= len(locationsByRecord) {
+		return locationTransition{}
+	}
+
+	return locationsByRecord[index]
+}
+
+// latestLocation returns the location of the newest located record.
+func latestLocation(records []*protomfx.Record) *domain.Point {
+	for _, i := range slices.Backward(timeOrder(records)) {
+		if location := recordLocation(records[i]); location != nil {
+			return location
+		}
+	}
+
+	return nil
+}
+
+func recordLocation(record *protomfx.Record) *domain.Point {
+	location := record.GetLocation()
+	if location == nil {
+		return nil
+	}
+
+	return &domain.Point{Lat: location.Lat, Lon: location.Lon}
+}
+
 // evaluateMessageConditions evaluates every condition of a message-input rule against a
-// single payload object, running script conditions along the way, and reduces the results
-// under the rule's operator.
-func (rs *rulesService) evaluateMessageConditions(ctx context.Context, msg *protomfx.Message, payload map[string]any, rule Rule) ([]RuleRunCondition, bool, error) {
+// single payload object and its record locations, running script conditions along the way,
+// and reduces the results under the rule's operator.
+func (rs *rulesService) evaluateMessageConditions(ctx context.Context, msg *protomfx.Message, payload map[string]any, locations locationTransition, rule Rule) ([]RuleRunCondition, bool, error) {
 	results := make([]RuleRunCondition, 0, len(rule.Conditions))
 
 	for _, condition := range rule.Conditions {
-		if condition.Type == ConditionTypeScript {
+		if condition.Type == domain.ConditionTypeScript {
 			results = append(results, rs.runScriptCondition(ctx, msg, payload, condition.ScriptID))
+			continue
+		}
+
+		if condition.Type == domain.ConditionTypeGeofence {
+			met := evaluateGeofence(condition, locations)
+			results = append(results, RuleRunCondition{Type: condition.Type, Met: met})
 			continue
 		}
 
@@ -265,6 +373,34 @@ func evaluateThreshold(payload map[string]any, condition Condition, contentType 
 	}
 
 	return isConditionMet(condition.Comparator, payloadValue, *condition.Threshold), nil
+}
+
+// evaluateGeofence reports whether locations match the area of condition under its mode.
+// A record without a position matches no mode.
+// The enter and exit modes also need a previous position.
+func evaluateGeofence(condition Condition, locations locationTransition) bool {
+	if locations.current == nil {
+		return false
+	}
+
+	isInside := condition.Area.Contains(locations.current.Lat, locations.current.Lon)
+	switch condition.Mode {
+	case domain.GeofenceModeInside:
+		return isInside
+	case domain.GeofenceModeOutside:
+		return !isInside
+	}
+
+	if locations.previous == nil {
+		return false
+	}
+
+	wasInside := condition.Area.Contains(locations.previous.Lat, locations.previous.Lon)
+	if condition.Mode == domain.GeofenceModeEnter {
+		return isInside && !wasInside
+	}
+
+	return !isInside && wasInside
 }
 
 // evaluateOperator combines per-condition results under the rule's operator (AND if unset).

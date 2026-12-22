@@ -43,6 +43,52 @@ func TestFormatConditions(t *testing.T) {
 			want: "temp >= 30.5 AND script script-id",
 		},
 		{
+			desc: "geofence and threshold conditions joined by operator",
+			ruleInfo: `{
+				"conditions": [
+					{
+						"type": "geofence",
+						"mode": "outside",
+						"area": [
+							{"lat": 45.25, "lon": 19.82},
+							{"lat": 45.27, "lon": 19.82},
+							{"lat": 45.27, "lon": 19.85}
+						]
+					},
+					{"type": "threshold", "field": "temp", "comparator": "<", "threshold": 0}
+				],
+				"operator": "OR"
+			}`,
+			want: "geofence outside area with 3 points OR temp < 0",
+		},
+		{
+			desc: "threshold condition with geofence mode",
+			ruleInfo: `{
+				"conditions": [
+					{"type": "threshold", "field": "temp", "comparator": ">", "threshold": 30, "mode": "inside"}
+				]
+			}`,
+			want: "temp > 30",
+		},
+		{
+			desc: "geofence condition with script ID",
+			ruleInfo: `{
+				"conditions": [
+					{
+						"type": "geofence",
+						"mode": "inside",
+						"script_id": "script-id",
+						"area": [
+							{"lat": 45.25, "lon": 19.82},
+							{"lat": 45.27, "lon": 19.82},
+							{"lat": 45.27, "lon": 19.85}
+						]
+					}
+				]
+			}`,
+			want: "geofence inside area with 3 points",
+		},
+		{
 			desc:     "invalid rule info",
 			ruleInfo: `not json`,
 			want:     "",

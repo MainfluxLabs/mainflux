@@ -113,7 +113,8 @@ func TestSubscribe(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc, pubsub := newService(tc)
 
-	c := ws.NewClient(nil)
+	c, err := ws.NewClient(nil)
+	assert.Nil(t, err, fmt.Sprintf("unexpected error creating client: %s\n", err))
 
 	cases := []struct {
 		desc     string
@@ -200,51 +201,67 @@ func TestUnsubscribe(t *testing.T) {
 	tc := pkgmock.NewThingsService(nil, map[string]things.Thing{thingKey: {ID: thingID}}, nil)
 	svc, pubsub := newService(tc)
 
+	key := things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey}
+	newClient := func(subscribe bool, subtopic string) *ws.Client {
+		c, err := ws.NewClient(nil)
+		assert.Nil(t, err, fmt.Sprintf("unexpected error creating client: %s\n", err))
+		if subscribe {
+			err := svc.Subscribe(context.Background(), key, subtopic, c)
+			assert.Nil(t, err, fmt.Sprintf("unexpected error subscribing to subtopic %s: %s\n", subtopic, err))
+		}
+		return c
+	}
+
+	subtopicClient := newClient(true, subtopic)
+
 	cases := []struct {
-		desc     string
-		thingKey things.ThingKey
-		subtopic string
-		fail     bool
-		subject  string
-		err      error
+		desc    string
+		client  *ws.Client
+		fail    bool
+		subject string
+		err     error
 	}{
 		{
-			desc:     "unsubscribe with valid thing key and subtopic",
-			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
-			subtopic: subtopic,
-			fail:     false,
-			subject:  nats.GetMessagesSubject(thingID, subtopic),
-			err:      nil,
+			desc:    "unsubscribe client subscribed to subtopic",
+			client:  subtopicClient,
+			fail:    false,
+			subject: nats.GetMessagesSubject(thingID, subtopic),
+			err:     nil,
 		},
 		{
-			desc:     "unsubscribe with valid thing key and empty subtopic",
-			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
-			subtopic: "",
-			fail:     false,
-			subject:  nats.GetMessagesSubject(thingID, ""),
-			err:      nil,
+			desc:    "unsubscribe client subscribed to empty subtopic",
+			client:  newClient(true, ""),
+			fail:    false,
+			subject: nats.GetMessagesSubject(thingID, ""),
+			err:     nil,
 		},
 		{
-			desc:     "unsubscribe with unsubscribe set to fail",
-			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: thingKey},
-			subtopic: subtopic,
-			fail:     true,
-			subject:  nats.GetMessagesSubject(thingID, subtopic),
-			err:      messaging.ErrFailedUnsubscribe,
+			desc:    "unsubscribe client again",
+			client:  subtopicClient,
+			fail:    false,
+			subject: nats.GetMessagesSubject(thingID, subtopic),
+			err:     messaging.ErrNotSubscribed,
 		},
 		{
-			desc:     "unsubscribe with empty thing key",
-			thingKey: things.ThingKey{Type: things.KeyTypeInternal, Value: ""},
-			subtopic: subtopic,
-			fail:     false,
-			err:      errors.ErrAuthentication,
+			desc:    "unsubscribe with unsubscribe set to fail",
+			client:  newClient(true, subtopic),
+			fail:    true,
+			subject: nats.GetMessagesSubject(thingID, subtopic),
+			err:     messaging.ErrFailedUnsubscribe,
+		},
+		{
+			desc:    "unsubscribe client that never subscribed",
+			client:  newClient(false, ""),
+			fail:    false,
+			subject: "",
+			err:     messaging.ErrEmptyTopic,
 		},
 	}
 
 	for _, tc := range cases {
 		pubsub.SetFail(tc.fail)
 		pubsub.ResetSubjects()
-		err := svc.Unsubscribe(context.Background(), tc.thingKey, tc.subtopic)
+		err := svc.Unsubscribe(context.Background(), tc.client)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 		assert.Equal(t, tc.subject, pubsub.UnsubscribedSubject(), fmt.Sprintf("%s: expected subject %s got %s\n", tc.desc, tc.subject, pubsub.UnsubscribedSubject()))
 	}

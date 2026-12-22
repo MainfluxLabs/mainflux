@@ -30,20 +30,17 @@ var (
 		WriteBufferSize: readwriteBufferSize,
 		CheckOrigin:     func(r *http.Request) bool { return true },
 	}
-	logger log.Logger
 )
 
 // MakeHandler returns http handler with websocket endpoints.
-func MakeHandler(svc ws.Service, l log.Logger) http.Handler {
-	logger = l
-
+func MakeHandler(svc ws.Service, logger log.Logger) http.Handler {
 	mux := bone.New()
-	mux.GetFunc("/messages", messagesHandshake(svc))
-	mux.GetFunc("/messages/*", messagesHandshake(svc))
-	mux.GetFunc("/things/:id/commands", thingCommandsHandshake(svc))
-	mux.GetFunc("/things/:id/commands/*", thingCommandsHandshake(svc))
-	mux.GetFunc("/groups/:id/commands", groupCommandsHandshake(svc))
-	mux.GetFunc("/groups/:id/commands/*", groupCommandsHandshake(svc))
+	mux.GetFunc("/messages", messagesHandshake(svc, logger))
+	mux.GetFunc("/messages/*", messagesHandshake(svc, logger))
+	mux.GetFunc("/things/:id/commands", thingCommandsHandshake(svc, logger))
+	mux.GetFunc("/things/:id/commands/*", thingCommandsHandshake(svc, logger))
+	mux.GetFunc("/groups/:id/commands", groupCommandsHandshake(svc, logger))
+	mux.GetFunc("/groups/:id/commands/*", groupCommandsHandshake(svc, logger))
 	mux.GetFunc("/health", mainflux.Health(protocol))
 	mux.GetFunc("/version", mainflux.Health(protocol))
 	mux.Handle("/metrics", promhttp.Handler())

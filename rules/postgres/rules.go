@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/rules"
 	"github.com/gofrs/uuid"
@@ -154,7 +155,8 @@ func (rr ruleRepository) RetrieveByThingAndInputType(ctx context.Context, thingI
 	}
 
 	q := `SELECT r.id, r.group_id, r.name, r.description,
-		r.input_type, r.input_config, r.conditions, r.operator, r.actions
+		r.input_type, r.input_config, r.conditions, r.operator, r.actions,
+		rt.last_lat, rt.last_lon
 		FROM rules r JOIN rules_things rt ON rt.rule_id = r.id
 		WHERE rt.thing_id = $1 AND r.input_type = $2;`
 
@@ -198,6 +200,13 @@ func (rr ruleRepository) RetrieveByID(ctx context.Context, id string) (rules.Rul
 }
 
 func (rr ruleRepository) Update(ctx context.Context, r rules.Rule) error {
+	lq := `UPDATE rules_things
+		SET last_lat = NULL, last_lon = NULL
+		FROM rules
+		WHERE rules_things.rule_id = rules.id AND rules.id = :id
+		AND (rules.input_config <> CAST(:input_config AS JSONB)
+			OR rules.conditions <> CAST(:conditions AS JSONB));`
+
 	uq := `UPDATE rules
 		SET name = :name, description = :description, input_type = :input_type,
 		input_config = :input_config, conditions = :conditions, operator = :operator, actions = :actions
@@ -208,7 +217,17 @@ func (rr ruleRepository) Update(ctx context.Context, r rules.Rule) error {
 		return errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
 
-	res, err := rr.db.NamedExecContext(ctx, uq, dbr)
+	tx, err := rr.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.NamedExecContext(ctx, lq, dbr); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	res, err := tx.NamedExecContext(ctx, uq, dbr)
 	if err != nil {
 		pgErr, ok := err.(*pgconn.PgError)
 		if ok {
@@ -226,6 +245,10 @@ func (rr ruleRepository) Update(ctx context.Context, r rules.Rule) error {
 	}
 	if cnt == 0 {
 		return dbutil.ErrNotFound
+	}
+
+	if err := tx.Commit(); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
 
 	return nil
@@ -283,6 +306,25 @@ func (rr ruleRepository) UnassignRulesFromThing(ctx context.Context, thingID str
 
 	if _, err := rr.db.NamedExecContext(ctx, q, map[string]any{"thing_id": thingID}); err != nil {
 		return errors.Wrap(dbutil.ErrRemoveEntity, err)
+	}
+
+	return nil
+}
+
+func (rr ruleRepository) UpdateLastLocation(ctx context.Context, thingID string, location domain.Point, ruleIDs ...string) error {
+	q := `UPDATE rules_things
+		SET last_lat = :last_lat, last_lon = :last_lon
+		WHERE thing_id = :thing_id AND rule_id = ANY(:rule_ids);`
+
+	params := map[string]any{
+		"thing_id": thingID,
+		"rule_ids": ruleIDs,
+		"last_lat": location.Lat,
+		"last_lon": location.Lon,
+	}
+
+	if _, err := rr.db.NamedExecContext(ctx, q, params); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
 
 	return nil
@@ -428,15 +470,17 @@ func toDBRulesThings(ruleID string, thingIDs []string) []map[string]any {
 }
 
 type dbRule struct {
-	ID          string `db:"id"`
-	GroupID     string `db:"group_id"`
-	Name        string `db:"name"`
-	Description string `db:"description"`
-	InputType   string `db:"input_type"`
-	InputConfig []byte `db:"input_config"`
-	Conditions  []byte `db:"conditions"`
-	Operator    string `db:"operator"`
-	Actions     []byte `db:"actions"`
+	ID          string   `db:"id"`
+	GroupID     string   `db:"group_id"`
+	Name        string   `db:"name"`
+	Description string   `db:"description"`
+	InputType   string   `db:"input_type"`
+	InputConfig []byte   `db:"input_config"`
+	Conditions  []byte   `db:"conditions"`
+	Operator    string   `db:"operator"`
+	Actions     []byte   `db:"actions"`
+	LastLat     *float64 `db:"last_lat"`
+	LastLon     *float64 `db:"last_lon"`
 }
 
 func toDBRule(r rules.Rule) (dbRule, error) {
@@ -488,14 +532,20 @@ func toRule(dbr dbRule, thingIDs []string) (rules.Rule, error) {
 		return rules.Rule{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
 	}
 
+	var lastLocation *domain.Point
+	if dbr.LastLat != nil && dbr.LastLon != nil {
+		lastLocation = &domain.Point{Lat: *dbr.LastLat, Lon: *dbr.LastLon}
+	}
+
 	return rules.Rule{
-		ID:          dbr.ID,
-		GroupID:     dbr.GroupID,
-		Name:        dbr.Name,
-		Description: dbr.Description,
-		Input:       rules.Input{Type: dbr.InputType, ThingIDs: thingIDs, Config: inputConfig},
-		Conditions:  conditions,
-		Operator:    dbr.Operator,
-		Actions:     actions,
+		ID:           dbr.ID,
+		GroupID:      dbr.GroupID,
+		Name:         dbr.Name,
+		Description:  dbr.Description,
+		Input:        rules.Input{Type: dbr.InputType, ThingIDs: thingIDs, Config: inputConfig},
+		Conditions:   conditions,
+		Operator:     dbr.Operator,
+		Actions:      actions,
+		LastLocation: lastLocation,
 	}, nil
 }
