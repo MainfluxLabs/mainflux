@@ -19,6 +19,11 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
+const (
+	jsonOperator = "->"
+	textOperator = "->>"
+)
+
 type aggregationService struct {
 	db dbutil.Database
 }
@@ -311,8 +316,8 @@ func jsonAggExpr(aggType string, aggFields []string) string {
 	}
 
 	var exprs []string
-	for i := range aggFields {
-		jsonPath := buildJSONPath(i)
+	for i, field := range aggFields {
+		jsonPath := buildJSONPath("payload", field, i, textOperator)
 		if fn == strings.ToUpper(readers.AggregationCount) {
 			exprs = append(exprs, fmt.Sprintf("%s(%s) AS agg_value_%d", fn, jsonPath, i))
 		} else {
@@ -332,9 +337,9 @@ func jsonSelectFields(aggFields []string, aggType string) string {
 		}
 
 		var pairs []string
-		for i := range aggFields {
-			field := fmt.Sprintf(mfreaders.AggFieldBind, i)
-			pairs = append(pairs, fmt.Sprintf("%s, agg.agg_payload->%s", field, field))
+		for i, field := range aggFields {
+			jsonPath := buildJSONPath("agg.agg_payload", field, i, jsonOperator)
+			pairs = append(pairs, fmt.Sprintf("%s, %s", fmt.Sprintf(mfreaders.AggFieldBind, i), jsonPath))
 		}
 		return fmt.Sprintf("%s\n          jsonb_build_object(%s) AS payload", head, strings.Join(pairs, ", "))
 	}
@@ -354,8 +359,8 @@ func jsonFilterNullFields(aggFields []string, aggType string) string {
 	}
 
 	var conditions []string
-	for i := range aggFields {
-		jsonPath := buildJSONPath(i)
+	for i, field := range aggFields {
+		jsonPath := buildJSONPath("payload", field, i, textOperator)
 		expr := fmt.Sprintf("CAST(%s AS FLOAT)", jsonPath)
 		if isFirstLast(aggType) {
 			expr = jsonPath
@@ -366,6 +371,22 @@ func jsonFilterNullFields(aggFields []string, aggType string) string {
 	return strings.Join(conditions, " OR ")
 }
 
-func buildJSONPath(index int) string {
-	return "payload #>> " + fmt.Sprintf(mfreaders.AggPathBind, index)
+// buildJSONPath returns the value at the dot-separated field of the JSON source.
+// Profile data filters store a nested field under its dot-separated name, so an existing key
+// with that name takes precedence over the path.
+// The operator selects whether the value is returned as JSON or as text.
+func buildJSONPath(source, field string, index int, operator string) string {
+	pathOperator := "#>"
+	if operator == textOperator {
+		pathOperator = "#>>"
+	}
+	path := fmt.Sprintf("%s %s %s", source, pathOperator, fmt.Sprintf(mfreaders.AggPathBind, index))
+	if !strings.Contains(field, ".") {
+		return path
+	}
+
+	field = fmt.Sprintf(mfreaders.AggFieldBind, index)
+	key := fmt.Sprintf("%s%s%s", source, operator, field)
+	return fmt.Sprintf("CASE WHEN jsonb_exists(%s, %s) THEN %s ELSE %s END",
+		source, field, key, path)
 }

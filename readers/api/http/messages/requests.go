@@ -4,6 +4,8 @@
 package messages
 
 import (
+	"strings"
+
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
@@ -41,7 +43,12 @@ func (req listSenMLMessagesReq) validate() error {
 		return apiutil.ErrInvalidComparator
 	}
 
-	if err := validateAggregation(req.pageMeta.AggType, req.pageMeta.AggInterval, req.pageMeta.AggValue); err != nil {
+	if err := validateAggregation(
+		req.pageMeta.AggType,
+		req.pageMeta.AggInterval,
+		req.pageMeta.AggValue,
+		req.pageMeta.AggFields,
+	); err != nil {
 		return err
 	}
 
@@ -72,7 +79,12 @@ func (req listJSONMessagesReq) validate() error {
 		return err
 	}
 
-	if err := validateAggregation(req.pageMeta.AggType, req.pageMeta.AggInterval, req.pageMeta.AggValue); err != nil {
+	if err := validateAggregation(
+		req.pageMeta.AggType,
+		req.pageMeta.AggInterval,
+		req.pageMeta.AggValue,
+		req.pageMeta.AggFields,
+	); err != nil {
 		return err
 	}
 
@@ -103,7 +115,12 @@ func (req exportSenMLMessagesReq) validate() error {
 		return apiutil.ErrInvalidQueryParams
 	}
 
-	if err := validateAggregation(req.pageMeta.AggType, req.pageMeta.AggInterval, req.pageMeta.AggValue); err != nil {
+	if err := validateAggregation(
+		req.pageMeta.AggType,
+		req.pageMeta.AggInterval,
+		req.pageMeta.AggValue,
+		req.pageMeta.AggFields,
+	); err != nil {
 		return err
 	}
 
@@ -134,7 +151,12 @@ func (req exportJSONMessagesReq) validate() error {
 		return apiutil.ErrInvalidQueryParams
 	}
 
-	if err := validateAggregation(req.pageMeta.AggType, req.pageMeta.AggInterval, req.pageMeta.AggValue); err != nil {
+	if err := validateAggregation(
+		req.pageMeta.AggType,
+		req.pageMeta.AggInterval,
+		req.pageMeta.AggValue,
+		req.pageMeta.AggFields,
+	); err != nil {
 		return err
 	}
 
@@ -283,12 +305,18 @@ func validateSearchParams(pm readers.MessagesPageMetadata) error {
 		return err
 	}
 
-	return validateAggregation(pm.AggType, pm.AggInterval, pm.AggValue)
+	return validateAggregation(pm.AggType, pm.AggInterval, pm.AggValue, pm.AggFields)
 }
 
-func validateAggregation(aggType, aggInterval string, aggValue uint64) error {
+func validateAggregation(aggType, aggInterval string, aggValue uint64, aggFields []string) error {
 	if aggInterval == "" || aggType == "" {
 		return nil
+	}
+
+	for _, field := range aggFields {
+		if field == "" || strings.ContainsRune(field, 0) {
+			return apiutil.ErrInvalidQueryParams
+		}
 	}
 
 	if !isValidAggInterval(aggInterval, aggValue) {
