@@ -54,7 +54,7 @@ func newService() auth.Service {
 	idProvider := uuid.NewMock()
 	t := jwt.New(secret)
 
-	return auth.New(nil, nil, nil, repo, mocks.NewSessionRepository(), roles, membersMock, mocks.NewInvitesRepository(), nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
+	return auth.New(nil, nil, nil, repo, mocks.NewSessionRepository(), roles, membersMock, mocks.NewInvitesRepository(), nil, nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func startGRPCServer(svc auth.Service, port int) {

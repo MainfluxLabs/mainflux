@@ -151,6 +151,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_THINGS_CACHE_URL`        | Redis URL for the thing key cache                                          | redis://localhost:6379/0 |
 | `MF_THINGS_ES_URL`           | Redis URL for the event store                                              | redis://localhost:6379/0 |
 | `MF_THINGS_HTTP_PORT`        | Things service HTTP port                                                   | 8182                     |
+| `MF_THINGS_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network            | 9303                     |
 | `MF_THINGS_AUTH_HTTP_PORT`   | Things service internal auth HTTP port                                     | 8989                     |
 | `MF_THINGS_GRPC_PORT`        | Things service gRPC port                                                   | 8183                     |
 | `MF_THINGS_SERVER_CERT`      | Path to server certificate in PEM format                                   |                          |
@@ -196,6 +197,7 @@ MF_THINGS_DB=[db name] \
 MF_THINGS_CACHE_URL=[redis url] \
 MF_THINGS_ES_URL=[redis url] \
 MF_THINGS_HTTP_PORT=[http port] \
+MF_THINGS_METRICS_PORT=[Metrics HTTP port] \
 MF_AUTH_GRPC_URL=[auth grpc url] \
 $GOBIN/mainfluxlabs-things
 ```

@@ -111,7 +111,7 @@ func newService() auth.Service {
 	tc := thmocks.NewThingsService(nil, nil, nil)
 	emailerMock := mocks.NewEmailer()
 
-	return auth.New(orgsRepo, tc, uc, nil, mocks.NewSessionRepository(), rolesRepo, membsRepo, invitesRepo, emailerMock, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
+	return auth.New(orgsRepo, tc, uc, nil, mocks.NewSessionRepository(), rolesRepo, membsRepo, invitesRepo, emailerMock, nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func newServer(svc auth.Service) *httptest.Server {

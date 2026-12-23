@@ -61,6 +61,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_MQTT_ADAPTER_FORWARDER`                | Enable multiprotocol message forwarder                                     | false                    |
 | `MF_MQTT_ADAPTER_FORWARDER_TIMEOUT`        | Multiprotocol forwarder timeout                                            | 30s                      |
 | `MF_MQTT_ADAPTER_HTTP_PORT`                | mProxy HTTP/WS listening port                                              | 8080                     |
+| `MF_MQTT_ADAPTER_METRICS_PORT`             | Metrics HTTP port, reachable only inside the deployment network            | 9305                     |
 | `MF_MQTT_ADAPTER_WS_PORT`                  | mProxy WebSocket listening port                                            | 8285                     |
 | `MF_MQTT_ADAPTER_WS_TARGET_HOST`           | Upstream MQTT broker host for MQTT over WebSocket                          | localhost                |
 | `MF_MQTT_ADAPTER_WS_TARGET_PORT`           | Upstream MQTT broker port for MQTT over WebSocket                          | 8080                     |

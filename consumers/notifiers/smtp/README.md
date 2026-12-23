@@ -27,6 +27,7 @@ default values.
 | `MF_SMTP_NOTIFIER_THING_PATH`       | Frontend path of the thing page linked from emails, appended to `MF_HOST`  |                          |
 | `MF_SMTP_NOTIFIER_RULE_PATH`        | Frontend path of the rule page linked from emails, appended to `MF_HOST`   |                          |
 | `MF_SMTP_NOTIFIER_PORT`             | SMTP-Notifiers service HTTP port                                           | 9023                     |
+| `MF_SMTP_NOTIFIER_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network            | 9314                     |
 | `MF_SMTP_NOTIFIER_SERVER_CERT`      | Path to server certificate in pem format                                   |                          |
 | `MF_SMTP_NOTIFIER_SERVER_KEY`       | Path to server key in pem format                                           |                          |
 | `MF_SMTP_NOTIFIER_THINGS_TLS`       | Flag that indicates if TLS should be turned on for Things gRPC             | false                    |

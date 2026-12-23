@@ -61,6 +61,7 @@ const (
 	defDBSSLKey      = ""
 	defDBSSLRootCert = ""
 	defHTTPPort      = "8180"
+	defMetricsPort   = "9302"
 	defServerCert    = ""
 	defServerKey     = ""
 	defJaegerURL     = ""
@@ -111,6 +112,7 @@ const (
 	envDBSSLKey      = "MF_USERS_DB_SSL_KEY"
 	envDBSSLRootCert = "MF_USERS_DB_SSL_ROOT_CERT"
 	envHTTPPort      = "MF_USERS_HTTP_PORT"
+	envMetricsPort   = "MF_USERS_METRICS_PORT"
 	envServerCert    = "MF_USERS_SERVER_CERT"
 	envServerKey     = "MF_USERS_SERVER_KEY"
 	envJaegerURL     = "MF_JAEGER_URL"
@@ -167,6 +169,7 @@ type config struct {
 	logLevel              string
 	dbConfig              postgres.Config
 	httpConfig            servers.Config
+	metricsConfig         servers.Config
 	grpcConfig            servers.Config
 	emailConf             email.Config
 	authConfig            clients.Config
@@ -243,6 +246,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
 			logger.Info(fmt.Sprintf("Users service shutdown by signal: %s", sig))
@@ -302,6 +309,12 @@ func loadConfig() config {
 		ServerKey:    mainflux.Env(envServerKey, defServerKey),
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
 		Port:         mainflux.Env(envHTTPPort, defHTTPPort),
+		StopWaitTime: stopWaitTime,
+	}
+
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -384,6 +397,7 @@ func loadConfig() config {
 		logLevel:              mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:              dbConfig,
 		httpConfig:            httpConfig,
+		metricsConfig:         metricsConfig,
 		grpcConfig:            grpcConfig,
 		emailConf:             emailConf,
 		authConfig:            authConfig,

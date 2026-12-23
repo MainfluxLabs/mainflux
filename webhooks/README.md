@@ -37,6 +37,7 @@ The service is configured using the environment variables from the following tab
 | `MF_WEBHOOKS_CLIENT_TLS`       | Flag that indicates if TLS should be turned on                             | false                    |
 | `MF_WEBHOOKS_CA_CERTS`         | Path to trusted CAs in PEM format                                          |                          |
 | `MF_WEBHOOKS_HTTP_PORT`        | Webhooks service HTTP port                                                 | 9021                     |
+| `MF_WEBHOOKS_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network            | 9313                     |
 | `MF_WEBHOOKS_SERVER_CERT`      | Path to server certificate in pem format                                   |                          |
 | `MF_WEBHOOKS_SERVER_KEY`       | Path to server key in pem format                                           |                          |
 | `MF_JAEGER_URL`                | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
@@ -75,6 +76,7 @@ MF_WEBHOOKS_DB_USER=[Database user] \
 MF_WEBHOOKS_DB_PASS=[Database password] \
 MF_WEBHOOKS_DB=[Name of the database used by the service] \
 MF_WEBHOOKS_HTTP_PORT=[Service HTTP port] \
+MF_WEBHOOKS_METRICS_PORT=[Metrics HTTP port] \
 MF_BROKER_URL=[Message broker URL] \
 MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
 MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \

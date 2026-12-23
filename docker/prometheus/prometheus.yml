@@ -1,0 +1,89 @@
+# Copyright (c) Mainflux
+# SPDX-License-Identifier: Apache-2.0
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: auth
+    static_configs:
+      - targets: ["auth:9300"]
+  - job_name: users
+    static_configs:
+      - targets: ["users:9300"]
+  - job_name: things
+    static_configs:
+      - targets: ["things:9300"]
+  - job_name: http-adapter
+    static_configs:
+      - targets: ["http-adapter:9300"]
+  - job_name: mqtt-adapter
+    static_configs:
+      - targets: ["mqtt-adapter:9300"]
+  - job_name: ws-adapter
+    static_configs:
+      - targets: ["ws-adapter:9300"]
+  - job_name: coap-adapter
+    static_configs:
+      - targets: ["coap-adapter:9300"]
+  - job_name: postgres-writer
+    static_configs:
+      - targets: ["postgres-writer:9300"]
+  - job_name: timescale-writer
+    static_configs:
+      - targets: ["timescale-writer:9300"]
+  - job_name: postgres-reader
+    static_configs:
+      - targets: ["postgres-reader:9300"]
+  - job_name: timescale-reader
+    static_configs:
+      - targets: ["timescale-reader:9300"]
+  - job_name: filestore
+    static_configs:
+      - targets: ["filestore:9300"]
+  - job_name: webhooks
+    static_configs:
+      - targets: ["webhooks:9300"]
+  - job_name: smtp-notifier
+    static_configs:
+      - targets: ["smtp-notifier:9300"]
+  - job_name: smpp-notifier
+    static_configs:
+      - targets: ["smpp-notifier:9300"]
+  - job_name: downlinks
+    static_configs:
+      - targets: ["downlinks:9300"]
+  - job_name: converters
+    static_configs:
+      - targets: ["converters:9300"]
+  - job_name: shadows
+    static_configs:
+      - targets: ["shadows:9300"]
+  - job_name: ota
+    static_configs:
+      - targets: ["ota:9300"]
+  - job_name: commands
+    static_configs:
+      - targets: ["commands:9300"]
+  - job_name: alarms
+    static_configs:
+      - targets: ["alarms:9300"]
+  - job_name: rules
+    static_configs:
+      - targets: ["rules:9300"]
+  - job_name: modbus
+    static_configs:
+      - targets: ["modbus:9300"]
+  - job_name: uiconfigs
+    static_configs:
+      - targets: ["uiconfigs:9300"]
+  - job_name: audit
+    static_configs:
+      - targets: ["audit:9300"]
+  - job_name: pyscripts
+    static_configs:
+      - targets: ["pyscripts:9300"]
+  - job_name: certs
+    static_configs:
+      - targets: ["certs:9300"]

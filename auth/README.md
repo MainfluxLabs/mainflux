@@ -19,6 +19,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_AUTH_DB_SSL_KEY`            | Path to the PEM encoded key file                                                  |                          |
 | `MF_AUTH_DB_SSL_ROOT_CERT`      | Path to the PEM encoded root certificate file                                     |                          |
 | `MF_AUTH_HTTP_PORT`             | Auth service HTTP port                                                            | 8180                     |
+| `MF_AUTH_METRICS_PORT`          | Metrics HTTP port, reachable only inside the deployment network                   | 9301                     |
 | `MF_AUTH_GRPC_PORT`             | Auth service gRPC port                                                            | 8181                     |
 | `MF_AUTH_SERVER_CERT`           | Path to server certificate in PEM format                                          |                          |
 | `MF_AUTH_SERVER_KEY`            | Path to server key in PEM format                                                  |                          |
@@ -28,6 +29,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_INVITE_DURATION`            | Validity period for organization invitations                                      | 168h                     |
 | `MF_JAEGER_URL`                 | Jaeger server URL for distributed tracing. Leave empty to disable tracing.        |                          |
 | `MF_AUTH_ES_URL`                | Event store (Redis) URL                                                           | redis://localhost:6379/0 |
+| `MF_AUTH_PROMETHEUS_URL`        | Prometheus URL that metrics queries are forwarded to                              | http://localhost:9090    |
+| `MF_AUTH_PROMETHEUS_TIMEOUT`    | Timeout for metrics queries forwarded to Prometheus                               | 30s                      |
 | `MF_AUTH_GRPC_TIMEOUT`          | Timeout for outgoing gRPC calls (Things and Users services)                       | 1s                       |
 | `MF_THINGS_GRPC_URL`            | Things service gRPC URL                                                           | localhost:8183           |
 | `MF_THINGS_CLIENT_TLS`          | Enable TLS for Things gRPC connection                                             | false                    |
@@ -79,6 +82,7 @@ MF_AUTH_DB_PASS=[db password] \
 MF_AUTH_DB=[db name] \
 MF_AUTH_DB_SSL_MODE=[ssl mode] \
 MF_AUTH_HTTP_PORT=[http port] \
+MF_AUTH_METRICS_PORT=[Metrics HTTP port] \
 MF_AUTH_GRPC_PORT=[grpc port] \
 MF_AUTH_SECRET=[signing secret] \
 MF_AUTH_LOGIN_TOKEN_DURATION=[token duration] \
@@ -87,6 +91,8 @@ $GOBIN/mainfluxlabs-auth
 ```
 
 ## Usage
+
+Metrics collected by Prometheus can be read by the platform admin and owner through `GET /metrics/query` and `GET /metrics/query_range`. The query parameters are forwarded to the Prometheus `/api/v1/query` and `/api/v1/query_range` APIs and their responses are returned unchanged.
 
 For the full HTTP API reference, see the [OpenAPI specification](https://mainfluxlabs.github.io/docs/swagger/).
 

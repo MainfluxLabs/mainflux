@@ -23,7 +23,6 @@ import (
 	kithttp "github.com/go-kit/kit/transport/http"
 	"github.com/go-zoo/bone"
 	"github.com/opentracing/opentracing-go"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // MakeHandler returns an HTTP handler for Python script API endpoints.
@@ -118,7 +117,6 @@ func MakeHandler(tracer opentracing.Tracer, svc pyscripts.Service, ac domain.Aut
 	))
 
 	mux.GetFunc("/health", mainflux.Health("pyscripts"))
-	mux.Handle("/metrics", promhttp.Handler())
 
 	return mux
 }

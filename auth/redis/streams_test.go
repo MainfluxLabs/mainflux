@@ -85,7 +85,7 @@ func newService() auth.Service {
 	tc := thmocks.NewThingsService(nil, nil, nil)
 	t := jwt.New(secret)
 
-	return auth.New(orgRepo, tc, uc, keyRepo, mocks.NewSessionRepository(), roleRepo, membsRepo, invitesRepo, emailerMock, idMockProvider, t, loginDuration, maxSessionDuration, inviteDuration)
+	return auth.New(orgRepo, tc, uc, keyRepo, mocks.NewSessionRepository(), roleRepo, membsRepo, invitesRepo, emailerMock, nil, idMockProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func TestCreateOrg(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"strconv"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/auth/emailer"
 	"github.com/MainfluxLabs/mainflux/auth/jwt"
 	"github.com/MainfluxLabs/mainflux/auth/postgres"
+	authprometheus "github.com/MainfluxLabs/mainflux/auth/prometheus"
 	rediscache "github.com/MainfluxLabs/mainflux/auth/redis"
 	"github.com/MainfluxLabs/mainflux/auth/tracing"
 	"github.com/MainfluxLabs/mainflux/logger"
@@ -58,6 +60,7 @@ const (
 	defDBSSLKey           = ""
 	defDBSSLRootCert      = ""
 	defHTTPPort           = "8180"
+	defMetricsPort        = "9301"
 	defGRPCPort           = "8181"
 	defSecret             = ""
 	defServerCert         = ""
@@ -76,6 +79,8 @@ const (
 	defESURL              = "redis://localhost:6379/0"
 	defESStreamMaxLen     = "100000"
 	defESBufferSize       = "10000"
+	defPrometheusURL      = "http://localhost:9090"
+	defPrometheusTimeout  = "30s"
 
 	defEmailHost         = "localhost"
 	defEmailPort         = "25"
@@ -98,6 +103,7 @@ const (
 	envDBSSLKey           = "MF_AUTH_DB_SSL_KEY"
 	envDBSSLRootCert      = "MF_AUTH_DB_SSL_ROOT_CERT"
 	envHTTPPort           = "MF_AUTH_HTTP_PORT"
+	envMetricsPort        = "MF_AUTH_METRICS_PORT"
 	envGRPCPort           = "MF_AUTH_GRPC_PORT"
 	envGRPCTimeout        = "MF_AUTH_GRPC_TIMEOUT"
 	envSecret             = "MF_AUTH_SECRET"
@@ -116,6 +122,8 @@ const (
 	envESURL              = "MF_AUTH_ES_URL"
 	envESStreamMaxLen     = "MF_AUTH_ES_STREAM_MAXLEN"
 	envESBufferSize       = "MF_AUTH_ES_BUFFER_SIZE"
+	envPrometheusURL      = "MF_AUTH_PROMETHEUS_URL"
+	envPrometheusTimeout  = "MF_AUTH_PROMETHEUS_TIMEOUT"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -132,6 +140,7 @@ type config struct {
 	logLevel           string
 	dbConfig           postgres.Config
 	httpConfig         servers.Config
+	metricsConfig      servers.Config
 	grpcConfig         servers.Config
 	thingsConfig       clients.Config
 	usersConfig        clients.Config
@@ -146,6 +155,8 @@ type config struct {
 	esURL              string
 	esStreamMaxLen     int64
 	esBufferSize       int
+	prometheusURL      string
+	prometheusTimeout  time.Duration
 }
 
 func main() {
@@ -209,6 +220,10 @@ func main() {
 	g.Go(func() error {
 		return servershttp.Start(ctx, httpapi.MakeHandler(svc, svc, authHttpTracer, logger), cfg.httpConfig, logger)
 	})
+
+	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
 	g.Go(func() error {
 		return serversgrpc.Start(ctx, authGrpcTracer, svc, cfg.grpcConfig, logger)
 	})
@@ -243,6 +258,12 @@ func loadConfig() config {
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
 		ServerKey:    mainflux.Env(envServerKey, defServerKey),
 		Port:         mainflux.Env(envHTTPPort, defHTTPPort),
+		StopWaitTime: stopWaitTime,
+	}
+
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -323,10 +344,16 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envESBufferSize, err.Error())
 	}
 
+	prometheusTimeout, err := time.ParseDuration(mainflux.Env(envPrometheusTimeout, defPrometheusTimeout))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envPrometheusTimeout, err.Error())
+	}
+
 	return config{
 		logLevel:           mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:           dbConfig,
 		httpConfig:         httpConfig,
+		metricsConfig:      metricsConfig,
 		grpcConfig:         grpcConfig,
 		thingsConfig:       thingsConfig,
 		usersConfig:        usersConfig,
@@ -341,6 +368,8 @@ func loadConfig() config {
 		esURL:              mainflux.Env(envESURL, defESURL),
 		esStreamMaxLen:     esStreamMaxLen,
 		esBufferSize:       esBufferSize,
+		prometheusURL:      mainflux.Env(envPrometheusURL, defPrometheusURL),
+		prometheusTimeout:  prometheusTimeout,
 	}
 
 }
@@ -418,7 +447,9 @@ func newService(db *sqlx.DB, tc domain.ThingsClient, uc domain.UsersClient, trac
 		}, []string{"method"}),
 	)
 
-	svc := auth.New(orgsRepo, tc, uc, keysRepo, sessionsRepo, rolesRepo, membsRepo, invitesRepo, authEmailer, idProvider, t, cfg.loginDuration, cfg.maxSessionDuration, cfg.inviteDuration)
+	metricsReader := authprometheus.NewReader(cfg.prometheusURL, &http.Client{Timeout: cfg.prometheusTimeout})
+
+	svc := auth.New(orgsRepo, tc, uc, keysRepo, sessionsRepo, rolesRepo, membsRepo, invitesRepo, authEmailer, metricsReader, idProvider, t, cfg.loginDuration, cfg.maxSessionDuration, cfg.inviteDuration)
 	svc = rediscache.NewEventStoreMiddleware(svc, pub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(

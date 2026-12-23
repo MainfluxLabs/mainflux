@@ -15,6 +15,7 @@ default values.
 | `MF_NATS_JETSTREAM_MAX_BYTES`          | Max size of the JetStream stream in bytes | 8589934592            |
 | `MF_TIMESCALE_WRITER_LOG_LEVEL`        | Service log level                         | error                 |
 | `MF_TIMESCALE_WRITER_PORT`             | Service HTTP port                         | 9104                  |
+| `MF_TIMESCALE_WRITER_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network| 9309                  |
 | `MF_TIMESCALE_WRITER_DB_HOST`          | Timescale DB host                         | timescale-db          |
 | `MF_TIMESCALE_WRITER_DB_PORT`          | Timescale DB port                         | 5432                  |
 | `MF_TIMESCALE_WRITER_DB_USER`          | Timescale user                            | mainflux              |
@@ -49,6 +50,7 @@ MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
 MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_TIMESCALE_WRITER_LOG_LEVEL=[Service log level] \
 MF_TIMESCALE_WRITER_PORT=[Service HTTP port] \
+MF_TIMESCALE_WRITER_METRICS_PORT=[Metrics HTTP port] \
 MF_TIMESCALE_WRITER_DB_HOST=[Timescale host] \
 MF_TIMESCALE_WRITER_DB_PORT=[Timescale port] \
 MF_TIMESCALE_WRITER_DB_USER=[Timescale user] \

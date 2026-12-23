@@ -13,7 +13,6 @@ import (
 	"github.com/MainfluxLabs/mainflux/readers/api/http/backup"
 	"github.com/MainfluxLabs/mainflux/readers/api/http/messages"
 	"github.com/go-zoo/bone"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/opentracing/opentracing-go"
 )
@@ -24,6 +23,5 @@ func MakeHandler(svc readers.Service, ac domain.AuthClient, tracer opentracing.T
 	mux = messages.MakeHandler(svc, ac, mux, tracer, logger)
 	mux = backup.MakeHandler(svc, ac, mux, tracer, logger)
 	mux.GetFunc("/health", mainflux.Health(svcName))
-	mux.Handle("/metrics", promhttp.Handler())
 	return mux
 }

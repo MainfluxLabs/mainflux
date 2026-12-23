@@ -63,6 +63,7 @@ const (
 	defThingsTLS             = "false"
 	defThingsCACerts         = ""
 	defHTTPPort              = "9024"
+	defMetricsPort           = "9315"
 	defServerCert            = ""
 	defServerKey             = ""
 	defThingsGRPCURL         = "localhost:8183"
@@ -100,6 +101,7 @@ const (
 	envThingsTLS             = "MF_SMPP_NOTIFIER_THINGS_TLS"
 	envThingsCACerts         = "MF_SMPP_NOTIFIER_THINGS_CA_CERTS"
 	envHTTPPort              = "MF_SMPP_NOTIFIER_PORT"
+	envMetricsPort           = "MF_SMPP_NOTIFIER_METRICS_PORT"
 	envServerCert            = "MF_SMPP_NOTIFIER_SERVER_CERT"
 	envServerKey             = "MF_SMPP_NOTIFIER_SERVER_KEY"
 	envThingsGRPCURL         = "MF_THINGS_GRPC_URL"
@@ -126,6 +128,7 @@ type config struct {
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	smppConf          mfsmpp.Config
@@ -210,6 +213,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		return subscribeToThingsES(ctx, svc, cfg, logger)
 	})
 
@@ -286,6 +293,12 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+		StopWaitTime: stopWaitTime,
+	}
+
 	authGRPCTimeout, err := time.ParseDuration(mainflux.Env(envAuthGRPCTimeout, defAuthGRPCTimeout))
 	if err != nil {
 		log.Fatalf("Invalid %s value: %s", envAuthGRPCTimeout, err.Error())
@@ -334,6 +347,7 @@ func loadConfig() config {
 		smppConf:          smppConf,
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		from:              mainflux.Env(envSourceAddr, defSourceAddr),

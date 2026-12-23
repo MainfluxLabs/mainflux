@@ -12,6 +12,7 @@ default values.
 | Variable                            | Description                                                                | Default               |
 | ----------------------------------- | -------------------------------------------------------------------------- | --------------------- |
 | `MF_COAP_ADAPTER_PORT`              | Service listening port                                                     | 5683                  |
+| `MF_COAP_ADAPTER_METRICS_PORT`      | Metrics HTTP port, reachable only inside the deployment network            | 9307                  |
 | `MF_COAP_ADAPTER_PLAIN_ENABLED`     | Flag that enables the plain CoAP listener on `MF_COAP_ADAPTER_PORT`        | true                  |
 | `MF_COAP_ADAPTER_DTLS_PORT`         | DTLS (`coaps`) listening port                                              | 5684                  |
 | `MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT` | Time after which an idle DTLS session is closed                            | 5m                    |
@@ -49,6 +50,7 @@ MF_BROKER_URL=[Message broker instance URL] \
 MF_NATS_JETSTREAM_MAX_AGE=[Max age of JetStream stream messages] \
 MF_NATS_JETSTREAM_MAX_BYTES=[Max size of the JetStream stream in bytes] \
 MF_COAP_ADAPTER_PORT=[Service HTTP port] \
+MF_COAP_ADAPTER_METRICS_PORT=[Metrics HTTP port] \
 MF_COAP_ADAPTER_PLAIN_ENABLED=[Flag that enables the plain CoAP listener] \
 MF_COAP_ADAPTER_DTLS_PORT=[DTLS listening port] \
 MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT=[Time after which an idle DTLS session is closed] \

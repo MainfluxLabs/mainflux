@@ -65,6 +65,7 @@ const (
 	defESStreamMaxLen   = "100000"
 	defESBufferSize     = "10000"
 	defHTTPPort         = "8182"
+	defMetricsPort      = "9303"
 	defAuthHTTPPort     = "8989"
 	defGRPCPort         = "8183"
 	defServerCert       = ""
@@ -106,6 +107,7 @@ const (
 	envESStreamMaxLen   = "MF_THINGS_ES_STREAM_MAXLEN"
 	envESBufferSize     = "MF_THINGS_ES_BUFFER_SIZE"
 	envHTTPPort         = "MF_THINGS_HTTP_PORT"
+	envMetricsPort      = "MF_THINGS_METRICS_PORT"
 	envAuthHTTPPort     = "MF_THINGS_AUTH_HTTP_PORT"
 	envGRPCPort         = "MF_THINGS_GRPC_PORT"
 	envServerCert       = "MF_THINGS_SERVER_CERT"
@@ -135,6 +137,7 @@ type config struct {
 	logLevel         string
 	dbConfig         postgres.Config
 	httpConfig       servers.Config
+	metricsConfig    servers.Config
 	authHttpConfig   servers.Config
 	grpcConfig       servers.Config
 	authConfig       clients.Config
@@ -221,6 +224,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		return servershttp.Start(ctx, httpapi.MakeHandler(svc, auth, thingsHttpTracer, logger), cfg.authHttpConfig, logger)
 	})
 
@@ -296,6 +303,12 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+		StopWaitTime: stopWaitTime,
+	}
+
 	authHttpConfig := servers.Config{
 		ServerName:   svcName,
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
@@ -340,6 +353,7 @@ func loadConfig() config {
 		logLevel:         mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:         dbConfig,
 		httpConfig:       httpConfig,
+		metricsConfig:    metricsConfig,
 		authHttpConfig:   authHttpConfig,
 		grpcConfig:       grpcConfig,
 		authConfig:       authConfig,
