@@ -156,8 +156,11 @@ func (jr *jsonRepository) readMessages(ctx context.Context, rpm readers.JSONPage
 
 	q := fmt.Sprintf(
 		`SELECT created, subtopic, thing_id, protocol, payload, lat, lon
-		FROM json %s ORDER BY created %s %s;`,
+		FROM json %s ORDER BY created %s, thing_id %s, subtopic %s, payload_hash %s %s;`,
 		condition,
+		dq,
+		dq,
+		dq,
 		dq,
 		olq,
 	)
