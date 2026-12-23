@@ -26,7 +26,7 @@ require (
 	github.com/hokaccha/go-prettyjson v0.0.0-20211117102719-0474bc63780f
 	github.com/jackc/pgerrcode v0.0.0-20220416144525-469b46aa5efa
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/jmoiron/sqlx v1.3.5
+	github.com/jmoiron/sqlx v1.4.0
 	github.com/nats-io/nats.go v1.15.0
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/opentracing/opentracing-go v1.2.0
