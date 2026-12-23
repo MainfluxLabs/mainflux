@@ -12,7 +12,7 @@ default values.
 |----------------------------------------|----------------------------------------------------------------------------|----------------|
 | `MF_TIMESCALE_READER_LOG_LEVEL`        | Service log level                                                          | error          |
 | `MF_TIMESCALE_READER_PORT`             | Service HTTP port                                                          | 8180           |
-| `MF_TIMESCALE_READER_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network            | 9311           |
+| `MF_TIMESCALE_READER_METRICS_PORT`     | Metrics HTTP port                                                          | 9311           |
 | `MF_TIMESCALE_READER_CLIENT_TLS`       | TLS mode flag                                                              | false          |
 | `MF_TIMESCALE_READER_CA_CERTS`         | Path to trusted CAs in PEM format                                          |                |
 | `MF_TIMESCALE_READER_DB_HOST`          | Timescale DB host                                                          | timescale-db   |

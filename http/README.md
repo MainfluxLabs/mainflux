@@ -19,7 +19,7 @@ The service is configured using the environment variables presented in the follo
 |-------------------------------|----------------------------------------------------------------------------|-----------------------|
 | `MF_HTTP_ADAPTER_LOG_LEVEL`   | Log level (debug, info, warn, error)                                       | error                 |
 | `MF_HTTP_ADAPTER_PORT`        | Service HTTP port                                                          | 8180                  |
-| `MF_HTTP_ADAPTER_METRICS_PORT`| Metrics HTTP port, reachable only inside the deployment network            | 9304                  |
+| `MF_HTTP_ADAPTER_METRICS_PORT`| Metrics HTTP port                                                          | 9304                  |
 | `MF_HTTP_ADAPTER_CLIENT_TLS`  | Flag that indicates if TLS should be turned on for gRPC                    | false                 |
 | `MF_HTTP_ADAPTER_CA_CERTS`    | Path to trusted CAs in PEM format for gRPC TLS                             |                       |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |

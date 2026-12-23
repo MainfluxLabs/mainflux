@@ -43,7 +43,7 @@ default values.
 |---------------------------------------|----------------------------------------------------------------------------|----------------|
 | `MF_POSTGRES_READER_LOG_LEVEL`        | Service log level                                                          | error          |
 | `MF_POSTGRES_READER_PORT`             | Service HTTP port                                                          | 8180           |
-| `MF_POSTGRES_READER_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network            | 9310           |
+| `MF_POSTGRES_READER_METRICS_PORT`     | Metrics HTTP port                                                          | 9310           |
 | `MF_POSTGRES_READER_CLIENT_TLS`       | TLS mode flag                                                              | false          |
 | `MF_POSTGRES_READER_CA_CERTS`         | Path to trusted CAs in PEM format                                          |                |
 | `MF_POSTGRES_READER_DB_HOST`          | Postgres DB host                                                           | postgres       |

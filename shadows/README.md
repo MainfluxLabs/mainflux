@@ -55,7 +55,7 @@ default values.
 | `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                       | 168h                     |
 | `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                  | 8589934592               |
 | `MF_SHADOWS_HTTP_PORT`        | Shadows service HTTP port                                                  | 9031                     |
-| `MF_SHADOWS_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network            | 9318                     |
+| `MF_SHADOWS_METRICS_PORT`     | Metrics HTTP port                                                          | 9318                     |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_SHADOWS_DB_HOST`          | Database host address                                                      | localhost                |
 | `MF_SHADOWS_DB_PORT`          | Database host port                                                         | 5432                     |

@@ -11,7 +11,7 @@ default values.
 | Variable                      | Description                                                                | Default               |
 |-------------------------------|----------------------------------------------------------------------------|-----------------------|
 | `MF_WS_ADAPTER_PORT`          | Service WS port                                                            | 8190                  |
-| `MF_WS_ADAPTER_METRICS_PORT`  | Metrics HTTP port, reachable only inside the deployment network            | 9306                  |
+| `MF_WS_ADAPTER_METRICS_PORT`  | Metrics HTTP port                                                          | 9306                  |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |
 | `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                       | 168h                  |
 | `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                  | 8589934592            |

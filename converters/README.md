@@ -74,7 +74,7 @@ The service is configured using the environment variables presented in the follo
 |-------------------------------|----------------------------------------------------------------------------|-----------------------|
 | `MF_CONVERTERS_LOG_LEVEL`     | Log level for the Converters service (debug, info, warn, error)            | error                 |
 | `MF_CONVERTERS_PORT`          | Converters service HTTP port                                               | 8180                  |
-| `MF_CONVERTERS_METRICS_PORT`  | Metrics HTTP port, reachable only inside the deployment network            | 9317                  |
+| `MF_CONVERTERS_METRICS_PORT`  | Metrics HTTP port                                                          | 9317                  |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                       |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |
 | `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                       | 168h                  |

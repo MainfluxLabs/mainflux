@@ -35,7 +35,7 @@ default values.
 |---------------------------------  |-------------------------------------------------------------------------------------------|--------------------------|
 | `MF_FILESTORE_LOG_LEVEL`          | Log level for the Filestore service (debug, info, warn, error)                            | error                    |
 | `MF_FILESTORE_HTTP_PORT`          | Filestore service HTTP port                                                               | 9024                     |
-| `MF_FILESTORE_METRICS_PORT`       | Metrics HTTP port, reachable only inside the deployment network                           | 9312                     |
+| `MF_FILESTORE_METRICS_PORT`       | Metrics HTTP port                                                                         | 9312                     |
 | `MF_JAEGER_URL`                   | Jaeger server URL for distributed tracing. Leave empty to disable tracing.                |                          |
 | `MF_FILESTORE_DB_HOST`            | Database host address                                                                     | localhost                |
 | `MF_FILESTORE_DB_PORT`            | Database host port                                                                        | 5432                     |

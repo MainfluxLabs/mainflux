@@ -62,7 +62,7 @@ default values.
 | `MF_NATS_JETSTREAM_MAX_AGE`     | Max age of JetStream stream messages                                       | 168h                     |
 | `MF_NATS_JETSTREAM_MAX_BYTES`   | Max size of the JetStream stream in bytes                                  | 8589934592               |
 | `MF_DOWNLINKS_HTTP_PORT`        | Downlinks service HTTP port                                                | 9025                     |
-| `MF_DOWNLINKS_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network            | 9316                     |
+| `MF_DOWNLINKS_METRICS_PORT`     | Metrics HTTP port                                                          | 9316                     |
 | `MF_JAEGER_URL`                 | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_DOWNLINKS_DB_HOST`          | Database host address                                                      | localhost                |
 | `MF_DOWNLINKS_DB_PORT`          | Database host port                                                         | 5432                     |

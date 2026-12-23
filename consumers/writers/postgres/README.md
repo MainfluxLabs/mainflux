@@ -46,7 +46,7 @@ default values.
 | `MF_NATS_JETSTREAM_MAX_BYTES`         | Max size of the JetStream stream in bytes | 8589934592            |
 | `MF_POSTGRES_WRITER_LOG_LEVEL`        | Service log level                         | error                 |
 | `MF_POSTGRES_WRITER_PORT`             | Service HTTP port                         | 9104                  |
-| `MF_POSTGRES_WRITER_METRICS_PORT`     | Metrics HTTP port, reachable only inside the deployment network| 9308                  |
+| `MF_POSTGRES_WRITER_METRICS_PORT`     | Metrics HTTP port                                              | 9308                  |
 | `MF_POSTGRES_WRITER_DB_HOST`          | Postgres DB host                          | postgres              |
 | `MF_POSTGRES_WRITER_DB_PORT`          | Postgres DB port                          | 5432                  |
 | `MF_POSTGRES_WRITER_DB_USER`          | Postgres user                             | mainflux              |

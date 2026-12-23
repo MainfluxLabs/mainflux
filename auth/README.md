@@ -19,7 +19,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_AUTH_DB_SSL_KEY`            | Path to the PEM encoded key file                                                  |                          |
 | `MF_AUTH_DB_SSL_ROOT_CERT`      | Path to the PEM encoded root certificate file                                     |                          |
 | `MF_AUTH_HTTP_PORT`             | Auth service HTTP port                                                            | 8180                     |
-| `MF_AUTH_METRICS_PORT`          | Metrics HTTP port, reachable only inside the deployment network                   | 9301                     |
+| `MF_AUTH_METRICS_PORT`          | Metrics HTTP port                                                                 | 9301                     |
 | `MF_AUTH_GRPC_PORT`             | Auth service gRPC port                                                            | 8181                     |
 | `MF_AUTH_SERVER_CERT`           | Path to server certificate in PEM format                                          |                          |
 | `MF_AUTH_SERVER_KEY`            | Path to server key in PEM format                                                  |                          |

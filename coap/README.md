@@ -12,7 +12,7 @@ default values.
 | Variable                            | Description                                                                | Default               |
 | ----------------------------------- | -------------------------------------------------------------------------- | --------------------- |
 | `MF_COAP_ADAPTER_PORT`              | Service listening port                                                     | 5683                  |
-| `MF_COAP_ADAPTER_METRICS_PORT`      | Metrics HTTP port, reachable only inside the deployment network            | 9307                  |
+| `MF_COAP_ADAPTER_METRICS_PORT`      | Metrics HTTP port                                                          | 9307                  |
 | `MF_COAP_ADAPTER_PLAIN_ENABLED`     | Flag that enables the plain CoAP listener on `MF_COAP_ADAPTER_PORT`        | true                  |
 | `MF_COAP_ADAPTER_DTLS_PORT`         | DTLS (`coaps`) listening port                                              | 5684                  |
 | `MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT` | Time after which an idle DTLS session is closed                            | 5m                    |

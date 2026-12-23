@@ -124,7 +124,7 @@ default values.
 | `MF_NATS_JETSTREAM_MAX_AGE`     | Max age of JetStream stream messages                                       | 168h                            |
 | `MF_NATS_JETSTREAM_MAX_BYTES`   | Max size of the JetStream stream in bytes                                  | 8589934592                      |
 | `MF_OTA_HTTP_PORT`              | OTA service HTTP port                                                      | 9032                            |
-| `MF_OTA_METRICS_PORT`           | Metrics HTTP port, reachable only inside the deployment network            | 9319                            |
+| `MF_OTA_METRICS_PORT`           | Metrics HTTP port                                                          | 9319                            |
 | `MF_JAEGER_URL`                 | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                                 |
 | `MF_OTA_DB_HOST`                | Database host address                                                      | localhost                       |
 | `MF_OTA_DB_PORT`                | Database host port                                                         | 5432                            |
