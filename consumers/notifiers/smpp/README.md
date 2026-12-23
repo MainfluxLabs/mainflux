@@ -25,6 +25,7 @@ default values.
 | `MF_SMPP_DST_ADDR_NPI`              | SMPP destination address NPI                                               | 0                        |
 | `MF_SMPP_NOTIFIER_SOURCE_ADDR`      | SMS sender address                                                         |                          |
 | `MF_SMPP_NOTIFIER_PORT`             | SMPP-Notifiers service HTTP port                                           | 9024                     |
+| `MF_SMPP_NOTIFIER_METRICS_PORT`     | Metrics HTTP port                                                          | 9315                     |
 | `MF_SMPP_NOTIFIER_SERVER_CERT`      | Path to server certificate in pem format                                   |                          |
 | `MF_SMPP_NOTIFIER_SERVER_KEY`       | Path to server key in pem format                                           |                          |
 | `MF_SMPP_NOTIFIER_THINGS_TLS`       | Flag that indicates if TLS should be turned on for Things gRPC             | false                    |

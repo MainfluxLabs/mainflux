@@ -16,7 +16,6 @@ import (
 	"github.com/MainfluxLabs/mainflux/things/api/http/profiles"
 	"github.com/MainfluxLabs/mainflux/things/api/http/things"
 	"github.com/go-zoo/bone"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/opentracing/opentracing-go"
 )
@@ -30,7 +29,6 @@ func MakeHandler(svc svcthings.Service, ac domain.AuthClient, tracer opentracing
 	mux = memberships.MakeHandler(svc, ac, mux, tracer, logger)
 	mux = backup.MakeHandler(svc, ac, mux, tracer, logger)
 	mux.GetFunc("/health", mainflux.Health("things"))
-	mux.Handle("/metrics", promhttp.Handler())
 	return mux
 
 }

@@ -47,6 +47,7 @@ const (
 
 	defLogLevel          = "error"
 	defHTTPPort          = "9024"
+	defMetricsPort       = "9312"
 	defJaegerURL         = ""
 	defServerCert        = ""
 	defServerKey         = ""
@@ -89,6 +90,7 @@ const (
 	envDBSSLRootCert     = "MF_FILESTORE_DB_SSL_ROOT_CERT"
 	envLogLevel          = "MF_FILESTORE_LOG_LEVEL"
 	envHTTPPort          = "MF_FILESTORE_HTTP_PORT"
+	envMetricsPort       = "MF_FILESTORE_METRICS_PORT"
 	envServerCert        = "MF_FILESTORE_SERVER_CERT"
 	envServerKey         = "MF_FILESTORE_SERVER_KEY"
 	envJaegerURL         = "MF_JAEGER_URL"
@@ -117,6 +119,7 @@ type config struct {
 	authGRPCTimeout   time.Duration
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	esURL             string
@@ -206,6 +209,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
 			logger.Info(fmt.Sprintf("Filestore service shutdown by signal: %s", sig))
@@ -246,6 +253,12 @@ func loadConfig() config {
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
 		ServerKey:    mainflux.Env(envServerKey, defServerKey),
 		Port:         mainflux.Env(envHTTPPort, defHTTPPort),
+		StopWaitTime: stopWaitTime,
+	}
+
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -314,6 +327,7 @@ func loadConfig() config {
 		authGRPCTimeout:   authGRPCTimeout,
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		esURL:             mainflux.Env(envESURL, defESURL),

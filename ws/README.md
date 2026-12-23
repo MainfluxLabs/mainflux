@@ -11,6 +11,7 @@ default values.
 | Variable                      | Description                                                                | Default               |
 |-------------------------------|----------------------------------------------------------------------------|-----------------------|
 | `MF_WS_ADAPTER_PORT`          | Service WS port                                                            | 8190                  |
+| `MF_WS_ADAPTER_METRICS_PORT`  | Metrics HTTP port                                                          | 9306                  |
 | `MF_BROKER_URL`               | Message broker instance URL                                                | nats://localhost:4222 |
 | `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                       | 168h                  |
 | `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                  | 8589934592            |
@@ -45,6 +46,7 @@ make install
 # set the environment variables and run the service
 MF_Broker_URL=[Message broker instance URL] \
 MF_WS_ADAPTER_PORT=[Service WS port] \
+MF_WS_ADAPTER_METRICS_PORT=[Metrics HTTP port] \
 MF_WS_ADAPTER_LOG_LEVEL=[WS adapter log level] \
 MF_WS_ADAPTER_CLIENT_TLS=[Flag that indicates if TLS should be turned on] \
 MF_WS_ADAPTER_CA_CERTS=[Path to trusted CAs in PEM format] \

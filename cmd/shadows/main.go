@@ -57,6 +57,7 @@ const (
 	defClientTLS             = "false"
 	defCACerts               = ""
 	defHTTPPort              = "9031"
+	defMetricsPort           = "9318"
 	defJaegerURL             = ""
 	defServerCert            = ""
 	defServerKey             = ""
@@ -84,6 +85,7 @@ const (
 	envClientTLS             = "MF_SHADOWS_CLIENT_TLS"
 	envCACerts               = "MF_SHADOWS_CA_CERTS"
 	envHTTPPort              = "MF_SHADOWS_HTTP_PORT"
+	envMetricsPort           = "MF_SHADOWS_METRICS_PORT"
 	envServerCert            = "MF_SHADOWS_SERVER_CERT"
 	envServerKey             = "MF_SHADOWS_SERVER_KEY"
 	envJaegerURL             = "MF_JAEGER_URL"
@@ -103,6 +105,7 @@ type config struct {
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	jaegerURL         string
@@ -193,6 +196,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
 			logger.Info(fmt.Sprintf("Shadows service shutdown by signal: %s", sig))
@@ -241,6 +248,12 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+		StopWaitTime: stopWaitTime,
+	}
+
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
@@ -281,6 +294,7 @@ func loadConfig() config {
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),

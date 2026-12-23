@@ -584,6 +584,114 @@ paths:
           description: This endpoint is available only for the platform owner.
         '500':
           $ref: "#/components/responses/ServiceError"
+  /metrics/query:
+    get:
+      summary: Evaluates an instant metrics query.
+      description: |
+        Forwards the query to the Prometheus instant query API (/api/v1/query) and
+        returns its response. Only accessible by the platform admin and owner.
+      tags:
+        - auth
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: PromQL expression.
+          schema:
+            type: string
+        - name: time
+          in: query
+          required: false
+          description: Evaluation timestamp, RFC 3339 or Unix timestamp.
+          schema:
+            type: string
+        - name: timeout
+          in: query
+          required: false
+          description: Evaluation timeout.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Prometheus response body, returned unchanged.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Query rejected by Prometheus; its error body is returned unchanged.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: This endpoint is available only for the platform admin and owner.
+        '422':
+          description: Query could not be executed by Prometheus; its error body is returned unchanged.
+        '503':
+          description: Prometheus is unreachable.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+  /metrics/query_range:
+    get:
+      summary: Evaluates a metrics query over a range of time.
+      description: |
+        Forwards the query to the Prometheus range query API (/api/v1/query_range) and
+        returns its response. Only accessible by the platform admin and owner.
+      tags:
+        - auth
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: PromQL expression.
+          schema:
+            type: string
+        - name: start
+          in: query
+          required: true
+          description: Start timestamp, RFC 3339 or Unix timestamp.
+          schema:
+            type: string
+        - name: end
+          in: query
+          required: true
+          description: End timestamp, RFC 3339 or Unix timestamp.
+          schema:
+            type: string
+        - name: step
+          in: query
+          required: true
+          description: Query resolution step width, duration or float number of seconds.
+          schema:
+            type: string
+        - name: timeout
+          in: query
+          required: false
+          description: Evaluation timeout.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Prometheus response body, returned unchanged.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Query rejected by Prometheus; its error body is returned unchanged.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: This endpoint is available only for the platform admin and owner.
+        '422':
+          description: Query could not be executed by Prometheus; its error body is returned unchanged.
+        '503':
+          description: Prometheus is unreachable.
+        '500':
+          $ref: "#/components/responses/ServiceError"
   /health:
     get:
       summary: Retrieves service health check info.

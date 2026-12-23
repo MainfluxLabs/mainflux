@@ -23,6 +23,7 @@ The service is configured using the environment variables presented in the follo
 | ----------------------------- | -------------------------------------------------------------------------- | -------------------------- |
 | `MF_CERTS_LOG_LEVEL`          | Log level for the Certs service (debug, info, warn, error)                 | error                      |
 | `MF_CERTS_HTTP_PORT`          | Certs service HTTP port                                                    | 8204                       |
+| `MF_CERTS_METRICS_PORT`       | Metrics HTTP port                                                          | 9327                       |
 | `MF_JAEGER_URL`               | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                            |
 | `MF_CERTS_DB_HOST`            | Database host address                                                      | localhost                  |
 | `MF_CERTS_DB_PORT`            | Database host port                                                         | 5432                       |
@@ -76,6 +77,7 @@ make install
 # Set the environment variables and run the service
 MF_CERTS_LOG_LEVEL=[Certs log level] \
 MF_CERTS_HTTP_PORT=[Certs service HTTP port] \
+MF_CERTS_METRICS_PORT=[Metrics HTTP port] \
 MF_CERTS_DB_HOST=[Database host address] \
 MF_CERTS_DB_PORT=[Database host port] \
 MF_CERTS_DB_USER=[Database user] \

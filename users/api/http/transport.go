@@ -14,7 +14,6 @@ import (
 	"github.com/MainfluxLabs/mainflux/users/api/http/invites"
 	"github.com/MainfluxLabs/mainflux/users/api/http/users"
 	"github.com/go-zoo/bone"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/opentracing/opentracing-go"
 )
@@ -26,6 +25,5 @@ func MakeHandler(svc svcusers.Service, ac domain.AuthClient, tracer opentracing.
 	mux = invites.MakeHandler(svc, ac, mux, tracer, logger)
 	mux = backup.MakeHandler(svc, ac, mux, tracer, logger)
 	mux.GetFunc("/health", mainflux.Health("users"))
-	mux.Handle("/metrics", promhttp.Handler())
 	return mux
 }

@@ -37,6 +37,7 @@ const (
 	defClientTLS             = "false"
 	defCACerts               = ""
 	defPort                  = "8180"
+	defMetricsPort           = "9317"
 	defJaegerURL             = ""
 	defBrokerURL             = "nats://localhost:4222"
 	defNATSJetStreamMaxAge   = "168h"
@@ -50,6 +51,7 @@ const (
 	envClientTLS             = "MF_CONVERTERS_CLIENT_TLS"
 	envCACerts               = "MF_CONVERTERS_CA_CERTS"
 	envPort                  = "MF_CONVERTERS_PORT"
+	envMetricsPort           = "MF_CONVERTERS_METRICS_PORT"
 	envJaegerURL             = "MF_JAEGER_URL"
 	envBrokerURL             = "MF_BROKER_URL"
 	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
@@ -66,6 +68,7 @@ type config struct {
 	brokerURL         string
 	jetStreamConfig   nats.StreamConfig
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	thingsGRPCTimeout time.Duration
@@ -136,6 +139,10 @@ func main() {
 	g.Go(func() error {
 		return servershttp.Start(ctx, api.MakeHandler(svc, auth, httpTracer, logger), cfg.httpConfig, logger)
 	})
+
+	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
 	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
@@ -164,6 +171,12 @@ func loadConfig() config {
 	httpConfig := servers.Config{
 		ServerName:   svcName,
 		Port:         mainflux.Env(envPort, defPort),
+		StopWaitTime: stopWaitTime,
+	}
+
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -198,6 +211,7 @@ func loadConfig() config {
 
 	return config{
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),

@@ -11,7 +11,14 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/servers"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
+
+func StartMetrics(ctx context.Context, cfg servers.Config, logger logger.Logger) error {
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.Handler())
+	return Start(ctx, mux, cfg, logger)
+}
 
 func Start(ctx context.Context, handler http.Handler, cfg servers.Config, logger logger.Logger) error {
 	p := fmt.Sprintf(":%s", cfg.Port)

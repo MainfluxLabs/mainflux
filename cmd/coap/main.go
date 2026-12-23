@@ -40,6 +40,7 @@ const (
 	svcName      = "coap-adapter"
 
 	defPort                  = "5683"
+	defMetricsPort           = "9307"
 	defPlainEnabled          = "true"
 	defDTLSPort              = "5684"
 	defDTLSIdleTimeout       = "5m"
@@ -54,6 +55,7 @@ const (
 	defThingsGRPCTimeout     = "1s"
 
 	envPort                  = "MF_COAP_ADAPTER_PORT"
+	envMetricsPort           = "MF_COAP_ADAPTER_METRICS_PORT"
 	envPlainEnabled          = "MF_COAP_ADAPTER_PLAIN_ENABLED"
 	envDTLSPort              = "MF_COAP_ADAPTER_DTLS_PORT"
 	envDTLSIdleTimeout       = "MF_COAP_ADAPTER_DTLS_IDLE_TIMEOUT"
@@ -70,6 +72,7 @@ const (
 
 type config struct {
 	coapConfig        servers.Config
+	metricsConfig     servers.Config
 	plainEnabled      bool
 	dtlsPort          string
 	dtlsIdleTimeout   time.Duration
@@ -129,6 +132,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		return startCOAPServers(ctx, cfg, svc, tc, logger)
 	})
 
@@ -149,6 +156,12 @@ func loadConfig() config {
 	coapConfig := servers.Config{
 		ServerName:   svcName,
 		Port:         mainflux.Env(envPort, defPort),
+		StopWaitTime: stopWaitTime,
+	}
+
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -191,6 +204,7 @@ func loadConfig() config {
 
 	return config{
 		coapConfig:        coapConfig,
+		metricsConfig:     metricsConfig,
 		plainEnabled:      plainEnabled,
 		dtlsPort:          mainflux.Env(envDTLSPort, defDTLSPort),
 		dtlsIdleTimeout:   dtlsIdleTimeout,

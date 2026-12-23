@@ -35,6 +35,7 @@ const (
 	defNATSJetStreamMaxAge   = "168h"
 	defNATSJetStreamMaxBytes = "8589934592"
 	defPort                  = "8180"
+	defMetricsPort           = "9309"
 	defDBHost                = "localhost"
 	defDBPort                = "5432"
 	defDBUser                = "mainflux"
@@ -49,6 +50,7 @@ const (
 	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
 	envLogLevel              = "MF_TIMESCALE_WRITER_LOG_LEVEL"
 	envPort                  = "MF_TIMESCALE_WRITER_PORT"
+	envMetricsPort           = "MF_TIMESCALE_WRITER_METRICS_PORT"
 	envDBHost                = "MF_TIMESCALE_WRITER_DB_HOST"
 	envDBPort                = "MF_TIMESCALE_WRITER_DB_PORT"
 	envDBUser                = "MF_TIMESCALE_WRITER_DB_USER"
@@ -66,6 +68,7 @@ type config struct {
 	logLevel        string
 	dbConfig        timescale.Config
 	httpConfig      servers.Config
+	metricsConfig   servers.Config
 }
 
 func main() {
@@ -100,6 +103,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
 			logger.Info(fmt.Sprintf("Timescale writer service shutdown by signal: %s", sig))
@@ -131,6 +138,12 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+		StopWaitTime: stopWaitTime,
+	}
+
 	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
 	if err != nil {
 		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
@@ -147,6 +160,7 @@ func loadConfig() config {
 		logLevel:        mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:        dbConfig,
 		httpConfig:      httpConfig,
+		metricsConfig:   metricsConfig,
 	}
 }
 

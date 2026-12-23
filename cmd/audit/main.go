@@ -53,6 +53,7 @@ const (
 	defDBSSLKey          = ""
 	defDBSSLRootCert     = ""
 	defHTTPPort          = "9030"
+	defMetricsPort       = "9325"
 	defServerCert        = ""
 	defServerKey         = ""
 	defJaegerURL         = ""
@@ -77,6 +78,7 @@ const (
 	envDBSSLKey          = "MF_AUDIT_DB_SSL_KEY"
 	envDBSSLRootCert     = "MF_AUDIT_DB_SSL_ROOT_CERT"
 	envHTTPPort          = "MF_AUDIT_HTTP_PORT"
+	envMetricsPort       = "MF_AUDIT_METRICS_PORT"
 	envServerCert        = "MF_AUDIT_SERVER_CERT"
 	envServerKey         = "MF_AUDIT_SERVER_KEY"
 	envJaegerURL         = "MF_JAEGER_URL"
@@ -95,6 +97,7 @@ type config struct {
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	authConfig        clients.Config
 	thingsConfig      clients.Config
 	jaegerURL         string
@@ -142,6 +145,10 @@ func main() {
 
 	g.Go(func() error {
 		return servershttp.Start(ctx, httpapi.MakeHandler(svc, ac, httpTracer, logger), cfg.httpConfig, logger)
+	})
+
+	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
 	})
 
 	streams := []string{
@@ -200,6 +207,12 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+		StopWaitTime: stopWaitTime,
+	}
+
 	authClientTLS, err := strconv.ParseBool(mainflux.Env(envAuthClientTLS, defAuthClientTLS))
 	if err != nil {
 		log.Fatalf("Invalid value passed for %s\n", envAuthClientTLS)
@@ -238,6 +251,7 @@ func loadConfig() config {
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		authConfig:        authConfig,
 		thingsConfig:      thingsConfig,
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),

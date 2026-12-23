@@ -24,7 +24,6 @@ import (
 	"github.com/plgd-dev/go-coap/v3/message"
 	"github.com/plgd-dev/go-coap/v3/message/codes"
 	"github.com/plgd-dev/go-coap/v3/mux"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 const (
@@ -45,7 +44,6 @@ var (
 func MakeHTTPHandler() http.Handler {
 	b := bone.New()
 	b.GetFunc("/health", mainflux.Health(protocol))
-	b.Handle("/metrics", promhttp.Handler())
 
 	return b
 }
