@@ -20,6 +20,7 @@ const (
 	retrieveGroupIDsByThings   = "retrieve_group_ids_by_things"
 	retrieveThingsByProfile    = "retrieve_things_by_profile"
 	retrieveThingsByGroups     = "retrieve_things_by_groups"
+	retrieveThingStatsByGroups = "retrieve_thing_stats_by_groups"
 	removeThing                = "remove_thing"
 	retrieveAllThings          = "retrieve_all_things"
 	backupAllThings            = "backup_all_things"
@@ -97,6 +98,14 @@ func (trm thingRepositoryMiddleware) RetrieveByGroups(ctx context.Context, ids [
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return trm.repo.RetrieveByGroups(ctx, ids, pm)
+}
+
+func (trm thingRepositoryMiddleware) RetrieveStatsByGroups(ctx context.Context, groupIDs []string) ([]things.ThingStat, error) {
+	span := dbutil.CreateSpan(ctx, trm.tracer, retrieveThingStatsByGroups)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return trm.repo.RetrieveStatsByGroups(ctx, groupIDs)
 }
 
 func (trm thingRepositoryMiddleware) RetrieveByProfile(ctx context.Context, chID string, pm things.PageMetadata) (things.ThingsPage, error) {

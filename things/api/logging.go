@@ -157,6 +157,25 @@ func (lm *loggingMiddleware) ListThingsByOrg(ctx context.Context, token string, 
 	return lm.svc.ListThingsByOrg(ctx, token, orgID, pm)
 }
 
+func (lm *loggingMiddleware) GetThingStatsByOrg(ctx context.Context, token, orgID string) (_ []things.ThingStat, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf(
+			"Method get_thing_stats_by_org by user %s, org id %s took %s to complete",
+			email,
+			orgID,
+			time.Since(begin),
+		)
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetThingStatsByOrg(ctx, token, orgID)
+}
+
 func (lm *loggingMiddleware) RemoveThings(ctx context.Context, token string, ids ...string) (err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
@@ -587,6 +606,25 @@ func (lm *loggingMiddleware) ListThingsByGroup(ctx context.Context, token, group
 	}(time.Now())
 
 	return lm.svc.ListThingsByGroup(ctx, token, groupID, pm)
+}
+
+func (lm *loggingMiddleware) GetThingStatsByGroup(ctx context.Context, token, groupID string) (_ []things.ThingStat, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf(
+			"Method get_thing_stats_by_group by user %s, group id %s took %s to complete",
+			email,
+			groupID,
+			time.Since(begin),
+		)
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetThingStatsByGroup(ctx, token, groupID)
 }
 
 func (lm *loggingMiddleware) ViewGroupByThing(ctx context.Context, token, thingID string) (_ things.Group, err error) {
