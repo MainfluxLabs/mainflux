@@ -40,7 +40,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.12.0
 	github.com/stretchr/testify v1.12.1
-	github.com/subosito/gotenv v1.4.0
+	github.com/subosito/gotenv v1.6.0
 	github.com/uber/jaeger-client-go v2.30.0+incompatible
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.64.0
