@@ -74,6 +74,26 @@ func MakeHandler(tracer opentracing.Tracer, svc alarms.Service, ac domain.AuthCl
 		opts...,
 	))
 
+	r.Get("/groups/:id/alarms/stats", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "get_alarm_stats_by_group"),
+			withIdentity,
+		)(getAlarmStatsByGroupEndpoint(svc)),
+		decodeGetAlarmStatsByGroup,
+		encodeResponse,
+		opts...,
+	))
+
+	r.Get("/orgs/:id/alarms/stats", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "get_alarm_stats_by_org"),
+			withIdentity,
+		)(getAlarmStatsByOrgEndpoint(svc)),
+		decodeGetAlarmStatsByOrg,
+		encodeResponse,
+		opts...,
+	))
+
 	r.Get("/alarms/:id", kithttp.NewServer(
 		endpoint.Chain(
 			kitot.TraceServer(tracer, "view_alarm"),
@@ -231,6 +251,20 @@ func decodeListAlarmsByOrg(_ context.Context, r *http.Request) (any, error) {
 		token:        apiutil.ExtractBearerToken(r),
 		orgID:        bone.GetValue(r, apiutil.IDKey),
 		pageMetadata: pm,
+	}, nil
+}
+
+func decodeGetAlarmStatsByGroup(_ context.Context, r *http.Request) (any, error) {
+	return getAlarmStatsByGroupReq{
+		token:   apiutil.ExtractBearerToken(r),
+		groupID: bone.GetValue(r, apiutil.IDKey),
+	}, nil
+}
+
+func decodeGetAlarmStatsByOrg(_ context.Context, r *http.Request) (any, error) {
+	return getAlarmStatsByOrgReq{
+		token: apiutil.ExtractBearerToken(r),
+		orgID: bone.GetValue(r, apiutil.IDKey),
 	}, nil
 }
 

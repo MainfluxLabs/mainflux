@@ -45,6 +45,14 @@ type Service interface {
 	// related to a certain organization, identified by the provided organization ID.
 	ListAlarmsByOrg(ctx context.Context, token, orgID string, pm PageMetadata) (AlarmsPage, error)
 
+	// GetAlarmStatsByGroup retrieves the number of alarms per level and status
+	// of the group identified by the provided group ID.
+	GetAlarmStatsByGroup(ctx context.Context, token, groupID string) ([]AlarmStat, error)
+
+	// GetAlarmStatsByOrg retrieves the number of alarms per level and status
+	// of the organization groups the user can access.
+	GetAlarmStatsByOrg(ctx context.Context, token, orgID string) ([]AlarmStat, error)
+
 	// ViewAlarm retrieves data about the alarm identified by the provided ID.
 	ViewAlarm(ctx context.Context, token, id string) (Alarm, error)
 
@@ -120,6 +128,32 @@ func (as *alarmService) ListAlarmsByOrg(ctx context.Context, token string, orgID
 	}
 
 	return as.alarms.RetrieveByGroups(ctx, groupIDs, pm)
+}
+
+func (as *alarmService) GetAlarmStatsByGroup(ctx context.Context, token, groupID string) ([]AlarmStat, error) {
+	ar := domain.UserAccessReq{
+		Token:  token,
+		ID:     groupID,
+		Action: domain.GroupViewer,
+	}
+	if err := as.things.CanUserAccessGroup(ctx, ar); err != nil {
+		return nil, err
+	}
+
+	return as.alarms.RetrieveStatsByGroups(ctx, []string{groupID})
+}
+
+func (as *alarmService) GetAlarmStatsByOrg(ctx context.Context, token, orgID string) ([]AlarmStat, error) {
+	ar := domain.OrgAccessReq{
+		OrgID: orgID,
+		Token: token,
+	}
+	groupIDs, err := as.things.GetGroupIDsByOrg(ctx, ar)
+	if err != nil {
+		return nil, err
+	}
+
+	return as.alarms.RetrieveStatsByGroups(ctx, groupIDs)
 }
 
 func (as *alarmService) ViewAlarm(ctx context.Context, token, id string) (Alarm, error) {

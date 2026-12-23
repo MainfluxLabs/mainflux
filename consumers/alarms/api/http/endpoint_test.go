@@ -61,6 +61,16 @@ type alarmsPageRes struct {
 	Alarms []alarmRes `json:"alarms"`
 }
 
+type alarmStatRes struct {
+	Level  int32  `json:"level"`
+	Status string `json:"status"`
+	Count  uint64 `json:"count"`
+}
+
+type alarmStatsRes struct {
+	Counts []alarmStatRes `json:"counts"`
+}
+
 func newService() alarms.Service {
 	ths := pkgmocks.NewThingsService(
 		nil,
@@ -544,6 +554,143 @@ func TestListAlarmsByOrg(t *testing.T) {
 		json.NewDecoder(res.Body).Decode(&page)
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d\n", tc.desc, tc.status, res.StatusCode))
 		assert.Equal(t, tc.size, len(page.Alarms), fmt.Sprintf("%s: expected size %d got %d\n", tc.desc, tc.size, len(page.Alarms)))
+	}
+}
+
+func TestGetAlarmStatsByGroup(t *testing.T) {
+	svc := newService()
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	saveAlarms(t, svc, 5)
+	counts := []alarmStatRes{
+		{Level: 0, Status: alarms.StatusActive, Count: 2},
+		{Level: 1, Status: alarms.StatusActive, Count: 2},
+		{Level: 2, Status: alarms.StatusActive, Count: 1},
+	}
+
+	cases := []struct {
+		desc   string
+		auth   string
+		url    string
+		status int
+		counts []alarmStatRes
+	}{
+		{
+			desc:   "get alarm stats by group",
+			auth:   token,
+			url:    fmt.Sprintf("%s/groups/%s/alarms/stats", ts.URL, groupID),
+			status: http.StatusOK,
+			counts: counts,
+		},
+		{
+			desc:   "get alarm stats by group with wrong group ID",
+			auth:   token,
+			url:    fmt.Sprintf("%s/groups/%s/alarms/stats", ts.URL, wrongValue),
+			status: http.StatusForbidden,
+			counts: nil,
+		},
+		{
+			desc:   "get alarm stats by group with empty token",
+			auth:   emptyValue,
+			url:    fmt.Sprintf("%s/groups/%s/alarms/stats", ts.URL, groupID),
+			status: http.StatusUnauthorized,
+			counts: nil,
+		},
+		{
+			desc:   "get alarm stats by group with wrong token",
+			auth:   wrongValue,
+			url:    fmt.Sprintf("%s/groups/%s/alarms/stats", ts.URL, groupID),
+			status: http.StatusUnauthorized,
+			counts: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  tc.auth,
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s\n", tc.desc, err))
+
+		var body alarmStatsRes
+		json.NewDecoder(res.Body).Decode(&body)
+		statusMsg := fmt.Sprintf(
+			"%s: expected status %d got %d\n",
+			tc.desc,
+			tc.status,
+			res.StatusCode,
+		)
+		assert.Equal(t, tc.status, res.StatusCode, statusMsg)
+		assert.Equal(t, tc.counts, body.Counts, fmt.Sprintf("%s: counts mismatch\n", tc.desc))
+	}
+}
+
+func TestGetAlarmStatsByOrg(t *testing.T) {
+	svc := newService()
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	saveAlarms(t, svc, 5)
+	counts := []alarmStatRes{
+		{Level: 0, Status: alarms.StatusActive, Count: 2},
+		{Level: 1, Status: alarms.StatusActive, Count: 2},
+		{Level: 2, Status: alarms.StatusActive, Count: 1},
+	}
+
+	cases := []struct {
+		desc   string
+		auth   string
+		url    string
+		status int
+		counts []alarmStatRes
+	}{
+		{
+			desc:   "get alarm stats by org",
+			auth:   token,
+			url:    fmt.Sprintf("%s/orgs/%s/alarms/stats", ts.URL, orgID),
+			status: http.StatusOK,
+			counts: counts,
+		},
+		{
+			desc:   "get alarm stats by org with wrong org ID",
+			auth:   token,
+			url:    fmt.Sprintf("%s/orgs/%s/alarms/stats", ts.URL, wrongValue),
+			status: http.StatusOK,
+			counts: []alarmStatRes{},
+		},
+		{
+			desc:   "get alarm stats by org with empty token",
+			auth:   emptyValue,
+			url:    fmt.Sprintf("%s/orgs/%s/alarms/stats", ts.URL, orgID),
+			status: http.StatusUnauthorized,
+			counts: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  tc.auth,
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s\n", tc.desc, err))
+
+		var body alarmStatsRes
+		json.NewDecoder(res.Body).Decode(&body)
+		statusMsg := fmt.Sprintf(
+			"%s: expected status %d got %d\n",
+			tc.desc,
+			tc.status,
+			res.StatusCode,
+		)
+		assert.Equal(t, tc.status, res.StatusCode, statusMsg)
+		assert.Equal(t, tc.counts, body.Counts, fmt.Sprintf("%s: counts mismatch\n", tc.desc))
 	}
 }
 
