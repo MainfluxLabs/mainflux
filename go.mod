@@ -36,12 +36,8 @@ require (
 	github.com/plgd-dev/go-coap/v3 v3.10.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/robfig/cron/v3 v3.0.1
-<<<<<<< HEAD
-	github.com/rubenv/sql-migrate v1.1.2
-	github.com/segmentio/kafka-go v0.4.51
-=======
 	github.com/rubenv/sql-migrate v1.8.1
->>>>>>> 9cca3d7d28c9c3d167a8ab13eddcdd508d9585ad
+	github.com/segmentio/kafka-go v0.4.51
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
@@ -85,12 +81,7 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
-<<<<<<< HEAD
 	github.com/klauspost/compress v1.20.2 // indirect
-	github.com/magiconair/properties v1.8.6 // indirect
-=======
-	github.com/klauspost/compress v1.20.1 // indirect
->>>>>>> 9cca3d7d28c9c3d167a8ab13eddcdd508d9585ad
 	github.com/mattn/go-colorable v0.1.14 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/moby/docker-image-spec v1.3.1 // indirect
@@ -102,13 +93,9 @@ require (
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.0 // indirect
 	github.com/opencontainers/runc v1.2.3 // indirect
-<<<<<<< HEAD
-	github.com/pelletier/go-toml/v2 v2.0.1 // indirect
-	github.com/pierrec/lz4/v4 v4.1.15 // indirect
-=======
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
+	github.com/pierrec/lz4/v4 v4.1.15 // indirect
 	github.com/pion/dtls/v4 v4.0.3 // indirect
->>>>>>> 9cca3d7d28c9c3d167a8ab13eddcdd508d9585ad
 	github.com/pion/logging v0.2.4 // indirect
 	github.com/pion/transport/v5 v5.1.6 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
