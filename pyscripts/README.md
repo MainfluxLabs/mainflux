@@ -1,6 +1,6 @@
 # Pyscripts Service
 
-The Pyscripts service stores Python scripts, runs them on demand against a message, and records the outcome of every run.
+The Pyscripts service stores Python scripts, runs them on demand against a message or on a schedule, and records the outcome of every run.
 
 ## Scripts
 
@@ -11,6 +11,7 @@ The Pyscripts service stores Python scripts, runs them on demand against a messa
 | `name`        | Human-readable script name                     |
 | `description` | Optional description                           |
 | `source`      | Python source code                             |
+| `scheduler`   | Optional schedule for automatic runs           |
 
 Scripts are group-scoped and authorized through the Things service: group viewers can read scripts and runs, group editors can create, update, remove and run them. Running is an editor action because it executes code inside the service.
 
@@ -50,6 +51,21 @@ A script that raises still returns `200 OK`, with `status: "fail"` and the trace
 The rate limit is per group and applies to creating, updating and running scripts. Those requests each occupy a worker, so a group, and a user across all of their groups, may have only one of them in progress at a time. A run that leaves its worker unusable keeps the group and user busy for another 2 seconds.
 
 `GET /scripts/:id/runs` lists a script's runs, newest first by default (`order=started_at`, `dir=desc`), and can be filtered by `status` (`success`, `fail`) and a `from`/`to` range in Unix milliseconds. Only the newest 1000 runs per script are kept: older runs are deleted automatically when a new run is saved, and any run can be removed earlier with `PATCH /runs`.
+
+## Scheduled runs
+
+A script created or updated with a `scheduler` also runs on its own. The scheduler has the same shape as in the Downlinks service:
+
+```json
+{"frequency": "daily", "day_time": "08:00", "time_zone": "Europe/Berlin"}
+```
+
+- `frequency` is one of `once` (with `date_time`, `"YYYY-MM-DD HH:MM"`), `minutely` (with `minute`, 1-59), `hourly` (with `hour`, 1-23), `daily` (with `day_time`, `"HH:MM"`) or `weekly` (with at least one of `SUN`-`SAT` in `week.days`, and `week.time`).
+- `time_zone` defaults to `UTC`. An invalid scheduler or an unknown time zone is rejected with `400 Bad Request`.
+- Each scheduled run executes the current source with an empty `message` and is stored as an ordinary run, so it appears in `GET /scripts/:id/runs`.
+- A scheduled run takes the group's worker like any other request. Scheduled runs that are due at the same time in one group run one after another: each waits up to a minute for the group's worker, and is skipped and logged only if the worker is still busy after that.
+- `PUT /scripts/:id` replaces the schedule; leaving `scheduler` out removes it. Removing a script, or its group, removes its schedule.
+- Schedules are stored with the script and restored when the service starts. One-time schedules whose time has already passed are not run.
 
 ## Sandboxing
 

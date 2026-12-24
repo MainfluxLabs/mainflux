@@ -16,6 +16,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/auth"
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	pkgmocks "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
@@ -48,6 +49,12 @@ var (
 		Role:  auth.PlatformOwner,
 	}
 	usersList = []users.User{admin}
+
+	validScheduler      = map[string]any{"frequency": cron.MinutelyFreq, "minute": 5}
+	invalidScheduler    = map[string]any{"frequency": cron.MinutelyFreq, "minute": 0}
+	badTimeZoneSchedule = map[string]any{"frequency": cron.MinutelyFreq, "minute": 5, "time_zone": "Mars/Base"}
+	noDaysSchedule      = map[string]any{"frequency": cron.WeeklyFreq, "week": map[string]any{"time": "08:00"}}
+	errInvalidScheduler = "invalid scheduler"
 )
 
 func toJSON(data any) string {
@@ -189,6 +196,41 @@ func TestCreateScripts(t *testing.T) {
 			err:         pyscripts.ErrScriptSyntax.Error() + " : " + syntaxMsg,
 		},
 		{
+			desc:        "create scripts with valid scheduler",
+			body:        toJSON(map[string]any{"scripts": []map[string]any{{"name": "s", "source": validSource, "scheduler": validScheduler}}}),
+			groupID:     groupID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusCreated,
+		},
+		{
+			desc:        "create scripts with invalid scheduler",
+			body:        toJSON(map[string]any{"scripts": []map[string]any{{"name": "s", "source": validSource, "scheduler": invalidScheduler}}}),
+			groupID:     groupID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+			err:         errInvalidScheduler,
+		},
+		{
+			desc:        "create scripts with invalid scheduler time zone",
+			body:        toJSON(map[string]any{"scripts": []map[string]any{{"name": "s", "source": validSource, "scheduler": badTimeZoneSchedule}}}),
+			groupID:     groupID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+			err:         errInvalidScheduler,
+		},
+		{
+			desc:        "create scripts with weekly scheduler without days",
+			body:        toJSON(map[string]any{"scripts": []map[string]any{{"name": "s", "source": validSource, "scheduler": noDaysSchedule}}}),
+			groupID:     groupID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+			err:         errInvalidScheduler,
+		},
+		{
 			desc:        "create scripts with empty token",
 			body:        valid,
 			groupID:     groupID,
@@ -280,18 +322,32 @@ func TestViewScript(t *testing.T) {
 	defer ts.Close()
 
 	s := createScript(t, svc, "a")
+	scheduled, err := svc.CreateScripts(context.Background(), token, groupID, pyscripts.Script{
+		Name:      "b",
+		Source:    validSource,
+		Scheduler: cron.Scheduler{Frequency: cron.MinutelyFreq, Minute: 5, TimeZone: "UTC"},
+	})
+	require.Nil(t, err, fmt.Sprintf("unexpected error creating fixture script: %s", err))
 
 	cases := []struct {
-		desc   string
-		id     string
-		token  string
-		status int
+		desc      string
+		id        string
+		token     string
+		status    int
+		scheduled bool
 	}{
 		{
 			desc:   "view script with valid request",
 			id:     s.ID,
 			token:  token,
 			status: http.StatusOK,
+		},
+		{
+			desc:      "view script with scheduler",
+			id:        scheduled[0].ID,
+			token:     token,
+			status:    http.StatusOK,
+			scheduled: true,
 		},
 		{
 			desc:   "view non-existent script",
@@ -317,6 +373,12 @@ func TestViewScript(t *testing.T) {
 		res, err := req.make()
 		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status %d got %d", tc.desc, tc.status, res.StatusCode))
+		if tc.status == http.StatusOK {
+			var body map[string]any
+			require.Nil(t, json.NewDecoder(res.Body).Decode(&body), fmt.Sprintf("%s: unexpected error decoding the body", tc.desc))
+			_, ok := body["scheduler"]
+			assert.Equal(t, tc.scheduled, ok, fmt.Sprintf("%s: expected scheduler present %t", tc.desc, tc.scheduled))
+		}
 		res.Body.Close()
 	}
 }
@@ -361,6 +423,23 @@ func TestUpdateScript(t *testing.T) {
 			contentType: contentType,
 			token:       token,
 			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "update script with valid scheduler",
+			id:          s.ID,
+			body:        toJSON(map[string]any{"name": "renamed", "source": "2 + 2", "scheduler": validScheduler}),
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusOK,
+		},
+		{
+			desc:        "update script with invalid scheduler",
+			id:          s.ID,
+			body:        toJSON(map[string]any{"name": "renamed", "source": "2 + 2", "scheduler": invalidScheduler}),
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+			err:         errInvalidScheduler,
 		},
 		{
 			desc:        "update script with a syntax error",

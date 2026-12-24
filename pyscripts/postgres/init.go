@@ -82,6 +82,15 @@ func migrateDB(db *sqlx.DB) error {
 					`DROP TABLE IF EXISTS scripts;`,
 				},
 			},
+			{
+				Id: "pyscripts_02",
+				Up: []string{
+					`ALTER TABLE scripts ADD COLUMN IF NOT EXISTS scheduler JSONB`,
+				},
+				Down: []string{
+					`ALTER TABLE scripts DROP COLUMN IF EXISTS scheduler`,
+				},
+			},
 		},
 	}
 

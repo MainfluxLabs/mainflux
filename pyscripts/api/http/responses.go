@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pyscripts"
 )
 
@@ -30,14 +31,15 @@ type pageRes struct {
 }
 
 type scriptRes struct {
-	ID          string    `json:"id"`
-	GroupID     string    `json:"group_id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	Source      string    `json:"source,omitempty"`
-	Checksum    string    `json:"checksum,omitempty"`
-	CreatedAt   time.Time `json:"created_at,omitempty"`
-	UpdatedAt   time.Time `json:"updated_at,omitempty"`
+	ID          string          `json:"id"`
+	GroupID     string          `json:"group_id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Source      string          `json:"source,omitempty"`
+	Checksum    string          `json:"checksum,omitempty"`
+	Scheduler   *cron.Scheduler `json:"scheduler,omitempty"`
+	CreatedAt   time.Time       `json:"created_at,omitempty"`
+	UpdatedAt   time.Time       `json:"updated_at,omitempty"`
 	updated     bool
 }
 
@@ -159,6 +161,11 @@ func buildScriptRes(s pyscripts.Script, withSource bool) scriptRes {
 
 	if withSource {
 		res.Source = s.Source
+	}
+
+	if s.Scheduler.Frequency != "" {
+		scheduler := s.Scheduler
+		res.Scheduler = &scheduler
 	}
 
 	return res

@@ -6,6 +6,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -35,13 +36,18 @@ func (sr scriptRepository) SaveScripts(ctx context.Context, scripts ...pyscripts
 	defer tx.Rollback()
 
 	query := `
-		INSERT INTO scripts (id, group_id, name, description, source, checksum)
-		VALUES (:id, :group_id, :name, :description, :source, :checksum)
+		INSERT INTO scripts (id, group_id, name, description, source, checksum, scheduler)
+		VALUES (:id, :group_id, :name, :description, :source, :checksum, :scheduler)
 		RETURNING created_at, updated_at;
 	`
 
 	for i, script := range scripts {
-		rows, err := sqlx.NamedQueryContext(ctx, tx, query, toDBScript(script))
+		dbs, err := toDBScript(script)
+		if err != nil {
+			return []pyscripts.Script{}, errors.Wrap(dbutil.ErrCreateEntity, err)
+		}
+
+		rows, err := sqlx.NamedQueryContext(ctx, tx, query, dbs)
 		if err != nil {
 			return []pyscripts.Script{}, handlePgError(err, dbutil.ErrCreateEntity)
 		}
@@ -70,7 +76,7 @@ func (sr scriptRepository) SaveScripts(ctx context.Context, scripts ...pyscripts
 
 func (sr scriptRepository) RetrieveScriptByID(ctx context.Context, id string) (pyscripts.Script, error) {
 	query := `
-		SELECT id, group_id, name, description, source, checksum, created_at, updated_at
+		SELECT id, group_id, name, description, source, checksum, scheduler, created_at, updated_at
 		FROM scripts
 		WHERE id = $1;
 	`
@@ -84,7 +90,12 @@ func (sr scriptRepository) RetrieveScriptByID(ctx context.Context, id string) (p
 		return pyscripts.Script{}, handlePgError(err, dbutil.ErrRetrieveEntity)
 	}
 
-	return toScript(dbs), nil
+	script, err := toScript(dbs)
+	if err != nil {
+		return pyscripts.Script{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	return script, nil
 }
 
 func (sr scriptRepository) RetrieveGroupIDsByScripts(ctx context.Context, ids ...string) ([]string, error) {
@@ -133,7 +144,7 @@ func (sr scriptRepository) RetrieveScriptsByGroup(ctx context.Context, groupID s
 	whereClause := dbutil.BuildWhereClause(gq, nq)
 
 	query := fmt.Sprintf(`
-		SELECT id, group_id, name, description, checksum, created_at, updated_at
+		SELECT id, group_id, name, description, checksum, scheduler, created_at, updated_at
 		FROM scripts %s ORDER BY %s %s;
 	`, whereClause, oq, olq)
 
@@ -159,7 +170,12 @@ func (sr scriptRepository) RetrieveScriptsByGroup(ctx context.Context, groupID s
 			return pyscripts.ScriptsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
 		}
 
-		scripts = append(scripts, toScript(dbs))
+		script, err := toScript(dbs)
+		if err != nil {
+			return pyscripts.ScriptsPage{}, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+		}
+
+		scripts = append(scripts, script)
 	}
 
 	total, err := dbutil.Total(ctx, sr.db, queryCount, params)
@@ -170,15 +186,45 @@ func (sr scriptRepository) RetrieveScriptsByGroup(ctx context.Context, groupID s
 	return pyscripts.ScriptsPage{Scripts: scripts, Total: total}, nil
 }
 
+func (sr scriptRepository) RetrieveScheduledScripts(ctx context.Context) ([]pyscripts.Script, error) {
+	query := `
+		SELECT id, group_id, name, description, checksum, scheduler, created_at, updated_at
+		FROM scripts
+		WHERE scheduler IS NOT NULL;
+	`
+
+	var dbss []dbScript
+	if err := sr.db.SelectContext(ctx, &dbss, query); err != nil {
+		return nil, handlePgError(err, dbutil.ErrRetrieveEntity)
+	}
+
+	var scripts []pyscripts.Script
+	for _, dbs := range dbss {
+		script, err := toScript(dbs)
+		if err != nil {
+			return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+		}
+
+		scripts = append(scripts, script)
+	}
+
+	return scripts, nil
+}
+
 func (sr scriptRepository) UpdateScript(ctx context.Context, script pyscripts.Script) error {
 	query := `
 		UPDATE scripts
 		SET name = :name, description = :description, source = :source,
-		    checksum = :checksum, updated_at = NOW()
+		    checksum = :checksum, scheduler = :scheduler, updated_at = NOW()
 		WHERE id = :id;
 	`
 
-	res, err := sr.db.NamedExecContext(ctx, query, toDBScript(script))
+	dbs, err := toDBScript(script)
+	if err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	res, err := sr.db.NamedExecContext(ctx, query, dbs)
 	if err != nil {
 		return handlePgError(err, dbutil.ErrUpdateEntity)
 	}
@@ -235,12 +281,13 @@ type dbScript struct {
 	Description string    `db:"description"`
 	Source      string    `db:"source"`
 	Checksum    string    `db:"checksum"`
+	Scheduler   []byte    `db:"scheduler"`
 	CreatedAt   time.Time `db:"created_at"`
 	UpdatedAt   time.Time `db:"updated_at"`
 }
 
-func toDBScript(s pyscripts.Script) dbScript {
-	return dbScript{
+func toDBScript(s pyscripts.Script) (dbScript, error) {
+	dbs := dbScript{
 		ID:          s.ID,
 		GroupID:     s.GroupID,
 		Name:        s.Name,
@@ -248,10 +295,22 @@ func toDBScript(s pyscripts.Script) dbScript {
 		Source:      s.Source,
 		Checksum:    s.Checksum,
 	}
+
+	if s.Scheduler.Frequency == "" {
+		return dbs, nil
+	}
+
+	scheduler, err := json.Marshal(s.Scheduler)
+	if err != nil {
+		return dbScript{}, err
+	}
+	dbs.Scheduler = scheduler
+
+	return dbs, nil
 }
 
-func toScript(dbs dbScript) pyscripts.Script {
-	return pyscripts.Script{
+func toScript(dbs dbScript) (pyscripts.Script, error) {
+	script := pyscripts.Script{
 		ID:          dbs.ID,
 		GroupID:     dbs.GroupID,
 		Name:        dbs.Name,
@@ -261,6 +320,16 @@ func toScript(dbs dbScript) pyscripts.Script {
 		CreatedAt:   dbs.CreatedAt,
 		UpdatedAt:   dbs.UpdatedAt,
 	}
+
+	if dbs.Scheduler == nil {
+		return script, nil
+	}
+
+	if err := json.Unmarshal(dbs.Scheduler, &script.Scheduler); err != nil {
+		return pyscripts.Script{}, err
+	}
+
+	return script, nil
 }
 
 func handlePgError(err error, wrapErr error) error {

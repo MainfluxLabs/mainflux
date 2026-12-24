@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 )
 
@@ -32,6 +33,7 @@ type Script struct {
 	Description string
 	Source      string
 	Checksum    string
+	Scheduler   cron.Scheduler
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -129,6 +131,9 @@ type ScriptRepository interface {
 
 	// RetrieveScriptsByGroup retrieves a list of Scripts belonging to a specific Group, without their source.
 	RetrieveScriptsByGroup(ctx context.Context, groupID string, pm PageMetadata) (ScriptsPage, error)
+
+	// RetrieveScheduledScripts retrieves all Scripts that have a scheduler, without their source.
+	RetrieveScheduledScripts(ctx context.Context) ([]Script, error)
 
 	// UpdateScript updates the Script denoted by script.ID.
 	UpdateScript(ctx context.Context, script Script) error
