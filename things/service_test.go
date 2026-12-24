@@ -4262,6 +4262,65 @@ func TestGetGroupIDByThing(t *testing.T) {
 	}
 }
 
+func TestGetGroupIDsByThings(t *testing.T) {
+	svc := newService()
+
+	grs, err := svc.CreateGroups(context.Background(), token, orgID, createdGroup)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	grID := grs[0].ID
+
+	prs, err := svc.CreateProfiles(context.Background(), token, grID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	prID := prs[0].ID
+
+	ths, err := svc.CreateThings(context.Background(), token, prID, things.Thing{Name: "batch-1"}, things.Thing{Name: "batch-2"})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+
+	cases := []struct {
+		desc     string
+		thingIDs []string
+		groupIDs map[string]string
+		err      error
+	}{
+		{
+			desc:     "get group ids by thing ids",
+			thingIDs: []string{ths[0].ID, ths[1].ID},
+			groupIDs: map[string]string{ths[0].ID: grID, ths[1].ID: grID},
+			err:      nil,
+		},
+		{
+			desc:     "get group ids by duplicated thing ids",
+			thingIDs: []string{ths[0].ID, ths[0].ID},
+			groupIDs: map[string]string{ths[0].ID: grID},
+			err:      nil,
+		},
+		{
+			desc:     "get group ids by existing and non-existing thing ids",
+			thingIDs: []string{ths[0].ID, wrongValue},
+			groupIDs: map[string]string{ths[0].ID: grID},
+			err:      nil,
+		},
+		{
+			desc:     "get group ids by non-existing thing ids",
+			thingIDs: []string{wrongValue},
+			groupIDs: map[string]string{},
+			err:      nil,
+		},
+		{
+			desc:     "get group ids by empty thing ids",
+			thingIDs: []string{},
+			groupIDs: map[string]string{},
+			err:      nil,
+		},
+	}
+
+	for _, tc := range cases {
+		groupIDs, err := svc.GetGroupIDsByThings(context.Background(), tc.thingIDs)
+		assert.Equal(t, tc.groupIDs, groupIDs, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.groupIDs, groupIDs))
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+	}
+}
+
 func TestGetGroupIDByProfile(t *testing.T) {
 	svc := newService()
 

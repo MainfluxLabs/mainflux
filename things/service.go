@@ -147,6 +147,9 @@ type Service interface {
 	// GetGroupIDByThing returns a thing's group ID for given thing ID.
 	GetGroupIDByThing(ctx context.Context, thingID string) (string, error)
 
+	// GetGroupIDsByThings returns the group ID of each given thing; things that don't exist are left out.
+	GetGroupIDsByThings(ctx context.Context, thingIDs []string) (map[string]string, error)
+
 	// GetGroupIDByProfile returns a profile's group ID for given profile ID.
 	GetGroupIDByProfile(ctx context.Context, profileID string) (string, error)
 
@@ -661,6 +664,12 @@ func (ts *thingsService) CanUserAccessThings(ctx context.Context, req UserAccess
 		return err
 	}
 
+	for _, id := range req.IDs {
+		if _, ok := grIDsByThings[id]; !ok {
+			return dbutil.ErrNotFound
+		}
+	}
+
 	var grIDs []string
 	switch req.GroupID {
 	case "":
@@ -839,6 +848,10 @@ func (ts *thingsService) GetKeyByThingID(ctx context.Context, thingID string) (T
 
 func (ts *thingsService) GetGroupIDByThing(ctx context.Context, thingID string) (string, error) {
 	return ts.getGroupIDByThing(ctx, thingID)
+}
+
+func (ts *thingsService) GetGroupIDsByThings(ctx context.Context, thingIDs []string) (map[string]string, error) {
+	return ts.getGroupIDsByThings(ctx, thingIDs)
 }
 
 func (ts *thingsService) GetGroupIDByProfile(ctx context.Context, profileID string) (string, error) {
@@ -1029,10 +1042,6 @@ func (ts *thingsService) getGroupIDsByThings(ctx context.Context, thIDs []string
 	fetched, err := ts.things.RetrieveGroupIDsByThings(ctx, missing)
 	if err != nil {
 		return nil, err
-	}
-
-	if len(fetched) != len(missing) {
-		return nil, dbutil.ErrNotFound
 	}
 
 	for thID, grID := range fetched {

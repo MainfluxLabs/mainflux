@@ -4,12 +4,14 @@
 package nats_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux/logger"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
@@ -26,6 +28,7 @@ const (
 	messagesSuffix   = "messages"
 	streamName       = "mainflux"
 	receiveTimeout   = 2 * time.Second
+	fetchTimeout     = 500 * time.Millisecond
 	// Covers the shortened inactive threshold and the server's check interval.
 	consumerRemovalTimeout = 15 * time.Second
 	// The server's page size for consumer names.
@@ -583,6 +586,115 @@ func TestStreamLimits(t *testing.T) {
 		assert.Equal(t, tc.maxBytes, info.Config.MaxBytes, fmt.Sprintf("%s: expected max bytes %d got %d", tc.desc, tc.maxBytes, info.Config.MaxBytes))
 		assert.Equal(t, broker.DiscardOld, info.Config.Discard, fmt.Sprintf("%s: expected discard old got %s", tc.desc, info.Config.Discard))
 	}
+}
+
+func TestPullSubscriber(t *testing.T) {
+	js := newJetStream(t)
+
+	cases := []struct {
+		desc    string
+		subject string
+		durable string
+		ackWait time.Duration
+		err     bool
+	}{
+		{
+			desc:    "subscribe to a subject of the stream",
+			subject: "things.pull.messages",
+			durable: "pull-valid",
+			ackWait: time.Minute,
+		},
+		{
+			desc:    "subscribe to an existing durable with a different ack wait",
+			subject: "things.pull.messages",
+			durable: "pull-valid",
+			ackWait: 2 * time.Minute,
+		},
+		{
+			desc:    "subscribe to a subject outside the stream",
+			subject: "unknown.subject",
+			durable: "pull-invalid",
+			ackWait: time.Minute,
+			err:     true,
+		},
+	}
+
+	for _, tc := range cases {
+		sub, err := nats.NewPullSubscriber(address, tc.subject, tc.durable, tc.ackWait, nats.StreamConfig{})
+		if tc.err {
+			assert.NotNil(t, err, fmt.Sprintf("%s: expected error got nil", tc.desc))
+			continue
+		}
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		info, err := js.ConsumerInfo(streamName, tc.durable)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+		assert.Equal(t, tc.ackWait, info.Config.AckWait, fmt.Sprintf("%s: expected ack wait %s got %s", tc.desc, tc.ackWait, info.Config.AckWait))
+
+		msg := protomfx.Message{Subtopic: tc.durable, Records: []*protomfx.Record{{Payload: data}}}
+		err = publisher.Publish(tc.subject, msg)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		assert.Equal(t, []protomfx.Message{msg}, fetch(t, sub), fmt.Sprintf("%s: unexpected messages", tc.desc))
+		sub.Close()
+	}
+}
+
+func TestDispatch(t *testing.T) {
+	pub, err := nats.NewPublisher(address, nats.StreamConfig{})
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	defer pub.Close()
+
+	sub, err := nats.NewPullSubscriber(address, nats.SubjectKafka, "dispatch-kafka", time.Minute, nats.StreamConfig{})
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	defer sub.Close()
+
+	cases := []struct {
+		desc   string
+		config *domain.ProfileConfig
+		kafka  bool
+	}{
+		{
+			desc:   "dispatch message with kafka enabled",
+			config: &domain.ProfileConfig{KafkaEnabled: true},
+			kafka:  true,
+		},
+		{
+			desc:   "dispatch message with kafka disabled",
+			config: &domain.ProfileConfig{},
+		},
+		{
+			desc: "dispatch message without profile config",
+		},
+	}
+
+	for _, tc := range cases {
+		msg := protomfx.Message{ThingId: clientID, Subtopic: subtopic, Records: []*protomfx.Record{{Payload: data}}}
+		err := pub.Dispatch(msg, tc.config)
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", tc.desc, err))
+
+		var expected []protomfx.Message
+		if tc.kafka {
+			expected = []protomfx.Message{msg}
+		}
+		assert.Equal(t, expected, fetch(t, sub), fmt.Sprintf("%s: unexpected messages", tc.desc))
+	}
+}
+
+func fetch(t *testing.T, sub *nats.PullSubscriber) []protomfx.Message {
+	ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+	defer cancel()
+
+	var msgs []protomfx.Message
+	fetched, _ := sub.Fetch(ctx, 10)
+	for _, m := range fetched {
+		var msg protomfx.Message
+		require.Nil(t, msg.Unmarshal(m.Data), "got unexpected unmarshal error")
+		require.Nil(t, m.Ack(), "got unexpected ack error")
+		msgs = append(msgs, msg)
+	}
+
+	return msgs
 }
 
 func newJetStream(t *testing.T) broker.JetStreamContext {

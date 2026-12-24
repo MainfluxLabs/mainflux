@@ -135,6 +135,7 @@ type ProfileConfig struct {
 	WriteEnabled   bool        `json:"write_enabled"`
 	WebhookEnabled bool        `json:"webhook_enabled"`
 	RuleEnabled    bool        `json:"rule_enabled"`
+	KafkaEnabled   bool        `json:"kafka_enabled"`
 }
 
 // Transformer represents message transformation config.
@@ -175,6 +176,7 @@ type ThingsClient interface {
 	CanThingGroupCommand(ctx context.Context, req ThingGroupCommandReq) error
 	Identify(ctx context.Context, key ThingKey) (string, error)
 	GetGroupIDByThing(ctx context.Context, thingID string) (string, error)
+	GetGroupIDsByThings(ctx context.Context, thingIDs []string) (map[string]string, error)
 	GetGroupIDByProfile(ctx context.Context, profileID string) (string, error)
 	GetGroupIDsByOrg(ctx context.Context, ar OrgAccessReq) ([]string, error)
 	GetThingIDsByProfile(ctx context.Context, profileID string) ([]string, error)

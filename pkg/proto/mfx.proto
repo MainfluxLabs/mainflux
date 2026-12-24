@@ -62,6 +62,7 @@ message Webhook {
     int64  created   = 3;
 }
 
+
 service ThingsService {
     rpc GetPubConfigByKey(ThingKey) returns (PubConfigByKeyRes) {}
     rpc GetConfigByThing(ThingID) returns (ConfigByThingRes){}
@@ -81,6 +82,7 @@ service ThingsService {
     rpc RemoveGroupMembershipsByOrg(RemoveGroupMembershipsByOrgReq) returns (google.protobuf.Empty) {}
     rpc GetGroup(GetGroupReq) returns (Group) {}
     rpc GetKeyByThingID(ThingID) returns (ThingKey) {}
+    rpc GetGroupIDsByThings(ThingIDs) returns (GroupIDsByThings) {}
 }
 
 service UsersService {
@@ -127,6 +129,7 @@ message Config {
     bool write_enabled      = 3;
     bool webhook_enabled    = 4;
     bool rule_enabled       = 5;
+    bool kafka_enabled      = 6;
 }
 
 message ConfigByThingRes{
@@ -162,6 +165,11 @@ message GroupID {
 
 message GroupIDs {
     repeated string ids = 1;
+}
+
+
+message GroupIDsByThings {
+    map<string, string> group_ids = 1;
 }
 
 message OrgID {

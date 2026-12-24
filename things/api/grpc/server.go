@@ -41,6 +41,7 @@ type grpcServer struct {
 	removeGroupMembershipsByOrg kitgrpc.Handler
 	getGroup                    kitgrpc.Handler
 	getKeyByThingID             kitgrpc.Handler
+	getGroupIDsByThings         kitgrpc.Handler
 }
 
 // NewServer returns new ThingsServiceServer instance.
@@ -137,6 +138,11 @@ func NewServer(tracer opentracing.Tracer, svc things.Service) protomfx.ThingsSer
 			kitot.TraceServer(tracer, "get_key_by_thing_id")(getKeyByThingIDEndpoint(svc)),
 			decodeGetKeyByThingIDRequest,
 			encodeGetKeyByThingIDResponse,
+		),
+		getGroupIDsByThings: kitgrpc.NewServer(
+			kitot.TraceServer(tracer, "get_group_ids_by_things")(getGroupIDsByThingsEndpoint(svc)),
+			decodeGetGroupIDsByThingsRequest,
+			encodeGetGroupIDsByThingsResponse,
 		),
 	}
 }
@@ -298,6 +304,15 @@ func (gs *grpcServer) GetKeyByThingID(ctx context.Context, req *protomfx.ThingID
 	}
 
 	return res.(*protomfx.ThingKey), nil
+}
+
+func (gs *grpcServer) GetGroupIDsByThings(ctx context.Context, req *protomfx.ThingIDs) (*protomfx.GroupIDsByThings, error) {
+	_, res, err := gs.getGroupIDsByThings.ServeGRPC(ctx, req)
+	if err != nil {
+		return nil, encodeError(err)
+	}
+
+	return res.(*protomfx.GroupIDsByThings), nil
 }
 
 func decodeGetPubConfigByKeyRequest(_ context.Context, grpcReq any) (any, error) {
@@ -473,6 +488,16 @@ func decodeGetKeyByThingIDRequest(_ context.Context, grpcReq any) (any, error) {
 func encodeGetKeyByThingIDResponse(_ context.Context, grpcRes any) (any, error) {
 	res := grpcRes.(thingKeyRes)
 	return &protomfx.ThingKey{Value: res.value, Type: res.keyType}, nil
+}
+
+func decodeGetGroupIDsByThingsRequest(_ context.Context, grpcReq any) (any, error) {
+	req := grpcReq.(*protomfx.ThingIDs)
+	return thingIDsReq{thingIDs: req.GetIds()}, nil
+}
+
+func encodeGetGroupIDsByThingsResponse(_ context.Context, grpcRes any) (any, error) {
+	res := grpcRes.(groupIDsByThingsRes)
+	return &protomfx.GroupIDsByThings{GroupIds: res.groupIDs}, nil
 }
 
 func encodeError(err error) error {
