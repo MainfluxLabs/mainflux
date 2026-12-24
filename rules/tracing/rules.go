@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/rules"
 	"github.com/opentracing/opentracing-go"
 )
@@ -20,6 +21,7 @@ const (
 	removeRules                      = "remove_rules"
 	removeRulesByGroup               = "remove_rules_by_group"
 	unassignRulesFromThing           = "unassign_rules_from_thing"
+	updateLastLocation               = "update_last_location"
 )
 
 var (
@@ -125,4 +127,12 @@ func (rpm ruleRepositoryMiddleware) UnassignRulesFromThing(ctx context.Context, 
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return rpm.repo.UnassignRulesFromThing(ctx, thingID)
+}
+
+func (rpm ruleRepositoryMiddleware) UpdateLastLocation(ctx context.Context, thingID string, location domain.Point, ruleIDs ...string) error {
+	span := dbutil.CreateSpan(ctx, rpm.tracer, updateLastLocation)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return rpm.repo.UpdateLastLocation(ctx, thingID, location, ruleIDs...)
 }

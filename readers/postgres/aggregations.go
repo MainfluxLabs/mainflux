@@ -273,8 +273,9 @@ func firstLastSelectedFields(qp queryParams) string {
 		ia.agg_lat AS lat, ia.agg_lon AS lon, ia.agg_payload AS payload`
 	}
 	var pairs []string
-	for _, field := range qp.aggFields {
-		pairs = append(pairs, fmt.Sprintf("'%s', ia.agg_payload->>'%s'", field, field))
+	for i, field := range qp.aggFields {
+		jsonPath := buildJSONPath("ia.agg_payload", field, i)
+		pairs = append(pairs, fmt.Sprintf("%s, %s", fmt.Sprintf(mfreaders.AggFieldBind, i), jsonPath))
 	}
 	return fmt.Sprintf(`ia.agg_time AS created, ia.subtopic, ia.thing_id, ia.protocol,
 		ia.agg_lat AS lat, ia.agg_lon AS lon,
@@ -336,11 +337,11 @@ func (f sqlAggFunc) aggregateExpr(qp queryParams) string {
 		exprs = append(exprs, fmt.Sprintf("%s(m.value) as agg_value", fn))
 	default:
 		for i, field := range qp.aggFields {
-			jsonPath := buildJSONPath(field)
+			jsonPath := buildJSONPath("m.payload", field, i)
 			if fn == "COUNT" {
-				exprs = append(exprs, fmt.Sprintf("%s(m.%s) as agg_value_%d", fn, jsonPath, i))
+				exprs = append(exprs, fmt.Sprintf("%s(%s) as agg_value_%d", fn, jsonPath, i))
 			} else {
-				exprs = append(exprs, fmt.Sprintf("%s(CAST(m.%s as FLOAT)) as agg_value_%d", fn, jsonPath, i))
+				exprs = append(exprs, fmt.Sprintf("%s(CAST(%s as FLOAT)) as agg_value_%d", fn, jsonPath, i))
 			}
 		}
 	}
@@ -416,22 +417,19 @@ func (as *aggregationService) scanAggregatedMessages(rows *sqlx.Rows, format str
 	return messages, nil
 }
 
-func buildJSONPath(field string) string {
-	parts := strings.Split(field, ".")
-	if len(parts) == 1 {
-		return fmt.Sprintf("payload->>'%s'", parts[0])
+// buildJSONPath returns the value at the dot-separated field of the JSON source.
+// Profile data filters store a nested field under its dot-separated name, so an existing key
+// with that name takes precedence over the path.
+func buildJSONPath(source, field string, index int) string {
+	path := fmt.Sprintf("%s #>> %s", source, fmt.Sprintf(mfreaders.AggPathBind, index))
+	if !strings.Contains(field, ".") {
+		return path
 	}
 
-	var path strings.Builder
-	path.WriteString("payload")
-	for i, part := range parts {
-		if i == len(parts)-1 {
-			fmt.Fprintf(&path, "->>'%s'", part)
-		} else {
-			fmt.Fprintf(&path, "->'%s'", part)
-		}
-	}
-	return path.String()
+	field = fmt.Sprintf(mfreaders.AggFieldBind, index)
+	key := fmt.Sprintf("%s->>%s", source, field)
+	return fmt.Sprintf("CASE WHEN jsonb_exists(%s, %s) THEN %s ELSE %s END",
+		source, field, key, path)
 }
 
 func buildJSONSelect(aggFields []string) string {
@@ -440,8 +438,8 @@ func buildJSONSelect(aggFields []string) string {
 	}
 
 	var pairs []string
-	for i, field := range aggFields {
-		pairs = append(pairs, fmt.Sprintf("'%s', ia.agg_value_%d", field, i))
+	for i := range aggFields {
+		pairs = append(pairs, fmt.Sprintf("%s, ia.agg_value_%d", fmt.Sprintf(mfreaders.AggFieldBind, i), i))
 	}
 
 	return fmt.Sprintf(`ia.max_time as created, ia.subtopic, ia.thing_id, ia.protocol,

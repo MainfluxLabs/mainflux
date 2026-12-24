@@ -321,7 +321,8 @@ func validateConditions(conditions []rules.Condition, operator, inputType string
 				return apiutil.ErrInvalidConditionType
 			}
 			switch condition.Mode {
-			case domain.GeofenceModeInside, domain.GeofenceModeOutside:
+			case domain.GeofenceModeInside, domain.GeofenceModeOutside,
+				domain.GeofenceModeEnter, domain.GeofenceModeExit:
 			default:
 				return apiutil.ErrInvalidConditionMode
 			}

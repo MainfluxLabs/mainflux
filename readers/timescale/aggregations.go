@@ -19,12 +19,10 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-func escapeFieldName(field string) (string, error) {
-	if field == "" || strings.ContainsRune(field, 0) {
-		return "", fmt.Errorf("invalid field name: %s", field)
-	}
-	return strings.ReplaceAll(field, "'", "''"), nil
-}
+const (
+	jsonOperator = "->"
+	textOperator = "->>"
+)
 
 type aggregationService struct {
 	db dbutil.Database
@@ -38,24 +36,13 @@ func (as *aggregationService) readAggregatedJSONMessages(ctx context.Context, rp
 	params := mfreaders.JSONQueryParams(rpm)
 	condition := dbutil.BuildWhereClause(mfreaders.JSONConditions(rpm)...)
 	bucket := timeBucketExpr(rpm.AggValue, rpm.AggInterval, mfreaders.JSONOrder)
-	aggExpr, err := jsonAggExpr(rpm.AggType, rpm.AggFields)
-	if err != nil {
-		return []readers.Message{}, 0, errors.Wrap(readers.ErrReadMessages, err)
-	}
-
+	aggExpr := jsonAggExpr(rpm.AggType, rpm.AggFields)
 	if aggExpr == "" {
 		return []readers.Message{}, 0, nil
 	}
 
-	selectFields, err := jsonSelectFields(rpm.AggFields, rpm.AggType)
-	if err != nil {
-		return []readers.Message{}, 0, errors.Wrap(readers.ErrReadMessages, err)
-	}
-
-	having, err := jsonFilterNullFields(rpm.AggFields, rpm.AggType)
-	if err != nil {
-		return []readers.Message{}, 0, errors.Wrap(readers.ErrReadMessages, err)
-	}
+	selectFields := jsonSelectFields(rpm.AggFields, rpm.AggType)
+	having := jsonFilterNullFields(rpm.AggFields, rpm.AggType)
 
 	dir := dbutil.GetDirQuery(rpm.Dir)
 	olq := dbutil.GetOffsetLimitQuery(rpm.Limit)
@@ -300,7 +287,7 @@ func jsonBucketColumns(aggType string) string {
                   MAX(CAST(protocol AS text)) AS protocol`, mfreaders.JSONOrder)
 }
 
-func jsonAggExpr(aggType string, aggFields []string) (string, error) {
+func jsonAggExpr(aggType string, aggFields []string) string {
 	if aggType == readers.AggregationFirst {
 		jsonFirstAggExpr := `first(COALESCE(payload, CAST('{}' AS jsonb)), created) AS agg_payload,
                   first(created, created) AS agg_time,
@@ -309,7 +296,7 @@ func jsonAggExpr(aggType string, aggFields []string) (string, error) {
                   first(protocol, created) AS agg_protocol,
                   first(lat, created) AS agg_lat,
                   first(lon, created) AS agg_lon`
-		return jsonFirstAggExpr, nil
+		return jsonFirstAggExpr
 	}
 
 	if aggType == readers.AggregationLast {
@@ -320,76 +307,60 @@ func jsonAggExpr(aggType string, aggFields []string) (string, error) {
                   last(protocol, created) AS agg_protocol,
                   last(lat, created) AS agg_lat,
                   last(lon, created) AS agg_lon`
-		return jsonLastAggExpr, nil
+		return jsonLastAggExpr
 	}
 
 	fn := sqlAggFunc(aggType)
 	if fn == "" || len(aggFields) == 0 {
-		return "", nil
+		return ""
 	}
 
 	var exprs []string
 	for i, field := range aggFields {
-		jsonPath, err := buildJSONPath(field)
-		if err != nil {
-			return "", err
-
-		}
-
+		jsonPath := buildJSONPath("payload", field, i, textOperator)
 		if fn == strings.ToUpper(readers.AggregationCount) {
 			exprs = append(exprs, fmt.Sprintf("%s(%s) AS agg_value_%d", fn, jsonPath, i))
 		} else {
 			exprs = append(exprs, fmt.Sprintf("%s(CAST(%s AS FLOAT)) AS agg_value_%d", fn, jsonPath, i))
 		}
 	}
-	return strings.Join(exprs, ", "), nil
+	return strings.Join(exprs, ", ")
 }
 
-func jsonSelectFields(aggFields []string, aggType string) (string, error) {
+func jsonSelectFields(aggFields []string, aggType string) string {
 	if isFirstLast(aggType) {
 		const head = `agg.agg_time AS created, agg.agg_subtopic AS subtopic,
           agg.agg_thing_id AS thing_id, agg.agg_protocol AS protocol,
           agg.agg_lat AS lat, agg.agg_lon AS lon,`
 		if len(aggFields) == 0 {
-			return head + " agg.agg_payload AS payload", nil
+			return head + " agg.agg_payload AS payload"
 		}
 
 		var pairs []string
-		for _, field := range aggFields {
-			escaped, err := escapeFieldName(field)
-			if err != nil {
-				return "", err
-			}
-			pairs = append(pairs, fmt.Sprintf("'%s', agg.agg_payload->'%s'", escaped, escaped))
+		for i, field := range aggFields {
+			jsonPath := buildJSONPath("agg.agg_payload", field, i, jsonOperator)
+			pairs = append(pairs, fmt.Sprintf("%s, %s", fmt.Sprintf(mfreaders.AggFieldBind, i), jsonPath))
 		}
-		return fmt.Sprintf("%s\n          jsonb_build_object(%s) AS payload", head, strings.Join(pairs, ", ")), nil
+		return fmt.Sprintf("%s\n          jsonb_build_object(%s) AS payload", head, strings.Join(pairs, ", "))
 	}
 
 	var pairs []string
-	for i, field := range aggFields {
-		escaped, err := escapeFieldName(field)
-		if err != nil {
-			return "", err
-		}
-		pairs = append(pairs, fmt.Sprintf("'%s', agg.agg_value_%d", escaped, i))
+	for i := range aggFields {
+		pairs = append(pairs, fmt.Sprintf("%s, agg.agg_value_%d", fmt.Sprintf(mfreaders.AggFieldBind, i), i))
 	}
 
 	return fmt.Sprintf(`agg.max_time AS created, agg.subtopic, agg.thing_id, agg.protocol,
-          jsonb_build_object(%s) AS payload`, strings.Join(pairs, ", ")), nil
+          jsonb_build_object(%s) AS payload`, strings.Join(pairs, ", "))
 }
 
-func jsonFilterNullFields(aggFields []string, aggType string) (string, error) {
+func jsonFilterNullFields(aggFields []string, aggType string) string {
 	if len(aggFields) == 0 {
-		return "1=1", nil
+		return "1=1"
 	}
 
 	var conditions []string
-	for _, field := range aggFields {
-		jsonPath, err := buildJSONPath(field)
-		if err != nil {
-			return "", err
-		}
-
+	for i, field := range aggFields {
+		jsonPath := buildJSONPath("payload", field, i, textOperator)
 		expr := fmt.Sprintf("CAST(%s AS FLOAT)", jsonPath)
 		if isFirstLast(aggType) {
 			expr = jsonPath
@@ -397,29 +368,25 @@ func jsonFilterNullFields(aggFields []string, aggType string) (string, error) {
 
 		conditions = append(conditions, fmt.Sprintf("MAX(%s) IS NOT NULL", expr))
 	}
-	return strings.Join(conditions, " OR "), nil
+	return strings.Join(conditions, " OR ")
 }
 
-func buildJSONPath(field string) (string, error) {
-	if _, err := escapeFieldName(field); err != nil {
-		return "", err
+// buildJSONPath returns the value at the dot-separated field of the JSON source.
+// Profile data filters store a nested field under its dot-separated name, so an existing key
+// with that name takes precedence over the path.
+// The operator selects whether the value is returned as JSON or as text.
+func buildJSONPath(source, field string, index int, operator string) string {
+	pathOperator := "#>"
+	if operator == textOperator {
+		pathOperator = "#>>"
+	}
+	path := fmt.Sprintf("%s %s %s", source, pathOperator, fmt.Sprintf(mfreaders.AggPathBind, index))
+	if !strings.Contains(field, ".") {
+		return path
 	}
 
-	parts := strings.Split(field, ".")
-	if len(parts) == 1 {
-		escaped, _ := escapeFieldName(parts[0])
-		return fmt.Sprintf("payload->>'%s'", escaped), nil
-	}
-
-	var path strings.Builder
-	path.WriteString("payload")
-	for i, part := range parts {
-		escaped, _ := escapeFieldName(part)
-		if i == len(parts)-1 {
-			fmt.Fprintf(&path, "->>'%s'", escaped)
-		} else {
-			fmt.Fprintf(&path, "->'%s'", escaped)
-		}
-	}
-	return path.String(), nil
+	field = fmt.Sprintf(mfreaders.AggFieldBind, index)
+	key := fmt.Sprintf("%s%s%s", source, operator, field)
+	return fmt.Sprintf("CASE WHEN jsonb_exists(%s, %s) THEN %s ELSE %s END",
+		source, field, key, path)
 }

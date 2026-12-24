@@ -277,6 +277,12 @@ func TestListSenMLMessages(t *testing.T) {
 			status: http.StatusBadRequest,
 		},
 		{
+			desc:   "read page with an empty aggregation field",
+			url:    fmt.Sprintf("%s/senml?agg_type=max&agg_interval=hour&agg_value=1&agg_field=", ts.URL),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
 			desc:   "read page with multiple limit",
 			url:    fmt.Sprintf("%s/senml?offset=0&limit=20&limit=10", ts.URL),
 			token:  platformOwnerToken,
@@ -739,6 +745,12 @@ func TestListJSONMessages(t *testing.T) {
 		{
 			desc:   "read JSON messages with multiple offset parameters",
 			url:    fmt.Sprintf("%s/json?offset=0&offset=1&limit=10", ts.URL),
+			token:  platformOwnerToken,
+			status: http.StatusBadRequest,
+		},
+		{
+			desc:   "read JSON messages with an empty aggregation field",
+			url:    fmt.Sprintf("%s/json?agg_type=max&agg_interval=hour&agg_value=1&agg_field=", ts.URL),
 			token:  platformOwnerToken,
 			status: http.StatusBadRequest,
 		},

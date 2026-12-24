@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS rules (
 CREATE TABLE IF NOT EXISTS rules_things (
     rule_id   UUID NOT NULL REFERENCES rules(id) ON DELETE CASCADE,
     thing_id  UUID NOT NULL,
+    last_lat  DOUBLE PRECISION,
+    last_lon  DOUBLE PRECISION,
     PRIMARY KEY (rule_id, thing_id)
 );
 

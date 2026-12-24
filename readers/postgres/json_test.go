@@ -416,6 +416,125 @@ func TestJSONAggregation(t *testing.T) {
 	}
 }
 
+func TestJSONAggregationFieldName(t *testing.T) {
+	reader := preader.NewJSONRepository(db)
+	writer := pwriter.New(db)
+
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	fields := map[string]float64{
+		"bob's field":   1,
+		"a:b":           2,
+		"Ambient T [%]": 3,
+		"x', 'y":        4,
+	}
+	payload, err := json.Marshal(fields)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	now := time.Now().Unix()
+	msg := protomfx.Message{
+		ThingId:     thingID,
+		Subtopic:    subtopic,
+		Protocol:    mqttProt,
+		ContentType: jsonCT,
+		Created:     now,
+		Records:     []*protomfx.Record{{Payload: payload, Time: now}},
+	}
+	err = writer.ConsumeMessage(subject, msg)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	for field, value := range fields {
+		values := map[string]any{
+			readers.AggregationMax:   value,
+			readers.AggregationCount: 1.0,
+			readers.AggregationLast:  fmt.Sprint(value),
+		}
+
+		for aggType, expected := range values {
+			result, err := reader.Retrieve(context.Background(), readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:       noLimit,
+					ThingID:     thingID,
+					AggType:     aggType,
+					AggInterval: "hour",
+					AggValue:    1,
+					AggFields:   []string{field},
+				},
+			})
+			require.Nil(t, err, fmt.Sprintf("%s of %q: expected no error got %s", aggType, field, err))
+			require.Len(t, result.Messages, 1, fmt.Sprintf("%s of %q: expected one bucket", aggType, field))
+
+			got := result.Messages[0].(map[string]any)["payload"].(map[string]any)[field]
+			valueMsg := fmt.Sprintf("%s of %q: expected %v got %v", aggType, field, expected, got)
+			assert.Equal(t, expected, got, valueMsg)
+		}
+	}
+}
+
+func TestJSONAggregationNestedField(t *testing.T) {
+	reader := preader.NewJSONRepository(db)
+	writer := pwriter.New(db)
+
+	payloads := map[string][]string{
+		"nested field":                         {`{"nested":{"value":1}}`, `{"nested":{"value":3}}`},
+		"nested field stored by a data filter": {`{"nested.value":1}`, `{"nested.value":3}`},
+		"dotted key holding null over a nested path value": {
+			`{"nested.value":1}`,
+			`{"nested.value":null,"nested":{"value":7}}`,
+			`{"nested.value":3}`,
+		},
+	}
+	values := map[string]any{
+		readers.AggregationMax:   3.0,
+		readers.AggregationMin:   1.0,
+		readers.AggregationAvg:   2.0,
+		readers.AggregationCount: 2.0,
+		readers.AggregationSum:   4.0,
+		readers.AggregationFirst: "1",
+		readers.AggregationLast:  "3",
+	}
+
+	for desc, pyds := range payloads {
+		thingID, err := idProvider.ID()
+		require.Nil(t, err, fmt.Sprintf("%s: got unexpected error: %s", desc, err))
+
+		now := time.Now().Unix()
+		for i, pyd := range pyds {
+			msg := protomfx.Message{
+				ThingId:     thingID,
+				Subtopic:    subtopic,
+				Protocol:    mqttProt,
+				ContentType: jsonCT,
+				Created:     now + int64(i),
+				Records:     []*protomfx.Record{{Payload: []byte(pyd), Time: now + int64(i)}},
+			}
+			err := writer.ConsumeMessage(subject, msg)
+			require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", desc, err))
+		}
+
+		for aggType, value := range values {
+			result, err := reader.Retrieve(context.Background(), readers.JSONPageMetadata{
+				MessagesPageMetadata: readers.MessagesPageMetadata{
+					Limit:       noLimit,
+					ThingID:     thingID,
+					AggType:     aggType,
+					AggInterval: "hour",
+					AggValue:    1,
+					AggFields:   []string{"nested.value"},
+				},
+			})
+			require.Nil(t, err, fmt.Sprintf("%s of %s: expected no error got %s", aggType, desc, err))
+			require.Len(t, result.Messages, 1, fmt.Sprintf("%s of %s: expected one bucket", aggType, desc))
+
+			msg := result.Messages[0].(map[string]any)
+			got := msg["payload"].(map[string]any)["nested.value"]
+			valueMsg := fmt.Sprintf("%s of %s: expected %v got %v", aggType, desc, value, got)
+			assert.Equal(t, value, got, valueMsg)
+		}
+	}
+}
+
 func TestDeleteJSONMessages(t *testing.T) {
 	reader := preader.NewJSONRepository(db)
 	writer := pwriter.New(db)

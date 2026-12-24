@@ -190,7 +190,7 @@ components:
           example: "456e4567-e89b-12d3-a456-426614174abc"
         mode:
           type: string
-          enum: [inside, outside]
+          enum: [inside, outside, enter, exit]
           example: "inside"
         area:
           type: array

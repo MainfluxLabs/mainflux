@@ -206,6 +206,9 @@ func TestCreateRules(t *testing.T) {
 		{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condTemp}, Actions: []rules.Action{action}},
 	}}
 
+	condGeofenceEnter := condGeofence
+	condGeofenceEnter.Mode = domain.GeofenceModeEnter
+
 	condGeofenceInvalidMode := condGeofence
 	condGeofenceInvalidMode.Mode = wrongValue
 
@@ -499,6 +502,17 @@ func TestCreateRules(t *testing.T) {
 			contentType: contentType,
 			body: rulesReq{Rules: []rule{
 				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condGeofence}, Actions: []rules.Action{action}},
+			}},
+			status: http.StatusCreated,
+			size:   1,
+		},
+		{
+			desc:        "create rule with geofence enter condition",
+			auth:        token,
+			groupID:     groupID,
+			contentType: contentType,
+			body: rulesReq{Rules: []rule{
+				{Name: ruleName, Input: validInput, Conditions: []rules.Condition{condGeofenceEnter}, Actions: []rules.Action{action}},
 			}},
 			status: http.StatusCreated,
 			size:   1,
