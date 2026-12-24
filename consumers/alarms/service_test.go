@@ -431,6 +431,91 @@ func TestListAlarmsByOrg(t *testing.T) {
 	}
 }
 
+func TestGetAlarmStatsByGroup(t *testing.T) {
+	svc := newService()
+	saveAlarms(t, svc, 5)
+
+	cases := []struct {
+		desc    string
+		token   string
+		groupID string
+		stats   []alarms.AlarmStat
+		err     error
+	}{
+		{
+			desc:    "get alarm stats by group",
+			token:   token,
+			groupID: groupID,
+			stats: []alarms.AlarmStat{
+				{Level: 0, Status: alarms.StatusActive, Count: 2},
+				{Level: 1, Status: alarms.StatusActive, Count: 2},
+				{Level: 2, Status: alarms.StatusActive, Count: 1},
+			},
+			err: nil,
+		},
+		{
+			desc:    "get alarm stats by group with invalid auth token",
+			token:   wrongValue,
+			groupID: groupID,
+			stats:   nil,
+			err:     errors.ErrAuthentication,
+		},
+		{
+			desc:    "get alarm stats by group with invalid group ID",
+			token:   token,
+			groupID: wrongValue,
+			stats:   nil,
+			err:     errors.ErrAuthorization,
+		},
+	}
+
+	for _, tc := range cases {
+		stats, err := svc.GetAlarmStatsByGroup(context.Background(), tc.token, tc.groupID)
+		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch", tc.desc))
+		errMsg := fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+	}
+}
+
+func TestGetAlarmStatsByOrg(t *testing.T) {
+	svc := newService()
+	saveAlarms(t, svc, 5)
+
+	cases := []struct {
+		desc  string
+		token string
+		orgID string
+		stats []alarms.AlarmStat
+		err   error
+	}{
+		{
+			desc:  "get alarm stats by org",
+			token: token,
+			orgID: orgID,
+			stats: []alarms.AlarmStat{
+				{Level: 0, Status: alarms.StatusActive, Count: 2},
+				{Level: 1, Status: alarms.StatusActive, Count: 2},
+				{Level: 2, Status: alarms.StatusActive, Count: 1},
+			},
+			err: nil,
+		},
+		{
+			desc:  "get alarm stats by org with wrong org ID returns empty",
+			token: token,
+			orgID: wrongValue,
+			stats: []alarms.AlarmStat{},
+			err:   nil,
+		},
+	}
+
+	for _, tc := range cases {
+		stats, err := svc.GetAlarmStatsByOrg(context.Background(), tc.token, tc.orgID)
+		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch", tc.desc))
+		errMsg := fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+	}
+}
+
 func TestViewAlarm(t *testing.T) {
 	svc := newService()
 	saved := saveAlarms(t, svc, 1)

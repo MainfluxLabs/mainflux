@@ -32,6 +32,16 @@ type AlarmsPageRes struct {
 	Alarms []alarmResponse `json:"alarms"`
 }
 
+type alarmStatRes struct {
+	Level  int32  `json:"level"`
+	Status string `json:"status"`
+	Count  uint64 `json:"count"`
+}
+
+type alarmStatsRes struct {
+	Counts []alarmStatRes `json:"counts"`
+}
+
 type exportFileRes struct {
 	file []byte
 }

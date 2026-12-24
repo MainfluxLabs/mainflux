@@ -681,6 +681,74 @@ func TestRetrieveByGroups(t *testing.T) {
 	}
 }
 
+func TestRetrieveStatsByGroups(t *testing.T) {
+	repo := postgres.NewAlarmRepository(dbutil.NewDatabase(db))
+	groupID, otherGroupID := newID(t), newID(t)
+
+	active := newAlarm(t, newID(t), groupID)
+	otherActive := newAlarm(t, newID(t), groupID)
+	noted := newAlarm(t, newID(t), groupID)
+	noted.Status = alarms.StatusNoted
+	cleared := newAlarm(t, newID(t), groupID)
+	cleared.Level = 3
+	cleared.Status = alarms.StatusCleared
+	other := newAlarm(t, newID(t), otherGroupID)
+	saveAlarms(t, repo, active, otherActive, noted, cleared, other)
+
+	cases := []struct {
+		desc     string
+		groupIDs []string
+		stats    []alarms.AlarmStat
+		err      error
+	}{
+		{
+			desc:     "retrieve alarm stats of group",
+			groupIDs: []string{groupID},
+			stats: []alarms.AlarmStat{
+				{Level: 1, Status: alarms.StatusActive, Count: 2},
+				{Level: 1, Status: alarms.StatusNoted, Count: 1},
+				{Level: 3, Status: alarms.StatusCleared, Count: 1},
+			},
+			err: nil,
+		},
+		{
+			desc:     "retrieve alarm stats of several groups",
+			groupIDs: []string{groupID, otherGroupID},
+			stats: []alarms.AlarmStat{
+				{Level: 1, Status: alarms.StatusActive, Count: 3},
+				{Level: 1, Status: alarms.StatusNoted, Count: 1},
+				{Level: 3, Status: alarms.StatusCleared, Count: 1},
+			},
+			err: nil,
+		},
+		{
+			desc:     "retrieve alarm stats of group without alarms",
+			groupIDs: []string{newID(t)},
+			stats:    []alarms.AlarmStat{},
+			err:      nil,
+		},
+		{
+			desc:     "retrieve alarm stats without group ids",
+			groupIDs: []string{},
+			stats:    []alarms.AlarmStat{},
+			err:      nil,
+		},
+		{
+			desc:     "retrieve alarm stats with invalid group id",
+			groupIDs: []string{groupID, invalidID},
+			stats:    nil,
+			err:      dbutil.ErrRetrieveEntity,
+		},
+	}
+
+	for _, tc := range cases {
+		stats, err := repo.RetrieveStatsByGroups(context.Background(), tc.groupIDs)
+		errMsg := fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch", tc.desc))
+	}
+}
+
 func TestRetrieveEqualCreated(t *testing.T) {
 	repo := postgres.NewAlarmRepository(dbutil.NewDatabase(db))
 	thingID, groupID := newID(t), newID(t)

@@ -31,6 +31,13 @@ type AlarmsPage struct {
 	Alarms []Alarm
 }
 
+// AlarmStat is the number of alarms having a certain level and status.
+type AlarmStat struct {
+	Level  int32
+	Status string
+	Count  uint64
+}
+
 // AlarmOrderFields maps API-facing order keys to SQL column expressions for the alarms table.
 var AlarmOrderFields = map[string]string{
 	"id":      "id",
@@ -59,6 +66,10 @@ type AlarmRepository interface {
 
 	// RetrieveByGroups retrieves the subset of alarms related to groups identified by the given group IDs.
 	RetrieveByGroups(ctx context.Context, groupIDs []string, pm PageMetadata) (AlarmsPage, error)
+
+	// RetrieveStatsByGroups retrieves the number of alarms per level and status
+	// of the groups identified by the given group IDs.
+	RetrieveStatsByGroups(ctx context.Context, groupIDs []string) ([]AlarmStat, error)
 
 	// Remove removes alarms having the provided IDs and returns the removed ones.
 	Remove(ctx context.Context, ids ...string) ([]Alarm, error)

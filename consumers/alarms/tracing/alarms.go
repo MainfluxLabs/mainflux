@@ -9,16 +9,17 @@ import (
 )
 
 const (
-	saveAlarms             = "save_alarms"
-	retrieveAlarmsByGroup  = "retrieve_alarms_by_group"
-	retrieveAlarmsByThing  = "retrieve_alarms_by_thing"
-	retrieveAlarmsByGroups = "retrieve_alarms_by_groups"
-	retrieveAlarmByID      = "retrieve_alarm_by_id"
-	updateAlarmStatus      = "update_alarm_status"
-	removeAlarms           = "remove_alarms"
-	removeAlarmsByThing    = "remove_alarms_by_thing"
-	removeAlarmsByGroup    = "remove_alarms_by_group"
-	exportAlarmsByThing    = "export_alarms_by_thing"
+	saveAlarms                 = "save_alarms"
+	retrieveAlarmsByGroup      = "retrieve_alarms_by_group"
+	retrieveAlarmsByThing      = "retrieve_alarms_by_thing"
+	retrieveAlarmsByGroups     = "retrieve_alarms_by_groups"
+	retrieveAlarmStatsByGroups = "retrieve_alarm_stats_by_groups"
+	retrieveAlarmByID          = "retrieve_alarm_by_id"
+	updateAlarmStatus          = "update_alarm_status"
+	removeAlarms               = "remove_alarms"
+	removeAlarmsByThing        = "remove_alarms_by_thing"
+	removeAlarmsByGroup        = "remove_alarms_by_group"
+	exportAlarmsByThing        = "export_alarms_by_thing"
 )
 
 var (
@@ -69,6 +70,14 @@ func (arm alarmRepositoryMiddleware) RetrieveByGroups(ctx context.Context, ids [
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return arm.repo.RetrieveByGroups(ctx, ids, pm)
+}
+
+func (arm alarmRepositoryMiddleware) RetrieveStatsByGroups(ctx context.Context, groupIDs []string) ([]alarms.AlarmStat, error) {
+	span := dbutil.CreateSpan(ctx, arm.tracer, retrieveAlarmStatsByGroups)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return arm.repo.RetrieveStatsByGroups(ctx, groupIDs)
 }
 
 func (arm alarmRepositoryMiddleware) RetrieveByID(ctx context.Context, id string) (alarms.Alarm, error) {
