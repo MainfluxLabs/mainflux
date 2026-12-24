@@ -15,24 +15,29 @@ import (
 func TestBuildJSONPath(t *testing.T) {
 	cases := []struct {
 		desc  string
+		field string
 		index int
 		res   string
 	}{
 		{
-			desc:  "first field",
+			desc:  "single field",
+			field: "temperature",
 			index: 0,
 			res:   "payload #>> CAST(:agg_path_0 AS text[])",
 		},
 		{
-			desc:  "second field",
+			desc:  "nested field by its name or path",
+			field: "sensor.temperature",
 			index: 1,
-			res:   "payload #>> CAST(:agg_path_1 AS text[])",
+			res: "CASE WHEN jsonb_exists(payload, CAST(:agg_field_1 AS text)) " +
+				"THEN payload->>CAST(:agg_field_1 AS text) " +
+				"ELSE payload #>> CAST(:agg_path_1 AS text[]) END",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
-			result := buildJSONPath(tc.index)
+			result := buildJSONPath("payload", tc.field, tc.index, textOperator)
 			assert.Equal(t, tc.res, result)
 		})
 	}
@@ -133,7 +138,9 @@ func TestJsonAggExpr(t *testing.T) {
 			desc:      "avg nested field",
 			aggType:   readers.AggregationAvg,
 			aggFields: []string{"sensor.temp"},
-			res:       "AVG(CAST(payload #>> CAST(:agg_path_0 AS text[]) AS FLOAT)) AS agg_value_0",
+			res: "AVG(CAST(CASE WHEN jsonb_exists(payload, CAST(:agg_field_0 AS text)) " +
+				"THEN payload->>CAST(:agg_field_0 AS text) " +
+				"ELSE payload #>> CAST(:agg_path_0 AS text[]) END AS FLOAT)) AS agg_value_0",
 		},
 		{
 			desc:      "first picks the earliest payload",
@@ -224,15 +231,27 @@ func TestJsonSelectFields(t *testing.T) {
 			desc:      "first reads the payload of the picked row",
 			aggType:   readers.AggregationFirst,
 			aggFields: []string{"temperature"},
-			resPart:   "jsonb_build_object(CAST(:agg_field_0 AS text), agg.agg_payload->CAST(:agg_field_0 AS text))",
-			timeCol:   "agg.agg_time AS created",
+			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), " +
+				"agg.agg_payload #> CAST(:agg_path_0 AS text[]))",
+			timeCol: "agg.agg_time AS created",
 		},
 		{
 			desc:      "last with multiple fields",
 			aggType:   readers.AggregationLast,
 			aggFields: []string{"temperature", "humidity"},
-			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), agg.agg_payload->CAST(:agg_field_0 AS text), " +
-				"CAST(:agg_field_1 AS text), agg.agg_payload->CAST(:agg_field_1 AS text))",
+			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), " +
+				"agg.agg_payload #> CAST(:agg_path_0 AS text[]), " +
+				"CAST(:agg_field_1 AS text), agg.agg_payload #> CAST(:agg_path_1 AS text[]))",
+			timeCol: "agg.agg_time AS created",
+		},
+		{
+			desc:      "last reads a nested field by its name or path",
+			aggType:   readers.AggregationLast,
+			aggFields: []string{"temperature.value"},
+			resPart: "jsonb_build_object(CAST(:agg_field_0 AS text), " +
+				"CASE WHEN jsonb_exists(agg.agg_payload, CAST(:agg_field_0 AS text)) " +
+				"THEN agg.agg_payload->CAST(:agg_field_0 AS text) " +
+				"ELSE agg.agg_payload #> CAST(:agg_path_0 AS text[]) END)",
 			timeCol: "agg.agg_time AS created",
 		},
 		{
