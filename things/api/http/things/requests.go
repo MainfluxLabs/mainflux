@@ -251,6 +251,40 @@ func (req listByOrgReq) validate() error {
 	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize, things.ThingOrderFields)
 }
 
+type getThingStatsByGroupReq struct {
+	id    string
+	token string
+}
+
+func (req getThingStatsByGroupReq) validate() error {
+	if req.id == "" {
+		return apiutil.ErrMissingGroupID
+	}
+
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	return nil
+}
+
+type getThingStatsByOrgReq struct {
+	id    string
+	token string
+}
+
+func (req getThingStatsByOrgReq) validate() error {
+	if req.id == "" {
+		return apiutil.ErrMissingOrgID
+	}
+
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	return nil
+}
+
 type removeThingsReq struct {
 	token    string
 	ThingIDs []string `json:"thing_ids,omitempty"`

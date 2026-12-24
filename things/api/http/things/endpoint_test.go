@@ -1931,6 +1931,182 @@ func TestListThingsByOrg(t *testing.T) {
 	}
 }
 
+func TestGetThingStatsByGroup(t *testing.T) {
+	svc := newService()
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
+	defer ts.Close()
+
+	grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	gr := grs[0]
+
+	prs, err := svc.CreateProfiles(context.Background(), token, gr.ID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	pr := prs[0]
+
+	thingTypes := []string{things.ThingTypeSensor, things.ThingTypeSensor, things.ThingTypeGateway}
+	for i, thType := range thingTypes {
+		th := thing
+		th.Name = fmt.Sprintf("%s%012d", prefix, i+1)
+		th.Type = thType
+		_, err := svc.CreateThings(context.Background(), token, pr.ID, th)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	}
+
+	cases := []struct {
+		desc   string
+		auth   string
+		status int
+		url    string
+		counts []thingStatRes
+	}{
+		{
+			desc:   "get thing stats by group",
+			auth:   token,
+			status: http.StatusOK,
+			url:    fmt.Sprintf("%s/groups/%s/things/stats", ts.URL, gr.ID),
+			counts: []thingStatRes{
+				{Type: things.ThingTypeGateway, ProfileID: pr.ID, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: pr.ID, Count: 2},
+			},
+		},
+		{
+			desc:   "get thing stats by non-existing group",
+			auth:   token,
+			status: http.StatusNotFound,
+			url:    fmt.Sprintf("%s/groups/%s/things/stats", ts.URL, wrongValue),
+			counts: nil,
+		},
+		{
+			desc:   "get thing stats by group with invalid token",
+			auth:   wrongValue,
+			status: http.StatusUnauthorized,
+			url:    fmt.Sprintf("%s/groups/%s/things/stats", ts.URL, gr.ID),
+			counts: nil,
+		},
+		{
+			desc:   "get thing stats by group with empty token",
+			auth:   emptyValue,
+			status: http.StatusUnauthorized,
+			url:    fmt.Sprintf("%s/groups/%s/things/stats", ts.URL, gr.ID),
+			counts: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  tc.auth,
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		var body thingStatsRes
+		json.NewDecoder(res.Body).Decode(&body)
+		statusMsg := fmt.Sprintf(
+			"%s: expected status code %d got %d",
+			tc.desc,
+			tc.status,
+			res.StatusCode,
+		)
+		assert.Equal(t, tc.status, res.StatusCode, statusMsg)
+		assert.Equal(t, tc.counts, body.Counts, fmt.Sprintf("%s: counts mismatch", tc.desc))
+	}
+}
+
+func TestGetThingStatsByOrg(t *testing.T) {
+	svc := newService()
+	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
+	defer ts.Close()
+
+	grs, err := svc.CreateGroups(context.Background(), platformOwnerToken, orgID, group)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	grs2, err := svc.CreateGroups(context.Background(), otherToken, orgID, group)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	gr, gr2 := grs[0], grs2[0]
+
+	prs, err := svc.CreateProfiles(context.Background(), platformOwnerToken, gr.ID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	prs2, err := svc.CreateProfiles(context.Background(), otherToken, gr2.ID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	pr, pr2 := prs[0], prs2[0]
+
+	sensor := thing
+	sensor.Name = fmt.Sprintf("%s%012d", prefix, 1)
+	sensor.Type = things.ThingTypeSensor
+	_, err = svc.CreateThings(context.Background(), platformOwnerToken, pr.ID, sensor)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	gateway := thing
+	gateway.Name = fmt.Sprintf("%s%012d", prefix, 2)
+	gateway.Type = things.ThingTypeGateway
+	_, err = svc.CreateThings(context.Background(), otherToken, pr2.ID, gateway)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc   string
+		auth   string
+		status int
+		url    string
+		counts []thingStatRes
+	}{
+		{
+			desc:   "get thing stats by org as org owner",
+			auth:   token,
+			status: http.StatusOK,
+			url:    fmt.Sprintf("%s/orgs/%s/things/stats", ts.URL, orgID),
+			counts: []thingStatRes{
+				{Type: things.ThingTypeGateway, ProfileID: pr2.ID, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: pr.ID, Count: 1},
+			},
+		},
+		{
+			desc:   "get thing stats by org from groups the user belongs to",
+			auth:   otherToken,
+			status: http.StatusOK,
+			url:    fmt.Sprintf("%s/orgs/%s/things/stats", ts.URL, orgID),
+			counts: []thingStatRes{
+				{Type: things.ThingTypeGateway, ProfileID: pr2.ID, Count: 1},
+			},
+		},
+		{
+			desc:   "get thing stats by org with invalid token",
+			auth:   wrongValue,
+			status: http.StatusUnauthorized,
+			url:    fmt.Sprintf("%s/orgs/%s/things/stats", ts.URL, orgID),
+			counts: nil,
+		},
+		{
+			desc:   "get thing stats by org with empty token",
+			auth:   emptyValue,
+			status: http.StatusUnauthorized,
+			url:    fmt.Sprintf("%s/orgs/%s/things/stats", ts.URL, orgID),
+			counts: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  tc.auth,
+		}
+		res, err := req.make()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		var body thingStatsRes
+		json.NewDecoder(res.Body).Decode(&body)
+		statusMsg := fmt.Sprintf(
+			"%s: expected status code %d got %d",
+			tc.desc,
+			tc.status,
+			res.StatusCode,
+		)
+		assert.Equal(t, tc.status, res.StatusCode, statusMsg)
+		assert.Equal(t, tc.counts, body.Counts, fmt.Sprintf("%s: counts mismatch", tc.desc))
+	}
+}
+
 func TestUpdateExternalKey(t *testing.T) {
 	svc := newService()
 	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
@@ -2355,6 +2531,17 @@ type thingRes struct {
 	Key         string         `json:"key"`
 	ExternalKey string         `json:"external_key"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
+}
+
+type thingStatRes struct {
+	Type        string `json:"type"`
+	ProfileID   string `json:"profile_id"`
+	ProfileName string `json:"profile_name"`
+	Count       uint64 `json:"count"`
+}
+
+type thingStatsRes struct {
+	Counts []thingStatRes `json:"counts"`
 }
 
 type thingsPageRes struct {

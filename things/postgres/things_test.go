@@ -595,6 +595,107 @@ func TestRetrieveThingsByGroupIDs(t *testing.T) {
 	}
 }
 
+func TestRetrieveThingStatsByGroups(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	thingRepo := postgres.NewThingRepository(dbMiddleware)
+	profileRepo := postgres.NewProfileRepository(dbMiddleware)
+
+	group := createGroup(t, dbMiddleware)
+	otherGroup := createGroup(t, dbMiddleware)
+
+	profiles := []things.Profile{
+		{
+			ID:      generateUUID(t),
+			GroupID: group.ID,
+			Name:    "alpha",
+		},
+		{
+			ID:      generateUUID(t),
+			GroupID: group.ID,
+			Name:    "beta",
+		},
+		{
+			ID:      generateUUID(t),
+			GroupID: otherGroup.ID,
+			Name:    "gamma",
+		},
+	}
+	_, err := profileRepo.Save(context.Background(), profiles...)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	alpha, beta, gamma := profiles[0], profiles[1], profiles[2]
+
+	thingsByProfile := []struct {
+		profile things.Profile
+		thType  string
+	}{
+		{profile: alpha, thType: things.ThingTypeSensor},
+		{profile: alpha, thType: things.ThingTypeSensor},
+		{profile: beta, thType: things.ThingTypeSensor},
+		{profile: alpha, thType: things.ThingTypeGateway},
+		{profile: gamma, thType: things.ThingTypeSensor},
+	}
+	for i, tp := range thingsByProfile {
+		th := things.Thing{
+			ID:        generateUUID(t),
+			GroupID:   tp.profile.GroupID,
+			ProfileID: tp.profile.ID,
+			Name:      fmt.Sprintf("%s-stats-%d", thingName, i),
+			Type:      tp.thType,
+			Key:       generateUUID(t),
+		}
+		_, err := thingRepo.Save(context.Background(), th)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	}
+
+	cases := map[string]struct {
+		groupIDs []string
+		stats    []things.ThingStat
+		err      error
+	}{
+		"retrieve thing stats of group": {
+			groupIDs: []string{group.ID},
+			stats: []things.ThingStat{
+				{Type: things.ThingTypeGateway, ProfileID: alpha.ID, ProfileName: alpha.Name, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: alpha.ID, ProfileName: alpha.Name, Count: 2},
+				{Type: things.ThingTypeSensor, ProfileID: beta.ID, ProfileName: beta.Name, Count: 1},
+			},
+			err: nil,
+		},
+		"retrieve thing stats of several groups": {
+			groupIDs: []string{group.ID, otherGroup.ID},
+			stats: []things.ThingStat{
+				{Type: things.ThingTypeGateway, ProfileID: alpha.ID, ProfileName: alpha.Name, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: alpha.ID, ProfileName: alpha.Name, Count: 2},
+				{Type: things.ThingTypeSensor, ProfileID: beta.ID, ProfileName: beta.Name, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: gamma.ID, ProfileName: gamma.Name, Count: 1},
+			},
+			err: nil,
+		},
+		"retrieve thing stats of group without things": {
+			groupIDs: []string{generateUUID(t)},
+			stats:    []things.ThingStat{},
+			err:      nil,
+		},
+		"retrieve thing stats without group ids": {
+			groupIDs: []string{},
+			stats:    []things.ThingStat{},
+			err:      nil,
+		},
+		"retrieve thing stats with invalid group id": {
+			groupIDs: []string{group.ID, invalidID},
+			stats:    nil,
+			err:      dbutil.ErrMalformedEntity,
+		},
+	}
+
+	for desc, tc := range cases {
+		stats, err := thingRepo.RetrieveStatsByGroups(context.Background(), tc.groupIDs)
+		errMsg := fmt.Sprintf("%s: expected %s got %s\n", desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch\n", desc))
+	}
+}
+
 func TestBackupAll(t *testing.T) {
 	dbMiddleware := dbutil.NewDatabase(db)
 	err := cleanTestTable(context.Background(), "things", dbMiddleware)

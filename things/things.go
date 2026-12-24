@@ -19,6 +19,14 @@ type (
 	ThingKey = domain.ThingKey
 )
 
+// ThingStat is the number of things having a certain type and profile.
+type ThingStat struct {
+	Type        string
+	ProfileID   string
+	ProfileName string
+	Count       uint64
+}
+
 // ThingOrderFields maps API-facing order keys to SQL column expressions for the things table.
 var ThingOrderFields = map[string]string{
 	"id":   "id",
@@ -64,6 +72,10 @@ type ThingRepository interface {
 
 	// RetrieveByGroups retrieves the subset of things specified by given group ids.
 	RetrieveByGroups(ctx context.Context, groupIDs []string, pm PageMetadata) (ThingsPage, error)
+
+	// RetrieveStatsByGroups retrieves the number of things per type and profile
+	// of the groups identified by the given group IDs.
+	RetrieveStatsByGroups(ctx context.Context, groupIDs []string) ([]ThingStat, error)
 
 	// RetrieveByProfile retrieves the subset of things assigned to the specified profile.
 	RetrieveByProfile(ctx context.Context, prID string, pm PageMetadata) (ThingsPage, error)

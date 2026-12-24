@@ -34,6 +34,10 @@ A thing represents a device or endpoint that connects to the platform. Things co
 | `external_key` | Optional external authentication key (e.g. for hardware-provisioned devices)   |
 | `metadata`     | Arbitrary key-value pairs for custom attributes                                |
 
+### Thing Stats
+
+`GET /groups/{groupId}/things/stats` and `GET /orgs/{orgId}/things/stats` return the number of things per type and profile from one grouped query, with each profile's name. The organization endpoint counts the things of the organization groups the user can view.
+
 ### Device Authentication Keys
 
 Things authenticate to the platform using one of two key types:

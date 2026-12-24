@@ -175,6 +175,38 @@ func listThingsByOrgEndpoint(svc things.Service) endpoint.Endpoint {
 	}
 }
 
+func getThingStatsByGroupEndpoint(svc things.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(getThingStatsByGroupReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		stats, err := svc.GetThingStatsByGroup(ctx, req.token, req.id)
+		if err != nil {
+			return nil, err
+		}
+
+		return buildThingStatsResponse(stats), nil
+	}
+}
+
+func getThingStatsByOrgEndpoint(svc things.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(getThingStatsByOrgReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		stats, err := svc.GetThingStatsByOrg(ctx, req.token, req.id)
+		if err != nil {
+			return nil, err
+		}
+
+		return buildThingStatsResponse(stats), nil
+	}
+}
+
 func updateThingEndpoint(svc things.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(updateThingReq)
@@ -357,6 +389,24 @@ func buildThingsResponse(tp things.ThingsPage, pm things.PageMetadata) ThingsPag
 			Metadata:  t.Metadata,
 		}
 		res.Things = append(res.Things, view)
+	}
+
+	return res
+}
+
+func buildThingStatsResponse(stats []things.ThingStat) thingStatsRes {
+	res := thingStatsRes{
+		Counts: []thingStatRes{},
+	}
+
+	for _, stat := range stats {
+		statRes := thingStatRes{
+			Type:        stat.Type,
+			ProfileID:   stat.ProfileID,
+			ProfileName: stat.ProfileName,
+			Count:       stat.Count,
+		}
+		res.Counts = append(res.Counts, statRes)
 	}
 
 	return res

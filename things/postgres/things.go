@@ -232,6 +232,46 @@ func (tr thingRepository) RetrieveAll(ctx context.Context, pm things.PageMetadat
 	return tr.retrieve(ctx, query, cquery, params)
 }
 
+func (tr thingRepository) RetrieveStatsByGroups(ctx context.Context, groupIDs []string) ([]things.ThingStat, error) {
+	if len(groupIDs) == 0 {
+		return []things.ThingStat{}, nil
+	}
+
+	type thingStat struct {
+		Type        string `db:"type"`
+		ProfileID   string `db:"profile_id"`
+		ProfileName string `db:"profile_name"`
+		Count       uint64 `db:"count"`
+	}
+
+	query := `SELECT t.type, t.profile_id, p.name AS profile_name, COUNT(*) AS count
+		FROM things t JOIN profiles p ON p.id = t.profile_id
+		WHERE t.group_id = ANY($1::uuid[])
+		GROUP BY t.type, t.profile_id, p.name ORDER BY t.type, p.name, t.profile_id;`
+
+	var rows []thingStat
+	if err := tr.db.SelectContext(ctx, &rows, query, groupIDs); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok && pgerrcode.InvalidTextRepresentation == pgErr.Code {
+			return nil, errors.Wrap(dbutil.ErrMalformedEntity, err)
+		}
+		return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	stats := make([]things.ThingStat, 0, len(rows))
+	for _, row := range rows {
+		stat := things.ThingStat{
+			Type:        row.Type,
+			ProfileID:   row.ProfileID,
+			ProfileName: row.ProfileName,
+			Count:       row.Count,
+		}
+		stats = append(stats, stat)
+	}
+
+	return stats, nil
+}
+
 func (tr thingRepository) RetrieveByProfile(ctx context.Context, prID string, pm things.PageMetadata) (things.ThingsPage, error) {
 	oq := dbutil.GetOrderQuery(pm.Order, pm.Dir, things.ThingOrderFields, "id")
 	olq := dbutil.GetOffsetLimitQuery(pm.Limit)
