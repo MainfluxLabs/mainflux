@@ -5,11 +5,13 @@ package mocks
 
 import (
 	"context"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pyscripts"
 )
@@ -140,6 +142,21 @@ func (srm *scriptRepositoryMock) UpdateScript(_ context.Context, script pyscript
 	existing.Scheduler = script.Scheduler
 	existing.UpdatedAt = time.Now()
 	srm.scripts[script.ID] = existing
+
+	return nil
+}
+
+func (srm *scriptRepositoryMock) ClearScheduler(_ context.Context, id string, scheduler cron.Scheduler) error {
+	srm.mu.Lock()
+	defer srm.mu.Unlock()
+
+	s, ok := srm.scripts[id]
+	if !ok || !reflect.DeepEqual(s.Scheduler, scheduler) {
+		return nil
+	}
+
+	s.Scheduler = cron.Scheduler{}
+	srm.scripts[id] = s
 
 	return nil
 }

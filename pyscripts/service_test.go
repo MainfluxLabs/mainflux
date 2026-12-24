@@ -192,6 +192,10 @@ func TestCreateScriptsScheduled(t *testing.T) {
 		default:
 			assert.Eventually(t, func() bool { return runsOf(t, svc, id) == tc.runs }, time.Second, 10*time.Millisecond, fmt.Sprintf("%s: expected %d runs", tc.desc, tc.runs))
 			assert.Equal(t, pyscripts.Input{}, run.Input, fmt.Sprintf("%s: expected a scheduled run to get empty input", tc.desc))
+			assert.Eventually(t, func() bool {
+				s, err := svc.ViewScript(context.Background(), token, id)
+				return err == nil && s.Scheduler.Frequency == ""
+			}, time.Second, 10*time.Millisecond, fmt.Sprintf("%s: expected the fired one-time scheduler to be cleared", tc.desc))
 		}
 	}
 }
@@ -293,9 +297,10 @@ func TestScheduledRunsWaitForGroupWorker(t *testing.T) {
 
 func TestLoadAndScheduleTasks(t *testing.T) {
 	cases := []struct {
-		desc   string
-		script pyscripts.Script
-		runs   uint64
+		desc    string
+		script  pyscripts.Script
+		runs    uint64
+		cleared bool
 	}{
 		{
 			desc:   "load schedules stored scripts",
@@ -313,9 +318,10 @@ func TestLoadAndScheduleTasks(t *testing.T) {
 			runs:   0,
 		},
 		{
-			desc:   "load skips past one-time schedules",
-			script: pyscripts.Script{ID: "f7c4c8a4-2ad1-4f7e-9d5b-0d8b2c1a3e02", GroupID: groupID, Name: "past", Source: validSource, Scheduler: onceAt(time.Now().Add(-time.Hour))},
-			runs:   0,
+			desc:    "load skips and clears past one-time schedules",
+			script:  pyscripts.Script{ID: "f7c4c8a4-2ad1-4f7e-9d5b-0d8b2c1a3e02", GroupID: groupID, Name: "past", Source: validSource, Scheduler: onceAt(time.Now().Add(-time.Hour))},
+			runs:    0,
+			cleared: true,
 		},
 	}
 
@@ -330,6 +336,9 @@ func TestLoadAndScheduleTasks(t *testing.T) {
 		err = svc.LoadAndScheduleTasks(ctx)
 		assert.Nil(t, err, fmt.Sprintf("%s: unexpected load error: %s", tc.desc, err))
 		assert.Never(t, func() bool { return runsOf(t, svc, tc.script.ID) > tc.runs }, 200*time.Millisecond, 10*time.Millisecond, fmt.Sprintf("%s: expected %d runs", tc.desc, tc.runs))
+		stored, err := repo.RetrieveScriptByID(context.Background(), tc.script.ID)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected retrieve error: %s", tc.desc, err))
+		assert.Equal(t, tc.cleared, stored.Scheduler.Frequency == "", fmt.Sprintf("%s: expected scheduler cleared %t", tc.desc, tc.cleared))
 		cancel()
 	}
 }

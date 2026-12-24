@@ -370,7 +370,8 @@ components:
       description: |
         When the script runs on its own. Each scheduled run executes the current
         source with an empty message and is recorded like an on-demand run.
-        Omitted when the script only runs on demand.
+        Omitted when the script only runs on demand. A one-time scheduler is
+        removed once it has fired.
       required: [frequency]
       properties:
         time_zone:

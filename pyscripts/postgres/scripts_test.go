@@ -285,6 +285,63 @@ func TestUpdateScript(t *testing.T) {
 	}
 }
 
+func TestClearScheduler(t *testing.T) {
+	cleanUp(t)
+	repo := postgres.NewScriptRepository(dbutil.NewDatabase(db))
+	ctx := context.Background()
+
+	groupID, err := idp.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
+
+	once := cron.Scheduler{Frequency: cron.OnceFreq, DateTime: "2027-01-01 08:00", TimeZone: "UTC"}
+	fired := newScript(t, groupID, "a", "1 + 1")
+	fired.Scheduler = once
+	changed := newScript(t, groupID, "b", "1 + 1")
+	changed.Scheduler = scheduler
+	_, err = repo.SaveScripts(ctx, fired, changed)
+	require.Nil(t, err, fmt.Sprintf("unexpected save error: %s", err))
+
+	missing, err := idp.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
+
+	cases := []struct {
+		desc      string
+		id        string
+		scheduler cron.Scheduler
+		stored    cron.Scheduler
+	}{
+		{
+			desc:      "clear the scheduler that fired",
+			id:        fired.ID,
+			scheduler: once,
+			stored:    cron.Scheduler{},
+		},
+		{
+			desc:      "keep a scheduler that changed since it fired",
+			id:        changed.ID,
+			scheduler: once,
+			stored:    scheduler,
+		},
+		{
+			desc:      "clear the scheduler of a non-existent script",
+			id:        missing,
+			scheduler: once,
+		},
+	}
+
+	for _, tc := range cases {
+		err := repo.ClearScheduler(ctx, tc.id, tc.scheduler)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		if tc.id == missing {
+			continue
+		}
+		got, err := repo.RetrieveScriptByID(ctx, tc.id)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected retrieve error: %s", tc.desc, err))
+		assert.Equal(t, tc.stored, got.Scheduler, fmt.Sprintf("%s: expected scheduler %v got %v", tc.desc, tc.stored, got.Scheduler))
+		assert.Equal(t, "1 + 1", got.Source, fmt.Sprintf("%s: expected source to be kept", tc.desc))
+	}
+}
+
 func TestRetrieveScheduledScripts(t *testing.T) {
 	cleanUp(t)
 	repo := postgres.NewScriptRepository(dbutil.NewDatabase(db))

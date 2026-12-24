@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pyscripts"
@@ -236,6 +237,22 @@ func (sr scriptRepository) UpdateScript(ctx context.Context, script pyscripts.Sc
 
 	if cnt == 0 {
 		return dbutil.ErrNotFound
+	}
+
+	return nil
+}
+
+func (sr scriptRepository) ClearScheduler(ctx context.Context, id string, scheduler cron.Scheduler) error {
+	query := `UPDATE scripts SET scheduler = NULL WHERE id = :id AND scheduler = CAST(:scheduler AS jsonb);`
+
+	sch, err := json.Marshal(scheduler)
+	if err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	params := map[string]any{"id": id, "scheduler": string(sch)}
+	if _, err := sr.db.NamedExecContext(ctx, query, params); err != nil {
+		return handlePgError(err, dbutil.ErrUpdateEntity)
 	}
 
 	return nil

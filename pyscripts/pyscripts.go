@@ -138,6 +138,9 @@ type ScriptRepository interface {
 	// UpdateScript updates the Script denoted by script.ID.
 	UpdateScript(ctx context.Context, script Script) error
 
+	// ClearScheduler removes the scheduler of the Script denoted by ID if it still equals the provided one.
+	ClearScheduler(ctx context.Context, id string, scheduler cron.Scheduler) error
+
 	// RemoveScripts removes the Scripts denoted by the provided IDs.
 	RemoveScripts(ctx context.Context, ids ...string) error
 

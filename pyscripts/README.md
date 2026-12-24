@@ -65,7 +65,8 @@ A script created or updated with a `scheduler` also runs on its own. The schedul
 - Each scheduled run executes the current source with an empty `message` and is stored as an ordinary run, so it appears in `GET /scripts/:id/runs`.
 - A scheduled run takes the group's worker like any other request. Scheduled runs that are due at the same time in one group run one after another: each waits up to a minute for the group's worker, and is skipped and logged only if the worker is still busy after that.
 - `PUT /scripts/:id` replaces the schedule; leaving `scheduler` out removes it. Removing a script, or its group, removes its schedule.
-- Schedules are stored with the script and restored when the service starts. One-time schedules whose time has already passed are not run.
+- Schedules are stored with the script and restored when the service starts.
+- A one-time schedule is removed from the script once it has fired, whether the run succeeded or failed. If its time passes while the service is down, it is not run and is removed at startup.
 
 ## Sandboxing
 

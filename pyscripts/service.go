@@ -393,6 +393,7 @@ func (ps *pyscriptsService) restoreTask(s Script) {
 
 		if !scheduledDateTime.After(time.Now()) {
 			ps.logger.Info(fmt.Sprintf("skipping past one-time script %s scheduled at %s", s.ID, scheduledDateTime))
+			ps.clearScheduler(s.ID, s.Scheduler)
 			return
 		}
 	}
@@ -439,6 +440,10 @@ func (ps *pyscriptsService) createTask(id string, scheduler cron.Scheduler) func
 			return
 		}
 
+		if scheduler.Frequency == cron.OnceFreq {
+			defer ps.clearScheduler(id, scheduler)
+		}
+
 		done, err := ps.waitForWorker(ctx, script.GroupID)
 		if err != nil {
 			ps.logger.Error(fmt.Sprintf("failed to run scheduled script %s: %s", id, err))
@@ -452,6 +457,12 @@ func (ps *pyscriptsService) createTask(id string, scheduler cron.Scheduler) func
 		}
 
 		ps.logger.Info(fmt.Sprintf("scheduled run %s of script %s finished with status %s", run.ID, id, run.Status))
+	}
+}
+
+func (ps *pyscriptsService) clearScheduler(id string, scheduler cron.Scheduler) {
+	if err := ps.scripts.ClearScheduler(context.Background(), id, scheduler); err != nil {
+		ps.logger.Error(fmt.Sprintf("failed to clear one-time schedule of script %s: %s", id, err))
 	}
 }
 
