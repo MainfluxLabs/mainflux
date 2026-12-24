@@ -6,6 +6,7 @@ package http
 import (
 	"context"
 
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pyscripts"
 	"github.com/go-kit/kit/endpoint"
 )
@@ -23,6 +24,7 @@ func createScriptsEndpoint(svc pyscripts.Service) endpoint.Endpoint {
 				Name:        s.Name,
 				Description: s.Description,
 				Source:      s.Source,
+				Scheduler:   toScheduler(s.Scheduler),
 			})
 		}
 
@@ -79,6 +81,7 @@ func updateScriptEndpoint(svc pyscripts.Service) endpoint.Endpoint {
 			Name:        req.Name,
 			Description: req.Description,
 			Source:      req.Source,
+			Scheduler:   toScheduler(req.Scheduler),
 		}
 
 		if err := svc.UpdateScript(ctx, req.token, script); err != nil {
@@ -156,4 +159,12 @@ func removeRunsEndpoint(svc pyscripts.Service) endpoint.Endpoint {
 
 		return removeRes{}, nil
 	}
+}
+
+func toScheduler(s *cron.Scheduler) cron.Scheduler {
+	if s == nil {
+		return cron.Scheduler{}
+	}
+
+	return cron.NormalizeTimezone(*s)
 }

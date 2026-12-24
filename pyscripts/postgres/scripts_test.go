@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
@@ -17,7 +18,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var idp = uuid.New()
+var (
+	idp       = uuid.New()
+	scheduler = cron.Scheduler{Frequency: cron.MinutelyFreq, Minute: 5, TimeZone: "UTC"}
+)
 
 func cleanUp(t *testing.T) {
 	_, err := db.Exec("TRUNCATE scripts, script_runs CASCADE")
@@ -46,6 +50,8 @@ func TestSaveScripts(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
 
 	s := newScript(t, groupID, "a", "1 + 1")
+	scheduled := newScript(t, groupID, "b", "1 + 1")
+	scheduled.Scheduler = scheduler
 
 	cases := []struct {
 		desc   string
@@ -55,6 +61,11 @@ func TestSaveScripts(t *testing.T) {
 		{
 			desc:   "save a new script",
 			script: s,
+			err:    nil,
+		},
+		{
+			desc:   "save a script with a scheduler",
+			script: scheduled,
 			err:    nil,
 		},
 		{
@@ -70,6 +81,9 @@ func TestSaveScripts(t *testing.T) {
 		if tc.err == nil {
 			require.Len(t, saved, 1, tc.desc)
 			assert.False(t, saved[0].CreatedAt.IsZero(), fmt.Sprintf("%s: expected created_at to be set", tc.desc))
+			got, err := repo.RetrieveScriptByID(ctx, tc.script.ID)
+			require.Nil(t, err, fmt.Sprintf("%s: unexpected retrieve error: %s", tc.desc, err))
+			assert.Equal(t, tc.script.Scheduler, got.Scheduler, fmt.Sprintf("%s: expected scheduler to round-trip", tc.desc))
 		}
 	}
 }
@@ -83,21 +97,39 @@ func TestRetrieveScriptByID(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
 
 	s := newScript(t, groupID, "a", "1 + 1")
-	_, err = repo.SaveScripts(ctx, s)
+	scheduled := newScript(t, groupID, "b", "1 + 1")
+	scheduled.Scheduler = scheduler
+	weekly := newScript(t, groupID, "c", "1 + 1")
+	weekly.Scheduler = cron.Scheduler{Frequency: cron.WeeklyFreq, Week: cron.Week{Days: []string{"MON", "FRI"}, Time: "09:30"}, TimeZone: "Europe/Belgrade"}
+	_, err = repo.SaveScripts(ctx, s, scheduled, weekly)
 	require.Nil(t, err, fmt.Sprintf("unexpected save error: %s", err))
 
 	nonexistent, err := idp.ID()
 	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
 
 	cases := []struct {
-		desc string
-		id   string
-		err  error
+		desc   string
+		id     string
+		script pyscripts.Script
+		err    error
 	}{
 		{
-			desc: "retrieve an existing script",
-			id:   s.ID,
-			err:  nil,
+			desc:   "retrieve an existing script",
+			id:     s.ID,
+			script: s,
+			err:    nil,
+		},
+		{
+			desc:   "retrieve a script with a scheduler",
+			id:     scheduled.ID,
+			script: scheduled,
+			err:    nil,
+		},
+		{
+			desc:   "retrieve a script with a weekly scheduler",
+			id:     weekly.ID,
+			script: weekly,
+			err:    nil,
 		},
 		{
 			desc: "retrieve a non-existent script",
@@ -115,8 +147,9 @@ func TestRetrieveScriptByID(t *testing.T) {
 		got, err := repo.RetrieveScriptByID(ctx, tc.id)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err))
 		if tc.err == nil {
-			assert.Equal(t, s.ID, got.ID, fmt.Sprintf("%s: expected script %s", tc.desc, s.ID))
-			assert.Equal(t, s.Checksum, got.Checksum, fmt.Sprintf("%s: expected checksum to round-trip", tc.desc))
+			assert.Equal(t, tc.script.ID, got.ID, fmt.Sprintf("%s: expected script %s", tc.desc, tc.script.ID))
+			assert.Equal(t, tc.script.Checksum, got.Checksum, fmt.Sprintf("%s: expected checksum to round-trip", tc.desc))
+			assert.Equal(t, tc.script.Scheduler, got.Scheduler, fmt.Sprintf("%s: expected scheduler to round-trip", tc.desc))
 		}
 	}
 }
@@ -207,6 +240,9 @@ func TestUpdateScript(t *testing.T) {
 	updated.Source = "2 + 2"
 	updated.Checksum = pyscripts.Checksum(updated.Source)
 
+	withScheduler := updated
+	withScheduler.Scheduler = scheduler
+
 	missing := newScript(t, groupID, "missing", "1 + 1")
 
 	cases := []struct {
@@ -216,6 +252,16 @@ func TestUpdateScript(t *testing.T) {
 	}{
 		{
 			desc:   "update an existing script",
+			script: updated,
+			err:    nil,
+		},
+		{
+			desc:   "update the scheduler of a script",
+			script: withScheduler,
+			err:    nil,
+		},
+		{
+			desc:   "clear the scheduler of a script",
 			script: updated,
 			err:    nil,
 		},
@@ -234,7 +280,101 @@ func TestUpdateScript(t *testing.T) {
 			require.Nil(t, err, fmt.Sprintf("%s: unexpected retrieve error: %s", tc.desc, err))
 			assert.Equal(t, tc.script.Source, got.Source, fmt.Sprintf("%s: expected updated source", tc.desc))
 			assert.Equal(t, tc.script.Checksum, got.Checksum, fmt.Sprintf("%s: expected updated checksum", tc.desc))
+			assert.Equal(t, tc.script.Scheduler, got.Scheduler, fmt.Sprintf("%s: expected updated scheduler", tc.desc))
 		}
+	}
+}
+
+func TestClearScheduler(t *testing.T) {
+	cleanUp(t)
+	repo := postgres.NewScriptRepository(dbutil.NewDatabase(db))
+	ctx := context.Background()
+
+	groupID, err := idp.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
+
+	once := cron.Scheduler{Frequency: cron.OnceFreq, DateTime: "2027-01-01 08:00", TimeZone: "UTC"}
+	fired := newScript(t, groupID, "a", "1 + 1")
+	fired.Scheduler = once
+	changed := newScript(t, groupID, "b", "1 + 1")
+	changed.Scheduler = scheduler
+	_, err = repo.SaveScripts(ctx, fired, changed)
+	require.Nil(t, err, fmt.Sprintf("unexpected save error: %s", err))
+
+	missing, err := idp.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
+
+	cases := []struct {
+		desc      string
+		id        string
+		scheduler cron.Scheduler
+		stored    cron.Scheduler
+	}{
+		{
+			desc:      "clear the scheduler that fired",
+			id:        fired.ID,
+			scheduler: once,
+			stored:    cron.Scheduler{},
+		},
+		{
+			desc:      "keep a scheduler that changed since it fired",
+			id:        changed.ID,
+			scheduler: once,
+			stored:    scheduler,
+		},
+		{
+			desc:      "clear the scheduler of a non-existent script",
+			id:        missing,
+			scheduler: once,
+		},
+	}
+
+	for _, tc := range cases {
+		err := repo.ClearScheduler(ctx, tc.id, tc.scheduler)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		if tc.id == missing {
+			continue
+		}
+		got, err := repo.RetrieveScriptByID(ctx, tc.id)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected retrieve error: %s", tc.desc, err))
+		assert.Equal(t, tc.stored, got.Scheduler, fmt.Sprintf("%s: expected scheduler %v got %v", tc.desc, tc.stored, got.Scheduler))
+		assert.Equal(t, "1 + 1", got.Source, fmt.Sprintf("%s: expected source to be kept", tc.desc))
+	}
+}
+
+func TestRetrieveScheduledScripts(t *testing.T) {
+	cleanUp(t)
+	repo := postgres.NewScriptRepository(dbutil.NewDatabase(db))
+	ctx := context.Background()
+
+	groupID, err := idp.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
+
+	plain := newScript(t, groupID, "a", "1 + 1")
+	scheduled := newScript(t, groupID, "b", "1 + 1")
+	scheduled.Scheduler = scheduler
+	_, err = repo.SaveScripts(ctx, plain, scheduled)
+	require.Nil(t, err, fmt.Sprintf("unexpected save error: %s", err))
+
+	cases := []struct {
+		desc string
+		ids  []string
+	}{
+		{
+			desc: "retrieve only scheduled scripts",
+			ids:  []string{scheduled.ID},
+		},
+	}
+
+	for _, tc := range cases {
+		scripts, err := repo.RetrieveScheduledScripts(ctx)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		var ids []string
+		for _, s := range scripts {
+			ids = append(ids, s.ID)
+			assert.Equal(t, scheduler, s.Scheduler, fmt.Sprintf("%s: expected scheduler to round-trip", tc.desc))
+		}
+		assert.ElementsMatch(t, tc.ids, ids, fmt.Sprintf("%s: expected scripts %v got %v", tc.desc, tc.ids, ids))
 	}
 }
 

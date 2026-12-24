@@ -6,6 +6,7 @@ package tracing
 import (
 	"context"
 
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pyscripts"
 	"github.com/opentracing/opentracing-go"
@@ -16,7 +17,9 @@ const (
 	retrieveScriptByID        = "retrieve_script_by_id"
 	retrieveGroupIDsByScripts = "retrieve_group_ids_by_scripts"
 	retrieveScriptsByGroup    = "retrieve_scripts_by_group"
+	retrieveScheduledScripts  = "retrieve_scheduled_scripts"
 	updateScript              = "update_script"
+	clearScheduler            = "clear_scheduler"
 	removeScripts             = "remove_scripts"
 	removeScriptsByGroup      = "remove_scripts_by_group"
 	saveRuns                  = "save_runs"
@@ -70,12 +73,28 @@ func (srm scriptRepositoryMiddleware) RetrieveScriptsByGroup(ctx context.Context
 	return srm.repo.RetrieveScriptsByGroup(ctx, groupID, pm)
 }
 
+func (srm scriptRepositoryMiddleware) RetrieveScheduledScripts(ctx context.Context) ([]pyscripts.Script, error) {
+	span := dbutil.CreateSpan(ctx, srm.tracer, retrieveScheduledScripts)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return srm.repo.RetrieveScheduledScripts(ctx)
+}
+
 func (srm scriptRepositoryMiddleware) UpdateScript(ctx context.Context, script pyscripts.Script) error {
 	span := dbutil.CreateSpan(ctx, srm.tracer, updateScript)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return srm.repo.UpdateScript(ctx, script)
+}
+
+func (srm scriptRepositoryMiddleware) ClearScheduler(ctx context.Context, id string, scheduler cron.Scheduler) error {
+	span := dbutil.CreateSpan(ctx, srm.tracer, clearScheduler)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return srm.repo.ClearScheduler(ctx, id, scheduler)
 }
 
 func (srm scriptRepositoryMiddleware) RemoveScripts(ctx context.Context, ids ...string) error {

@@ -356,12 +356,70 @@ components:
         checksum:
           type: string
           description: Checksum of the current source.
+        scheduler:
+          $ref: "#/components/schemas/Scheduler"
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+
+    Scheduler:
+      type: object
+      description: |
+        When the script runs on its own. Each scheduled run executes the current
+        source with an empty message and is recorded like an on-demand run.
+        Omitted when the script only runs on demand. A one-time scheduler is
+        removed once it has fired.
+      required: [frequency]
+      properties:
+        time_zone:
+          type: string
+          description: IANA time zone. Defaults to UTC.
+          example: "Europe/Berlin"
+        frequency:
+          type: string
+          enum: [once, minutely, hourly, daily, weekly]
+          example: "daily"
+        date_time:
+          type: string
+          description: Date and time in "YYYY-MM-DD HH:MM" format, at least one minute ahead. Used with once frequency.
+          example: "2027-06-01 08:00"
+        week:
+          $ref: "#/components/schemas/Week"
+        day_time:
+          type: string
+          description: Time in HH:MM format. Used with daily frequency.
+          example: "08:00"
+        hour:
+          type: integer
+          minimum: 1
+          maximum: 23
+          description: Hour interval. Used with hourly frequency.
+          example: 2
+        minute:
+          type: integer
+          minimum: 1
+          maximum: 59
+          description: Minute interval. Used with minutely frequency.
+          example: 30
+
+    Week:
+      type: object
+      required: [days, time]
+      properties:
+        days:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [SUN, MON, TUE, WED, THU, FRI, SAT]
+          example: ["MON", "WED", "FRI"]
+        time:
+          type: string
+          description: Time in HH:MM format.
+          example: "08:00"
 
     ScriptsPage:
       type: object
@@ -518,6 +576,8 @@ components:
                       type: string
                     source:
                       type: string
+                    scheduler:
+                      $ref: "#/components/schemas/Scheduler"
 
     UpdateScriptReq:
       required: true
@@ -534,6 +594,8 @@ components:
                 type: string
               source:
                 type: string
+              scheduler:
+                $ref: "#/components/schemas/Scheduler"
 
     RunScriptReq:
       required: true

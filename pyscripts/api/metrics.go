@@ -108,3 +108,12 @@ func (ms *metricsMiddleware) RemoveRuns(ctx context.Context, token string, ids .
 
 	return ms.svc.RemoveRuns(ctx, token, ids...)
 }
+
+func (ms *metricsMiddleware) LoadAndScheduleTasks(ctx context.Context) (err error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "load_and_schedule_tasks").Add(1)
+		ms.latency.With("method", "load_and_schedule_tasks").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.LoadAndScheduleTasks(ctx)
+}

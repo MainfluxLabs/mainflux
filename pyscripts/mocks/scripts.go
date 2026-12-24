@@ -5,11 +5,13 @@ package mocks
 
 import (
 	"context"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pyscripts"
 )
@@ -109,6 +111,21 @@ func (srm *scriptRepositoryMock) RetrieveScriptsByGroup(_ context.Context, group
 	return pyscripts.ScriptsPage{Total: total, Scripts: matched}, nil
 }
 
+func (srm *scriptRepositoryMock) RetrieveScheduledScripts(_ context.Context) ([]pyscripts.Script, error) {
+	srm.mu.Lock()
+	defer srm.mu.Unlock()
+
+	var scripts []pyscripts.Script
+	for _, s := range srm.scripts {
+		if s.Scheduler.Frequency != "" {
+			s.Source = ""
+			scripts = append(scripts, s)
+		}
+	}
+
+	return scripts, nil
+}
+
 func (srm *scriptRepositoryMock) UpdateScript(_ context.Context, script pyscripts.Script) error {
 	srm.mu.Lock()
 	defer srm.mu.Unlock()
@@ -122,8 +139,24 @@ func (srm *scriptRepositoryMock) UpdateScript(_ context.Context, script pyscript
 	existing.Description = script.Description
 	existing.Source = script.Source
 	existing.Checksum = script.Checksum
+	existing.Scheduler = script.Scheduler
 	existing.UpdatedAt = time.Now()
 	srm.scripts[script.ID] = existing
+
+	return nil
+}
+
+func (srm *scriptRepositoryMock) ClearScheduler(_ context.Context, id string, scheduler cron.Scheduler) error {
+	srm.mu.Lock()
+	defer srm.mu.Unlock()
+
+	s, ok := srm.scripts[id]
+	if !ok || !reflect.DeepEqual(s.Scheduler, scheduler) {
+		return nil
+	}
+
+	s.Scheduler = cron.Scheduler{}
+	srm.scripts[id] = s
 
 	return nil
 }

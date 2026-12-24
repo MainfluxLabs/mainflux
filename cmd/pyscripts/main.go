@@ -181,6 +181,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return svc.LoadAndScheduleTasks(ctx)
+	})
+
+	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
 			logger.Info(fmt.Sprintf("Pyscripts service shutdown by signal: %s", sig))
