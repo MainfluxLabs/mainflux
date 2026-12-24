@@ -4,11 +4,14 @@
 package readers
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
+	"golang.org/x/sync/errgroup"
 )
 
 // JSONSearchResult holds the outcome of one query of a JSON messages search.
@@ -42,6 +45,13 @@ type Service interface {
 
 	// SearchSenMLMessages retrieves the senml messages of every query and checks access to each thing once.
 	SearchSenMLMessages(ctx context.Context, token string, rpms []SenMLPageMetadata) []SenMLSearchResult
+
+	// GetMessageStatsByGroup retrieves the message counts of group things.
+	GetMessageStatsByGroup(ctx context.Context, token, groupID string, q MessageStatsQuery) ([]MessageStat, error)
+
+	// GetMessageStatsByOrg retrieves the message counts of the things
+	// in the org groups the user can access.
+	GetMessageStatsByOrg(ctx context.Context, token, orgID string, q MessageStatsQuery) ([]MessageStat, error)
 
 	// ExportJSONMessages retrieves the json messages with given filters, intended for exporting.
 	ExportJSONMessages(ctx context.Context, token string, rpm JSONPageMetadata) (JSONMessagesPage, error)
@@ -167,6 +177,101 @@ func (rs *readersService) SearchSenMLMessages(ctx context.Context, token string,
 	})
 
 	return results
+}
+
+func (rs *readersService) GetMessageStatsByGroup(ctx context.Context, token, groupID string, q MessageStatsQuery) ([]MessageStat, error) {
+	ar := domain.UserAccessReq{Token: token, ID: groupID, Action: domain.GroupViewer}
+	thingIDs, err := rs.thingc.GetThingIDsByGroup(ctx, ar)
+	if err != nil {
+		return nil, err
+	}
+
+	return rs.getMessageStats(ctx, thingIDs, q)
+}
+
+func (rs *readersService) GetMessageStatsByOrg(ctx context.Context, token, orgID string, q MessageStatsQuery) ([]MessageStat, error) {
+	ar := domain.OrgAccessReq{OrgID: orgID, Token: token}
+	thingIDs, err := rs.thingc.GetThingIDsByOrg(ctx, ar)
+	if err != nil {
+		return nil, err
+	}
+
+	return rs.getMessageStats(ctx, thingIDs, q)
+}
+
+func (rs *readersService) getMessageStats(ctx context.Context, thingIDs []string, q MessageStatsQuery) ([]MessageStat, error) {
+	if len(thingIDs) == 0 {
+		return []MessageStat{}, nil
+	}
+
+	var senmlCounts, jsonCounts []MessageCount
+	var g errgroup.Group
+
+	g.Go(func() error {
+		counts, err := rs.senml.RetrieveCounts(ctx, thingIDs, q)
+		senmlCounts = counts
+		return err
+	})
+
+	g.Go(func() error {
+		counts, err := rs.json.RetrieveCounts(ctx, thingIDs, q)
+		jsonCounts = counts
+		return err
+	})
+
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+
+	return mergeMessageCounts(senmlCounts, jsonCounts), nil
+}
+
+type messageStatKey struct {
+	time     int64
+	protocol string
+	thingID  string
+}
+
+// mergeMessageCounts joins the senml and json counts of each bucket, protocol and thing.
+func mergeMessageCounts(senmlCounts, jsonCounts []MessageCount) []MessageStat {
+	stats := make(map[messageStatKey]MessageStat, len(senmlCounts)+len(jsonCounts))
+	for _, count := range senmlCounts {
+		key := messageStatKey{
+			time:     count.Time,
+			protocol: count.Protocol,
+			thingID:  count.ThingID,
+		}
+		stat := stats[key]
+		stat.SenML = count.Count
+		stats[key] = stat
+	}
+	for _, count := range jsonCounts {
+		key := messageStatKey{
+			time:     count.Time,
+			protocol: count.Protocol,
+			thingID:  count.ThingID,
+		}
+		stat := stats[key]
+		stat.JSON = count.Count
+		stats[key] = stat
+	}
+
+	merged := make([]MessageStat, 0, len(stats))
+	for key, stat := range stats {
+		stat.Time = key.time
+		stat.Protocol = key.protocol
+		stat.ThingID = key.thingID
+		merged = append(merged, stat)
+	}
+	slices.SortFunc(merged, func(a, b MessageStat) int {
+		return cmp.Or(
+			cmp.Compare(a.Time, b.Time),
+			cmp.Compare(a.ThingID, b.ThingID),
+			cmp.Compare(a.Protocol, b.Protocol),
+		)
+	})
+
+	return merged
 }
 
 func (rs *readersService) ExportJSONMessages(ctx context.Context, token string, rpm JSONPageMetadata) (JSONMessagesPage, error) {

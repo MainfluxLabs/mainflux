@@ -124,6 +124,44 @@ func (lm *loggingMiddleware) Restore(ctx context.Context, token string, backup r
 	return lm.svc.Restore(ctx, token, backup)
 }
 
+func (lm *loggingMiddleware) GetMessageStatsByGroup(ctx context.Context, token, groupID string, q readers.MessageStatsQuery) (_ []readers.MessageStat, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf(
+			"Method get_message_stats_by_group by user %s, group id %s took %s to complete",
+			email,
+			groupID,
+			time.Since(begin),
+		)
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetMessageStatsByGroup(ctx, token, groupID, q)
+}
+
+func (lm *loggingMiddleware) GetMessageStatsByOrg(ctx context.Context, token, orgID string, q readers.MessageStatsQuery) (_ []readers.MessageStat, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf(
+			"Method get_message_stats_by_org by user %s, org id %s took %s to complete",
+			email,
+			orgID,
+			time.Since(begin),
+		)
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.GetMessageStatsByOrg(ctx, token, orgID, q)
+}
+
 func (lm *loggingMiddleware) ExportJSONMessages(ctx context.Context, token string, rpm readers.JSONPageMetadata) (_ readers.JSONMessagesPage, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)

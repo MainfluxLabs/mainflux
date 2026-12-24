@@ -156,6 +156,12 @@ type Service interface {
 	// GetGroupIDsByOrg returns all group IDs belonging to an org.
 	GetGroupIDsByOrg(ctx context.Context, orgID string, token string) ([]string, error)
 
+	// GetThingIDsByGroup returns the IDs of all things in a group the user can access.
+	GetThingIDsByGroup(ctx context.Context, ar UserAccessReq) ([]string, error)
+
+	// GetThingIDsByOrg returns the IDs of all things in the org groups the user can access.
+	GetThingIDsByOrg(ctx context.Context, orgID string, token string) ([]string, error)
+
 	// UpdateExternalKey updates the external key of the Thing identified by `thingID`. The authenticated user must have Editor rights within the Thing's belonging Group.
 	UpdateExternalKey(ctx context.Context, token, key, thingID string) error
 
@@ -172,8 +178,8 @@ type Service interface {
 	// GetThingIDsByProfile returns the IDs of all things associated with the given profile ID.
 	GetThingIDsByProfile(ctx context.Context, profileID string) ([]string, error)
 
-	// GetThingIDsByGroup returns the IDs of all things associated with the given group ID.
-	GetThingIDsByGroup(ctx context.Context, groupID string) ([]string, error)
+	// GetThingIDsByGroupInternal returns the IDs of all things in a group, without auth.
+	GetThingIDsByGroupInternal(ctx context.Context, groupID string) ([]string, error)
 
 	// GetGroupIDsByOrgInternal returns all group IDs belonging to an org, without auth.
 	GetGroupIDsByOrgInternal(ctx context.Context, orgID string) ([]string, error)
@@ -1184,6 +1190,23 @@ func (ts *thingsService) GetGroupIDsByOrg(ctx context.Context, orgID string, tok
 	return ts.groups.RetrieveIDsByOrgMembership(ctx, orgID, user.ID)
 }
 
+func (ts *thingsService) GetThingIDsByGroup(ctx context.Context, ar UserAccessReq) ([]string, error) {
+	if err := ts.CanUserAccessGroup(ctx, ar); err != nil {
+		return []string{}, err
+	}
+
+	return ts.things.RetrieveIDsByGroups(ctx, []string{ar.ID})
+}
+
+func (ts *thingsService) GetThingIDsByOrg(ctx context.Context, orgID string, token string) ([]string, error) {
+	groupIDs, err := ts.GetGroupIDsByOrg(ctx, orgID, token)
+	if err != nil {
+		return []string{}, err
+	}
+
+	return ts.things.RetrieveIDsByGroups(ctx, groupIDs)
+}
+
 func (ts *thingsService) GetThingIDsByProfile(ctx context.Context, profileID string) ([]string, error) {
 	if _, err := ts.profiles.RetrieveByID(ctx, profileID); err != nil {
 		return []string{}, err
@@ -1201,17 +1224,8 @@ func (ts *thingsService) GetThingIDsByProfile(ctx context.Context, profileID str
 	return thingIDs, nil
 }
 
-func (ts *thingsService) GetThingIDsByGroup(ctx context.Context, groupID string) ([]string, error) {
-	page, err := ts.things.RetrieveByGroups(ctx, []string{groupID}, PageMetadata{})
-	if err != nil {
-		return []string{}, err
-	}
-
-	var thingIDs []string
-	for _, t := range page.Things {
-		thingIDs = append(thingIDs, t.ID)
-	}
-	return thingIDs, nil
+func (ts *thingsService) GetThingIDsByGroupInternal(ctx context.Context, groupID string) ([]string, error) {
+	return ts.things.RetrieveIDsByGroups(ctx, []string{groupID})
 }
 
 func (ts *thingsService) GetGroupIDsByOrgInternal(ctx context.Context, orgID string) ([]string, error) {

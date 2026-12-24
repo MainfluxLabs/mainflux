@@ -77,6 +77,8 @@ service ThingsService {
     rpc GetGroupIDByProfile(ProfileID) returns (GroupID) {}
     rpc GetGroupIDsByOrg(OrgAccessReq) returns (GroupIDs) {}
     rpc GetThingIDsByProfile(ProfileID) returns (ThingIDs) {}
+    rpc GetThingIDsByGroup(UserAccessReq) returns (ThingIDs) {}
+    rpc GetThingIDsByOrg(OrgAccessReq) returns (ThingIDs) {}
     rpc CreateGroupMemberships(CreateGroupMembershipsReq) returns (google.protobuf.Empty) {}
     rpc RemoveGroupMembershipsByOrg(RemoveGroupMembershipsByOrgReq) returns (google.protobuf.Empty) {}
     rpc GetGroup(GetGroupReq) returns (Group) {}

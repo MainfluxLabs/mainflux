@@ -294,6 +294,44 @@ func getThingIDsByProfileEndpoint(svc things.Service) endpoint.Endpoint {
 	}
 }
 
+func getThingIDsByGroupEndpoint(svc things.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(userAccessGroupReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		r := things.UserAccessReq{
+			Token:  req.token,
+			ID:     req.id,
+			Action: req.action,
+		}
+
+		thingIDs, err := svc.GetThingIDsByGroup(ctx, r)
+		if err != nil {
+			return thingIDsRes{}, err
+		}
+
+		return thingIDsRes{thingIDs: thingIDs}, nil
+	}
+}
+
+func getThingIDsByOrgEndpoint(svc things.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(orgAccessReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		thingIDs, err := svc.GetThingIDsByOrg(ctx, req.orgID, req.token)
+		if err != nil {
+			return thingIDsRes{}, err
+		}
+
+		return thingIDsRes{thingIDs: thingIDs}, nil
+	}
+}
+
 func createGroupMembershipsEndpoint(svc things.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(createGroupMembershipsReq)

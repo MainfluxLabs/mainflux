@@ -1050,6 +1050,127 @@ func TestListJSONMessagesByKeyValue(t *testing.T) {
 	}
 }
 
+func TestRetrieveJSONCounts(t *testing.T) {
+	reader := preader.NewJSONRepository(db)
+	writer := pwriter.New(db)
+
+	thingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	otherThingID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+
+	from := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC).UnixNano()
+	to := from + int64(2*time.Hour)
+	secondBucket := from + int64(time.Hour)
+	monthStart := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).UnixNano()
+
+	messages := []struct {
+		thingID  string
+		protocol string
+		created  int64
+	}{
+		{thingID: thingID, protocol: mqttProt, created: from + int64(time.Minute)},
+		{thingID: thingID, protocol: mqttProt, created: from + int64(2*time.Minute)},
+		{thingID: thingID, protocol: "", created: from + int64(3*time.Minute)},
+		{thingID: thingID, protocol: mqttProt, created: secondBucket + int64(time.Minute)},
+		{thingID: thingID, protocol: mqttProt, created: from - int64(time.Minute)},
+		{thingID: thingID, protocol: mqttProt, created: to},
+		{thingID: otherThingID, protocol: mqttProt, created: from + int64(time.Minute)},
+	}
+	for _, msg := range messages {
+		name, err := idProvider.ID()
+		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+		payload := fmt.Sprintf(`{"name": "%s"}`, name)
+
+		err = writer.ConsumeMessage(subject, protomfx.Message{
+			ThingId:     msg.thingID,
+			Subtopic:    subtopic,
+			Protocol:    msg.protocol,
+			ContentType: jsonCT,
+			Created:     msg.created,
+			Records: []*protomfx.Record{
+				{
+					Payload: []byte(payload),
+					Time:    msg.created,
+				},
+			},
+		})
+		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
+	}
+
+	hourQuery := readers.MessageStatsQuery{
+		From:        from,
+		To:          to,
+		AggInterval: mfreaders.HourInterval,
+		AggValue:    1,
+	}
+	twoHourQuery := hourQuery
+	twoHourQuery.AggValue = 2
+	monthQuery := hourQuery
+	monthQuery.AggInterval = mfreaders.MonthInterval
+	firstBucketQuery := hourQuery
+	firstBucketQuery.To = secondBucket
+
+	cases := []struct {
+		desc     string
+		thingIDs []string
+		query    readers.MessageStatsQuery
+		counts   []readers.MessageCount
+	}{
+		{
+			desc:     "retrieve json counts per hour",
+			thingIDs: []string{thingID},
+			query:    hourQuery,
+			counts: []readers.MessageCount{
+				{Time: from, Protocol: mqttProt, ThingID: thingID, Count: 2},
+				{Time: from, Protocol: "", ThingID: thingID, Count: 1},
+				{Time: secondBucket, Protocol: mqttProt, ThingID: thingID, Count: 1},
+			},
+		},
+		{
+			desc:     "retrieve json counts per two hours",
+			thingIDs: []string{thingID},
+			query:    twoHourQuery,
+			counts: []readers.MessageCount{
+				{Time: from, Protocol: mqttProt, ThingID: thingID, Count: 3},
+				{Time: from, Protocol: "", ThingID: thingID, Count: 1},
+			},
+		},
+		{
+			desc:     "retrieve json counts per month",
+			thingIDs: []string{thingID},
+			query:    monthQuery,
+			counts: []readers.MessageCount{
+				{Time: monthStart, Protocol: mqttProt, ThingID: thingID, Count: 3},
+				{Time: monthStart, Protocol: "", ThingID: thingID, Count: 1},
+			},
+		},
+		{
+			desc:     "retrieve json counts of several things",
+			thingIDs: []string{thingID, otherThingID},
+			query:    firstBucketQuery,
+			counts: []readers.MessageCount{
+				{Time: from, Protocol: mqttProt, ThingID: thingID, Count: 2},
+				{Time: from, Protocol: "", ThingID: thingID, Count: 1},
+				{Time: from, Protocol: mqttProt, ThingID: otherThingID, Count: 1},
+			},
+		},
+		{
+			desc:     "retrieve json counts without thing ids",
+			thingIDs: []string{},
+			query:    hourQuery,
+			counts:   []readers.MessageCount{},
+		},
+	}
+
+	for _, tc := range cases {
+		counts, err := reader.RetrieveCounts(context.Background(), tc.thingIDs, tc.query)
+		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %s", tc.desc, err))
+		msg := fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.counts, counts)
+		assert.ElementsMatch(t, tc.counts, counts, msg)
+	}
+}
+
 func fromJSON(msg []map[string]any) []readers.Message {
 	var ret []readers.Message
 	for _, m := range msg {

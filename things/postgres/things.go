@@ -185,6 +185,25 @@ func (tr thingRepository) RetrieveByGroups(ctx context.Context, groupIDs []strin
 	return tr.retrieve(ctx, query, cquery, params)
 }
 
+func (tr thingRepository) RetrieveIDsByGroups(ctx context.Context, groupIDs []string) ([]string, error) {
+	if len(groupIDs) == 0 {
+		return []string{}, nil
+	}
+
+	q := `SELECT id FROM things WHERE group_id = ANY($1::uuid[]);`
+
+	var ids []string
+	if err := tr.db.SelectContext(ctx, &ids, q, groupIDs); err != nil {
+		pgErr, ok := err.(*pgconn.PgError)
+		if ok && pgerrcode.InvalidTextRepresentation == pgErr.Code {
+			return nil, errors.Wrap(dbutil.ErrMalformedEntity, err)
+		}
+		return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	return ids, nil
+}
+
 func (tr thingRepository) BackupAll(ctx context.Context) ([]things.Thing, error) {
 	query := "SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things"
 
