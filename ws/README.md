@@ -75,6 +75,8 @@ Once connected, each message sent over the socket is published to the platform.
 
 The connection also receives the thing's own messages with the same subtopic, i.e. those on the `things.<thing_id>.messages.<subtopic>` subject. A subtopic part can be the wildcard `*` or `>`, which matches only within the thing's own messages. Each connection is subscribed independently, so several connections of the same thing don't affect each other.
 
+The subtopic `webrtc` and every subtopic starting with `webrtc.` (`webrtc.offer`, `webrtc.candidate`, `webrtc.config`) are reserved for WebRTC signaling. Such messages are delivered unmodified only to the WebRTC service. They are not stored, and they are not passed to rules or webhooks. See the WebRTC service README.
+
 ### Sending commands
 
 Connect to `/things/<thing_id>/commands` or `/groups/<group_id>/commands` using a thing key or user bearer token:

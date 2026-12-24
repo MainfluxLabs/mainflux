@@ -23,6 +23,7 @@ var streamSubjects = []string{
 	SubjectSmpp,
 	SubjectWebhooks,
 	SubjectRules,
+	SubjectWebRTC,
 }
 
 // StreamConfig holds the retention limits of the JetStream stream.

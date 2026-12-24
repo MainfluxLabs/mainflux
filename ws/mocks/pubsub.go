@@ -8,6 +8,7 @@ import (
 
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging"
+	pkgmocks "github.com/MainfluxLabs/mainflux/pkg/mocks"
 	protomfx "github.com/MainfluxLabs/mainflux/pkg/proto"
 	"github.com/MainfluxLabs/mainflux/ws"
 )
@@ -17,6 +18,8 @@ var _ ws.PubSub = (*mockPubSub)(nil)
 type MockPubSub interface {
 	ws.PubSub
 	SetFail(bool)
+	Published() []pkgmocks.PublishedMessage
+	Dispatched() []protomfx.Message
 	ResetSubjects()
 	SubscribedSubject() string
 	UnsubscribedSubject() string
@@ -27,6 +30,8 @@ type MockPubSub interface {
 type mockPubSub struct {
 	mu                  sync.Mutex
 	fail                bool
+	published           []pkgmocks.PublishedMessage
+	dispatched          []protomfx.Message
 	subscribedSubject   string
 	unsubscribedSubject string
 	commands            []protomfx.Command
@@ -97,6 +102,17 @@ func (pubsub *mockPubSub) unsubscribe(id, subject string) error {
 	return nil
 }
 
+func (pubsub *mockPubSub) Publish(subject string, msg protomfx.Message) error {
+	pubsub.mu.Lock()
+	defer pubsub.mu.Unlock()
+
+	if pubsub.fail {
+		return messaging.ErrPublishMessage
+	}
+	pubsub.published = append(pubsub.published, pkgmocks.PublishedMessage{Subject: subject, Message: msg})
+	return nil
+}
+
 func (pubsub *mockPubSub) PublishCommand(_ string, cmd protomfx.Command) error {
 	pubsub.mu.Lock()
 	defer pubsub.mu.Unlock()
@@ -116,14 +132,29 @@ func (pubsub *mockPubSub) Commands() []protomfx.Command {
 	return pubsub.commands
 }
 
-func (pubsub *mockPubSub) Dispatch(protomfx.Message, *domain.ProfileConfig) error {
+func (pubsub *mockPubSub) Dispatch(msg protomfx.Message, _ *domain.ProfileConfig) error {
 	pubsub.mu.Lock()
 	defer pubsub.mu.Unlock()
 
 	if pubsub.fail {
 		return messaging.ErrPublishMessage
 	}
+	pubsub.dispatched = append(pubsub.dispatched, msg)
 	return nil
+}
+
+func (pubsub *mockPubSub) Published() []pkgmocks.PublishedMessage {
+	pubsub.mu.Lock()
+	defer pubsub.mu.Unlock()
+
+	return append([]pkgmocks.PublishedMessage(nil), pubsub.published...)
+}
+
+func (pubsub *mockPubSub) Dispatched() []protomfx.Message {
+	pubsub.mu.Lock()
+	defer pubsub.mu.Unlock()
+
+	return append([]protomfx.Message(nil), pubsub.dispatched...)
 }
 
 func (pubsub *mockPubSub) SetFail(fail bool) {
