@@ -46,6 +46,10 @@ func newServiceWithPub(pub rules.Publisher) rules.Service {
 }
 
 func newServiceWithRepo(rulesRepo rules.Repository, pub rules.Publisher) rules.Service {
+	return newServiceWithCache(rulesRepo, mocks.NewScriptCache(), pub)
+}
+
+func newServiceWithCache(rulesRepo rules.Repository, cache rules.ScriptCache, pub rules.Publisher) rules.Service {
 	ths := authmock.NewThingsService(
 		nil,
 		map[string]things.Thing{
@@ -61,7 +65,7 @@ func newServiceWithRepo(rulesRepo rules.Repository, pub rules.Publisher) rules.S
 	idp := uuid.NewMock()
 	log := logger.NewMock()
 
-	return rules.New(rulesRepo, ths, pub, idp, log)
+	return rules.New(rulesRepo, cache, ths, pub, idp, log)
 }
 
 func saveRules(t *testing.T, svc rules.Service, n int) []rules.Rule {
@@ -1707,4 +1711,103 @@ func TestConsumeRunsScriptResult(t *testing.T) {
 		assert.Equal(t, tc.status, run.Status, fmt.Sprintf("%s: unexpected rule run status", tc.desc))
 		assert.Equal(t, want, run.Details.Conditions[1], fmt.Sprintf("%s: unexpected condition result", tc.desc))
 	}
+}
+
+func TestScriptCache(t *testing.T) {
+	msg := protomfx.Message{
+		ThingId:     thingID,
+		Records:     toRecords(t, map[string]any{"temperature": float64(30)}),
+		ContentType: "application/json",
+	}
+
+	cases := []struct {
+		desc   string
+		action func(svc rules.Service, script rules.LuaScript) error
+		cached bool
+	}{
+		{
+			desc:   "cache script on evaluation",
+			action: func(rules.Service, rules.LuaScript) error { return nil },
+			cached: true,
+		},
+		{
+			desc: "remove cached script on update",
+			action: func(svc rules.Service, script rules.LuaScript) error {
+				script.Script = "return false"
+				return svc.UpdateScript(context.Background(), token, script)
+			},
+		},
+		{
+			desc: "remove cached script on remove",
+			action: func(svc rules.Service, script rules.LuaScript) error {
+				_, err := svc.RemoveScripts(context.Background(), token, script.ID)
+				return err
+			},
+		},
+		{
+			desc: "remove cached script on group removal",
+			action: func(svc rules.Service, script rules.LuaScript) error {
+				return svc.RemoveScriptsByGroup(context.Background(), groupID)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		cache := mocks.NewScriptCache()
+		svc := newServiceWithCache(mocks.NewRuleRepository(), cache, mocks.NewPublisher())
+
+		scripts, err := svc.CreateScripts(context.Background(), token, groupID, rules.LuaScript{Name: "cached", Script: "return true"})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		_, err = svc.CreateRules(context.Background(), token, groupID, rules.Rule{
+			Name:       "script-rule",
+			Input:      rules.Input{Type: rules.InputTypeMessage, ThingIDs: []string{thingID}},
+			Conditions: []rules.Condition{{Type: domain.ConditionTypeScript, ScriptID: scripts[0].ID}},
+			Actions:    []rules.Action{{Type: rules.ActionTypeAlarm, Level: 1}},
+		})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		err = svc.ConsumeMessage(subject, msg)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		err = tc.action(svc, scripts[0])
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		_, err = cache.Retrieve(context.Background(), scripts[0].ID)
+		assert.Equal(t, tc.cached, err == nil, fmt.Sprintf("%s: expected cached %t got error %v", tc.desc, tc.cached, err))
+	}
+}
+
+func TestConsumeMessageScriptFromCache(t *testing.T) {
+	cache := mocks.NewScriptCache()
+	svc := newServiceWithCache(mocks.NewRuleRepository(), cache, mocks.NewPublisher())
+
+	scripts, err := svc.CreateScripts(context.Background(), token, groupID, rules.LuaScript{Name: "cached", Script: "return false"})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	_, err = svc.CreateRules(context.Background(), token, groupID, rules.Rule{
+		Name:       "script-rule",
+		Input:      rules.Input{Type: rules.InputTypeMessage, ThingIDs: []string{thingID}},
+		Conditions: []rules.Condition{{Type: domain.ConditionTypeScript, ScriptID: scripts[0].ID}},
+		Actions:    []rules.Action{{Type: rules.ActionTypeAlarm, Level: 1}},
+	})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cached := scripts[0]
+	cached.Script = "return true"
+	err = cache.Save(context.Background(), cached)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	msg := protomfx.Message{
+		ThingId:     thingID,
+		Records:     toRecords(t, map[string]any{"temperature": float64(30)}),
+		ContentType: "application/json",
+	}
+	err = svc.ConsumeMessage(subject, msg)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	page, err := svc.ListRunsByThing(context.Background(), token, thingID, rules.PageMetadata{Limit: 10})
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	require.Len(t, page.Runs, 1)
+	assert.True(t, page.Runs[0].Details.Conditions[0].Met, "expected the cached script to be evaluated")
 }

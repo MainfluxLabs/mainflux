@@ -28,9 +28,11 @@ import (
 	httpapi "github.com/MainfluxLabs/mainflux/rules/api/http"
 	"github.com/MainfluxLabs/mainflux/rules/events"
 	"github.com/MainfluxLabs/mainflux/rules/postgres"
+	rediscache "github.com/MainfluxLabs/mainflux/rules/redis"
 	"github.com/MainfluxLabs/mainflux/rules/tracing"
 	thingsapi "github.com/MainfluxLabs/mainflux/things/api/grpc"
 	kitprometheus "github.com/go-kit/kit/metrics/prometheus"
+	"github.com/go-redis/redis/v8"
 	"github.com/jmoiron/sqlx"
 	"github.com/opentracing/opentracing-go"
 	stdprometheus "github.com/prometheus/client_golang/prometheus"
@@ -65,6 +67,7 @@ const (
 	defAuthGRPCURL           = "localhost:8181"
 	defAuthGRPCTimeout       = "1s"
 	defESURL                 = "redis://localhost:6379/0"
+	defCacheURL              = "redis://localhost:6379/0"
 	defESStreamMaxLen        = "100000"
 	defESBufferSize          = "10000"
 
@@ -92,6 +95,7 @@ const (
 	envAuthGRPCURL           = "MF_AUTH_GRPC_URL"
 	envAuthGRPCTimeout       = "MF_AUTH_GRPC_TIMEOUT"
 	envESURL                 = "MF_RULES_ES_URL"
+	envCacheURL              = "MF_RULES_CACHE_URL"
 	envESStreamMaxLen        = "MF_RULES_ES_STREAM_MAXLEN"
 	envESBufferSize          = "MF_RULES_ES_BUFFER_SIZE"
 )
@@ -108,6 +112,7 @@ type config struct {
 	thingsGRPCTimeout time.Duration
 	authGRPCTimeout   time.Duration
 	esURL             string
+	cacheURL          string
 	esStreamMaxLen    int64
 	esBufferSize      int
 }
@@ -172,7 +177,13 @@ func main() {
 		}
 	}()
 
-	svc := newService(dbTracer, db, tc, ps, eventPub, logger)
+	cacheClient := connectToRedis(cfg.cacheURL, logger)
+	defer cacheClient.Close()
+
+	cacheTracer, cacheCloser := jaeger.Init("rules_cache", cfg.jaegerURL, logger)
+	defer cacheCloser.Close()
+
+	svc := newService(dbTracer, cacheTracer, db, cacheClient, tc, ps, eventPub, logger)
 
 	if err = consumers.Messages(svcName, ps, svc, nats.SubjectRules); err != nil {
 		logger.Error(fmt.Sprintf("Failed to create rule engine: %s", err))
@@ -285,6 +296,7 @@ func loadConfig() config {
 		thingsGRPCTimeout: thingsGRPCTimeout,
 		authGRPCTimeout:   authGRPCTimeout,
 		esURL:             mainflux.Env(envESURL, defESURL),
+		cacheURL:          mainflux.Env(envCacheURL, defCacheURL),
 		esStreamMaxLen:    esStreamMaxLen,
 		esBufferSize:      esBufferSize,
 	}
@@ -320,14 +332,27 @@ func subscribeToThingsES(ctx context.Context, svc rules.Service, cfg config, log
 	return subscriber.Subscribe(ctx, handler)
 }
 
-func newService(dbTracer opentracing.Tracer, db *sqlx.DB, tc domain.ThingsClient, nps rules.Publisher, eventPub mfevents.Publisher, logger logger.Logger) rules.Service {
+func connectToRedis(redisURL string, logger logger.Logger) *redis.Client {
+	opts, err := redis.ParseURL(redisURL)
+	if err != nil {
+		logger.Error(fmt.Sprintf("Failed to connect to redis: %s", err))
+		os.Exit(1)
+	}
+
+	return redis.NewClient(opts)
+}
+
+func newService(dbTracer, cacheTracer opentracing.Tracer, db *sqlx.DB, cacheClient *redis.Client, tc domain.ThingsClient, nps rules.Publisher, eventPub mfevents.Publisher, logger logger.Logger) rules.Service {
 	database := dbutil.NewDatabase(db)
 
 	rulesRepo := postgres.NewRuleRepository(database)
 	rulesRepo = tracing.RuleRepositoryMiddleware(dbTracer, rulesRepo)
 
+	scriptCache := rediscache.NewScriptCache(cacheClient)
+	scriptCache = tracing.ScriptCacheMiddleware(cacheTracer, scriptCache)
+
 	idProvider := uuid.New()
-	svc := rules.New(rulesRepo, tc, nps, idProvider, logger)
+	svc := rules.New(rulesRepo, scriptCache, tc, nps, idProvider, logger)
 	svc = events.NewEventStoreMiddleware(svc, tc, eventPub)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
