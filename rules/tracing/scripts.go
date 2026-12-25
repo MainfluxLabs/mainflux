@@ -57,7 +57,7 @@ func (rpm ruleRepositoryMiddleware) RemoveScripts(ctx context.Context, ids ...st
 	return rpm.repo.RemoveScripts(ctx, ids...)
 }
 
-func (rpm ruleRepositoryMiddleware) RemoveScriptsByGroup(ctx context.Context, groupID string) error {
+func (rpm ruleRepositoryMiddleware) RemoveScriptsByGroup(ctx context.Context, groupID string) ([]string, error) {
 	span := dbutil.CreateSpan(ctx, rpm.tracer, removeScriptsByGroup)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)

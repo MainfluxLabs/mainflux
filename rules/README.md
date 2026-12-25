@@ -197,6 +197,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_RULES_SERVER_KEY`         | Path to server key in PEM format                                           |                          |
 | `MF_THINGS_GRPC_URL`          | Things service gRPC URL                                                    | localhost:8183           |
 | `MF_THINGS_GRPC_TIMEOUT`      | Things service gRPC request timeout                                        | 1s                       |
+| `MF_RULES_CACHE_URL`          | Redis URL for the Lua script cache                                         | redis://localhost:6379/0 |
 | `MF_RULES_ES_URL`             | Event store URL                                                            | redis://localhost:6379/0 |
 | `MF_RULES_ES_STREAM_MAXLEN`   | Approximate maximum number of entries kept in the event stream             | 100000                   |
 | `MF_RULES_ES_BUFFER_SIZE`     | Capacity of the in-memory buffer for events awaiting publishing            | 10000                    |

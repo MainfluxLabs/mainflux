@@ -49,6 +49,18 @@ type LuaScriptsPage struct {
 	Scripts []LuaScript
 }
 
+// ScriptCache contains Lua script caching interface.
+type ScriptCache interface {
+	// Save stores the script under its ID.
+	Save(ctx context.Context, script LuaScript) error
+
+	// Retrieve returns the cached script with the given ID.
+	Retrieve(ctx context.Context, id string) (LuaScript, error)
+
+	// Remove removes the scripts with the given IDs from cache.
+	Remove(ctx context.Context, ids ...string) error
+}
+
 // luaEnv represents an isolated environment for executing a Lua script.
 type luaEnv struct {
 	ls *lua.State
@@ -266,11 +278,28 @@ func (c *resultConverter) table(idx int) (any, error) {
 	return arr, nil
 }
 
+func (rs *rulesService) retrieveScript(ctx context.Context, id string) (LuaScript, error) {
+	if script, err := rs.scriptCache.Retrieve(ctx, id); err == nil {
+		return script, nil
+	}
+
+	script, err := rs.rules.RetrieveScriptByID(ctx, id)
+	if err != nil {
+		return LuaScript{}, err
+	}
+
+	if err := rs.scriptCache.Save(ctx, script); err != nil {
+		rs.logger.Warn(fmt.Sprintf("caching script with id %s failed with error: %v", id, err))
+	}
+
+	return script, nil
+}
+
 // runScriptCondition runs the script identified by scriptID as a fail-closed condition.
 func (rs *rulesService) runScriptCondition(ctx context.Context, msg *protomfx.Message, payload map[string]any, scriptID string) RuleRunCondition {
 	result := RuleRunCondition{Type: domain.ConditionTypeScript, ScriptID: scriptID}
 
-	script, err := rs.rules.RetrieveScriptByID(ctx, scriptID)
+	script, err := rs.retrieveScript(ctx, scriptID)
 	if err != nil {
 		rs.logger.Error(fmt.Sprintf("retrieving script with id %s for condition evaluation failed with error: %v", scriptID, err))
 		result.Error = err.Error()
