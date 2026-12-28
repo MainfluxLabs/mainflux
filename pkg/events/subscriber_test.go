@@ -147,6 +147,51 @@ func TestFirstBootSkipsHistory(t *testing.T) {
 	assert.Equal(t, "post-boot-1", got.ID)
 }
 
+func TestDowntimeBeforeFirstEvent(t *testing.T) {
+	cases := []struct {
+		desc    string
+		history bool
+	}{
+		{desc: "empty stream", history: false},
+		{desc: "stream with history", history: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.desc, func(t *testing.T) {
+			flushRedis(t)
+
+			if tc.history {
+				publishThingRemoved(t, events.ThingsStream, "pre-boot")
+			}
+
+			// Stop before the first event is delivered.
+			h1 := &recordingHandler{}
+			sub1 := newSub(t, "downtime", events.ThingsStream)
+			cancel1, done1 := runSubscriber(t, sub1, h1)
+			time.Sleep(300 * time.Millisecond)
+			cancel1()
+			<-done1
+			_ = sub1.Close()
+			require.Equal(t, 0, h1.count())
+
+			publishThingRemoved(t, events.ThingsStream, "while-down")
+
+			h2 := &recordingHandler{}
+			sub2 := newSub(t, "downtime", events.ThingsStream)
+			cancel2, done2 := runSubscriber(t, sub2, h2)
+			defer func() {
+				cancel2()
+				<-done2
+				_ = sub2.Close()
+			}()
+
+			require.True(t, waitForCount(t, h2, 1, 2000), "expected event published while subscriber was down to be delivered")
+			assert.Equal(t, 1, h2.count())
+			assert.Equal(t, "while-down", h2.received[0].Action.(events.ThingRemoved).ID)
+		})
+	}
+}
+
 func TestCursorPersistsAcrossRestart(t *testing.T) {
 	flushRedis(t)
 
