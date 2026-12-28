@@ -109,6 +109,40 @@ func (req listAlarmsByOrgReq) validate() error {
 	return validatePageMetadata(req.pageMetadata)
 }
 
+type viewAlarmStatsByGroupReq struct {
+	token   string
+	groupID string
+}
+
+func (req viewAlarmStatsByGroupReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	if req.groupID == "" {
+		return apiutil.ErrMissingGroupID
+	}
+
+	return nil
+}
+
+type viewAlarmStatsByOrgReq struct {
+	token string
+	orgID string
+}
+
+func (req viewAlarmStatsByOrgReq) validate() error {
+	if req.token == "" {
+		return apiutil.ErrBearerToken
+	}
+
+	if req.orgID == "" {
+		return apiutil.ErrMissingOrgID
+	}
+
+	return nil
+}
+
 type removeAlarmsReq struct {
 	token    string
 	AlarmIDs []string `json:"alarm_ids,omitempty"`

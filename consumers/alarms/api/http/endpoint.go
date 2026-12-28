@@ -61,6 +61,38 @@ func listAlarmsByOrgEndpoint(svc alarms.Service) endpoint.Endpoint {
 	}
 }
 
+func viewAlarmStatsByGroupEndpoint(svc alarms.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(viewAlarmStatsByGroupReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		stats, err := svc.ViewAlarmStatsByGroup(ctx, req.token, req.groupID)
+		if err != nil {
+			return nil, err
+		}
+
+		return buildAlarmStatsResponse(stats), nil
+	}
+}
+
+func viewAlarmStatsByOrgEndpoint(svc alarms.Service) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req := request.(viewAlarmStatsByOrgReq)
+		if err := req.validate(); err != nil {
+			return nil, err
+		}
+
+		stats, err := svc.ViewAlarmStatsByOrg(ctx, req.token, req.orgID)
+		if err != nil {
+			return nil, err
+		}
+
+		return buildAlarmStatsResponse(stats), nil
+	}
+}
+
 func viewAlarmEndpoint(svc alarms.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req := request.(alarmReq)
@@ -168,4 +200,21 @@ func buildAlarmResponse(alarm alarms.Alarm) alarmResponse {
 		Status:   alarm.Status,
 		Created:  alarm.Created,
 	}
+}
+
+func buildAlarmStatsResponse(stats []alarms.AlarmStat) alarmStatsRes {
+	res := alarmStatsRes{
+		Counts: []alarmStatRes{},
+	}
+
+	for _, stat := range stats {
+		statRes := alarmStatRes{
+			Level:  stat.Level,
+			Status: stat.Status,
+			Count:  stat.Count,
+		}
+		res.Counts = append(res.Counts, statRes)
+	}
+
+	return res
 }

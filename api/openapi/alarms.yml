@@ -88,6 +88,49 @@ paths:
         '500':
           $ref: "#/components/responses/ServiceError"
 
+  /groups/{groupId}/alarms/stats:
+    get:
+      summary: Get alarm stats by group
+      description: Counts the alarms of a specific group per level and status.
+      tags:
+        - alarms
+      parameters:
+        - $ref: "#/components/parameters/GroupId"
+      responses:
+        '200':
+          $ref: "#/components/responses/AlarmStatsRes"
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity
+        '422':
+          description: Database can't process request.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+
+  /orgs/{orgId}/alarms/stats:
+    get:
+      summary: Get alarm stats by organization
+      description: |
+        Counts the alarms per level and status of the organization groups the user can view.
+        Platform admins and organization owners and admins can view every group, other
+        organization members only the groups they are members of.
+      tags:
+        - alarms
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+      responses:
+        '200':
+          $ref: "#/components/responses/AlarmStatsRes"
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity
+        '422':
+          description: Database can't process request.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+
   /alarms/{alarmId}:
     get:
       summary: View a specific alarm
@@ -265,6 +308,31 @@ components:
             $ref: "#/components/schemas/Alarm"
       required: [total, offset, limit, alarms]
 
+    AlarmStat:
+      type: object
+      properties:
+        level:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum: [active, noted, cleared]
+        count:
+          type: integer
+          format: int64
+          description: Number of alarms having the level and status.
+      required: [level, status, count]
+
+    AlarmStats:
+      type: object
+      properties:
+        counts:
+          type: array
+          description: Alarm counts per level and status, ordered by level and status. Combinations without alarms are left out.
+          items:
+            $ref: "#/components/schemas/AlarmStat"
+      required: [counts]
+
   parameters:
     AlarmId:
       name: alarmId
@@ -441,6 +509,20 @@ components:
             level: 1
             status: "active"
             created: 1706786130
+    AlarmStatsRes:
+      description: Alarm stats retrieved.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AlarmStats"
+          example:
+            counts:
+              - level: 1
+                status: "active"
+                count: 12
+              - level: 4
+                status: "noted"
+                count: 3
     ServiceError:
       description: Unexpected server-side error occurred.
       content:

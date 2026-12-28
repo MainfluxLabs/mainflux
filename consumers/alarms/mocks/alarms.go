@@ -1,6 +1,7 @@
 package mocks
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync"
@@ -92,6 +93,38 @@ func (arm *alarmRepositoryMock) RetrieveByGroups(_ context.Context, groupIDs []s
 	}
 
 	return arm.retrieve(items, pm), nil
+}
+
+func (arm *alarmRepositoryMock) RetrieveStatsByGroups(_ context.Context, groupIDs []string) ([]alarms.AlarmStat, error) {
+	arm.mu.Lock()
+	defer arm.mu.Unlock()
+
+	counts := make(map[alarms.AlarmStat]uint64)
+	for _, a := range arm.alarms {
+		if !slices.Contains(groupIDs, a.GroupID) {
+			continue
+		}
+
+		key := alarms.AlarmStat{
+			Level:  a.Level,
+			Status: a.Status,
+		}
+		counts[key]++
+	}
+
+	stats := make([]alarms.AlarmStat, 0, len(counts))
+	for key, count := range counts {
+		key.Count = count
+		stats = append(stats, key)
+	}
+	slices.SortFunc(stats, func(a, b alarms.AlarmStat) int {
+		return cmp.Or(
+			cmp.Compare(a.Level, b.Level),
+			cmp.Compare(a.Status, b.Status),
+		)
+	})
+
+	return stats, nil
 }
 
 func (arm *alarmRepositoryMock) retrieve(als []alarms.Alarm, pm alarms.PageMetadata) alarms.AlarmsPage {

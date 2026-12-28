@@ -18,6 +18,10 @@ Alarms service consumes messages published by the Rules engine or Lua scripts an
 | `status`    | string          | Alarm lifecycle status: `active` (default, set on creation), `noted`, or `cleared`                |
 | `created`   | int64           | Unix timestamp (nanoseconds) when the alarm was created                                           |
 
+## Alarm stats
+
+`GET /groups/{groupId}/alarms/stats` and `GET /orgs/{orgId}/alarms/stats` return the number of alarms per level and status from one grouped query. Combinations without alarms are left out. The organization endpoint counts the alarms of the organization groups the user can view.
+
 ## Configuration
 
 The service is configured using the environment variables presented in the
