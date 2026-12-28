@@ -46,12 +46,12 @@ type Service interface {
 	// SearchSenMLMessages retrieves the senml messages of every query and checks access to each thing once.
 	SearchSenMLMessages(ctx context.Context, token string, rpms []SenMLPageMetadata) []SenMLSearchResult
 
-	// GetMessageStatsByGroup retrieves the message counts of group things.
-	GetMessageStatsByGroup(ctx context.Context, token, groupID string, q MessageStatsQuery) ([]MessageStat, error)
+	// ViewMessageStatsByGroup retrieves the message counts of group things.
+	ViewMessageStatsByGroup(ctx context.Context, token, groupID string, q MessageStatsQuery) ([]MessageStat, error)
 
-	// GetMessageStatsByOrg retrieves the message counts of the things
+	// ViewMessageStatsByOrg retrieves the message counts of the things
 	// in the org groups the user can access.
-	GetMessageStatsByOrg(ctx context.Context, token, orgID string, q MessageStatsQuery) ([]MessageStat, error)
+	ViewMessageStatsByOrg(ctx context.Context, token, orgID string, q MessageStatsQuery) ([]MessageStat, error)
 
 	// ExportJSONMessages retrieves the json messages with given filters, intended for exporting.
 	ExportJSONMessages(ctx context.Context, token string, rpm JSONPageMetadata) (JSONMessagesPage, error)
@@ -179,7 +179,7 @@ func (rs *readersService) SearchSenMLMessages(ctx context.Context, token string,
 	return results
 }
 
-func (rs *readersService) GetMessageStatsByGroup(ctx context.Context, token, groupID string, q MessageStatsQuery) ([]MessageStat, error) {
+func (rs *readersService) ViewMessageStatsByGroup(ctx context.Context, token, groupID string, q MessageStatsQuery) ([]MessageStat, error) {
 	ar := domain.UserAccessReq{Token: token, ID: groupID, Action: domain.GroupViewer}
 	thingIDs, err := rs.thingc.GetThingIDsByGroup(ctx, ar)
 	if err != nil {
@@ -189,7 +189,7 @@ func (rs *readersService) GetMessageStatsByGroup(ctx context.Context, token, gro
 	return rs.getMessageStats(ctx, thingIDs, q)
 }
 
-func (rs *readersService) GetMessageStatsByOrg(ctx context.Context, token, orgID string, q MessageStatsQuery) ([]MessageStat, error) {
+func (rs *readersService) ViewMessageStatsByOrg(ctx context.Context, token, orgID string, q MessageStatsQuery) ([]MessageStat, error) {
 	ar := domain.OrgAccessReq{OrgID: orgID, Token: token}
 	thingIDs, err := rs.thingc.GetThingIDsByOrg(ctx, ar)
 	if err != nil {

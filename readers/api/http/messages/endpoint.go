@@ -237,14 +237,14 @@ func exportSenMLMessagesEndpoint(svc readers.Service) endpoint.Endpoint {
 	}
 }
 
-func getMessageStatsByGroupEndpoint(svc readers.Service) endpoint.Endpoint {
+func viewMessageStatsByGroupEndpoint(svc readers.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
-		req := request.(getMessageStatsByGroupReq)
+		req := request.(viewMessageStatsByGroupReq)
 		if err := req.validate(); err != nil {
 			return nil, err
 		}
 
-		stats, err := svc.GetMessageStatsByGroup(ctx, req.token, req.groupID, req.query)
+		stats, err := svc.ViewMessageStatsByGroup(ctx, req.token, req.groupID, req.query)
 		if err != nil {
 			return nil, err
 		}
@@ -253,14 +253,14 @@ func getMessageStatsByGroupEndpoint(svc readers.Service) endpoint.Endpoint {
 	}
 }
 
-func getMessageStatsByOrgEndpoint(svc readers.Service) endpoint.Endpoint {
+func viewMessageStatsByOrgEndpoint(svc readers.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
-		req := request.(getMessageStatsByOrgReq)
+		req := request.(viewMessageStatsByOrgReq)
 		if err := req.validate(); err != nil {
 			return nil, err
 		}
 
-		stats, err := svc.GetMessageStatsByOrg(ctx, req.token, req.orgID, req.query)
+		stats, err := svc.ViewMessageStatsByOrg(ctx, req.token, req.orgID, req.query)
 		if err != nil {
 			return nil, err
 		}

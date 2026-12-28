@@ -97,20 +97,20 @@ func MakeHandler(svc readers.Service, ac domain.AuthClient, mux *bone.Mux, trace
 
 	mux.Get("/groups/:id/messages/stats", kithttp.NewServer(
 		endpoint.Chain(
-			kitot.TraceServer(tracer, "get_message_stats_by_group"),
+			kitot.TraceServer(tracer, "view_message_stats_by_group"),
 			withIdentity,
-		)(getMessageStatsByGroupEndpoint(svc)),
-		decodeGetMessageStatsByGroup,
+		)(viewMessageStatsByGroupEndpoint(svc)),
+		decodeViewMessageStatsByGroup,
 		encodeResponse,
 		opts...,
 	))
 
 	mux.Get("/orgs/:id/messages/stats", kithttp.NewServer(
 		endpoint.Chain(
-			kitot.TraceServer(tracer, "get_message_stats_by_org"),
+			kitot.TraceServer(tracer, "view_message_stats_by_org"),
 			withIdentity,
-		)(getMessageStatsByOrgEndpoint(svc)),
-		decodeGetMessageStatsByOrg,
+		)(viewMessageStatsByOrgEndpoint(svc)),
+		decodeViewMessageStatsByOrg,
 		encodeResponse,
 		opts...,
 	))
@@ -260,26 +260,26 @@ func decodeListSenMLMessages(_ context.Context, r *http.Request) (any, error) {
 	}, nil
 }
 
-func decodeGetMessageStatsByGroup(_ context.Context, r *http.Request) (any, error) {
+func decodeViewMessageStatsByGroup(_ context.Context, r *http.Request) (any, error) {
 	query, err := buildMessageStatsQuery(r)
 	if err != nil {
 		return nil, err
 	}
 
-	return getMessageStatsByGroupReq{
+	return viewMessageStatsByGroupReq{
 		token:   apiutil.ExtractBearerToken(r),
 		groupID: bone.GetValue(r, apiutil.IDKey),
 		query:   query,
 	}, nil
 }
 
-func decodeGetMessageStatsByOrg(_ context.Context, r *http.Request) (any, error) {
+func decodeViewMessageStatsByOrg(_ context.Context, r *http.Request) (any, error) {
 	query, err := buildMessageStatsQuery(r)
 	if err != nil {
 		return nil, err
 	}
 
-	return getMessageStatsByOrgReq{
+	return viewMessageStatsByOrgReq{
 		token: apiutil.ExtractBearerToken(r),
 		orgID: bone.GetValue(r, apiutil.IDKey),
 		query: query,

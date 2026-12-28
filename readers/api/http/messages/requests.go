@@ -297,13 +297,13 @@ func (req searchSenMLMessagesReq) validate() error {
 	return nil
 }
 
-type getMessageStatsByGroupReq struct {
+type viewMessageStatsByGroupReq struct {
 	token   string
 	groupID string
 	query   readers.MessageStatsQuery
 }
 
-func (req getMessageStatsByGroupReq) validate() error {
+func (req viewMessageStatsByGroupReq) validate() error {
 	if req.token == "" {
 		return apiutil.ErrBearerToken
 	}
@@ -315,13 +315,13 @@ func (req getMessageStatsByGroupReq) validate() error {
 	return validateMessageStatsQuery(req.query)
 }
 
-type getMessageStatsByOrgReq struct {
+type viewMessageStatsByOrgReq struct {
 	token string
 	orgID string
 	query readers.MessageStatsQuery
 }
 
-func (req getMessageStatsByOrgReq) validate() error {
+func (req viewMessageStatsByOrgReq) validate() error {
 	if req.token == "" {
 		return apiutil.ErrBearerToken
 	}

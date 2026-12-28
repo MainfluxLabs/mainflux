@@ -124,11 +124,11 @@ func (lm *loggingMiddleware) Restore(ctx context.Context, token string, backup r
 	return lm.svc.Restore(ctx, token, backup)
 }
 
-func (lm *loggingMiddleware) GetMessageStatsByGroup(ctx context.Context, token, groupID string, q readers.MessageStatsQuery) (_ []readers.MessageStat, err error) {
+func (lm *loggingMiddleware) ViewMessageStatsByGroup(ctx context.Context, token, groupID string, q readers.MessageStatsQuery) (_ []readers.MessageStat, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf(
-			"Method get_message_stats_by_group by user %s, group id %s took %s to complete",
+			"Method view_message_stats_by_group by user %s, group id %s took %s to complete",
 			email,
 			groupID,
 			time.Since(begin),
@@ -140,14 +140,14 @@ func (lm *loggingMiddleware) GetMessageStatsByGroup(ctx context.Context, token, 
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.GetMessageStatsByGroup(ctx, token, groupID, q)
+	return lm.svc.ViewMessageStatsByGroup(ctx, token, groupID, q)
 }
 
-func (lm *loggingMiddleware) GetMessageStatsByOrg(ctx context.Context, token, orgID string, q readers.MessageStatsQuery) (_ []readers.MessageStat, err error) {
+func (lm *loggingMiddleware) ViewMessageStatsByOrg(ctx context.Context, token, orgID string, q readers.MessageStatsQuery) (_ []readers.MessageStat, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf(
-			"Method get_message_stats_by_org by user %s, org id %s took %s to complete",
+			"Method view_message_stats_by_org by user %s, org id %s took %s to complete",
 			email,
 			orgID,
 			time.Since(begin),
@@ -159,7 +159,7 @@ func (lm *loggingMiddleware) GetMessageStatsByOrg(ctx context.Context, token, or
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.GetMessageStatsByOrg(ctx, token, orgID, q)
+	return lm.svc.ViewMessageStatsByOrg(ctx, token, orgID, q)
 }
 
 func (lm *loggingMiddleware) ExportJSONMessages(ctx context.Context, token string, rpm readers.JSONPageMetadata) (_ readers.JSONMessagesPage, err error) {

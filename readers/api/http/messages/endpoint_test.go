@@ -1665,7 +1665,7 @@ func newMessageStatsFixture(t *testing.T) messageStatsFixture {
 	}
 }
 
-func TestGetMessageStatsByGroup(t *testing.T) {
+func TestViewMessageStatsByGroup(t *testing.T) {
 	fixture := newMessageStatsFixture(t)
 	defer fixture.server.Close()
 
@@ -1767,7 +1767,7 @@ func TestGetMessageStatsByGroup(t *testing.T) {
 	}
 }
 
-func TestGetMessageStatsByOrg(t *testing.T) {
+func TestViewMessageStatsByOrg(t *testing.T) {
 	fixture := newMessageStatsFixture(t)
 	defer fixture.server.Close()
 
