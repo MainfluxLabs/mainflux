@@ -130,6 +130,29 @@ func (res ThingsPageRes) Empty() bool {
 	return false
 }
 
+type thingStatRes struct {
+	Type        string `json:"type"`
+	ProfileID   string `json:"profile_id"`
+	ProfileName string `json:"profile_name"`
+	Count       uint64 `json:"count"`
+}
+
+type thingStatsRes struct {
+	Counts []thingStatRes `json:"counts"`
+}
+
+func (res thingStatsRes) Code() int {
+	return http.StatusOK
+}
+
+func (res thingStatsRes) Headers() map[string]string {
+	return map[string]string{}
+}
+
+func (res thingStatsRes) Empty() bool {
+	return false
+}
+
 type identityRes struct {
 	ID string `json:"id"`
 }

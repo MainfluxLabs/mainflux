@@ -104,6 +104,26 @@ func MakeHandler(svc things.Service, ac domain.AuthClient, mux *bone.Mux, tracer
 		opts...,
 	))
 
+	mux.Get("/groups/:id/things/stats", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "view_thing_stats_by_group"),
+			withIdentity,
+		)(viewThingStatsByGroupEndpoint(svc)),
+		decodeViewThingStatsByGroup,
+		encodeResponse,
+		opts...,
+	))
+
+	mux.Get("/orgs/:id/things/stats", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "view_thing_stats_by_org"),
+			withIdentity,
+		)(viewThingStatsByOrgEndpoint(svc)),
+		decodeViewThingStatsByOrg,
+		encodeResponse,
+		opts...,
+	))
+
 	mux.Post("/things/search", kithttp.NewServer(
 		endpoint.Chain(
 			kitot.TraceServer(tracer, "search_things"),
@@ -414,6 +434,24 @@ func decodeListByOrg(_ context.Context, r *http.Request) (any, error) {
 		id:           bone.GetValue(r, apiutil.IDKey),
 		token:        apiutil.ExtractBearerToken(r),
 		pageMetadata: pm,
+	}
+
+	return req, nil
+}
+
+func decodeViewThingStatsByGroup(_ context.Context, r *http.Request) (any, error) {
+	req := viewThingStatsByGroupReq{
+		id:    bone.GetValue(r, apiutil.IDKey),
+		token: apiutil.ExtractBearerToken(r),
+	}
+
+	return req, nil
+}
+
+func decodeViewThingStatsByOrg(_ context.Context, r *http.Request) (any, error) {
+	req := viewThingStatsByOrgReq{
+		id:    bone.GetValue(r, apiutil.IDKey),
+		token: apiutil.ExtractBearerToken(r),
 	}
 
 	return req, nil
