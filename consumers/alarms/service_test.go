@@ -431,7 +431,7 @@ func TestListAlarmsByOrg(t *testing.T) {
 	}
 }
 
-func TestGetAlarmStatsByGroup(t *testing.T) {
+func TestViewAlarmStatsByGroup(t *testing.T) {
 	svc := newService()
 	saveAlarms(t, svc, 5)
 
@@ -470,14 +470,14 @@ func TestGetAlarmStatsByGroup(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		stats, err := svc.GetAlarmStatsByGroup(context.Background(), tc.token, tc.groupID)
+		stats, err := svc.ViewAlarmStatsByGroup(context.Background(), tc.token, tc.groupID)
 		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch", tc.desc))
 		errMsg := fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err)
 		assert.True(t, errors.Contains(err, tc.err), errMsg)
 	}
 }
 
-func TestGetAlarmStatsByOrg(t *testing.T) {
+func TestViewAlarmStatsByOrg(t *testing.T) {
 	svc := newService()
 	saveAlarms(t, svc, 5)
 
@@ -509,7 +509,7 @@ func TestGetAlarmStatsByOrg(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		stats, err := svc.GetAlarmStatsByOrg(context.Background(), tc.token, tc.orgID)
+		stats, err := svc.ViewAlarmStatsByOrg(context.Background(), tc.token, tc.orgID)
 		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch", tc.desc))
 		errMsg := fmt.Sprintf("%s: expected %s got %s", tc.desc, tc.err, err)
 		assert.True(t, errors.Contains(err, tc.err), errMsg)

@@ -65,11 +65,11 @@ func (lm loggingMiddleware) ListAlarmsByOrg(ctx context.Context, token, orgID st
 	return lm.svc.ListAlarmsByOrg(ctx, token, orgID, pm)
 }
 
-func (lm loggingMiddleware) GetAlarmStatsByGroup(ctx context.Context, token, groupID string) (_ []alarms.AlarmStat, err error) {
+func (lm loggingMiddleware) ViewAlarmStatsByGroup(ctx context.Context, token, groupID string) (_ []alarms.AlarmStat, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf(
-			"Method get_alarm_stats_by_group by user %s, group id %s took %s to complete",
+			"Method view_alarm_stats_by_group by user %s, group id %s took %s to complete",
 			email,
 			groupID,
 			time.Since(begin),
@@ -81,14 +81,14 @@ func (lm loggingMiddleware) GetAlarmStatsByGroup(ctx context.Context, token, gro
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.GetAlarmStatsByGroup(ctx, token, groupID)
+	return lm.svc.ViewAlarmStatsByGroup(ctx, token, groupID)
 }
 
-func (lm loggingMiddleware) GetAlarmStatsByOrg(ctx context.Context, token, orgID string) (_ []alarms.AlarmStat, err error) {
+func (lm loggingMiddleware) ViewAlarmStatsByOrg(ctx context.Context, token, orgID string) (_ []alarms.AlarmStat, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf(
-			"Method get_alarm_stats_by_org by user %s, org id %s took %s to complete",
+			"Method view_alarm_stats_by_org by user %s, org id %s took %s to complete",
 			email,
 			orgID,
 			time.Since(begin),
@@ -100,7 +100,7 @@ func (lm loggingMiddleware) GetAlarmStatsByOrg(ctx context.Context, token, orgID
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.GetAlarmStatsByOrg(ctx, token, orgID)
+	return lm.svc.ViewAlarmStatsByOrg(ctx, token, orgID)
 }
 
 func (lm loggingMiddleware) ViewAlarm(ctx context.Context, token, id string) (_ alarms.Alarm, err error) {

@@ -557,7 +557,7 @@ func TestListAlarmsByOrg(t *testing.T) {
 	}
 }
 
-func TestGetAlarmStatsByGroup(t *testing.T) {
+func TestViewAlarmStatsByGroup(t *testing.T) {
 	svc := newService()
 	ts := newHTTPServer(svc)
 	defer ts.Close()
@@ -629,7 +629,7 @@ func TestGetAlarmStatsByGroup(t *testing.T) {
 	}
 }
 
-func TestGetAlarmStatsByOrg(t *testing.T) {
+func TestViewAlarmStatsByOrg(t *testing.T) {
 	svc := newService()
 	ts := newHTTPServer(svc)
 	defer ts.Close()

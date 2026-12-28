@@ -109,12 +109,12 @@ func (req listAlarmsByOrgReq) validate() error {
 	return validatePageMetadata(req.pageMetadata)
 }
 
-type getAlarmStatsByGroupReq struct {
+type viewAlarmStatsByGroupReq struct {
 	token   string
 	groupID string
 }
 
-func (req getAlarmStatsByGroupReq) validate() error {
+func (req viewAlarmStatsByGroupReq) validate() error {
 	if req.token == "" {
 		return apiutil.ErrBearerToken
 	}
@@ -126,12 +126,12 @@ func (req getAlarmStatsByGroupReq) validate() error {
 	return nil
 }
 
-type getAlarmStatsByOrgReq struct {
+type viewAlarmStatsByOrgReq struct {
 	token string
 	orgID string
 }
 
-func (req getAlarmStatsByOrgReq) validate() error {
+func (req viewAlarmStatsByOrgReq) validate() error {
 	if req.token == "" {
 		return apiutil.ErrBearerToken
 	}

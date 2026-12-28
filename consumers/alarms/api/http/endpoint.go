@@ -61,14 +61,14 @@ func listAlarmsByOrgEndpoint(svc alarms.Service) endpoint.Endpoint {
 	}
 }
 
-func getAlarmStatsByGroupEndpoint(svc alarms.Service) endpoint.Endpoint {
+func viewAlarmStatsByGroupEndpoint(svc alarms.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
-		req := request.(getAlarmStatsByGroupReq)
+		req := request.(viewAlarmStatsByGroupReq)
 		if err := req.validate(); err != nil {
 			return nil, err
 		}
 
-		stats, err := svc.GetAlarmStatsByGroup(ctx, req.token, req.groupID)
+		stats, err := svc.ViewAlarmStatsByGroup(ctx, req.token, req.groupID)
 		if err != nil {
 			return nil, err
 		}
@@ -77,14 +77,14 @@ func getAlarmStatsByGroupEndpoint(svc alarms.Service) endpoint.Endpoint {
 	}
 }
 
-func getAlarmStatsByOrgEndpoint(svc alarms.Service) endpoint.Endpoint {
+func viewAlarmStatsByOrgEndpoint(svc alarms.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
-		req := request.(getAlarmStatsByOrgReq)
+		req := request.(viewAlarmStatsByOrgReq)
 		if err := req.validate(); err != nil {
 			return nil, err
 		}
 
-		stats, err := svc.GetAlarmStatsByOrg(ctx, req.token, req.orgID)
+		stats, err := svc.ViewAlarmStatsByOrg(ctx, req.token, req.orgID)
 		if err != nil {
 			return nil, err
 		}
