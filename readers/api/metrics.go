@@ -85,6 +85,26 @@ func (mm *metricsMiddleware) Restore(ctx context.Context, token string, backup r
 	return mm.svc.Restore(ctx, token, backup)
 }
 
+func (mm *metricsMiddleware) ViewMessageStatsByGroup(ctx context.Context, token, groupID string, q readers.MessageStatsQuery) ([]readers.MessageStat, error) {
+	defer func(begin time.Time) {
+		mm.counter.With("method", "view_message_stats_by_group").Add(1)
+		mm.latency.With("method", "view_message_stats_by_group").Observe(
+			time.Since(begin).Seconds(),
+		)
+	}(time.Now())
+
+	return mm.svc.ViewMessageStatsByGroup(ctx, token, groupID, q)
+}
+
+func (mm *metricsMiddleware) ViewMessageStatsByOrg(ctx context.Context, token, orgID string, q readers.MessageStatsQuery) ([]readers.MessageStat, error) {
+	defer func(begin time.Time) {
+		mm.counter.With("method", "view_message_stats_by_org").Add(1)
+		mm.latency.With("method", "view_message_stats_by_org").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return mm.svc.ViewMessageStatsByOrg(ctx, token, orgID, q)
+}
+
 func (mm *metricsMiddleware) ExportJSONMessages(ctx context.Context, token string, rpm readers.JSONPageMetadata) (readers.JSONMessagesPage, error) {
 	defer func(begin time.Time) {
 		mm.counter.With("method", "export_json_messages").Add(1)

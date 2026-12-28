@@ -65,6 +65,9 @@ type ThingRepository interface {
 	// RetrieveByGroups retrieves the subset of things specified by given group ids.
 	RetrieveByGroups(ctx context.Context, groupIDs []string, pm PageMetadata) (ThingsPage, error)
 
+	// RetrieveIDsByGroups retrieves the IDs of all things that belong to the given groups.
+	RetrieveIDsByGroups(ctx context.Context, groupIDs []string) ([]string, error)
+
 	// RetrieveByProfile retrieves the subset of things assigned to the specified profile.
 	RetrieveByProfile(ctx context.Context, prID string, pm PageMetadata) (ThingsPage, error)
 

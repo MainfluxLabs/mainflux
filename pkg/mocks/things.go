@@ -203,6 +203,44 @@ func (svc thingsServiceMock) GetThingIDsByProfile(_ context.Context, profileID s
 	return ids, nil
 }
 
+func (svc thingsServiceMock) GetThingIDsByGroup(ctx context.Context, req domain.UserAccessReq) ([]string, error) {
+	if err := svc.CanUserAccessGroup(ctx, req); err != nil {
+		return nil, err
+	}
+
+	return svc.thingIDsByGroups([]string{req.ID}), nil
+}
+
+func (svc thingsServiceMock) GetThingIDsByOrg(ctx context.Context, req domain.OrgAccessReq) ([]string, error) {
+	groupIDs, err := svc.GetGroupIDsByOrg(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	return svc.thingIDsByGroups(groupIDs), nil
+}
+
+// thingIDsByGroups returns each thing once.
+// The things map can hold the same thing under several keys.
+func (svc thingsServiceMock) thingIDsByGroups(groupIDs []string) []string {
+	groups := make(map[string]bool, len(groupIDs))
+	for _, id := range groupIDs {
+		groups[id] = true
+	}
+
+	seen := make(map[string]bool)
+	var ids []string
+	for _, th := range svc.things {
+		if !groups[th.GroupID] || seen[th.ID] {
+			continue
+		}
+		seen[th.ID] = true
+		ids = append(ids, th.ID)
+	}
+
+	return ids
+}
+
 func (svc thingsServiceMock) CreateGroupMemberships(_ context.Context, _ ...domain.GroupMembership) error {
 	return nil
 }

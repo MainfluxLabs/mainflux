@@ -185,6 +185,22 @@ func (trm *thingRepositoryMock) RetrieveByGroups(_ context.Context, groupIDs []s
 	return page, nil
 }
 
+func (trm *thingRepositoryMock) RetrieveIDsByGroups(_ context.Context, groupIDs []string) ([]string, error) {
+	trm.mu.Lock()
+	defer trm.mu.Unlock()
+
+	ids := make([]string, 0)
+	for _, grID := range groupIDs {
+		for _, th := range trm.things {
+			if th.GroupID == grID {
+				ids = append(ids, th.ID)
+			}
+		}
+	}
+
+	return ids, nil
+}
+
 func (trm *thingRepositoryMock) RetrieveByProfile(_ context.Context, chID string, pm things.PageMetadata) (things.ThingsPage, error) {
 	trm.mu.Lock()
 	defer trm.mu.Unlock()

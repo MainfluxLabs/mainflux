@@ -322,6 +322,66 @@ paths:
                 items:
                   $ref: "#/components/schemas/SenMLSearchResultItem"
 
+  /groups/{groupId}/messages/stats:
+    get:
+      summary: Retrieves message stats of a group
+      security:
+        - bearerAuth: []
+      description: |
+        Counts the SenML and JSON messages of every thing in the group per time
+        bucket, protocol and thing. Requires viewer access to the group.
+      tags:
+        - message stats
+      parameters:
+        - $ref: "#/components/parameters/GroupId"
+        - $ref: "#/components/parameters/StatsFrom"
+        - $ref: "#/components/parameters/StatsTo"
+        - $ref: "#/components/parameters/StatsAggInterval"
+        - $ref: "#/components/parameters/AggValue"
+      responses:
+        '200':
+          $ref: "#/components/responses/MessageStatsRes"
+        '400':
+          description: Failed due to malformed query parameters.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '404':
+          description: Group does not exist.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+
+  /orgs/{orgId}/messages/stats:
+    get:
+      summary: Retrieves message stats of an organization
+      security:
+        - bearerAuth: []
+      description: |
+        Counts the SenML and JSON messages per time bucket, protocol and thing
+        for the things in the organization groups the user can view. Platform
+        admins and organization owners and admins can view every group, other
+        organization members only the groups they are members of.
+      tags:
+        - message stats
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/StatsFrom"
+        - $ref: "#/components/parameters/StatsTo"
+        - $ref: "#/components/parameters/StatsAggInterval"
+        - $ref: "#/components/parameters/AggValue"
+      responses:
+        '200':
+          $ref: "#/components/responses/MessageStatsRes"
+        '400':
+          description: Failed due to malformed query parameters.
+        '401':
+          description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
+        '500':
+          $ref: "#/components/responses/ServiceError"
+
   /json/export:
     get:
       summary: Export JSON messages
@@ -815,7 +875,103 @@ components:
           type: string
           description: Error message if this particular query failed.
 
+    MessageStats:
+      type: object
+      properties:
+        from:
+          type: integer
+          description: Start of the time range in nanoseconds.
+        to:
+          type: integer
+          description: End of the time range in nanoseconds.
+        agg_interval:
+          type: string
+          description: Bucket interval unit.
+        agg_value:
+          type: integer
+          description: Number of interval units in one bucket.
+        counts:
+          type: array
+          description: |
+            Message counts ordered by bucket time. Only buckets, protocols and
+            things with at least one message are listed.
+          items:
+            $ref: "#/components/schemas/MessageStat"
+
+    MessageStat:
+      type: object
+      properties:
+        time:
+          type: integer
+          description: Start of the bucket in nanoseconds.
+          example: 1797588000000000000
+        protocol:
+          type: string
+          description: Protocol of the messages, empty when the messages have no protocol.
+          example: mqtt
+        thing_id:
+          type: string
+          format: uuid
+          example: f9b2815c-8d8f-44f0-a1fe-6d72f15f5021
+        senml:
+          type: integer
+          description: Number of SenML records.
+          example: 12
+        json:
+          type: integer
+          description: Number of JSON messages.
+          example: 0
+
   parameters:
+    GroupId:
+      name: groupId
+      description: Unique group identifier.
+      in: path
+      schema:
+        type: string
+        format: uuid
+      required: true
+    OrgId:
+      name: orgId
+      description: Unique organization identifier.
+      in: path
+      schema:
+        type: string
+        format: uuid
+      required: true
+    StatsFrom:
+      name: from
+      description: Start of the time range in nanoseconds, inclusive.
+      in: query
+      schema:
+        type: integer
+      required: true
+    StatsTo:
+      name: to
+      description: End of the time range in nanoseconds, exclusive. Must be after `from`.
+      in: query
+      schema:
+        type: integer
+      required: true
+    StatsAggInterval:
+      name: agg_interval
+      description: |
+        Bucket interval unit. A range can hold at most 1000 buckets of a
+        fixed-length interval (every unit up to week).
+      in: query
+      schema:
+        type: string
+        enum: [microsecond, millisecond, second, minute, hour, day, week, month, year]
+      required: true
+    AggValue:
+      name: agg_value
+      description: Number of interval units in one bucket.
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      required: false
     ThingID:
       name: thing_id
       description: Thing's unique identifier.
@@ -1016,6 +1172,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/SenMLMessagesPage"
+    MessageStatsRes:
+      description: Message stats retrieved successfully.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/MessageStats"
     ServiceError:
       description: Unexpected server-side error occurred.
     HealthRes:

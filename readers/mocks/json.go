@@ -5,8 +5,10 @@ package mocks
 
 import (
 	"context"
+	"slices"
 	"sync"
 
+	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
 	mfjson "github.com/MainfluxLabs/mainflux/pkg/transformers/json"
 	"github.com/MainfluxLabs/mainflux/readers"
 )
@@ -69,6 +71,50 @@ func (repo *jsonRepositoryMock) RemoveByThing(ctx context.Context, thingID strin
 	}
 
 	return nil
+}
+
+// Calendar intervals put every message into the bucket that starts at the beginning of the range.
+func (repo *jsonRepositoryMock) RetrieveCounts(_ context.Context, thingIDs []string, q readers.MessageStatsQuery) ([]readers.MessageCount, error) {
+	repo.mu.Lock()
+	defer repo.mu.Unlock()
+
+	widthNs, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
+
+	countsByKey := make(map[readers.MessageCount]uint64)
+	for _, messages := range repo.messages {
+		for _, m := range messages {
+			msg, ok := m.(mfjson.Message)
+			if !ok {
+				continue
+			}
+
+			isOtherThing := !slices.Contains(thingIDs, msg.ThingID)
+			isOutsideRange := msg.Created < q.From || msg.Created >= q.To
+			if isOtherThing || isOutsideRange {
+				continue
+			}
+
+			bucket := q.From
+			if isFixed {
+				bucket = msg.Created - msg.Created%int64(widthNs)
+			}
+
+			key := readers.MessageCount{
+				Time:     bucket,
+				Protocol: msg.Protocol,
+				ThingID:  msg.ThingID,
+			}
+			countsByKey[key]++
+		}
+	}
+
+	counts := make([]readers.MessageCount, 0, len(countsByKey))
+	for key, total := range countsByKey {
+		key.Count = total
+		counts = append(counts, key)
+	}
+
+	return counts, nil
 }
 
 func messageThingID(m readers.Message) string {

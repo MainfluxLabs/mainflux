@@ -95,6 +95,26 @@ func MakeHandler(svc readers.Service, ac domain.AuthClient, mux *bone.Mux, trace
 		opts...,
 	))
 
+	mux.Get("/groups/:id/messages/stats", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "view_message_stats_by_group"),
+			withIdentity,
+		)(viewMessageStatsByGroupEndpoint(svc)),
+		decodeViewMessageStatsByGroup,
+		encodeResponse,
+		opts...,
+	))
+
+	mux.Get("/orgs/:id/messages/stats", kithttp.NewServer(
+		endpoint.Chain(
+			kitot.TraceServer(tracer, "view_message_stats_by_org"),
+			withIdentity,
+		)(viewMessageStatsByOrgEndpoint(svc)),
+		decodeViewMessageStatsByOrg,
+		encodeResponse,
+		opts...,
+	))
+
 	mux.Delete("/json", kithttp.NewServer(
 		endpoint.Chain(
 			kitot.TraceServer(tracer, "delete_all_json_messages"),
@@ -237,6 +257,61 @@ func decodeListSenMLMessages(_ context.Context, r *http.Request) (any, error) {
 		token:    apiutil.ExtractBearerToken(r),
 		thingKey: apiutil.ExtractThingKey(r),
 		pageMeta: pageMeta,
+	}, nil
+}
+
+func decodeViewMessageStatsByGroup(_ context.Context, r *http.Request) (any, error) {
+	query, err := buildMessageStatsQuery(r)
+	if err != nil {
+		return nil, err
+	}
+
+	return viewMessageStatsByGroupReq{
+		token:   apiutil.ExtractBearerToken(r),
+		groupID: bone.GetValue(r, apiutil.IDKey),
+		query:   query,
+	}, nil
+}
+
+func decodeViewMessageStatsByOrg(_ context.Context, r *http.Request) (any, error) {
+	query, err := buildMessageStatsQuery(r)
+	if err != nil {
+		return nil, err
+	}
+
+	return viewMessageStatsByOrgReq{
+		token: apiutil.ExtractBearerToken(r),
+		orgID: bone.GetValue(r, apiutil.IDKey),
+		query: query,
+	}, nil
+}
+
+func buildMessageStatsQuery(r *http.Request) (readers.MessageStatsQuery, error) {
+	from, err := apiutil.ReadIntQuery(r, apiutil.FromKey, 0)
+	if err != nil {
+		return readers.MessageStatsQuery{}, err
+	}
+
+	to, err := apiutil.ReadIntQuery(r, apiutil.ToKey, 0)
+	if err != nil {
+		return readers.MessageStatsQuery{}, err
+	}
+
+	aggInterval, err := apiutil.ReadStringQuery(r, aggIntervalKey, "")
+	if err != nil {
+		return readers.MessageStatsQuery{}, err
+	}
+
+	aggValue, err := apiutil.ReadUintQuery(r, aggValueKey, 1)
+	if err != nil {
+		return readers.MessageStatsQuery{}, err
+	}
+
+	return readers.MessageStatsQuery{
+		From:        from,
+		To:          to,
+		AggInterval: aggInterval,
+		AggValue:    aggValue,
 	}, nil
 }
 

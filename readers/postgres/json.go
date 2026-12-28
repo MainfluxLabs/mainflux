@@ -138,6 +138,50 @@ func (jr *jsonRepository) Backup(ctx context.Context, rpm readers.JSONPageMetada
 	return jr.readAll(ctx, rpm)
 }
 
+func (jr *jsonRepository) RetrieveCounts(ctx context.Context, thingIDs []string, q readers.MessageStatsQuery) ([]readers.MessageCount, error) {
+	if len(thingIDs) == 0 {
+		return []readers.MessageCount{}, nil
+	}
+
+	type messageCount struct {
+		Time     int64  `db:"time"`
+		Protocol string `db:"protocol"`
+		ThingID  string `db:"thing_id"`
+		Count    uint64 `db:"count"`
+	}
+
+	// The truncated time is a timestamp, so it is converted to nanoseconds.
+	truncatedTime := buildTruncTimeExpression(q.AggValue, q.AggInterval, mfreaders.JSONOrder)
+	bucket := fmt.Sprintf("(EXTRACT(EPOCH FROM %s) * 1000000000)::BIGINT", truncatedTime)
+	query := mfreaders.MessageCountsQuery(
+		mfreaders.JSONTable,
+		mfreaders.JSONOrder,
+		mfreaders.JSONThingIDType,
+		bucket,
+	)
+
+	var rows []messageCount
+	if err := jr.db.SelectContext(ctx, &rows, query, thingIDs, q.From, q.To); err != nil {
+		if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == pgerrcode.UndefinedTable {
+			return []readers.MessageCount{}, nil
+		}
+		return nil, errors.Wrap(readers.ErrReadMessages, err)
+	}
+
+	counts := make([]readers.MessageCount, 0, len(rows))
+	for _, row := range rows {
+		count := readers.MessageCount{
+			Time:     row.Time,
+			Protocol: row.Protocol,
+			ThingID:  row.ThingID,
+			Count:    row.Count,
+		}
+		counts = append(counts, count)
+	}
+
+	return counts, nil
+}
+
 func (jr *jsonRepository) RemoveByThing(ctx context.Context, thingID string) error {
 	q := `DELETE FROM json WHERE thing_id = :thing_id;`
 	params := map[string]any{"thing_id": thingID}

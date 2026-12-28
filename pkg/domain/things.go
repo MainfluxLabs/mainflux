@@ -178,6 +178,8 @@ type ThingsClient interface {
 	GetGroupIDByProfile(ctx context.Context, profileID string) (string, error)
 	GetGroupIDsByOrg(ctx context.Context, ar OrgAccessReq) ([]string, error)
 	GetThingIDsByProfile(ctx context.Context, profileID string) ([]string, error)
+	GetThingIDsByGroup(ctx context.Context, ar UserAccessReq) ([]string, error)
+	GetThingIDsByOrg(ctx context.Context, ar OrgAccessReq) ([]string, error)
 	CreateGroupMemberships(ctx context.Context, memberships ...GroupMembership) error
 	RemoveGroupMembershipsByOrg(ctx context.Context, orgID string, memberIDs ...string) error
 	GetGroup(ctx context.Context, groupID string) (Group, error)
