@@ -610,7 +610,9 @@ paths:
         - name: timeout
           in: query
           required: false
-          description: Evaluation timeout.
+          description: |
+            Evaluation timeout. Auth stops waiting for Prometheus after MF_AUTH_PROMETHEUS_TIMEOUT
+            (30s by default), so a longer timeout ends with 503 and "metrics store unavailable".
           schema:
             type: string
       responses:
@@ -629,7 +631,7 @@ paths:
         '422':
           description: Query could not be executed by Prometheus; its error body is returned unchanged.
         '503':
-          description: Prometheus is unreachable.
+          description: Prometheus is unreachable, or the query timed out or was aborted.
         '500':
           $ref: "#/components/responses/ServiceError"
   /metrics/query_range:
@@ -670,7 +672,9 @@ paths:
         - name: timeout
           in: query
           required: false
-          description: Evaluation timeout.
+          description: |
+            Evaluation timeout. Auth stops waiting for Prometheus after MF_AUTH_PROMETHEUS_TIMEOUT
+            (30s by default), so a longer timeout ends with 503 and "metrics store unavailable".
           schema:
             type: string
       responses:
@@ -689,7 +693,7 @@ paths:
         '422':
           description: Query could not be executed by Prometheus; its error body is returned unchanged.
         '503':
-          description: Prometheus is unreachable.
+          description: Prometheus is unreachable, or the query timed out or was aborted.
         '500':
           $ref: "#/components/responses/ServiceError"
   /health:

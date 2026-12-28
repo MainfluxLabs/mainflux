@@ -30,7 +30,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_JAEGER_URL`                 | Jaeger server URL for distributed tracing. Leave empty to disable tracing.        |                          |
 | `MF_AUTH_ES_URL`                | Event store (Redis) URL                                                           | redis://localhost:6379/0 |
 | `MF_AUTH_PROMETHEUS_URL`        | Prometheus URL that metrics queries are forwarded to                              | http://localhost:9090    |
-| `MF_AUTH_PROMETHEUS_TIMEOUT`    | Timeout for metrics queries forwarded to Prometheus                               | 30s                      |
+| `MF_AUTH_PROMETHEUS_TIMEOUT`    | Timeout for queries forwarded to Prometheus; caps the query `timeout` parameter   | 30s                      |
 | `MF_AUTH_PROMETHEUS_USER`       | Basic-auth user that metrics queries are sent to Prometheus with                  |                          |
 | `MF_AUTH_PROMETHEUS_PASS`       | Basic-auth password that metrics queries are sent to Prometheus with              |                          |
 | `MF_AUTH_GRPC_TIMEOUT`          | Timeout for outgoing gRPC calls (Things and Users services)                       | 1s                       |
