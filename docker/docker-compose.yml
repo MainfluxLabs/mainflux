@@ -364,6 +364,7 @@ services:
     image: prom/prometheus:v3.1.0
     container_name: mainfluxlabs-prometheus
     restart: unless-stopped
+    entrypoint: /etc/prometheus/entrypoint.sh
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -371,9 +372,38 @@ services:
       - --web.listen-address=:${MF_PROMETHEUS_PORT}
       - --web.config.file=/etc/prometheus/web.yml
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/prometheus.yml.template:/etc/prometheus/prometheus.yml.template:ro
+      - ./prometheus/entrypoint.sh:/etc/prometheus/entrypoint.sh:ro
       - ./prometheus/web.yml:/etc/prometheus/web.yml:ro
       - mainfluxlabs-prometheus-volume:/prometheus
+    environment:
+      MF_AUTH_METRICS_PORT: ${MF_AUTH_METRICS_PORT}
+      MF_USERS_METRICS_PORT: ${MF_USERS_METRICS_PORT}
+      MF_THINGS_METRICS_PORT: ${MF_THINGS_METRICS_PORT}
+      MF_HTTP_ADAPTER_METRICS_PORT: ${MF_HTTP_ADAPTER_METRICS_PORT}
+      MF_MQTT_ADAPTER_METRICS_PORT: ${MF_MQTT_ADAPTER_METRICS_PORT}
+      MF_WS_ADAPTER_METRICS_PORT: ${MF_WS_ADAPTER_METRICS_PORT}
+      MF_COAP_ADAPTER_METRICS_PORT: ${MF_COAP_ADAPTER_METRICS_PORT}
+      MF_POSTGRES_WRITER_METRICS_PORT: ${MF_POSTGRES_WRITER_METRICS_PORT}
+      MF_TIMESCALE_WRITER_METRICS_PORT: ${MF_TIMESCALE_WRITER_METRICS_PORT}
+      MF_POSTGRES_READER_METRICS_PORT: ${MF_POSTGRES_READER_METRICS_PORT}
+      MF_TIMESCALE_READER_METRICS_PORT: ${MF_TIMESCALE_READER_METRICS_PORT}
+      MF_FILESTORE_METRICS_PORT: ${MF_FILESTORE_METRICS_PORT}
+      MF_WEBHOOKS_METRICS_PORT: ${MF_WEBHOOKS_METRICS_PORT}
+      MF_SMTP_NOTIFIER_METRICS_PORT: ${MF_SMTP_NOTIFIER_METRICS_PORT}
+      MF_SMPP_NOTIFIER_METRICS_PORT: ${MF_SMPP_NOTIFIER_METRICS_PORT}
+      MF_DOWNLINKS_METRICS_PORT: ${MF_DOWNLINKS_METRICS_PORT}
+      MF_CONVERTERS_METRICS_PORT: ${MF_CONVERTERS_METRICS_PORT}
+      MF_SHADOWS_METRICS_PORT: ${MF_SHADOWS_METRICS_PORT}
+      MF_OTA_METRICS_PORT: ${MF_OTA_METRICS_PORT}
+      MF_COMMANDS_METRICS_PORT: ${MF_COMMANDS_METRICS_PORT}
+      MF_ALARMS_METRICS_PORT: ${MF_ALARMS_METRICS_PORT}
+      MF_RULES_METRICS_PORT: ${MF_RULES_METRICS_PORT}
+      MF_MODBUS_METRICS_PORT: ${MF_MODBUS_METRICS_PORT}
+      MF_UI_CONFIGS_METRICS_PORT: ${MF_UI_CONFIGS_METRICS_PORT}
+      MF_AUDIT_METRICS_PORT: ${MF_AUDIT_METRICS_PORT}
+      MF_PYSCRIPTS_METRICS_PORT: ${MF_PYSCRIPTS_METRICS_PORT}
+      MF_CERTS_METRICS_PORT: ${MF_CERTS_METRICS_PORT}
     networks:
       - mainfluxlabs-base-net
 

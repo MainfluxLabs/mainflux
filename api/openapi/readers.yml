@@ -481,19 +481,6 @@ paths:
         '500':
           $ref: "#/components/responses/ServiceError"
 
-  /metrics:
-    get:
-      summary: Prometheus metrics endpoint
-      tags:
-        - metrics
-      responses:
-        '200':
-          description: Prometheus metrics in text format.
-          content:
-            text/plain:
-              schema:
-                type: string
-
 components:
   schemas:
     Point:
