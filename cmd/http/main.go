@@ -137,6 +137,7 @@ func main() {
 	g.Go(func() error {
 		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
 	})
+
 	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
