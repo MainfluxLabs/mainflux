@@ -167,6 +167,11 @@ func (es *subEventStore) handleBatch(ctx context.Context, msgs []redis.XMessage,
 		}
 
 		if err := es.dispatch(ctx, h, event); err != nil {
+			// Shutdown interrupted the event, so it is read again on restart.
+			if ctx.Err() != nil {
+				return lastID
+			}
+
 			es.logger.Warn(fmt.Sprintf(
 				"giving up on event %s (operation=%s) after retries: %s",
 				msg.ID, re.operation(), err,

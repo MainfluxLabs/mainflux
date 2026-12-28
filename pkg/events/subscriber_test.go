@@ -505,3 +505,45 @@ func TestAuditEventsAreDecoded(t *testing.T) {
 		assert.Equal(t, "group-id", h.received[i].GroupID, action.Operation())
 	}
 }
+
+// blockingHandler blocks until its context is canceled and fails with the context's error.
+type blockingHandler struct {
+	entered chan struct{}
+}
+
+func (h *blockingHandler) Handle(ctx context.Context, _ events.Event) error {
+	close(h.entered)
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestShutdownKeepsUnhandledEvent(t *testing.T) {
+	flushRedis(t)
+
+	h1 := &blockingHandler{entered: make(chan struct{})}
+	sub1 := newSub(t, "shutdown", events.ThingsStream)
+	cancel1, done1 := runSubscriber(t, sub1, h1)
+	time.Sleep(300 * time.Millisecond)
+
+	publishThingRemoved(t, events.ThingsStream, "unhandled")
+	select {
+	case <-h1.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler was not invoked")
+	}
+	cancel1()
+	<-done1
+	_ = sub1.Close()
+
+	h2 := &recordingHandler{}
+	sub2 := newSub(t, "shutdown", events.ThingsStream)
+	cancel2, done2 := runSubscriber(t, sub2, h2)
+	defer func() {
+		cancel2()
+		<-done2
+		_ = sub2.Close()
+	}()
+
+	require.True(t, waitForCount(t, h2, 1, 2000), "expected event interrupted by shutdown to be delivered on restart")
+	assert.Equal(t, "unhandled", h2.received[0].Action.(events.ThingRemoved).ID)
+}
