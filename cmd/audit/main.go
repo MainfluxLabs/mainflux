@@ -52,7 +52,7 @@ const (
 	defDBSSLCert         = ""
 	defDBSSLKey          = ""
 	defDBSSLRootCert     = ""
-	defHTTPPort          = "9030"
+	defHTTPPort          = "8030"
 	defServerCert        = ""
 	defServerKey         = ""
 	defJaegerURL         = ""
