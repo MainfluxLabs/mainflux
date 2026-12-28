@@ -439,49 +439,49 @@ func TestRegisterLoginAttempt(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 	cases := []struct {
-		desc        string
-		email       string
-		now         time.Time
-		id          string
-		count       int
-		windowStart time.Time
-		err         error
+		desc               string
+		email              string
+		now                time.Time
+		id                 string
+		count              int
+		firstFailedLoginAt time.Time
+		err                error
 	}{
 		{
-			desc:        "register first login attempt",
-			email:       enabledUser.Email,
-			now:         now,
-			id:          enabledUser.ID,
-			count:       1,
-			windowStart: now,
-			err:         nil,
+			desc:               "register first login attempt",
+			email:              enabledUser.Email,
+			now:                now,
+			id:                 enabledUser.ID,
+			count:              1,
+			firstFailedLoginAt: now,
+			err:                nil,
 		},
 		{
-			desc:        "register login attempt within window",
-			email:       enabledUser.Email,
-			now:         now.Add(time.Minute),
-			id:          enabledUser.ID,
-			count:       2,
-			windowStart: now,
-			err:         nil,
+			desc:               "register login attempt within window",
+			email:              enabledUser.Email,
+			now:                now.Add(time.Minute),
+			id:                 enabledUser.ID,
+			count:              2,
+			firstFailedLoginAt: now,
+			err:                nil,
 		},
 		{
-			desc:        "register login attempt at window end",
-			email:       enabledUser.Email,
-			now:         now.Add(window - time.Microsecond),
-			id:          enabledUser.ID,
-			count:       3,
-			windowStart: now,
-			err:         nil,
+			desc:               "register login attempt at window end",
+			email:              enabledUser.Email,
+			now:                now.Add(window - time.Microsecond),
+			id:                 enabledUser.ID,
+			count:              3,
+			firstFailedLoginAt: now,
+			err:                nil,
 		},
 		{
-			desc:        "register login attempt after window expiry",
-			email:       enabledUser.Email,
-			now:         now.Add(window),
-			id:          enabledUser.ID,
-			count:       1,
-			windowStart: now.Add(window),
-			err:         nil,
+			desc:               "register login attempt after window expiry",
+			email:              enabledUser.Email,
+			now:                now.Add(window),
+			id:                 enabledUser.ID,
+			count:              1,
+			firstFailedLoginAt: now.Add(window),
+			err:                nil,
 		},
 		{
 			desc:  "register login attempt for unknown user",
@@ -498,11 +498,11 @@ func TestRegisterLoginAttempt(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		u, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), tc.email, window, tc.now)
+		u, count, firstFailedLoginAt, err := repo.RegisterLoginAttempt(context.Background(), tc.email, window, tc.now)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 		assert.Equal(t, tc.id, u.ID, fmt.Sprintf("%s: expected id %s got %s\n", tc.desc, tc.id, u.ID))
 		assert.Equal(t, tc.count, count, fmt.Sprintf("%s: expected count %d got %d\n", tc.desc, tc.count, count))
-		assert.True(t, tc.windowStart.Equal(windowStart), fmt.Sprintf("%s: expected window start %s got %s\n", tc.desc, tc.windowStart, windowStart))
+		assert.True(t, tc.firstFailedLoginAt.Equal(firstFailedLoginAt), fmt.Sprintf("%s: expected first failed login at %s got %s\n", tc.desc, tc.firstFailedLoginAt, firstFailedLoginAt))
 	}
 }
 
@@ -581,10 +581,10 @@ func TestUpdatePassword(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("update password: unexpected error: %s", err))
 
 	updatedAt := now.Add(time.Minute)
-	_, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), user.Email, window, updatedAt)
+	_, count, firstFailedLoginAt, err := repo.RegisterLoginAttempt(context.Background(), user.Email, window, updatedAt)
 	require.Nil(t, err, fmt.Sprintf("register login attempt: unexpected error: %s", err))
 	assert.Equal(t, 1, count, "update password expected to clear failed login count")
-	assert.True(t, updatedAt.Equal(windowStart), "update password expected to start a new window")
+	assert.True(t, updatedAt.Equal(firstFailedLoginAt), "update password expected to start a new window")
 }
 
 func TestClearFailedLogins(t *testing.T) {
@@ -638,10 +638,10 @@ func TestClearFailedLogins(t *testing.T) {
 		err := repo.ClearFailedLogins(context.Background(), tc.email)
 		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
 		if tc.verifyReset {
-			_, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), tc.email, window, resetAt)
+			_, count, firstFailedLoginAt, err := repo.RegisterLoginAttempt(context.Background(), tc.email, window, resetAt)
 			require.Nil(t, err, tc.desc)
 			assert.Equal(t, 1, count, tc.desc)
-			assert.True(t, windowStart.Equal(resetAt), tc.desc)
+			assert.True(t, firstFailedLoginAt.Equal(resetAt), tc.desc)
 		}
 	}
 }

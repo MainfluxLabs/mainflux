@@ -1502,33 +1502,36 @@ func (p *recordingPublisher) count() int {
 func TestLoginRateLimit(t *testing.T) {
 	rateLimitedRes := toJSON(apiutil.ErrorRes{Err: users.ErrRateLimited.Error()})
 
-	newEnv := func(rlCfg users.LoginRateLimitConfig) (*httptest.Server, *recordingPublisher) {
-		usersRepo := usmocks.NewUserRepository(usersList)
-		verificationsRepo := usmocks.NewEmailVerificationRepository(verificationsList)
-		invitesRepo := usmocks.NewPlatformInvitesRepository()
-		identityRepo := usmocks.NewIdentityRepository()
-		hasher := usmocks.NewHasher()
-		ac := mocks.NewAuthService(platformOwner.ID, usersList, nil)
-		c := users.Config{
-			InviteDuration:      inviteDuration,
-			EmailVerifyEnabled:  true,
-			SelfRegisterEnabled: true,
-			LoginRateLimit:      rlCfg,
-		}
-		pub := &recordingPublisher{}
-		svc := users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, usmocks.NewLegacyHasher(), ac, usmocks.NewEmailer(), idProvider, logger.NewMock(), c)
-		svc = rediscache.NewEventStoreMiddleware(svc, ac, pub, false)
-		mux := httpapi.MakeHandler(svc, ac, mocktracer.New(), logger.NewMock())
-		return httptest.NewServer(mux), pub
+	usersRepo := usmocks.NewUserRepository(usersList)
+	verificationsRepo := usmocks.NewEmailVerificationRepository(verificationsList)
+	invitesRepo := usmocks.NewPlatformInvitesRepository()
+	identityRepo := usmocks.NewIdentityRepository()
+	hasher := usmocks.NewHasher()
+	ac := mocks.NewAuthService(platformOwner.ID, usersList, nil)
+	c := users.Config{
+		InviteDuration:      inviteDuration,
+		EmailVerifyEnabled:  true,
+		SelfRegisterEnabled: true,
+		LoginRateLimit: users.LoginRateLimitConfig{
+			MaxAttempts: 3,
+			Window:      5 * time.Minute,
+		},
 	}
+	pub := &recordingPublisher{}
+	svc := users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, usmocks.NewLegacyHasher(), ac, usmocks.NewEmailer(), idProvider, logger.NewMock(), c)
+	svc = rediscache.NewEventStoreMiddleware(svc, ac, pub, false)
+	ts := httptest.NewServer(httpapi.MakeHandler(svc, ac, mocktracer.New(), logger.NewMock()))
+	defer ts.Close()
 
-	postLogin := func(t *testing.T, client *http.Client, url, email, pass string) (*http.Response, string) {
-		t.Helper()
-		payload := toJSON(users.User{Email: email, Password: pass})
-		req, err := http.NewRequest(http.MethodPost, url+"/tokens", strings.NewReader(payload))
-		require.NoError(t, err)
-		req.Header.Set("Content-Type", contentType)
-		res, err := client.Do(req)
+	postLogin := func(email, pass string) (*http.Response, string) {
+		req := testRequest{
+			client:      ts.Client(),
+			method:      http.MethodPost,
+			url:         fmt.Sprintf("%s/tokens", ts.URL),
+			contentType: contentType,
+			body:        strings.NewReader(toJSON(users.User{Email: email, Password: pass})),
+		}
+		res, err := req.make()
 		require.NoError(t, err)
 		defer res.Body.Close()
 		body, err := io.ReadAll(res.Body)
@@ -1536,15 +1539,9 @@ func TestLoginRateLimit(t *testing.T) {
 		return res, strings.TrimSpace(string(body))
 	}
 
-	ts, pub := newEnv(users.LoginRateLimitConfig{
-		MaxAttempts: 3,
-		Window:      5 * time.Minute,
-	})
-	defer ts.Close()
-
 	// Attempts under limit for an existing user return 401 and publish user.login_fail.
 	for i := 0; i < 3; i++ {
-		res, body := postLogin(t, ts.Client(), ts.URL, validEmail, "wrong-pass")
+		res, body := postLogin(validEmail, "wrong-pass")
 		assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
 		assert.Equal(t, unauthRes, body)
 		assert.Empty(t, res.Header.Get("Retry-After"))
@@ -1553,12 +1550,12 @@ func TestLoginRateLimit(t *testing.T) {
 
 	// Unknown e-mails are not tracked or rate-limited.
 	for i := 0; i < 5; i++ {
-		res, body := postLogin(t, ts.Client(), ts.URL, "unknown@example.com", "wrong-pass")
+		res, body := postLogin("unknown@example.com", "wrong-pass")
 		assert.Equal(t, http.StatusUnauthorized, res.StatusCode)
 		assert.Equal(t, unauthRes, body)
 	}
 
-	res, body := postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
+	res, body := postLogin(validEmail, validPass)
 	assert.Equal(t, http.StatusTooManyRequests, res.StatusCode)
 	assert.Equal(t, apiutil.ContentTypeJSON, res.Header.Get("Content-Type"))
 	retryAfter, err := strconv.Atoi(res.Header.Get("Retry-After"))

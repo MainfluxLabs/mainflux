@@ -525,12 +525,12 @@ func (svc usersService) Register(ctx context.Context, token string, user User) (
 
 func (svc usersService) Login(ctx context.Context, user User) (string, error) {
 	now := time.Now()
-	dbUser, failedCount, windowStartedAt, err := svc.users.RegisterLoginAttempt(ctx, user.Email, svc.loginRateLimit.Window, now)
+	dbUser, failedLoginCount, firstFailedLoginAt, err := svc.users.RegisterLoginAttempt(ctx, user.Email, svc.loginRateLimit.Window, now)
 	if err != nil {
 		return "", errors.Wrap(errors.ErrAuthentication, err)
 	}
-	if failedCount > svc.loginRateLimit.MaxAttempts {
-		retryAfter := windowStartedAt.Add(svc.loginRateLimit.Window).Sub(now)
+	if failedLoginCount > svc.loginRateLimit.MaxAttempts {
+		retryAfter := firstFailedLoginAt.Add(svc.loginRateLimit.Window).Sub(now)
 		return "", &RateLimitError{RetryAfter: retryAfter}
 	}
 	if dbUser.Password == "" {

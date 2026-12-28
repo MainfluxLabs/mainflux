@@ -17,8 +17,8 @@ import (
 var _ users.UserRepository = (*userRepositoryMock)(nil)
 
 type failedLoginState struct {
-	count           int
-	windowStartedAt time.Time
+	count              int
+	firstFailedLoginAt time.Time
 }
 
 type userRepositoryMock struct {
@@ -204,17 +204,17 @@ func (urm *userRepositoryMock) RegisterLoginAttempt(_ context.Context, email str
 	}
 
 	state := urm.failedLogins[email]
-	if state.windowStartedAt.IsZero() || !now.Before(state.windowStartedAt.Add(window)) {
+	if state.firstFailedLoginAt.IsZero() || !now.Before(state.firstFailedLoginAt.Add(window)) {
 		state = failedLoginState{
-			count:           1,
-			windowStartedAt: now,
+			count:              1,
+			firstFailedLoginAt: now,
 		}
 	} else {
 		state.count++
 	}
 	urm.failedLogins[email] = state
 
-	return u, state.count, state.windowStartedAt, nil
+	return u, state.count, state.firstFailedLoginAt, nil
 }
 
 func (urm *userRepositoryMock) ClearFailedLogins(_ context.Context, email string) error {

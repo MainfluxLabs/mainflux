@@ -2071,14 +2071,14 @@ func TestOIDCCallback(t *testing.T) {
 
 type stubLoginAttemptRepo struct {
 	users.UserRepository
-	user            users.User
-	count           int
-	windowStartedAt time.Time
-	err             error
+	user               users.User
+	count              int
+	firstFailedLoginAt time.Time
+	err                error
 }
 
 func (r stubLoginAttemptRepo) RegisterLoginAttempt(_ context.Context, _ string, _ time.Duration, _ time.Time) (users.User, int, time.Time, error) {
-	return r.user, r.count, r.windowStartedAt, r.err
+	return r.user, r.count, r.firstFailedLoginAt, r.err
 }
 
 type failingIssueAuthClient struct {
@@ -2181,11 +2181,11 @@ func TestLoginRateLimit(t *testing.T) {
 
 	for _, tc := range cases {
 		repo := stubLoginAttemptRepo{
-			UserRepository:  usmocks.NewUserRepository(usersList),
-			user:            user,
-			count:           tc.failedAttempts,
-			windowStartedAt: time.Now().Add(-tc.elapsed),
-			err:             tc.repoErr,
+			UserRepository:     usmocks.NewUserRepository(usersList),
+			user:               user,
+			count:              tc.failedAttempts,
+			firstFailedLoginAt: time.Now().Add(-tc.elapsed),
+			err:                tc.repoErr,
 		}
 		svc := newLoginService(repo, usmocks.NewHasher(), mocks.NewAuthService(platformOwner.ID, usersList, nil))
 
