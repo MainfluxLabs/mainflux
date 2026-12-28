@@ -175,14 +175,14 @@ func listThingsByOrgEndpoint(svc things.Service) endpoint.Endpoint {
 	}
 }
 
-func getThingStatsByGroupEndpoint(svc things.Service) endpoint.Endpoint {
+func viewThingStatsByGroupEndpoint(svc things.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
-		req := request.(getThingStatsByGroupReq)
+		req := request.(viewThingStatsByGroupReq)
 		if err := req.validate(); err != nil {
 			return nil, err
 		}
 
-		stats, err := svc.GetThingStatsByGroup(ctx, req.token, req.id)
+		stats, err := svc.ViewThingStatsByGroup(ctx, req.token, req.id)
 		if err != nil {
 			return nil, err
 		}
@@ -191,14 +191,14 @@ func getThingStatsByGroupEndpoint(svc things.Service) endpoint.Endpoint {
 	}
 }
 
-func getThingStatsByOrgEndpoint(svc things.Service) endpoint.Endpoint {
+func viewThingStatsByOrgEndpoint(svc things.Service) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
-		req := request.(getThingStatsByOrgReq)
+		req := request.(viewThingStatsByOrgReq)
 		if err := req.validate(); err != nil {
 			return nil, err
 		}
 
-		stats, err := svc.GetThingStatsByOrg(ctx, req.token, req.id)
+		stats, err := svc.ViewThingStatsByOrg(ctx, req.token, req.id)
 		if err != nil {
 			return nil, err
 		}

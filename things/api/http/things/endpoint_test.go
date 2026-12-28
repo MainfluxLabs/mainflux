@@ -1931,7 +1931,7 @@ func TestListThingsByOrg(t *testing.T) {
 	}
 }
 
-func TestGetThingStatsByGroup(t *testing.T) {
+func TestViewThingStatsByGroup(t *testing.T) {
 	svc := newService()
 	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()
@@ -2015,7 +2015,7 @@ func TestGetThingStatsByGroup(t *testing.T) {
 	}
 }
 
-func TestGetThingStatsByOrg(t *testing.T) {
+func TestViewThingStatsByOrg(t *testing.T) {
 	svc := newService()
 	ts := newServer(svc, mocks.NewAuthService(platformOwner.ID, usersList, orgsList))
 	defer ts.Close()

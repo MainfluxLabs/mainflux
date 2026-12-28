@@ -3648,7 +3648,7 @@ func TestListThingsByGroup(t *testing.T) {
 	}
 }
 
-func TestGetThingStatsByGroup(t *testing.T) {
+func TestViewThingStatsByGroup(t *testing.T) {
 	svc := newService()
 
 	grs, err := svc.CreateGroups(context.Background(), token, orgID, createdGroup)
@@ -3704,14 +3704,14 @@ func TestGetThingStatsByGroup(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		stats, err := svc.GetThingStatsByGroup(context.Background(), tc.token, tc.groupID)
+		stats, err := svc.ViewThingStatsByGroup(context.Background(), tc.token, tc.groupID)
 		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch\n", tc.desc))
 		errMsg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
 		assert.True(t, errors.Contains(err, tc.err), errMsg)
 	}
 }
 
-func TestGetThingStatsByOrg(t *testing.T) {
+func TestViewThingStatsByOrg(t *testing.T) {
 	svc := newService()
 
 	grs, err := svc.CreateGroups(context.Background(), platformOwnerToken, orgID, createdGroup)
@@ -3771,7 +3771,7 @@ func TestGetThingStatsByOrg(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		stats, err := svc.GetThingStatsByOrg(context.Background(), tc.token, tc.orgID)
+		stats, err := svc.ViewThingStatsByOrg(context.Background(), tc.token, tc.orgID)
 		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch\n", tc.desc))
 		errMsg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
 		assert.True(t, errors.Contains(err, tc.err), errMsg)

@@ -157,11 +157,11 @@ func (lm *loggingMiddleware) ListThingsByOrg(ctx context.Context, token string, 
 	return lm.svc.ListThingsByOrg(ctx, token, orgID, pm)
 }
 
-func (lm *loggingMiddleware) GetThingStatsByOrg(ctx context.Context, token, orgID string) (_ []things.ThingStat, err error) {
+func (lm *loggingMiddleware) ViewThingStatsByOrg(ctx context.Context, token, orgID string) (_ []things.ThingStat, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf(
-			"Method get_thing_stats_by_org by user %s, org id %s took %s to complete",
+			"Method view_thing_stats_by_org by user %s, org id %s took %s to complete",
 			email,
 			orgID,
 			time.Since(begin),
@@ -173,7 +173,7 @@ func (lm *loggingMiddleware) GetThingStatsByOrg(ctx context.Context, token, orgI
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.GetThingStatsByOrg(ctx, token, orgID)
+	return lm.svc.ViewThingStatsByOrg(ctx, token, orgID)
 }
 
 func (lm *loggingMiddleware) RemoveThings(ctx context.Context, token string, ids ...string) (err error) {
@@ -646,11 +646,11 @@ func (lm *loggingMiddleware) ListThingsByGroup(ctx context.Context, token, group
 	return lm.svc.ListThingsByGroup(ctx, token, groupID, pm)
 }
 
-func (lm *loggingMiddleware) GetThingStatsByGroup(ctx context.Context, token, groupID string) (_ []things.ThingStat, err error) {
+func (lm *loggingMiddleware) ViewThingStatsByGroup(ctx context.Context, token, groupID string) (_ []things.ThingStat, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
 		message := fmt.Sprintf(
-			"Method get_thing_stats_by_group by user %s, group id %s took %s to complete",
+			"Method view_thing_stats_by_group by user %s, group id %s took %s to complete",
 			email,
 			groupID,
 			time.Since(begin),
@@ -662,7 +662,7 @@ func (lm *loggingMiddleware) GetThingStatsByGroup(ctx context.Context, token, gr
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.GetThingStatsByGroup(ctx, token, groupID)
+	return lm.svc.ViewThingStatsByGroup(ctx, token, groupID)
 }
 
 func (lm *loggingMiddleware) ViewGroupByThing(ctx context.Context, token, thingID string) (_ things.Group, err error) {

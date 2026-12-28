@@ -78,9 +78,9 @@ type Groups interface {
 	// ListThingsByGroup retrieves page of things that are assigned to a group identified by ID.
 	ListThingsByGroup(ctx context.Context, token, groupID string, pm PageMetadata) (ThingsPage, error)
 
-	// GetThingStatsByGroup retrieves the number of things per type and profile
+	// ViewThingStatsByGroup retrieves the number of things per type and profile
 	// of the group identified by the provided group ID.
-	GetThingStatsByGroup(ctx context.Context, token, groupID string) ([]ThingStat, error)
+	ViewThingStatsByGroup(ctx context.Context, token, groupID string) ([]ThingStat, error)
 
 	// ListProfilesByGroup retrieves page of profiles that are assigned to a group identified by ID.
 	ListProfilesByGroup(ctx context.Context, token, groupID string, pm PageMetadata) (ProfilesPage, error)

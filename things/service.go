@@ -69,9 +69,9 @@ type Service interface {
 	// ListThingsByOrg retrieves page of things that belong to an org identified by ID.
 	ListThingsByOrg(ctx context.Context, token string, orgID string, pm PageMetadata) (ThingsPage, error)
 
-	// GetThingStatsByOrg retrieves the number of things per type and profile
+	// ViewThingStatsByOrg retrieves the number of things per type and profile
 	// of the organization groups the user can access.
-	GetThingStatsByOrg(ctx context.Context, token, orgID string) ([]ThingStat, error)
+	ViewThingStatsByOrg(ctx context.Context, token, orgID string) ([]ThingStat, error)
 
 	// ListThingsByProfile retrieves data about subset of things that are
 	// connected or not connected to specified profile and belong to the user identified by
@@ -434,7 +434,7 @@ func (ts *thingsService) ListThingsByOrg(ctx context.Context, token string, orgI
 	return ts.things.RetrieveByGroups(ctx, grIDs, pm)
 }
 
-func (ts *thingsService) GetThingStatsByOrg(ctx context.Context, token, orgID string) ([]ThingStat, error) {
+func (ts *thingsService) ViewThingStatsByOrg(ctx context.Context, token, orgID string) ([]ThingStat, error) {
 	grIDs, err := ts.GetGroupIDsByOrg(ctx, orgID, token)
 	if err != nil {
 		return nil, err
@@ -952,7 +952,7 @@ func (ts *thingsService) ListThingsByGroup(ctx context.Context, token string, gr
 	return ts.things.RetrieveByGroups(ctx, []string{groupID}, pm)
 }
 
-func (ts *thingsService) GetThingStatsByGroup(ctx context.Context, token, groupID string) ([]ThingStat, error) {
+func (ts *thingsService) ViewThingStatsByGroup(ctx context.Context, token, groupID string) ([]ThingStat, error) {
 	ar := UserAccessReq{
 		Token:  token,
 		ID:     groupID,

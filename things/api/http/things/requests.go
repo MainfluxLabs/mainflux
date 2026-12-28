@@ -251,12 +251,12 @@ func (req listByOrgReq) validate() error {
 	return api.ValidatePageMetadata(req.pageMetadata, maxLimitSize, maxNameSize, things.ThingOrderFields)
 }
 
-type getThingStatsByGroupReq struct {
+type viewThingStatsByGroupReq struct {
 	id    string
 	token string
 }
 
-func (req getThingStatsByGroupReq) validate() error {
+func (req viewThingStatsByGroupReq) validate() error {
 	if req.id == "" {
 		return apiutil.ErrMissingGroupID
 	}
@@ -268,12 +268,12 @@ func (req getThingStatsByGroupReq) validate() error {
 	return nil
 }
 
-type getThingStatsByOrgReq struct {
+type viewThingStatsByOrgReq struct {
 	id    string
 	token string
 }
 
-func (req getThingStatsByOrgReq) validate() error {
+func (req viewThingStatsByOrgReq) validate() error {
 	if req.id == "" {
 		return apiutil.ErrMissingOrgID
 	}
