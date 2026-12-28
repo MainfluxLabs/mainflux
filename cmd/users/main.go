@@ -413,7 +413,6 @@ func loadConfig() config {
 		loginRateLimit: users.LoginRateLimitConfig{
 			MaxAttempts: loginMaxAttempts,
 			Window:      loginAttemptsWindow,
-			Now:         time.Now,
 		},
 		selfRegisterEnabled: selfRegisterEnabled,
 		emailVerifyEnabled:  emailVerifyEnabled,

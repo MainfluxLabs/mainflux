@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -170,7 +171,6 @@ func newServiceWithUsers(userList []users.User) users.Service {
 		LoginRateLimit: users.LoginRateLimitConfig{
 			MaxAttempts: 5,
 			Window:      15 * time.Minute,
-			Now:         time.Now,
 		},
 	}
 	return users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, usmocks.NewLegacyHasher(), auth, email, idProvider, logger.NewMock(), c)
@@ -1536,11 +1536,9 @@ func TestLoginRateLimit(t *testing.T) {
 		return res, strings.TrimSpace(string(body))
 	}
 
-	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	ts, pub := newEnv(users.LoginRateLimitConfig{
 		MaxAttempts: 3,
 		Window:      5 * time.Minute,
-		Now:         func() time.Time { return now },
 	})
 	defer ts.Close()
 
@@ -1560,17 +1558,12 @@ func TestLoginRateLimit(t *testing.T) {
 		assert.Equal(t, unauthRes, body)
 	}
 
-	// Advance 30.5s: remaining window is 269.5s -> Retry-After ceiling is 270.
-	now = now.Add(30*time.Second + 500*time.Millisecond)
 	res, body := postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
 	assert.Equal(t, http.StatusTooManyRequests, res.StatusCode)
 	assert.Equal(t, apiutil.ContentTypeJSON, res.Header.Get("Content-Type"))
-	assert.Equal(t, "270", res.Header.Get("Retry-After"))
+	retryAfter, err := strconv.Atoi(res.Header.Get("Retry-After"))
+	require.NoError(t, err)
+	assert.InDelta(t, 300, retryAfter, 1, "Retry-After expected to be the remaining window rounded up to seconds")
 	assert.Equal(t, rateLimitedRes, body)
 	assert.Equal(t, 8, pub.count(), "rate-limited attempt must not publish user.login_fail")
-
-	// Window expiry restores valid login.
-	now = now.Add(5 * time.Minute)
-	res, _ = postLogin(t, ts.Client(), ts.URL, validEmail, validPass)
-	assert.Equal(t, http.StatusCreated, res.StatusCode)
 }

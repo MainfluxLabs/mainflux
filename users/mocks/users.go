@@ -221,10 +221,8 @@ func (urm *userRepositoryMock) ClearFailedLogins(_ context.Context, email string
 	urm.mu.Lock()
 	defer urm.mu.Unlock()
 
-	if u, ok := urm.usersByEmail[email]; !ok || u.Status == users.DisabledStatusKey {
-		return nil
-	}
 	delete(urm.failedLogins, email)
+
 	return nil
 }
 

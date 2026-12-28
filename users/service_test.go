@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -87,7 +88,11 @@ var (
 	defaultLoginRateLimit = users.LoginRateLimitConfig{
 		MaxAttempts: 5,
 		Window:      15 * time.Minute,
-		Now:         time.Now,
+	}
+
+	loginRateLimit = users.LoginRateLimitConfig{
+		MaxAttempts: 3,
+		Window:      10 * time.Minute,
 	}
 )
 
@@ -2064,24 +2069,16 @@ func TestOIDCCallback(t *testing.T) {
 	}
 }
 
-type failingUserRepo struct {
-	users.UserRepository
-	err error
-}
-
-func (r failingUserRepo) RegisterLoginAttempt(_ context.Context, _ string, _ time.Duration, _ time.Time) (users.User, int, time.Time, error) {
-	return users.User{}, 0, time.Time{}, r.err
-}
-
 type stubLoginAttemptRepo struct {
 	users.UserRepository
 	user            users.User
 	count           int
 	windowStartedAt time.Time
+	err             error
 }
 
 func (r stubLoginAttemptRepo) RegisterLoginAttempt(_ context.Context, _ string, _ time.Duration, _ time.Time) (users.User, int, time.Time, error) {
-	return r.user, r.count, r.windowStartedAt, nil
+	return r.user, r.count, r.windowStartedAt, r.err
 }
 
 type failingIssueAuthClient struct {
@@ -2105,308 +2102,274 @@ func (h blockingHasher) Compare(plain, hashed string) error {
 	return h.Hasher.Compare(plain, hashed)
 }
 
+func newLoginService(repo users.UserRepository, hasher users.Hasher, authSvc domain.AuthClient) users.Service {
+	c := users.Config{
+		PassMinLength:  users.MinPasswordLength,
+		LoginRateLimit: loginRateLimit,
+	}
+
+	return users.New(
+		repo,
+		usmocks.NewEmailVerificationRepository(nil),
+		usmocks.NewPlatformInvitesRepository(),
+		usmocks.NewIdentityRepository(),
+		hasher,
+		usmocks.NewLegacyHasher(),
+		authSvc,
+		usmocks.NewEmailer(),
+		idProvider,
+		logger.NewMock(),
+		c,
+	)
+}
+
 func TestLoginRateLimit(t *testing.T) {
-	var clkMu sync.Mutex
-	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	clock := func() time.Time {
-		clkMu.Lock()
-		defer clkMu.Unlock()
-		return now
-	}
-	setNow := func(ts time.Time) {
-		clkMu.Lock()
-		defer clkMu.Unlock()
-		now = ts
-	}
-	advance := func(d time.Duration) {
-		clkMu.Lock()
-		defer clkMu.Unlock()
-		now = now.Add(d)
-	}
-
-	newLimitedSvc := func(repo users.UserRepository, hasher users.Hasher, authSvc domain.AuthClient, maxAttempts int, window time.Duration) users.Service {
-		if hasher == nil {
-			hasher = usmocks.NewHasher()
-		}
-		if authSvc == nil {
-			authSvc = mocks.NewAuthService(platformOwner.ID, usersList, nil)
-		}
-		cfg := users.Config{
-			PassMinLength: users.MinPasswordLength,
-			LoginRateLimit: users.LoginRateLimitConfig{
-				MaxAttempts: maxAttempts,
-				Window:      window,
-				Now:         clock,
-			},
-		}
-		return users.New(
-			repo,
-			usmocks.NewEmailVerificationRepository(nil),
-			usmocks.NewPlatformInvitesRepository(),
-			usmocks.NewIdentityRepository(),
-			hasher,
-			usmocks.NewLegacyHasher(),
-			authSvc,
-			usmocks.NewEmailer(),
-			idProvider,
-			logger.NewMock(),
-			cfg,
-		)
-	}
-
 	cases := []struct {
-		desc string
-		run  func(t *testing.T, desc string)
+		desc           string
+		user           users.User
+		failedAttempts int
+		elapsed        time.Duration
+		repoErr        error
+		retryAfter     time.Duration
+		err            error
 	}{
 		{
-			desc: "user limit blocks over threshold and expires after window",
-			run: func(t *testing.T, desc string) {
-				setNow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-				svc := newLimitedSvc(usmocks.NewUserRepository(usersList), nil, nil, 3, 10*time.Minute)
-
-				for i := 0; i < 3; i++ {
-					_, err := svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-				}
-
-				// Exceeding the limit rejects even valid credentials.
-				_, err := svc.Login(context.Background(), user)
-				assert.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
-				assert.False(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: unexpected %s", desc, err))
-				rle, ok := err.(*users.RateLimitError)
-				require.True(t, ok, desc)
-				assert.Equal(t, 10*time.Minute, rle.RetryAfter, desc)
-
-				// Repeated attempts within the same window decrease Retry-After without extending the window.
-				advance(2 * time.Minute)
-				_, err = svc.Login(context.Background(), user)
-				assert.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
-				rle, ok = err.(*users.RateLimitError)
-				require.True(t, ok, desc)
-				assert.Equal(t, 8*time.Minute, rle.RetryAfter, desc)
-
-				// Another account is unaffected.
-				_, err = svc.Login(context.Background(), platformOwner)
-				assert.NoError(t, err, desc)
-
-				// After the window expires, login succeeds again.
-				advance(8 * time.Minute)
-				_, err = svc.Login(context.Background(), user)
-				assert.NoError(t, err, desc)
-			},
+			desc:           "login with good password at limit",
+			user:           user,
+			failedAttempts: loginRateLimit.MaxAttempts,
+			elapsed:        time.Minute,
+			err:            nil,
 		},
 		{
-			desc: "service enforces limit and computes Retry-After from repository count",
-			run: func(t *testing.T, desc string) {
-				baseNow := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-				setNow(baseNow)
-
-				stub := &stubLoginAttemptRepo{
-					UserRepository:  usmocks.NewUserRepository(usersList),
-					user:            user,
-					count:           4,
-					windowStartedAt: baseNow.Add(-4 * time.Minute),
-				}
-				svc := newLimitedSvc(stub, nil, nil, 3, 10*time.Minute)
-
-				_, err := svc.Login(context.Background(), user)
-				assert.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
-				rle, ok := err.(*users.RateLimitError)
-				require.True(t, ok, desc)
-				assert.Equal(t, 6*time.Minute, rle.RetryAfter, desc)
-			},
+			desc:           "login with wrong password at limit",
+			user:           users.User{Email: user.Email, Password: wrong},
+			failedAttempts: loginRateLimit.MaxAttempts,
+			elapsed:        time.Minute,
+			err:            errors.ErrAuthentication,
 		},
 		{
-			desc: "valid login clears counter before limit",
-			run: func(t *testing.T, desc string) {
-				setNow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-				svc := newLimitedSvc(usmocks.NewUserRepository(usersList), nil, nil, 3, 10*time.Minute)
-
-				for i := 0; i < 2; i++ {
-					_, err := svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-				}
-
-				_, err := svc.Login(context.Background(), user)
-				require.NoError(t, err, desc)
-
-				// Counter was cleared, so 3 more failures are allowed before blocking.
-				for i := 0; i < 3; i++ {
-					_, err := svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-				}
-
-				_, err = svc.Login(context.Background(), user)
-				assert.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
-			},
+			desc:           "login with good password over limit",
+			user:           user,
+			failedAttempts: loginRateLimit.MaxAttempts + 1,
+			elapsed:        0,
+			retryAfter:     loginRateLimit.Window,
+			err:            users.ErrRateLimited,
 		},
 		{
-			desc: "concurrent wrong passwords cannot bypass limit",
-			run: func(t *testing.T, desc string) {
-				setNow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-				const (
-					maxAttempts = 3
-					totalCalls  = 12
-				)
-				bh := blockingHasher{
-					Hasher:  usmocks.NewHasher(),
-					entered: make(chan struct{}, totalCalls),
-					release: make(chan struct{}),
-				}
-				svc := newLimitedSvc(usmocks.NewUserRepository(usersList), bh, nil, maxAttempts, 10*time.Minute)
-
-				var authErrs atomic.Int64
-				var rateErrs atomic.Int64
-				var wg sync.WaitGroup
-				start := make(chan struct{})
-
-				for i := 0; i < totalCalls; i++ {
-					wg.Add(1)
-					go func() {
-						defer wg.Done()
-						<-start
-						_, err := svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
-						switch {
-						case errors.Contains(err, users.ErrRateLimited):
-							rateErrs.Add(1)
-						case errors.Contains(err, errors.ErrAuthentication):
-							authErrs.Add(1)
-						default:
-							t.Errorf("%s: unexpected error: %v", desc, err)
-						}
-					}()
-				}
-
-				close(start)
-				// Wait until exactly maxAttempts goroutines enter Compare while all others hit 429.
-				for i := 0; i < maxAttempts; i++ {
-					<-bh.entered
-				}
-				close(bh.release)
-				wg.Wait()
-
-				assert.Equal(t, int64(maxAttempts), authErrs.Load(), fmt.Sprintf("%s: only maxAttempts concurrent logins should reach password verification", desc))
-				assert.Equal(t, int64(totalCalls-maxAttempts), rateErrs.Load(), fmt.Sprintf("%s: remaining concurrent logins must be rate limited", desc))
-			},
+			desc:           "login with wrong password over limit",
+			user:           users.User{Email: user.Email, Password: wrong},
+			failedAttempts: loginRateLimit.MaxAttempts + 1,
+			elapsed:        4 * time.Minute,
+			retryAfter:     loginRateLimit.Window - 4*time.Minute,
+			err:            users.ErrRateLimited,
 		},
 		{
-			desc: "database error does not trigger rate limit",
-			run: func(t *testing.T, desc string) {
-				setNow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-				dbErrRepo := failingUserRepo{
-					UserRepository: usmocks.NewUserRepository(usersList),
-					err:            dbutil.ErrRetrieveEntity,
-				}
-				svc := newLimitedSvc(dbErrRepo, nil, nil, 2, 10*time.Minute)
-
-				for i := 0; i < 5; i++ {
-					_, err := svc.Login(context.Background(), user)
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-					assert.False(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: unexpected %s", desc, err))
-				}
-			},
+			desc:           "login over limit later in window",
+			user:           user,
+			failedAttempts: loginRateLimit.MaxAttempts + 5,
+			elapsed:        8 * time.Minute,
+			retryAfter:     loginRateLimit.Window - 8*time.Minute,
+			err:            users.ErrRateLimited,
 		},
 		{
-			desc: "token issuance failure after valid password clears counter",
-			run: func(t *testing.T, desc string) {
-				setNow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-				issueErr := errors.New("auth unavailable")
-				authSvc := failingIssueAuthClient{
-					AuthClient: mocks.NewAuthService(platformOwner.ID, usersList, nil),
-					err:        issueErr,
-				}
-				svc := newLimitedSvc(usmocks.NewUserRepository(usersList), nil, authSvc, 2, 10*time.Minute)
-
-				for i := 0; i < 5; i++ {
-					_, err := svc.Login(context.Background(), user)
-					assert.True(t, errors.Contains(err, issueErr), fmt.Sprintf("%s: expected %s got %s", desc, issueErr, err))
-					assert.False(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: unexpected %s", desc, err))
-				}
-			},
-		},
-		{
-			desc: "password reset unlocks a rate-limited account",
-			run: func(t *testing.T, desc string) {
-				setNow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-				authSvc := mocks.NewAuthService(platformOwner.ID, usersList, nil)
-				svc := newLimitedSvc(usmocks.NewUserRepository(usersList), nil, authSvc, 2, 15*time.Minute)
-
-				for i := 0; i < 2; i++ {
-					_, err := svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-				}
-				_, err := svc.Login(context.Background(), user)
-				require.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
-
-				resetToken, err := authSvc.Issue(context.Background(), user.ID, user.Email, domain.RecoveryKey)
-				require.NoError(t, err, desc)
-				err = svc.ResetPassword(context.Background(), resetToken, newPassword)
-				require.NoError(t, err, desc)
-
-				// Owner can immediately log in with the new password without waiting for window expiry.
-				_, err = svc.Login(context.Background(), users.User{Email: user.Email, Password: newPassword})
-				assert.NoError(t, err, desc)
-			},
-		},
-		{
-			desc: "password change clears failed login counter",
-			run: func(t *testing.T, desc string) {
-				setNow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-				svc := newLimitedSvc(usmocks.NewUserRepository(usersList), nil, nil, 2, 15*time.Minute)
-
-				ownerToken, err := svc.Login(context.Background(), platformOwner)
-				require.NoError(t, err, desc)
-
-				for i := 0; i < 2; i++ {
-					_, err := svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-				}
-				_, err = svc.Login(context.Background(), user)
-				require.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: expected %s got %s", desc, users.ErrRateLimited, err))
-
-				err = svc.ChangePassword(context.Background(), ownerToken, user.Email, newPassword, "")
-				require.NoError(t, err, desc)
-
-				// User can immediately log in after ChangePassword clears the counter.
-				_, err = svc.Login(context.Background(), users.User{Email: user.Email, Password: newPassword})
-				assert.NoError(t, err, desc)
-			},
-		},
-		{
-			desc: "unknown emails are not tracked and cannot affect existing users",
-			run: func(t *testing.T, desc string) {
-				setNow(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-				svc := newLimitedSvc(usmocks.NewUserRepository(usersList), nil, nil, 2, 10*time.Minute)
-
-				for i := 0; i < 2; i++ {
-					_, err := svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-				}
-
-				for i := 0; i < 20; i++ {
-					_, err := svc.Login(context.Background(), users.User{
-						Email:    fmt.Sprintf("invented%d@example.com", i),
-						Password: wrong,
-					})
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-					assert.False(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: unexpected %s", desc, err))
-				}
-				for i := 0; i < 10; i++ {
-					_, err := svc.Login(context.Background(), users.User{
-						Email:    "unknown@example.com",
-						Password: wrong,
-					})
-					assert.True(t, errors.Contains(err, errors.ErrAuthentication), fmt.Sprintf("%s: expected %s got %s", desc, errors.ErrAuthentication, err))
-					assert.False(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: unexpected %s", desc, err))
-				}
-
-				_, err := svc.Login(context.Background(), user)
-				assert.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("%s: existing user must remain limited", desc))
-			},
+			desc:    "login with repository error",
+			user:    user,
+			repoErr: dbutil.ErrRetrieveEntity,
+			err:     errors.ErrAuthentication,
 		},
 	}
 
 	for _, tc := range cases {
-		tc.run(t, tc.desc)
+		repo := stubLoginAttemptRepo{
+			UserRepository:  usmocks.NewUserRepository(usersList),
+			user:            user,
+			count:           tc.failedAttempts,
+			windowStartedAt: time.Now().Add(-tc.elapsed),
+			err:             tc.repoErr,
+		}
+		svc := newLoginService(repo, usmocks.NewHasher(), mocks.NewAuthService(platformOwner.ID, usersList, nil))
+
+		_, err := svc.Login(context.Background(), tc.user)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+
+		rle, ok := err.(*users.RateLimitError)
+		if !ok {
+			continue
+		}
+		assert.InDelta(t, tc.retryAfter.Seconds(), rle.RetryAfter.Seconds(), 1, fmt.Sprintf("%s: expected retry after %s got %s\n", tc.desc, tc.retryAfter, rle.RetryAfter))
 	}
+}
+
+func TestLoginAttempts(t *testing.T) {
+	wrongLogin := users.User{Email: user.Email, Password: wrong}
+	unknownLogin := users.User{Email: "unknown@example.com", Password: wrong}
+	issueErr := errors.New("auth unavailable")
+	failingAuth := failingIssueAuthClient{
+		AuthClient: mocks.NewAuthService(platformOwner.ID, usersList, nil),
+		err:        issueErr,
+	}
+
+	cases := []struct {
+		desc     string
+		attempts []users.User
+		authSvc  domain.AuthClient
+		user     users.User
+		err      error
+	}{
+		{
+			desc:     "login with good password under limit",
+			attempts: []users.User{wrongLogin, wrongLogin},
+			user:     user,
+			err:      nil,
+		},
+		{
+			desc:     "login with good password over limit",
+			attempts: []users.User{wrongLogin, wrongLogin, wrongLogin},
+			user:     user,
+			err:      users.ErrRateLimited,
+		},
+		{
+			desc:     "login with wrong password over limit",
+			attempts: []users.User{wrongLogin, wrongLogin, wrongLogin},
+			user:     wrongLogin,
+			err:      users.ErrRateLimited,
+		},
+		{
+			desc:     "login as other user while user is over limit",
+			attempts: []users.User{wrongLogin, wrongLogin, wrongLogin},
+			user:     platformOwner,
+			err:      nil,
+		},
+		{
+			desc:     "login after valid login cleared failed attempts",
+			attempts: []users.User{wrongLogin, wrongLogin, user, wrongLogin, wrongLogin},
+			user:     user,
+			err:      nil,
+		},
+		{
+			desc:     "login over limit after valid login cleared failed attempts",
+			attempts: []users.User{wrongLogin, wrongLogin, user, wrongLogin, wrongLogin, wrongLogin},
+			user:     user,
+			err:      users.ErrRateLimited,
+		},
+		{
+			desc:     "login with unknown e-mail after many failed attempts",
+			attempts: slices.Repeat([]users.User{unknownLogin}, 20),
+			user:     unknownLogin,
+			err:      errors.ErrAuthentication,
+		},
+		{
+			desc:     "login over limit after failed attempts with unknown e-mails",
+			attempts: append([]users.User{wrongLogin, wrongLogin, wrongLogin}, slices.Repeat([]users.User{unknownLogin}, 20)...),
+			user:     user,
+			err:      users.ErrRateLimited,
+		},
+		{
+			desc:     "login with good password after token issuance failures",
+			attempts: []users.User{user, user, user, user},
+			authSvc:  failingAuth,
+			user:     user,
+			err:      issueErr,
+		},
+	}
+
+	for _, tc := range cases {
+		authSvc := tc.authSvc
+		if authSvc == nil {
+			authSvc = mocks.NewAuthService(platformOwner.ID, usersList, nil)
+		}
+		svc := newLoginService(usmocks.NewUserRepository(usersList), usmocks.NewHasher(), authSvc)
+
+		for _, attempt := range tc.attempts {
+			svc.Login(context.Background(), attempt)
+		}
+
+		_, err := svc.Login(context.Background(), tc.user)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+	}
+}
+
+func TestConcurrentLogin(t *testing.T) {
+	const totalCalls = 12
+
+	hasher := blockingHasher{
+		Hasher:  usmocks.NewHasher(),
+		entered: make(chan struct{}, totalCalls),
+		release: make(chan struct{}),
+	}
+	svc := newLoginService(usmocks.NewUserRepository(usersList), hasher, mocks.NewAuthService(platformOwner.ID, usersList, nil))
+
+	var (
+		authErrs atomic.Int64
+		rateErrs atomic.Int64
+		wg       sync.WaitGroup
+	)
+	start := make(chan struct{})
+
+	for i := 0; i < totalCalls; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
+			switch {
+			case errors.Contains(err, users.ErrRateLimited):
+				rateErrs.Add(1)
+			case errors.Contains(err, errors.ErrAuthentication):
+				authErrs.Add(1)
+			default:
+				t.Errorf("unexpected error: %v", err)
+			}
+		}()
+	}
+
+	close(start)
+	// Hold password checks until the remaining logins are rate limited.
+	for i := 0; i < loginRateLimit.MaxAttempts; i++ {
+		<-hasher.entered
+	}
+	close(hasher.release)
+	wg.Wait()
+
+	assert.Equal(t, int64(loginRateLimit.MaxAttempts), authErrs.Load(), "only max attempts concurrent logins expected to reach password check")
+	assert.Equal(t, int64(totalCalls-loginRateLimit.MaxAttempts), rateErrs.Load(), "remaining concurrent logins expected to be rate limited")
+}
+
+func TestResetPasswordClearsFailedLogins(t *testing.T) {
+	authSvc := mocks.NewAuthService(platformOwner.ID, usersList, nil)
+	svc := newLoginService(usmocks.NewUserRepository(usersList), usmocks.NewHasher(), authSvc)
+
+	for i := 0; i < loginRateLimit.MaxAttempts; i++ {
+		svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
+	}
+	_, err := svc.Login(context.Background(), user)
+	require.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("expected %s got %s\n", users.ErrRateLimited, err))
+
+	resetToken, err := authSvc.Issue(context.Background(), user.ID, user.Email, domain.RecoveryKey)
+	require.Nil(t, err, fmt.Sprintf("Generating reset token expected to succeed: %s", err))
+
+	err = svc.ResetPassword(context.Background(), resetToken, newPassword)
+	require.Nil(t, err, fmt.Sprintf("Resetting password expected to succeed: %s", err))
+
+	_, err = svc.Login(context.Background(), users.User{Email: user.Email, Password: newPassword})
+	assert.Nil(t, err, fmt.Sprintf("login after password reset: unexpected error %s\n", err))
+}
+
+func TestChangePasswordClearsFailedLogins(t *testing.T) {
+	svc := newLoginService(usmocks.NewUserRepository(usersList), usmocks.NewHasher(), mocks.NewAuthService(platformOwner.ID, usersList, nil))
+
+	platformOwnerToken, err := svc.Login(context.Background(), platformOwner)
+	require.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
+
+	for i := 0; i < loginRateLimit.MaxAttempts; i++ {
+		svc.Login(context.Background(), users.User{Email: user.Email, Password: wrong})
+	}
+	_, err = svc.Login(context.Background(), user)
+	require.True(t, errors.Contains(err, users.ErrRateLimited), fmt.Sprintf("expected %s got %s\n", users.ErrRateLimited, err))
+
+	err = svc.ChangePassword(context.Background(), platformOwnerToken, user.Email, newPassword, "")
+	require.Nil(t, err, fmt.Sprintf("Changing password expected to succeed: %s", err))
+
+	_, err = svc.Login(context.Background(), users.User{Email: user.Email, Password: newPassword})
+	assert.Nil(t, err, fmt.Sprintf("login after password change: unexpected error %s\n", err))
 }

@@ -421,116 +421,170 @@ func TestRegisterLoginAttempt(t *testing.T) {
 	repo := postgres.NewUserRepo(dbMiddleware)
 
 	hash, err := argon2.New().Hash(password)
-	require.Nil(t, err)
-	updatedHash, err := argon2.New().Hash("another long passphrase")
-	require.Nil(t, err)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
-	saveTestUser := func(emailAddr, status string) users.User {
-		uid, err := idProvider.ID()
-		require.Nil(t, err)
-		u := users.User{ID: uid, Email: emailAddr, Password: hash, Status: status}
-		_, err = repo.Save(context.Background(), u)
-		require.Nil(t, err)
-		return u
-	}
+	uid, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	enabledUser := users.User{ID: uid, Email: "login-attempt-enabled@example.com", Password: hash, Status: users.EnabledStatusKey}
+	_, err = repo.Save(context.Background(), enabledUser)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	disabledUID, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	disabledUser := users.User{ID: disabledUID, Email: "login-attempt-disabled@example.com", Password: hash, Status: users.DisabledStatusKey}
+	_, err = repo.Save(context.Background(), disabledUser)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	window := 10 * time.Minute
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 	cases := []struct {
-		desc string
-		run  func(t *testing.T, desc string)
+		desc        string
+		email       string
+		now         time.Time
+		id          string
+		count       int
+		windowStart time.Time
+		err         error
 	}{
 		{
-			desc: "increment failed attempts within window and reset on update password and expiry",
-			run: func(t *testing.T, desc string) {
-				u := saveTestUser("ratelimit-enabled@example.com", users.EnabledStatusKey)
-
-				for i := 0; i < 4; i++ {
-					got, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), u.Email, window, now.Add(time.Duration(i)*time.Minute))
-					require.Nil(t, err, desc)
-					assert.Equal(t, u.ID, got.ID, desc)
-					assert.Equal(t, u.Email, got.Email, desc)
-					assert.Equal(t, i+1, count, desc)
-					assert.True(t, windowStart.Equal(now), desc)
-				}
-
-				// UpdatePassword clears failed login counters.
-				require.Nil(t, repo.UpdatePassword(context.Background(), u.Email, updatedHash), desc)
-				updatedAt := now.Add(6 * time.Minute)
-				for i := 0; i < 3; i++ {
-					_, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), u.Email, window, updatedAt.Add(time.Duration(i)*time.Minute))
-					require.Nil(t, err, desc)
-					assert.Equal(t, i+1, count, desc)
-					assert.True(t, windowStart.Equal(updatedAt), desc)
-				}
-
-				// Expiry resets counter and starts a new window.
-				expiredAt := updatedAt.Add(window)
-				_, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), u.Email, window, expiredAt)
-				require.Nil(t, err, desc)
-				assert.Equal(t, 1, count, desc)
-				assert.True(t, windowStart.Equal(expiredAt), desc)
-			},
+			desc:        "register first login attempt",
+			email:       enabledUser.Email,
+			now:         now,
+			id:          enabledUser.ID,
+			count:       1,
+			windowStart: now,
+			err:         nil,
 		},
 		{
-			desc: "unknown and disabled users return ErrNotFound without tracking",
-			run: func(t *testing.T, desc string) {
-				disabled := saveTestUser("ratelimit-disabled@example.com", users.DisabledStatusKey)
-
-				for i := 0; i < 5; i++ {
-					_, _, _, err := repo.RegisterLoginAttempt(context.Background(), "nonexistent@example.com", window, now)
-					assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("%s: expected %s got %s", desc, dbutil.ErrNotFound, err))
-
-					_, _, _, err = repo.RegisterLoginAttempt(context.Background(), disabled.Email, window, now)
-					assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("%s: expected %s got %s", desc, dbutil.ErrNotFound, err))
-				}
-			},
+			desc:        "register login attempt within window",
+			email:       enabledUser.Email,
+			now:         now.Add(time.Minute),
+			id:          enabledUser.ID,
+			count:       2,
+			windowStart: now,
+			err:         nil,
 		},
 		{
-			desc: "concurrent attempts increment monotonically without losing updates",
-			run: func(t *testing.T, desc string) {
-				u := saveTestUser("ratelimit-concurrent@example.com", users.EnabledStatusKey)
-				const totalCalls = 12
-
-				var (
-					mu     sync.Mutex
-					counts []int
-					wg     sync.WaitGroup
-				)
-				start := make(chan struct{})
-
-				for i := 0; i < totalCalls; i++ {
-					wg.Add(1)
-					go func() {
-						defer wg.Done()
-						<-start
-						_, count, _, err := repo.RegisterLoginAttempt(context.Background(), u.Email, window, now)
-						if err != nil {
-							t.Errorf("%s: unexpected error: %v", desc, err)
-							return
-						}
-						mu.Lock()
-						counts = append(counts, count)
-						mu.Unlock()
-					}()
-				}
-
-				close(start)
-				wg.Wait()
-
-				expected := make([]int, totalCalls)
-				for i := range expected {
-					expected[i] = i + 1
-				}
-				assert.ElementsMatch(t, expected, counts, desc)
-			},
+			desc:        "register login attempt at window end",
+			email:       enabledUser.Email,
+			now:         now.Add(window - time.Microsecond),
+			id:          enabledUser.ID,
+			count:       3,
+			windowStart: now,
+			err:         nil,
+		},
+		{
+			desc:        "register login attempt after window expiry",
+			email:       enabledUser.Email,
+			now:         now.Add(window),
+			id:          enabledUser.ID,
+			count:       1,
+			windowStart: now.Add(window),
+			err:         nil,
+		},
+		{
+			desc:  "register login attempt for unknown user",
+			email: "login-attempt-unknown@example.com",
+			now:   now,
+			err:   dbutil.ErrNotFound,
+		},
+		{
+			desc:  "register login attempt for disabled user",
+			email: disabledUser.Email,
+			now:   now,
+			err:   dbutil.ErrNotFound,
 		},
 	}
 
 	for _, tc := range cases {
-		tc.run(t, tc.desc)
+		u, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), tc.email, window, tc.now)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		assert.Equal(t, tc.id, u.ID, fmt.Sprintf("%s: expected id %s got %s\n", tc.desc, tc.id, u.ID))
+		assert.Equal(t, tc.count, count, fmt.Sprintf("%s: expected count %d got %d\n", tc.desc, tc.count, count))
+		assert.True(t, tc.windowStart.Equal(windowStart), fmt.Sprintf("%s: expected window start %s got %s\n", tc.desc, tc.windowStart, windowStart))
 	}
+}
+
+func TestRegisterLoginAttemptConcurrent(t *testing.T) {
+	const totalCalls = 12
+
+	dbMiddleware := dbutil.NewDatabase(db)
+	repo := postgres.NewUserRepo(dbMiddleware)
+
+	hash, err := argon2.New().Hash(password)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	uid, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	user := users.User{ID: uid, Email: "login-attempt-concurrent@example.com", Password: hash, Status: users.EnabledStatusKey}
+	_, err = repo.Save(context.Background(), user)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	var (
+		mu     sync.Mutex
+		counts []int
+		wg     sync.WaitGroup
+	)
+	start := make(chan struct{})
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	for i := 0; i < totalCalls; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, count, _, err := repo.RegisterLoginAttempt(context.Background(), user.Email, 10*time.Minute, now)
+			if err != nil {
+				t.Errorf("unexpected error: %s", err)
+				return
+			}
+			mu.Lock()
+			counts = append(counts, count)
+			mu.Unlock()
+		}()
+	}
+
+	close(start)
+	wg.Wait()
+
+	expected := make([]int, totalCalls)
+	for i := range expected {
+		expected[i] = i + 1
+	}
+	assert.ElementsMatch(t, expected, counts, "concurrent login attempts expected to get distinct counts")
+}
+
+func TestUpdatePassword(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	repo := postgres.NewUserRepo(dbMiddleware)
+
+	hash, err := argon2.New().Hash(password)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	updatedHash, err := argon2.New().Hash("another long passphrase")
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	uid, err := idProvider.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	user := users.User{ID: uid, Email: "update-password@example.com", Password: hash, Status: users.EnabledStatusKey}
+	_, err = repo.Save(context.Background(), user)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	window := 10 * time.Minute
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 3; i++ {
+		_, _, _, err = repo.RegisterLoginAttempt(context.Background(), user.Email, window, now)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	}
+
+	err = repo.UpdatePassword(context.Background(), user.Email, updatedHash)
+	require.Nil(t, err, fmt.Sprintf("update password: unexpected error: %s", err))
+
+	updatedAt := now.Add(time.Minute)
+	_, count, windowStart, err := repo.RegisterLoginAttempt(context.Background(), user.Email, window, updatedAt)
+	require.Nil(t, err, fmt.Sprintf("register login attempt: unexpected error: %s", err))
+	assert.Equal(t, 1, count, "update password expected to clear failed login count")
+	assert.True(t, updatedAt.Equal(windowStart), "update password expected to start a new window")
 }
 
 func TestClearFailedLogins(t *testing.T) {

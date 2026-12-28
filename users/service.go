@@ -245,7 +245,6 @@ func (e *RateLimitError) Err() errors.Error {
 type LoginRateLimitConfig struct {
 	MaxAttempts int
 	Window      time.Duration
-	Now         func() time.Time
 }
 
 // New instantiates the users service implementation
@@ -525,7 +524,7 @@ func (svc usersService) Register(ctx context.Context, token string, user User) (
 }
 
 func (svc usersService) Login(ctx context.Context, user User) (string, error) {
-	now := svc.loginRateLimit.Now()
+	now := time.Now()
 	dbUser, failedCount, windowStartedAt, err := svc.users.RegisterLoginAttempt(ctx, user.Email, svc.loginRateLimit.Window, now)
 	if err != nil {
 		return "", errors.Wrap(errors.ErrAuthentication, err)

@@ -76,7 +76,6 @@ func newEnv(emailVerifyEnabled bool) testEnv {
 		LoginRateLimit: users.LoginRateLimitConfig{
 			MaxAttempts: 5,
 			Window:      15 * time.Minute,
-			Now:         time.Now,
 		},
 	}
 
@@ -420,7 +419,6 @@ func TestOAuthCallback(t *testing.T) {
 		LoginRateLimit: users.LoginRateLimitConfig{
 			MaxAttempts: 5,
 			Window:      15 * time.Minute,
-			Now:         time.Now,
 		},
 		GoogleOAuth: oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: srv.URL + "/token"}},
 		GitHubOAuth: oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: srv.URL + "/token"}},

@@ -373,7 +373,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '429':
-          description: Too many failed login attempts for this e-mail.
+          description: Too many failed login attempts for this account.
           headers:
             Retry-After:
               description: Number of seconds to wait before retrying.
