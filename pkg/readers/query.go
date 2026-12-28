@@ -392,6 +392,9 @@ func ComparatorSymbol(key string) string {
 	}
 }
 
+// WeekOffsetNs moves week buckets from Thursday, the weekday of the epoch, to Monday.
+const WeekOffsetNs = 4 * 24 * 3600 * 1_000_000_000
+
 // FixedIntervalNs returns the width in nanoseconds of a fixed-duration aggregation interval.
 // Calendar units (month and year) have no fixed duration.
 func FixedIntervalNs(intervalVal uint64, intervalUnit string) (uint64, bool) {

@@ -105,11 +105,18 @@ func TestBuildTruncTimeExpression(t *testing.T) {
 			resPart:      "(created / 86400000000000 * 86400000000000)",
 		},
 		{
-			desc:         "single week",
+			desc:         "single week starts on Monday",
 			intervalVal:  1,
 			intervalUnit: "week",
 			timeColumn:   "time",
-			resPart:      "(time / 604800000000000 * 604800000000000)",
+			resPart:      "((time - 345600000000000) / 604800000000000 * 604800000000000 + 345600000000000)",
+		},
+		{
+			desc:         "multiple weeks start on Monday",
+			intervalVal:  2,
+			intervalUnit: "week",
+			timeColumn:   "created",
+			resPart:      "((created - 345600000000000) / 1209600000000000 * 1209600000000000 + 345600000000000)",
 		},
 		{
 			desc:         "single millisecond",

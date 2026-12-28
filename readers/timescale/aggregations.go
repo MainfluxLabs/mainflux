@@ -223,6 +223,9 @@ func scanAggregatedMessages(rows *sqlx.Rows, table string) ([]readers.Message, e
 // so they fall back to bucketing on a converted timestamptz.
 func timeBucketExpr(intervalVal uint64, intervalUnit, timeColumn string) string {
 	if widthNs, ok := mfreaders.FixedIntervalNs(intervalVal, intervalUnit); ok {
+		if intervalUnit == mfreaders.WeekInterval {
+			return fmt.Sprintf("time_bucket(%d, %s, %d)", widthNs, timeColumn, mfreaders.WeekOffsetNs)
+		}
 		return fmt.Sprintf("time_bucket(%d, %s)", widthNs, timeColumn)
 	}
 

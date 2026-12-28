@@ -73,6 +73,20 @@ func TestTimeBucketExpr(t *testing.T) {
 			resPart:      "time_bucket(86400000000000, time)",
 		},
 		{
+			desc:         "1 week starts on Monday",
+			intervalVal:  1,
+			intervalUnit: "week",
+			timeColumn:   "time",
+			resPart:      "time_bucket(604800000000000, time, 345600000000000)",
+		},
+		{
+			desc:         "2 weeks start on Monday",
+			intervalVal:  2,
+			intervalUnit: "week",
+			timeColumn:   "created",
+			resPart:      "time_bucket(1209600000000000, created, 345600000000000)",
+		},
+		{
 			desc:         "1 month falls back to calendar bucketing",
 			intervalVal:  1,
 			intervalUnit: "month",
