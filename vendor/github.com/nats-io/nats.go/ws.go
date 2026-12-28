@@ -1,4 +1,4 @@
-// Copyright 2021 The NATS Authors
+// Copyright 2021-2023 The NATS Authors
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -16,7 +16,6 @@ package nats
 import (
 	"bufio"
 	"bytes"
-	"compress/flate"
 	"crypto/rand"
 	"crypto/sha1"
 	"encoding/base64"
@@ -24,13 +23,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/ioutil"
 	mrand "math/rand"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/klauspost/compress/flate"
 )
 
 type wsOpCode int
@@ -55,11 +55,19 @@ const (
 	wsMaxControlPayloadSize = 125
 	wsCloseSatusSize        = 2
 
+	// wsMaxMsgPayloadMultiple is the multiplier applied to MaxPayload to
+	// determine the maximum WebSocket frame size.
+	wsMaxMsgPayloadMultiple = 8
+	// wsMaxMsgPayloadLimit is the absolute cap on WebSocket frame size (64MB).
+	wsMaxMsgPayloadLimit = 64 * 1024 * 1024
+
 	// From https://tools.ietf.org/html/rfc6455#section-11.7
 	wsCloseStatusNormalClosure      = 1000
+	wsCloseStatusProtocolError      = 1002
 	wsCloseStatusNoStatusReceived   = 1005
 	wsCloseStatusAbnormalClosure    = 1006
 	wsCloseStatusInvalidPayloadData = 1007
+	wsCloseStatusTLSHandshake       = 1015
 
 	wsScheme    = "ws"
 	wsSchemeTLS = "wss"
@@ -76,14 +84,16 @@ var wsGUID = []byte("258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
 var compressFinalBlock = []byte{0x00, 0x00, 0xff, 0xff, 0x01, 0x00, 0x00, 0xff, 0xff}
 
 type websocketReader struct {
-	r       io.Reader
-	pending [][]byte
-	ib      []byte
-	ff      bool
-	fc      bool
-	nl      bool
-	dc      *wsDecompressor
-	nc      *Conn
+	r        io.Reader
+	pending  [][]byte
+	compress bool
+	ib       []byte
+	ff       bool
+	fc       bool
+	nl       bool
+	dc       *wsDecompressor
+	nc       *Conn
+	closeErr error
 }
 
 type wsDecompressor struct {
@@ -112,10 +122,7 @@ func (d *wsDecompressor) Read(dst []byte) (int, error) {
 	copied := 0
 	rem := len(dst)
 	for buf := d.bufs[0]; buf != nil && rem > 0; {
-		n := len(buf[d.off:])
-		if n > rem {
-			n = rem
-		}
+		n := min(len(buf[d.off:]), rem)
 		copy(dst[copied:], buf[d.off:d.off+n])
 		copied += n
 		rem -= n
@@ -153,7 +160,10 @@ func (d *wsDecompressor) ReadByte() (byte, error) {
 }
 
 func (d *wsDecompressor) addBuf(b []byte) {
-	d.bufs = append(d.bufs, b)
+	// Read and ReadByte rely on no buffer being empty.
+	if len(b) > 0 {
+		d.bufs = append(d.bufs, b)
+	}
 }
 
 func (d *wsDecompressor) decompress() ([]byte, error) {
@@ -170,8 +180,7 @@ func (d *wsDecompressor) decompress() ([]byte, error) {
 	} else {
 		d.flate.(flate.Resetter).Reset(d, nil)
 	}
-	// TODO: When Go 1.15 support is dropped, replace with io.ReadAll()
-	b, err := ioutil.ReadAll(d.flate)
+	b, err := io.ReadAll(d.flate)
 	// Now reset the compressed buffers list
 	d.bufs = nil
 	return b, err
@@ -179,6 +188,18 @@ func (d *wsDecompressor) decompress() ([]byte, error) {
 
 func wsNewReader(r io.Reader) *websocketReader {
 	return &websocketReader{r: r, ff: true}
+}
+
+// maxFrameSize returns the maximum allowed WebSocket frame size based on the
+// negotiated MaxPayload. This mirrors the server-side wsMaxMessageSize logic.
+func (r *websocketReader) maxFrameSize() uint64 {
+	if r.nc != nil {
+		mp := r.nc.info.MaxPayload
+		if mp > 0 && uint64(mp) <= wsMaxMsgPayloadLimit/wsMaxMsgPayloadMultiple {
+			return uint64(mp) * wsMaxMsgPayloadMultiple
+		}
+	}
+	return wsMaxMsgPayloadLimit
 }
 
 // From now on, reads will be from the readLoop and we will need to
@@ -200,6 +221,15 @@ func (r *websocketReader) Read(p []byte) (int, error) {
 	} else {
 		if len(r.pending) > 0 {
 			return r.drainPending(p), nil
+		}
+
+		// If we have a deferred close error (from a previous Read that
+		// had both data frames and a close frame), return it now that
+		// pending data has been drained.
+		if r.closeErr != nil {
+			err := r.closeErr
+			r.closeErr = nil
+			return 0, err
 		}
 
 		// Get some data from the underlying reader.
@@ -238,8 +268,8 @@ func (r *websocketReader) Read(p []byte) (int, error) {
 		case wsPingMessage, wsPongMessage, wsCloseMessage:
 			if rem > wsMaxControlPayloadSize {
 				return 0, fmt.Errorf(
-					fmt.Sprintf("control frame length bigger than maximum allowed of %v bytes",
-						wsMaxControlPayloadSize))
+					"control frame length bigger than maximum allowed of %v bytes",
+					wsMaxControlPayloadSize)
 			}
 			if compressed {
 				return 0, errors.New("control frame should not be compressed")
@@ -250,6 +280,12 @@ func (r *websocketReader) Read(p []byte) (int, error) {
 		case wsTextMessage, wsBinaryMessage:
 			if !r.ff {
 				return 0, errors.New("new message started before final frame for previous message was received")
+			}
+			// Frames are only copied out of the read buffer when
+			// compression was negotiated, so a compressed frame received
+			// without it would corrupt the data of the frames around it.
+			if compressed && !r.compress {
+				return 0, r.protocolError("compressed frame received without negotiated permessage-deflate")
 			}
 			r.ff = final
 			r.fc = compressed
@@ -278,13 +314,27 @@ func (r *websocketReader) Read(p []byte) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			rem = int(binary.BigEndian.Uint64(tmpBuf))
+			rem64 := binary.BigEndian.Uint64(tmpBuf)
+			if rem64&(1<<63) != 0 {
+				return 0, errors.New("invalid websocket frame: MSB set in 64-bit payload length")
+			}
+			if rem64 > r.maxFrameSize() {
+				return 0, fmt.Errorf("websocket frame too large: %d", rem64)
+			}
+			rem = int(rem64)
 		}
 
 		// Handle control messages in place...
 		if wsIsControlFrame(frameType) {
 			pos, err = r.handleControlFrame(frameType, buf, pos, rem)
 			if err != nil {
+				// If we already have pending data (e.g. a -ERR message
+				// that arrived before this close frame), defer the error
+				// so the pending data can be returned to the caller first.
+				if len(r.pending) > 0 {
+					r.closeErr = err
+					break
+				}
 				return 0, err
 			}
 			rem = 0
@@ -313,6 +363,8 @@ func (r *websocketReader) Read(p []byte) (int, error) {
 				}
 				r.fc = false
 			}
+		} else if r.compress {
+			b = bytes.Clone(b)
 		}
 		// Add to the pending list if dealing with uncompressed frames or
 		// after we have received the full compressed message and decompressed it.
@@ -394,6 +446,9 @@ func (r *websocketReader) handleControlFrame(frameType wsOpCode, buf []byte, pos
 		status := wsCloseStatusNoStatusReceived
 		var body string
 		lp := len(payload)
+		if lp == 1 {
+			return pos, r.protocolError("close frame payload cannot be 1 byte")
+		}
 		// If there is a payload, the status is represented as a 2-byte
 		// unsigned integer (in network byte order). Then, there may be an
 		// optional body.
@@ -401,6 +456,9 @@ func (r *websocketReader) handleControlFrame(frameType wsOpCode, buf []byte, pos
 		if hasStatus {
 			// Decode the status
 			status = int(binary.BigEndian.Uint16(payload[:wsCloseSatusSize]))
+			if !wsIsValidCloseStatus(status) {
+				return pos, r.protocolError(fmt.Sprintf("invalid close status code %v", status))
+			}
 			// Now if there is a body, capture it and make sure this is a valid UTF-8.
 			if hasBody {
 				body = string(payload[wsCloseSatusSize:])
@@ -422,6 +480,30 @@ func (r *websocketReader) handleControlFrame(frameType wsOpCode, buf []byte, pos
 		// Nothing to do..
 	}
 	return pos, nil
+}
+
+// protocolError replies with a close frame carrying status 1002 and the
+// given message, and returns that message as the error that ends the read.
+func (r *websocketReader) protocolError(message string) error {
+	r.nc.wsEnqueueCloseMsg(r.nl, wsCloseStatusProtocolError, message)
+	return errors.New(message)
+}
+
+// wsIsValidCloseStatus reports whether a close status code may be sent by an
+// endpoint. See https://tools.ietf.org/html/rfc6455#section-7.4
+func wsIsValidCloseStatus(code int) bool {
+	switch code {
+	case wsCloseStatusNoStatusReceived, 1004, wsCloseStatusAbnormalClosure, wsCloseStatusTLSHandshake:
+		return false
+	}
+	if code < 1000 || code >= 5000 {
+		return false
+	}
+	// 1016-2999 are currently reserved.
+	if code >= 1016 && code <= 2999 {
+		return false
+	}
+	return true
 }
 
 func (w *websocketWriter) Write(p []byte) (int, error) {
@@ -450,8 +532,12 @@ func (w *websocketWriter) Write(p []byte) (int, error) {
 			} else {
 				w.compressor.Reset(buf)
 			}
-			w.compressor.Write(p)
-			w.compressor.Close()
+			if n, err = w.compressor.Write(p); err != nil {
+				return n, err
+			}
+			if err = w.compressor.Flush(); err != nil {
+				return n, err
+			}
 			b := buf.Bytes()
 			p = b[:len(b)-4]
 		}
@@ -552,7 +638,7 @@ func wsFillFrameHeader(fh []byte, compressed bool, frameType wsOpCode, l int) (i
 
 func (nc *Conn) wsInitHandshake(u *url.URL) error {
 	compress := nc.Opts.Compression
-	tlsRequired := u.Scheme == wsSchemeTLS || nc.Opts.Secure || nc.Opts.TLSConfig != nil
+	tlsRequired := u.Scheme == wsSchemeTLS || nc.Opts.Secure || nc.Opts.TLSConfig != nil || nc.Opts.TLSCertCB != nil || nc.Opts.RootCAsCB != nil
 	// Do TLS here as needed.
 	if tlsRequired {
 		if err := nc.makeTLSConn(); err != nil {
@@ -570,6 +656,20 @@ func (nc *Conn) wsInitHandshake(u *url.URL) error {
 		scheme = "https"
 	}
 	ustr := fmt.Sprintf("%s://%s", scheme, u.Host)
+
+	if nc.Opts.ProxyPath != "" {
+		proxyPath := nc.Opts.ProxyPath
+		if !strings.HasPrefix(proxyPath, "/") {
+			proxyPath = "/" + proxyPath
+		}
+		ustr += proxyPath
+	} else if u.Path != "" {
+		ustr += u.Path
+	}
+	if u.RawQuery != "" {
+		ustr += "?" + u.RawQuery
+	}
+
 	u, err = url.Parse(ustr)
 	if err != nil {
 		return err
@@ -595,6 +695,9 @@ func (nc *Conn) wsInitHandshake(u *url.URL) error {
 	if compress {
 		req.Header.Add("Sec-WebSocket-Extensions", wsPMCReqHeaderValue)
 	}
+	if err := nc.wsUpdateConnectionHeaders(req); err != nil {
+		return err
+	}
 	if err := req.Write(nc.conn); err != nil {
 		return err
 	}
@@ -610,7 +713,7 @@ func (nc *Conn) wsInitHandshake(u *url.URL) error {
 			!strings.EqualFold(resp.Header.Get("Connection"), "upgrade") ||
 			resp.Header.Get("Sec-Websocket-Accept") != wsAcceptKey(wsKey)) {
 
-		err = fmt.Errorf("invalid websocket connection")
+		err = errors.New("invalid websocket connection")
 	}
 	// Check compression extension...
 	if err == nil && compress {
@@ -622,7 +725,7 @@ func (nc *Conn) wsInitHandshake(u *url.URL) error {
 		if !srvCompress {
 			compress = false
 		} else if !noCtxTakeover {
-			err = fmt.Errorf("compression negotiation error")
+			err = errors.New("compression negotiation error")
 		}
 	}
 	if resp != nil {
@@ -635,6 +738,7 @@ func (nc *Conn) wsInitHandshake(u *url.URL) error {
 
 	wsr := wsNewReader(nc.br.r)
 	wsr.nc = nc
+	wsr.compress = compress
 	// We have to slurp whatever is in the bufio reader and copy to br.r
 	if n := br.Buffered(); n != 0 {
 		wsr.ib, _ = br.Peek(n)
@@ -671,20 +775,27 @@ func (nc *Conn) wsEnqueueCloseMsgLocked(status int, payload string) {
 	if !ok || wr.cmDone {
 		return
 	}
-	statusAndPayloadLen := 2 + len(payload)
+	var statusAndPayloadLen int
+	// 1005 stands for a close frame without status and must not be sent.
+	if status != wsCloseStatusNoStatusReceived {
+		statusAndPayloadLen = 2 + len(payload)
+	}
 	frame := make([]byte, 2+4+statusAndPayloadLen)
 	n, key := wsFillFrameHeader(frame, false, wsCloseMessage, statusAndPayloadLen)
-	// Set the status
-	binary.BigEndian.PutUint16(frame[n:], uint16(status))
-	// If there is a payload, copy
-	if len(payload) > 0 {
+	if statusAndPayloadLen > 0 {
+		// Set the status
+		binary.BigEndian.PutUint16(frame[n:], uint16(status))
+		// If there is a payload, copy
 		copy(frame[n+2:], payload)
+		// Mask status + payload
+		wsMaskBuf(key, frame[n:n+statusAndPayloadLen])
 	}
-	// Mask status + payload
-	wsMaskBuf(key, frame[n:n+statusAndPayloadLen])
 	wr.cm = frame
 	wr.cmDone = true
 	nc.bw.flush()
+	if c := wr.compressor; c != nil {
+		c.Close()
+	}
 }
 
 func (nc *Conn) wsEnqueueControlMsg(needsLock bool, frameType wsOpCode, payload []byte) {
@@ -703,10 +814,32 @@ func (nc *Conn) wsEnqueueControlMsg(needsLock bool, frameType wsOpCode, payload 
 	fh, key := wsCreateFrameHeader(false, frameType, len(payload))
 	wr.ctrlFrames = append(wr.ctrlFrames, fh)
 	if len(payload) > 0 {
+		// The payload points into the read buffer, which is reused before
+		// the frame is sent if the writer is buffering.
+		payload = bytes.Clone(payload)
 		wsMaskBuf(key, payload)
 		wr.ctrlFrames = append(wr.ctrlFrames, payload)
 	}
 	nc.bw.flush()
+}
+
+func (nc *Conn) wsUpdateConnectionHeaders(req *http.Request) error {
+	var headers http.Header
+	var err error
+	if nc.Opts.WebSocketConnectionHeadersHandler != nil {
+		headers, err = nc.Opts.WebSocketConnectionHeadersHandler()
+		if err != nil {
+			return err
+		}
+	} else {
+		headers = nc.Opts.WebSocketConnectionHeaders
+	}
+	for key, values := range headers {
+		for _, val := range values {
+			req.Header.Add(key, val)
+		}
+	}
+	return nil
 }
 
 func wsPMCExtensionSupport(header http.Header) (bool, bool) {

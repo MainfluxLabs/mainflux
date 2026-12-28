@@ -8,7 +8,9 @@ import (
 
 	"github.com/pion/dtls/v3"
 	dtlsnet "github.com/pion/dtls/v3/pkg/net"
+	piondtlsv4 "github.com/pion/dtls/v4"
 	"github.com/plgd-dev/go-coap/v3/dtls/server"
+	"github.com/plgd-dev/go-coap/v3/internal/packetconn"
 	"github.com/plgd-dev/go-coap/v3/message"
 	"github.com/plgd-dev/go-coap/v3/message/codes"
 	"github.com/plgd-dev/go-coap/v3/message/pool"
@@ -39,13 +41,43 @@ var DefaultConfig = func() udpClient.Config {
 }()
 
 // Dial creates a client connection to the given target.
-// Unless cfg sets a ServerName, the host part of target is used as the
-// ServerName, so the server certificate is verified against it.
-// For a target with an empty host, the server name defaults to "localhost".
-// DTLSClientOptions.WithoutHostnameVerification disables the hostname check
-// and SNI, while retaining certificate chain verification by default.
-// cfg accepts either a *dtls.Config (backward-compatible legacy path) or a
-// DTLSClientOptions value built with NewDTLSClientOptions (recommended).
+// cfg accepts a DTLSv4ClientOptions value built with NewDTLSv4ClientOptions
+// (recommended, pion/dtls/v4), or the deprecated pion/dtls v3 configurations:
+// a *dtls.Config or a DTLSClientOptions value built with NewDTLSClientOptions.
+//
+// With DTLSv4ClientOptions, Dial verifies the server certificate against the
+// host part of target ("localhost" for an empty host), or against the name set
+// with DTLSv4ClientOptions.WithServerName; a piondtlsv4.WithServerName among
+// the pion options has no effect. DTLSv4ClientOptions.WithoutHostnameVerification
+// disables the hostname check and SNI; the chain is still verified unless
+// piondtlsv4.WithInsecureSkipVerify(true) is set.
+//
+// With a *dtls.Config that sets neither ServerName nor InsecureSkipVerify,
+// Dial verifies the server certificate against the host part of target
+// ("localhost" for an empty host) on a copy of cfg; cfg itself is not
+// modified. A VerifyPeerCertificate or
+// VerifyConnection callback in a *dtls.Config runs in addition to that check.
+//
+// With DTLSClientOptions, Dial passes the host part of target as the
+// ServerName before the pion options, so a piondtls.WithServerName among them
+// replaces it, and an empty piondtls.WithServerName("") turns the hostname
+// check off. Dial does not pass the host when hostname verification was
+// disabled with DTLSClientOptions.WithoutHostnameVerification, or when a
+// callback was set with DTLSClientOptions.WithVerifyPeerCertificate or
+// DTLSClientOptions.WithVerifyConnection (the callback then checks the peer
+// identity). Dial cannot see a callback passed as a pion option
+// (piondtls.WithVerifyPeerCertificate), so it still passes the host then.
+//
+// For certificates without a matching SAN, such as OCF / iotivity-lite
+// device certificates that identify the device by CN "uuid:<device-id>", use
+// DTLSv4ClientOptions.WithoutHostnameVerification with
+// piondtlsv4.WithVerifyPeerCertificate or piondtlsv4.WithVerifyConnection to
+// check the device identity, as without a callback any certificate from the
+// configured roots is accepted; with the deprecated v3 options,
+// DTLSClientOptions.WithVerifyPeerCertificate or
+// DTLSClientOptions.WithVerifyConnection. A certificate whose extended key
+// usage does not allow server authentication needs InsecureSkipVerify with a
+// callback that verifies the chain and the identity.
 func Dial[T DTLSClientConfig](target string, cfg T, opts ...udp.Option) (*udpClient.Conn, error) {
 	defaultCfg := DefaultConfig
 	for _, o := range opts {
@@ -58,6 +90,9 @@ func Dial[T DTLSClientConfig](target string, cfg T, opts ...udp.Option) (*udpCli
 		return nil, err
 	}
 
+	if err := clientConfigError(cfg); err != nil {
+		return nil, err
+	}
 	serverName, err := serverNameFromTarget(target)
 	if err != nil {
 		return nil, err
@@ -72,8 +107,11 @@ func Dial[T DTLSClientConfig](target string, cfg T, opts ...udp.Option) (*udpCli
 		_ = c.Close()
 		return nil, err
 	}
-	opts = append(opts, options.WithCloseSocket())
-	return Client(conn, opts...), nil
+	// Never append to the caller's variadic slice: it may share its backing array.
+	clientOptions := make([]udp.Option, len(opts)+1)
+	copy(clientOptions, opts)
+	clientOptions[len(opts)] = options.WithCloseSocket()
+	return newClient(conn, clientOptions...), nil
 }
 
 func serverNameFromTarget(target string) (string, error) {
@@ -91,8 +129,32 @@ func serverNameFromTarget(target string) (string, error) {
 	return serverName, nil
 }
 
-func newClientConn[T DTLSClientConfig](c net.Conn, cfg T, serverName string) (*dtls.Conn, error) {
+// clientConfigError returns the error recorded in DTLSClientOptions by a
+// method given an invalid argument.
+func clientConfigError[T DTLSClientConfig](cfg T) error {
+	if v, ok := any(cfg).(DTLSClientOptions); ok {
+		return v.err
+	}
+	return nil
+}
+
+func newClientConn[T DTLSClientConfig](c net.Conn, cfg T, serverName string) (net.Conn, error) {
 	switch v := any(cfg).(type) {
+	case DTLSv4ClientOptions:
+		// The server name is applied after the caller's options, so a
+		// piondtlsv4.WithServerName among them, empty or not, can neither
+		// replace it nor turn the hostname check off.
+		clientOpts := make([]piondtlsv4.ClientOption, 0, len(v.opts)+1)
+		clientOpts = append(clientOpts, v.opts...)
+		switch {
+		case v.skipHostnameVerification:
+			clientOpts = append(clientOpts, piondtlsv4.WithServerName(""))
+		case v.serverName != "":
+			clientOpts = append(clientOpts, piondtlsv4.WithServerName(v.serverName))
+		default:
+			clientOpts = append(clientOpts, piondtlsv4.WithServerName(serverName))
+		}
+		return piondtlsv4.Client(packetconn.FromConn(c), c.RemoteAddr(), clientOpts...)
 	case *dtls.Config:
 		if v != nil && v.ServerName == "" && !v.InsecureSkipVerify {
 			withServerName := *v
@@ -101,8 +163,11 @@ func newClientConn[T DTLSClientConfig](c net.Conn, cfg T, serverName string) (*d
 		}
 		return dtls.Client(dtlsnet.PacketConnFromConn(c), c.RemoteAddr(), v) //nolint:staticcheck
 	case DTLSClientOptions:
+		if v.err != nil {
+			return nil, v.err
+		}
 		clientOpts := make([]dtls.ClientOption, 0, len(v.opts)+1)
-		if !v.skipHostnameVerification {
+		if !v.skipHostnameVerification && !v.hasVerifyCallback() {
 			clientOpts = append(clientOpts, dtls.WithServerName(serverName))
 		}
 		clientOpts = append(clientOpts, v.opts...)
@@ -115,8 +180,22 @@ func newClientConn[T DTLSClientConfig](c net.Conn, cfg T, serverName string) (*d
 	}
 }
 
-// Client creates client over dtls connection.
+// Client creates client over a pion/dtls v3 connection.
+//
+// Deprecated: pion/dtls v3 support will be removed in a future major version;
+// use ClientV4 with a pion/dtls/v4 connection.
 func Client(conn *dtls.Conn, opts ...udp.Option) *udpClient.Conn {
+	return newClient(conn, opts...)
+}
+
+// ClientV4 creates client over a pion/dtls/v4 connection.
+func ClientV4(conn *piondtlsv4.Conn, opts ...udp.Option) *udpClient.Conn {
+	return newClient(conn, opts...)
+}
+
+// newClient creates client over a pion/dtls connection of a supported major
+// version.
+func newClient(conn net.Conn, opts ...udp.Option) *udpClient.Conn {
 	cfg := DefaultConfig
 	for _, o := range opts {
 		o.UDPClientApply(&cfg)
@@ -165,6 +244,9 @@ func Client(conn *dtls.Conn, opts ...udp.Option) *udpClient.Conn {
 				},
 			)
 			bw.SetReceivingMessagesCacheMaxEntries(cfg.BlockwiseReceivingMessagesCacheMaxEntries)
+			bw.SetMaxReceiveBodySize(cfg.BlockwiseMaxReceiveBodySize)
+			bw.SetRequireBlock2ETag(cfg.BlockwiseRequireBlock2ETag)
+			bw.SetSendingMessagesCacheMaxEntries(cfg.BlockwiseSendingMessagesCacheMaxEntries)
 			return bw
 		}
 	}
@@ -173,17 +255,23 @@ func Client(conn *dtls.Conn, opts ...udp.Option) *udpClient.Conn {
 	l := coapNet.NewDTLSClientConn(conn, func(err error) {
 		errorsFunc(fmt.Errorf("dtls: %v: %w", conn.RemoteAddr(), err))
 	})
+	l.SetHandshakeTimeout(cfg.HandshakeTimeout)
 	session := server.NewSession(cfg.Ctx,
 		l,
 		cfg.MaxMessageSize,
 		cfg.MTU,
 		cfg.CloseSocket,
 	)
+	// Report datagrams the session drops, such as those over the max message size.
+	session.SetErrors(errorsFunc)
 	cc := udpClient.NewConnWithOpts(session,
 		&cfg,
 		udpClient.WithBlockWise(createBlockWise),
 		udpClient.WithInactivityMonitor(monitor),
 		udpClient.WithRequestMonitor(cfg.RequestMonitor),
+		// One connection is one DTLS association, which keeps its exchanges
+		// when the DTLS layer moves the peer to a new address.
+		udpClient.WithAssociationPeerIdentity(),
 	)
 
 	cfg.PeriodicRunner(func(now time.Time) bool {

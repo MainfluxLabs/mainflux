@@ -3,16 +3,34 @@ updates:
   - package-ecosystem: gomod
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    commit-message:
+      prefix: "NOISSUE -"
     open-pull-requests-limit: 10
+    groups:
+      gomod:
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    commit-message:
+      prefix: "NOISSUE -"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
 
   - package-ecosystem: docker
     directories:
       - /docker
     schedule:
-      interval: weekly
+      interval: monthly
+    commit-message:
+      prefix: "NOISSUE -"
+    groups:
+      docker:
+        patterns:
+          - "*"
