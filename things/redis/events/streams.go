@@ -28,11 +28,7 @@ func (es eventStore) CreateThings(ctx context.Context, token, profileID string, 
 		return out, err
 	}
 
-	orgID, err := es.Service.GetOrgIDByGroup(ctx, out[0].GroupID)
-	if err != nil {
-		return out, err
-	}
-
+	orgID := es.orgIDByGroup(ctx, out[0].GroupID)
 	for _, th := range out {
 		es.pub.Publish(ctx, events.Event{
 			Action: events.ThingCreated{
@@ -150,11 +146,7 @@ func (es eventStore) CreateProfiles(ctx context.Context, token, groupID string, 
 		return prs, err
 	}
 
-	orgID, err := es.Service.GetOrgIDByGroup(ctx, groupID)
-	if err != nil {
-		return prs, err
-	}
-
+	orgID := es.orgIDByGroup(ctx, groupID)
 	for _, pr := range prs {
 		es.pub.Publish(ctx, events.Event{
 			Action: events.ProfileCreated{
@@ -176,16 +168,7 @@ func (es eventStore) UpdateProfile(ctx context.Context, token string, profile th
 		return err
 	}
 
-	groupID, err := es.Service.GetGroupIDByProfile(ctx, profile.ID)
-	if err != nil {
-		return err
-	}
-
-	orgID, err := es.Service.GetOrgIDByGroup(ctx, groupID)
-	if err != nil {
-		return err
-	}
-
+	groupID, orgID := es.profileScope(ctx, profile.ID)
 	es.pub.Publish(ctx, events.Event{
 		Action: events.ProfileUpdated{
 			ID:       profile.ID,
@@ -291,19 +274,14 @@ func (es eventStore) UpdateThingsMetadata(ctx context.Context, token string, ths
 	for _, th := range ths {
 		groupID, err := es.Service.GetGroupIDByThing(ctx, th.ID)
 		if err != nil {
-			return err
+			continue
 		}
 		groupIDByThing[th.ID] = groupID
 
 		if _, ok := orgIDByGroup[groupID]; ok {
 			continue
 		}
-
-		orgID, err := es.Service.GetOrgIDByGroup(ctx, groupID)
-		if err != nil {
-			return err
-		}
-		orgIDByGroup[groupID] = orgID
+		orgIDByGroup[groupID] = es.orgIDByGroup(ctx, groupID)
 	}
 
 	for _, th := range ths {
@@ -326,11 +304,7 @@ func (es eventStore) UpdateExternalKey(ctx context.Context, token, key, thingID 
 		return err
 	}
 
-	groupID, orgID, err := es.thingScope(ctx, thingID)
-	if err != nil {
-		return err
-	}
-
+	groupID, orgID := es.thingScope(ctx, thingID)
 	es.pub.Publish(ctx, events.Event{
 		Action:  events.ThingExternalKeyUpdated{ID: thingID},
 		GroupID: groupID,
@@ -345,11 +319,7 @@ func (es eventStore) RemoveExternalKey(ctx context.Context, token, thingID strin
 		return err
 	}
 
-	groupID, orgID, err := es.thingScope(ctx, thingID)
-	if err != nil {
-		return err
-	}
-
+	groupID, orgID := es.thingScope(ctx, thingID)
 	es.pub.Publish(ctx, events.Event{
 		Action:  events.ThingExternalKeyRemoved{ID: thingID},
 		GroupID: groupID,
@@ -387,11 +357,7 @@ func (es eventStore) UpdateGroup(ctx context.Context, token string, group things
 		return gr, err
 	}
 
-	orgID, err := es.Service.GetOrgIDByGroup(ctx, group.ID)
-	if err != nil {
-		return things.Group{}, err
-	}
-
+	orgID := es.orgIDByGroup(ctx, group.ID)
 	es.pub.Publish(ctx, events.Event{
 		Action: events.GroupUpdated{
 			ID:          group.ID,
@@ -411,11 +377,7 @@ func (es eventStore) CreateGroupMemberships(ctx context.Context, token, redirect
 		return err
 	}
 
-	orgIDByGroup, err := es.orgIDsByGroups(ctx, gms)
-	if err != nil {
-		return err
-	}
-
+	orgIDByGroup := es.orgIDsByGroups(ctx, gms)
 	for _, gm := range gms {
 		es.pub.Publish(ctx, events.Event{
 			Action: events.GroupMembershipCreated{
@@ -436,11 +398,7 @@ func (es eventStore) UpdateGroupMemberships(ctx context.Context, token string, g
 		return err
 	}
 
-	orgIDByGroup, err := es.orgIDsByGroups(ctx, gms)
-	if err != nil {
-		return err
-	}
-
+	orgIDByGroup := es.orgIDsByGroups(ctx, gms)
 	for _, gm := range gms {
 		es.pub.Publish(ctx, events.Event{
 			Action: events.GroupMembershipUpdated{
@@ -461,11 +419,7 @@ func (es eventStore) RemoveGroupMemberships(ctx context.Context, token, groupID 
 		return err
 	}
 
-	orgID, err := es.Service.GetOrgIDByGroup(ctx, groupID)
-	if err != nil {
-		return err
-	}
-
+	orgID := es.orgIDByGroup(ctx, groupID)
 	for _, memberID := range memberIDs {
 		es.pub.Publish(ctx, events.Event{
 			Action: events.GroupMembershipRemoved{
@@ -480,35 +434,45 @@ func (es eventStore) RemoveGroupMemberships(ctx context.Context, token, groupID 
 	return nil
 }
 
-// thingScope returns the group and org a thing belongs to.
-func (es eventStore) thingScope(ctx context.Context, thingID string) (string, string, error) {
+// thingScope returns the group and org a thing belongs to; failed lookups leave them empty.
+func (es eventStore) thingScope(ctx context.Context, thingID string) (groupID, orgID string) {
 	groupID, err := es.Service.GetGroupIDByThing(ctx, thingID)
 	if err != nil {
-		return "", "", err
+		return "", ""
 	}
 
+	return groupID, es.orgIDByGroup(ctx, groupID)
+}
+
+// profileScope returns the group and org a profile belongs to; failed lookups leave them empty.
+func (es eventStore) profileScope(ctx context.Context, profileID string) (groupID, orgID string) {
+	groupID, err := es.Service.GetGroupIDByProfile(ctx, profileID)
+	if err != nil {
+		return "", ""
+	}
+
+	return groupID, es.orgIDByGroup(ctx, groupID)
+}
+
+// orgIDByGroup returns the org a group belongs to, or an empty ID if the lookup fails.
+func (es eventStore) orgIDByGroup(ctx context.Context, groupID string) string {
 	orgID, err := es.Service.GetOrgIDByGroup(ctx, groupID)
 	if err != nil {
-		return "", "", err
+		return ""
 	}
 
-	return groupID, orgID, nil
+	return orgID
 }
 
 // orgIDsByGroups returns the org ID of each distinct group in the memberships.
-func (es eventStore) orgIDsByGroups(ctx context.Context, gms []things.GroupMembership) (map[string]string, error) {
+func (es eventStore) orgIDsByGroups(ctx context.Context, gms []things.GroupMembership) map[string]string {
 	orgIDByGroup := make(map[string]string)
 	for _, gm := range gms {
 		if _, ok := orgIDByGroup[gm.GroupID]; ok {
 			continue
 		}
-
-		orgID, err := es.Service.GetOrgIDByGroup(ctx, gm.GroupID)
-		if err != nil {
-			return nil, err
-		}
-		orgIDByGroup[gm.GroupID] = orgID
+		orgIDByGroup[gm.GroupID] = es.orgIDByGroup(ctx, gm.GroupID)
 	}
 
-	return orgIDByGroup, nil
+	return orgIDByGroup
 }

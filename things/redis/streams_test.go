@@ -1200,3 +1200,204 @@ func TestRemoveGroupMemberships(t *testing.T) {
 		assert.Equal(t, tc.event, event, msg)
 	}
 }
+
+var errLookup = errors.New("lookup failed")
+
+// failingLookups fails the scope lookups the event store makes and serves everything else.
+type failingLookups struct {
+	things.Service
+}
+
+func (failingLookups) GetGroupIDByThing(context.Context, string) (string, error) {
+	return "", errLookup
+}
+
+func (failingLookups) GetGroupIDByProfile(context.Context, string) (string, error) {
+	return "", errLookup
+}
+
+func (failingLookups) GetOrgIDByGroup(context.Context, string) (string, error) {
+	return "", errLookup
+}
+
+func TestFailedLookupKeepsSavedChange(t *testing.T) {
+	_ = redisClient.FlushAll(context.Background()).Err()
+
+	svc := newService()
+	grID, th := setupThing(t, svc)
+	prs, err := svc.CreateProfiles(context.Background(), token, grID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	pr := prs[0]
+	svc = withEventStore(t, failingLookups{svc})
+
+	gm := things.GroupMembership{GroupID: grID, MemberID: otherUser.ID, Role: things.Viewer}
+
+	// run returns the ID of the entity it creates, if any.
+	cases := []struct {
+		desc  string
+		run   func() (string, error)
+		event map[string]any
+	}{
+		{
+			desc: "create things",
+			run: func() (string, error) {
+				ths, err := svc.CreateThings(context.Background(), token, pr.ID, things.Thing{Name: "b"})
+				if err != nil {
+					return "", err
+				}
+				return ths[0].ID, nil
+			},
+			event: map[string]any{
+				"name":         "b",
+				"group_id":     grID,
+				"profile_id":   pr.ID,
+				"operation":    mfevents.ThingCreate,
+				"evt_org_id":   "",
+				"evt_group_id": grID,
+			},
+		},
+		{
+			desc: "create profiles",
+			run: func() (string, error) {
+				prs, err := svc.CreateProfiles(context.Background(), token, grID, things.Profile{Name: "b"})
+				if err != nil {
+					return "", err
+				}
+				return prs[0].ID, nil
+			},
+			event: map[string]any{
+				"name":         "b",
+				"group_id":     grID,
+				"operation":    mfevents.ProfileCreate,
+				"evt_org_id":   "",
+				"evt_group_id": grID,
+			},
+		},
+		{
+			desc: "update profile",
+			run: func() (string, error) {
+				return "", svc.UpdateProfile(context.Background(), token, things.Profile{ID: pr.ID, Name: "c"})
+			},
+			event: map[string]any{
+				"id":           pr.ID,
+				"name":         "c",
+				"operation":    mfevents.ProfileUpdate,
+				"evt_org_id":   "",
+				"evt_group_id": "",
+			},
+		},
+		{
+			desc: "update things metadata",
+			run: func() (string, error) {
+				return "", svc.UpdateThingsMetadata(context.Background(), token, things.Thing{
+					ID:       th.ID,
+					Metadata: map[string]any{"new": "value"},
+				})
+			},
+			event: map[string]any{
+				"id":           th.ID,
+				"metadata":     "{\"new\":\"value\"}",
+				"operation":    mfevents.ThingUpdateMetadata,
+				"evt_org_id":   "",
+				"evt_group_id": "",
+			},
+		},
+		{
+			desc: "update external key",
+			run: func() (string, error) {
+				return "", svc.UpdateExternalKey(context.Background(), token, "external-key", th.ID)
+			},
+			event: map[string]any{
+				"id":           th.ID,
+				"operation":    mfevents.ThingUpdateExternalKey,
+				"evt_org_id":   "",
+				"evt_group_id": "",
+			},
+		},
+		{
+			desc: "remove external key",
+			run: func() (string, error) {
+				return "", svc.RemoveExternalKey(context.Background(), token, th.ID)
+			},
+			event: map[string]any{
+				"id":           th.ID,
+				"operation":    mfevents.ThingRemoveExternalKey,
+				"evt_org_id":   "",
+				"evt_group_id": "",
+			},
+		},
+		{
+			desc: "update group",
+			run: func() (string, error) {
+				_, err := svc.UpdateGroup(context.Background(), token, things.Group{ID: grID, Name: "b"})
+				return "", err
+			},
+			event: map[string]any{
+				"id":           grID,
+				"name":         "b",
+				"operation":    mfevents.GroupUpdate,
+				"evt_org_id":   "",
+				"evt_group_id": grID,
+			},
+		},
+		{
+			desc: "create group memberships",
+			run: func() (string, error) {
+				return "", svc.CreateGroupMemberships(context.Background(), token, "", gm)
+			},
+			event: map[string]any{
+				"group_id":     grID,
+				"member_id":    otherUser.ID,
+				"role":         things.Viewer,
+				"operation":    mfevents.GroupMembershipCreate,
+				"evt_org_id":   "",
+				"evt_group_id": grID,
+			},
+		},
+		{
+			desc: "update group memberships",
+			run: func() (string, error) {
+				return "", svc.UpdateGroupMemberships(context.Background(), token, things.GroupMembership{
+					GroupID:  grID,
+					MemberID: otherUser.ID,
+					Role:     things.Editor,
+				})
+			},
+			event: map[string]any{
+				"group_id":     grID,
+				"member_id":    otherUser.ID,
+				"role":         things.Editor,
+				"operation":    mfevents.GroupMembershipUpdate,
+				"evt_org_id":   "",
+				"evt_group_id": grID,
+			},
+		},
+		{
+			desc: "remove group memberships",
+			run: func() (string, error) {
+				return "", svc.RemoveGroupMemberships(context.Background(), token, grID, otherUser.ID)
+			},
+			event: map[string]any{
+				"group_id":     grID,
+				"member_id":    otherUser.ID,
+				"operation":    mfevents.GroupMembershipRemove,
+				"evt_org_id":   "",
+				"evt_group_id": grID,
+			},
+		},
+	}
+
+	lastID := "0"
+	for _, tc := range cases {
+		id, err := tc.run()
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		if id != "" {
+			tc.event["id"] = id
+		}
+
+		var event map[string]any
+		event, lastID = nextEvent(t, tc.desc, lastID)
+		msg := fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.event, event)
+		assert.Equal(t, tc.event, event, msg)
+	}
+}
