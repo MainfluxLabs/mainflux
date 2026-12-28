@@ -208,7 +208,7 @@ func (s *sfu) View(sessionID, thingID, userID, offer string) (string, error) {
 	sess := &session{id: sessionID, owner: userID, thingID: thingID, pc: pc, channels: make(map[string]*pwebrtc.DataChannel)}
 
 	pc.OnDataChannel(func(dc *pwebrtc.DataChannel) {
-		s.bridge(sess, dc, func() []*pwebrtc.DataChannel { return pub.channelsFor(dc.Label()) })
+		s.register(sess, dc)
 	})
 
 	for _, t := range tracks {
@@ -317,21 +317,7 @@ func (s *sfu) removeViewer(pub *publisher, v *session) {
 }
 
 func (s *sfu) bridge(sess *session, dc *pwebrtc.DataChannel, peers func() []*pwebrtc.DataChannel) {
-	label := dc.Label()
-
-	dc.OnOpen(func() {
-		s.mu.Lock()
-		sess.channels[label] = dc
-		s.mu.Unlock()
-	})
-
-	dc.OnClose(func() {
-		s.mu.Lock()
-		if sess.channels[label] == dc {
-			delete(sess.channels, label)
-		}
-		s.mu.Unlock()
-	})
+	s.register(sess, dc)
 
 	dc.OnMessage(func(msg pwebrtc.DataChannelMessage) {
 		s.mu.Lock()
@@ -348,12 +334,22 @@ func (s *sfu) bridge(sess *session, dc *pwebrtc.DataChannel, peers func() []*pwe
 	})
 }
 
-func (p *publisher) channelsFor(label string) []*pwebrtc.DataChannel {
-	if dc, ok := p.channels[label]; ok {
-		return []*pwebrtc.DataChannel{dc}
-	}
+func (s *sfu) register(sess *session, dc *pwebrtc.DataChannel) {
+	label := dc.Label()
 
-	return nil
+	dc.OnOpen(func() {
+		s.mu.Lock()
+		sess.channels[label] = dc
+		s.mu.Unlock()
+	})
+
+	dc.OnClose(func() {
+		s.mu.Lock()
+		if sess.channels[label] == dc {
+			delete(sess.channels, label)
+		}
+		s.mu.Unlock()
+	})
 }
 
 func (p *publisher) viewerChannels(label string) []*pwebrtc.DataChannel {

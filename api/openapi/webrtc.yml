@@ -3,7 +3,7 @@ info:
   title: Mainflux webrtc service
   description: |
     HTTP API for viewing live media published by things through the WebRTC SFU,
-    and for exchanging messages with things over WebRTC data channels.
+    and for receiving messages from things over WebRTC data channels.
   version: 1.0.0
 
 paths:
@@ -35,7 +35,8 @@ paths:
         a session with at least one media track or one open data channel.
 
         Data channels opened in the offer are bridged by label to the thing's data channel with the same label.
-        Messages from the viewer go to the thing, and messages from the thing go to every viewer that has that label open.
+        Messages from the thing go to every viewer that has that label open. Messages from the viewer are dropped:
+        commands are sent to the thing through the WS or HTTP adapter, which requires editor access.
         Text and binary message types are kept.
       tags:
         - webrtc

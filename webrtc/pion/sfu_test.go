@@ -26,6 +26,7 @@ const (
 	userID     = "user-1"
 	otherUser  = "user-2"
 	waitFor    = 10 * time.Second
+	dropWait   = time.Second
 	invalidSDP = "not an sdp"
 )
 
@@ -375,11 +376,12 @@ func TestDataChannel(t *testing.T) {
 		to       *dataClient
 		data     []byte
 		isString bool
+		relayed  bool
 	}{
-		{desc: "relay text from viewer to thing", from: ui, to: dev, data: []byte(`{"cmd":"reboot"}`), isString: true},
-		{desc: "relay binary from viewer to thing", from: ui, to: dev, data: []byte{0x01, 0x02}, isString: false},
-		{desc: "relay text from thing to viewer", from: dev, to: ui, data: []byte(`{"ok":true}`), isString: true},
-		{desc: "relay binary from thing to viewer", from: dev, to: ui, data: []byte{0x03, 0x04}, isString: false},
+		{desc: "drop text from viewer to thing", from: ui, to: dev, data: []byte(`{"cmd":"reboot"}`), isString: true, relayed: false},
+		{desc: "drop binary from viewer to thing", from: ui, to: dev, data: []byte{0x01, 0x02}, isString: false, relayed: false},
+		{desc: "relay text from thing to viewer", from: dev, to: ui, data: []byte(`{"ok":true}`), isString: true, relayed: true},
+		{desc: "relay binary from thing to viewer", from: dev, to: ui, data: []byte{0x03, 0x04}, isString: false, relayed: true},
 	}
 
 	for _, tc := range cases {
@@ -389,6 +391,15 @@ func TestDataChannel(t *testing.T) {
 			err = tc.from.dc.Send(tc.data)
 		}
 		require.Nil(t, err, fmt.Sprintf("%s: unexpected error sending: %s", tc.desc, err))
+
+		if !tc.relayed {
+			select {
+			case m := <-tc.to.msgs:
+				t.Errorf("%s: expected no message got %q\n", tc.desc, m.Data)
+			case <-time.After(dropWait):
+			}
+			continue
+		}
 
 		select {
 		case m := <-tc.to.msgs:
