@@ -81,6 +81,8 @@ const (
 	defESBufferSize       = "10000"
 	defPrometheusURL      = "http://localhost:9090"
 	defPrometheusTimeout  = "30s"
+	defPrometheusUser     = ""
+	defPrometheusPass     = ""
 
 	defEmailHost         = "localhost"
 	defEmailPort         = "25"
@@ -124,6 +126,8 @@ const (
 	envESBufferSize       = "MF_AUTH_ES_BUFFER_SIZE"
 	envPrometheusURL      = "MF_AUTH_PROMETHEUS_URL"
 	envPrometheusTimeout  = "MF_AUTH_PROMETHEUS_TIMEOUT"
+	envPrometheusUser     = "MF_AUTH_PROMETHEUS_USER"
+	envPrometheusPass     = "MF_AUTH_PROMETHEUS_PASS"
 
 	envEmailHost         = "MF_EMAIL_HOST"
 	envEmailPort         = "MF_EMAIL_PORT"
@@ -157,6 +161,8 @@ type config struct {
 	esBufferSize       int
 	prometheusURL      string
 	prometheusTimeout  time.Duration
+	prometheusUser     string
+	prometheusPass     string
 }
 
 func main() {
@@ -370,6 +376,8 @@ func loadConfig() config {
 		esBufferSize:       esBufferSize,
 		prometheusURL:      mainflux.Env(envPrometheusURL, defPrometheusURL),
 		prometheusTimeout:  prometheusTimeout,
+		prometheusUser:     mainflux.Env(envPrometheusUser, defPrometheusUser),
+		prometheusPass:     mainflux.Env(envPrometheusPass, defPrometheusPass),
 	}
 
 }
@@ -447,7 +455,7 @@ func newService(db *sqlx.DB, tc domain.ThingsClient, uc domain.UsersClient, trac
 		}, []string{"method"}),
 	)
 
-	metricsReader := authprometheus.NewReader(cfg.prometheusURL, &http.Client{Timeout: cfg.prometheusTimeout})
+	metricsReader := authprometheus.NewReader(cfg.prometheusURL, cfg.prometheusUser, cfg.prometheusPass, &http.Client{Timeout: cfg.prometheusTimeout})
 
 	svc := auth.New(orgsRepo, tc, uc, keysRepo, sessionsRepo, rolesRepo, membsRepo, invitesRepo, authEmailer, metricsReader, idProvider, t, cfg.loginDuration, cfg.maxSessionDuration, cfg.inviteDuration)
 	svc = rediscache.NewEventStoreMiddleware(svc, pub)

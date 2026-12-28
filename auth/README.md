@@ -31,6 +31,8 @@ The service is configured using the environment variables presented in the follo
 | `MF_AUTH_ES_URL`                | Event store (Redis) URL                                                           | redis://localhost:6379/0 |
 | `MF_AUTH_PROMETHEUS_URL`        | Prometheus URL that metrics queries are forwarded to                              | http://localhost:9090    |
 | `MF_AUTH_PROMETHEUS_TIMEOUT`    | Timeout for metrics queries forwarded to Prometheus                               | 30s                      |
+| `MF_AUTH_PROMETHEUS_USER`       | Basic-auth user that metrics queries are sent to Prometheus with                  |                          |
+| `MF_AUTH_PROMETHEUS_PASS`       | Basic-auth password that metrics queries are sent to Prometheus with              |                          |
 | `MF_AUTH_GRPC_TIMEOUT`          | Timeout for outgoing gRPC calls (Things and Users services)                       | 1s                       |
 | `MF_THINGS_GRPC_URL`            | Things service gRPC URL                                                           | localhost:8183           |
 | `MF_THINGS_CLIENT_TLS`          | Enable TLS for Things gRPC connection                                             | false                    |
@@ -92,7 +94,7 @@ $GOBIN/mainfluxlabs-auth
 
 ## Usage
 
-Metrics collected by Prometheus can be read by the platform admin and owner through `GET /metrics/query` and `GET /metrics/query_range`. The query parameters are forwarded to the Prometheus `/api/v1/query` and `/api/v1/query_range` APIs and their responses are returned unchanged.
+Metrics collected by Prometheus can be read by the platform admin and owner through `GET /metrics/query` and `GET /metrics/query_range`. The query parameters are forwarded to the Prometheus `/api/v1/query` and `/api/v1/query_range` APIs and their responses are returned unchanged. Prometheus accepts only requests carrying `MF_AUTH_PROMETHEUS_USER` and `MF_AUTH_PROMETHEUS_PASS`, so other services on the deployment network cannot read it; in Docker Compose its bcrypt hash is in `docker/prometheus/web.yml`, which must be regenerated when the password changes.
 
 For the full HTTP API reference, see the [OpenAPI specification](https://mainfluxlabs.github.io/docs/swagger/).
 

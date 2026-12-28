@@ -18,12 +18,14 @@ const apiPath = "/api/v1/"
 var _ auth.MetricsReader = (*reader)(nil)
 
 type reader struct {
-	url    string
-	client *http.Client
+	url      string
+	username string
+	password string
+	client   *http.Client
 }
 
-func NewReader(url string, client *http.Client) auth.MetricsReader {
-	return &reader{url: url, client: client}
+func NewReader(url, username, password string, client *http.Client) auth.MetricsReader {
+	return &reader{url: url, username: username, password: password, client: client}
 }
 
 func (r *reader) Read(ctx context.Context, endpoint string, params url.Values) (auth.MetricsResult, error) {
@@ -31,6 +33,7 @@ func (r *reader) Read(ctx context.Context, endpoint string, params url.Values) (
 	if err != nil {
 		return auth.MetricsResult{}, errors.Wrap(auth.ErrMetricsUnavailable, err)
 	}
+	req.SetBasicAuth(r.username, r.password)
 
 	res, err := r.client.Do(req)
 	if err != nil {

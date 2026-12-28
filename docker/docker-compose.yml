@@ -148,6 +148,8 @@ services:
       MF_AUTH_ES_BUFFER_SIZE: ${MF_AUTH_ES_BUFFER_SIZE}
       MF_AUTH_PROMETHEUS_URL: ${MF_AUTH_PROMETHEUS_URL}
       MF_AUTH_PROMETHEUS_TIMEOUT: ${MF_AUTH_PROMETHEUS_TIMEOUT}
+      MF_AUTH_PROMETHEUS_USER: ${MF_AUTH_PROMETHEUS_USER}
+      MF_AUTH_PROMETHEUS_PASS: ${MF_AUTH_PROMETHEUS_PASS}
     ports:
       - ${MF_AUTH_HTTP_PORT}:${MF_AUTH_HTTP_PORT}
       - ${MF_AUTH_GRPC_PORT}:${MF_AUTH_GRPC_PORT}
@@ -367,8 +369,10 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=${MF_PROMETHEUS_RETENTION}
       - --web.listen-address=:${MF_PROMETHEUS_PORT}
+      - --web.config.file=/etc/prometheus/web.yml
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/web.yml:/etc/prometheus/web.yml:ro
       - mainfluxlabs-prometheus-volume:/prometheus
     networks:
       - mainfluxlabs-base-net

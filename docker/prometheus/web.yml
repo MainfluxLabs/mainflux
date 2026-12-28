@@ -1,0 +1,5 @@
+# Copyright (c) Mainflux
+# SPDX-License-Identifier: Apache-2.0
+
+basic_auth_users:
+  mainflux: $2y$10$EsW3QR9sluJeVR40uG0gaOhI7.WBLVDJVsEBTL/YTnARJGVlGoo/6
