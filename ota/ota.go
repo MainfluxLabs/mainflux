@@ -9,6 +9,8 @@ import (
 )
 
 const (
+	// StatusScheduled means the start time of the update has not come yet.
+	StatusScheduled = "scheduled"
 	// StatusPending means the thing has not started the update yet.
 	StatusPending = "pending"
 	// StatusDownloading means the thing is downloading the firmware.
@@ -31,6 +33,8 @@ const (
 )
 
 const (
+	// UpdateStatusScheduled means the update waits for its start time.
+	UpdateStatusScheduled = "scheduled"
 	// UpdateStatusInProgress means at least one thing is still active.
 	UpdateStatusInProgress = "in_progress"
 	// UpdateStatusCompleted means no thing is active or failed.
@@ -53,13 +57,18 @@ type Update struct {
 	Description string
 	Timeout     time.Duration
 	CreatedAt   time.Time
-	Status      string
-	Stats       UpdateStats
+	// StartAt is the requested start time; zero means the update starts when created.
+	StartAt time.Time
+	// StartedAt is the actual start time; zero means the update has not started yet.
+	StartedAt time.Time
+	Status    string
+	Stats     UpdateStats
 }
 
 // UpdateStats counts the things of an update by status.
 type UpdateStats struct {
 	Targets     uint64
+	Scheduled   uint64
 	Pending     uint64
 	Downloading uint64
 	Installing  uint64
@@ -70,6 +79,8 @@ type UpdateStats struct {
 // Status returns the update status the stats add up to.
 func (s UpdateStats) Status() string {
 	switch {
+	case s.Scheduled > 0:
+		return UpdateStatusScheduled
 	case s.Pending+s.Downloading+s.Installing > 0:
 		return UpdateStatusInProgress
 	case s.Failed > 0:
@@ -97,6 +108,8 @@ func (s *UpdateStats) Remove(status string) {
 
 func (s *UpdateStats) counter(status string) *uint64 {
 	switch status {
+	case StatusScheduled:
+		return &s.Scheduled
 	case StatusPending:
 		return &s.Pending
 	case StatusDownloading:
@@ -159,7 +172,15 @@ var ThingUpdateOrderFields = map[string]string{
 type UpdateRepository interface {
 	// Save persists the update with a pending thing update for each given thing. Older active
 	// thing updates of the same things are marked failed as superseded in the same transaction.
+	// The things of a scheduled update are saved as scheduled and supersede nothing.
 	Save(ctx context.Context, u Update, thingIDs ...string) error
+
+	// RetrieveDue retrieves scheduled updates whose start time has passed, ordered by start time.
+	RetrieveDue(ctx context.Context, now time.Time) ([]Update, error)
+
+	// Start moves the scheduled thing updates of the given update to pending, supersedes the
+	// active thing updates of the same things and returns the IDs of the started things.
+	Start(ctx context.Context, id string, startedAt time.Time) ([]string, error)
 
 	// RetrieveByID retrieves the update with the given ID, including its status and stats.
 	RetrieveByID(ctx context.Context, id string) (Update, error)

@@ -156,6 +156,7 @@ func (ots *otaService) CreateUpdate(ctx context.Context, token, groupID string, 
 	u.ID = id
 	u.GroupID = groupID
 	u.CreatedAt = now
+	u.StartedAt = now
 	if u.Timeout <= 0 {
 		u.Timeout = defaultTimeout
 	}

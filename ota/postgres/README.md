@@ -11,7 +11,10 @@ CREATE TABLE IF NOT EXISTS updates (
     description       TEXT NOT NULL DEFAULT '',
     timeout           BIGINT NOT NULL,
     created_at        TIMESTAMPTZ NOT NULL,
+    start_at          TIMESTAMPTZ,
+    started_at        TIMESTAMPTZ,
     targets           BIGINT NOT NULL DEFAULT 0,
+    scheduled_count   BIGINT NOT NULL DEFAULT 0,
     pending_count     BIGINT NOT NULL DEFAULT 0,
     downloading_count BIGINT NOT NULL DEFAULT 0,
     installing_count  BIGINT NOT NULL DEFAULT 0,
@@ -21,6 +24,8 @@ CREATE TABLE IF NOT EXISTS updates (
 );
 
 CREATE INDEX IF NOT EXISTS idx_updates_group_id_status ON updates (group_id, status);
+CREATE INDEX IF NOT EXISTS idx_updates_scheduled_start_at ON updates (start_at)
+    WHERE status = 'scheduled';
 
 CREATE TABLE IF NOT EXISTS thing_updates (
     update_id        UUID NOT NULL REFERENCES updates (id) ON DELETE CASCADE,
@@ -38,4 +43,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_thing_updates_one_active ON thing_updates 
     WHERE status IN ('pending', 'downloading', 'installing');
 ```
 
-`timeout` is stored in seconds.
+`timeout` is stored in seconds. `start_at` is `NULL` for updates that start when created, and
+`started_at` is `NULL` until the update starts.

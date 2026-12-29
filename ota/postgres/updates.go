@@ -37,48 +37,35 @@ func (ur updateRepository) Save(ctx context.Context, u ota.Update, thingIDs ...s
 		return errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
 
-	qFailActive := `WITH old AS (
-			SELECT update_id, thing_id, status FROM thing_updates
-			WHERE thing_id = ANY(:thing_ids)
-			AND status = ANY(:active)
-			FOR UPDATE
-		)
-		UPDATE thing_updates t
-		SET status = :failed, error = :error, updated_at = :updated_at
-		FROM old
-		WHERE t.update_id = old.update_id
-		AND t.thing_id = old.thing_id
-		RETURNING t.update_id, old.status;`
-	failParams := map[string]any{
-		"failed":     ota.StatusFailed,
-		"error":      fmt.Sprintf(ota.ErrMsgSuperseded, u.ID),
-		"updated_at": u.CreatedAt,
-		"thing_ids":  thingIDs,
-		"active":     ota.ActiveStatuses,
-	}
-	var oldStatuses []dbOldStatus
-	if err := namedSelect(ctx, tx, &oldStatuses, qFailActive, failParams); err != nil {
-		tx.Rollback()
-		return createErr(err)
+	thingStatus := ota.StatusPending
+	var changes []dbStatusChange
+	if u.Status == ota.UpdateStatusScheduled {
+		thingStatus = ota.StatusScheduled
+	} else {
+		changes, err = supersedeActive(ctx, tx, u.ID, u.CreatedAt, thingIDs)
+		if err != nil {
+			tx.Rollback()
+			return createErr(err)
+		}
 	}
 
 	qInsUpdate := `INSERT INTO updates (id, group_id, file_name, version, file_size, checksum,
-		description, timeout, created_at, status, targets, pending_count, downloading_count,
-		installing_count, succeeded_count, failed_count)
+		description, timeout, created_at, start_at, started_at, status, targets, scheduled_count,
+		pending_count, downloading_count, installing_count, succeeded_count, failed_count)
 		VALUES (:id, :group_id, :file_name, :version, :file_size, :checksum,
-		:description, :timeout, :created_at, :status, :targets, :pending_count, :downloading_count,
-		:installing_count, :succeeded_count, :failed_count);`
+		:description, :timeout, :created_at, :start_at, :started_at, :status, :targets, :scheduled_count,
+		:pending_count, :downloading_count, :installing_count, :succeeded_count, :failed_count);`
 	if _, err := tx.NamedExecContext(ctx, qInsUpdate, toDBUpdate(u)); err != nil {
 		tx.Rollback()
 		return createErr(err)
 	}
 
 	qInsThingUpdates := `INSERT INTO thing_updates (update_id, thing_id, status, updated_at)
-		SELECT :update_id, unnest(CAST(:thing_ids AS uuid[])), :pending, :updated_at;`
+		SELECT :update_id, unnest(CAST(:thing_ids AS uuid[])), :status, :updated_at;`
 	insParams := map[string]any{
 		"update_id":  u.ID,
 		"thing_ids":  thingIDs,
-		"pending":    ota.StatusPending,
+		"status":     thingStatus,
 		"updated_at": u.CreatedAt,
 	}
 	if _, err := tx.NamedExecContext(ctx, qInsThingUpdates, insParams); err != nil {
@@ -86,7 +73,7 @@ func (ur updateRepository) Save(ctx context.Context, u ota.Update, thingIDs ...s
 		return createErr(err)
 	}
 
-	if err := adjustStats(ctx, tx, oldStatuses, ota.StatusFailed); err != nil {
+	if err := adjustStats(ctx, tx, changes); err != nil {
 		tx.Rollback()
 		return errors.Wrap(dbutil.ErrCreateEntity, err)
 	}
@@ -98,10 +85,102 @@ func (ur updateRepository) Save(ctx context.Context, u ota.Update, thingIDs ...s
 	return nil
 }
 
+func (ur updateRepository) RetrieveDue(ctx context.Context, now time.Time) ([]ota.Update, error) {
+	q := `SELECT id, group_id, file_name, version, file_size, checksum, description,
+		timeout, created_at, start_at, started_at, status, targets, scheduled_count, pending_count,
+		downloading_count, installing_count, succeeded_count, failed_count
+		FROM updates
+		WHERE status = $1
+		AND start_at <= $2
+		ORDER BY start_at, created_at;`
+
+	var dbus []dbUpdate
+	if err := ur.db.SelectContext(ctx, &dbus, q, ota.UpdateStatusScheduled, now); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	var updates []ota.Update
+	for _, dbu := range dbus {
+		updates = append(updates, toUpdate(dbu))
+	}
+
+	return updates, nil
+}
+
+func (ur updateRepository) Start(ctx context.Context, id string, startedAt time.Time) ([]string, error) {
+	tx, err := ur.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	qScheduled := `SELECT thing_id FROM thing_updates
+		WHERE update_id = :update_id
+		AND status = :scheduled
+		FOR UPDATE;`
+	qStartThings := `UPDATE thing_updates
+		SET status = :pending, updated_at = :started_at
+		WHERE update_id = :update_id
+		AND status = :scheduled;`
+	qStartUpdate := `UPDATE updates SET started_at = :started_at WHERE id = :update_id;`
+	params := map[string]any{
+		"update_id":  id,
+		"scheduled":  ota.StatusScheduled,
+		"pending":    ota.StatusPending,
+		"started_at": startedAt,
+	}
+
+	var thingIDs []string
+	if err := namedSelect(ctx, tx, &thingIDs, qScheduled, params); err != nil {
+		tx.Rollback()
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	// The update or its things can be removed after the update was found due.
+	if len(thingIDs) == 0 {
+		tx.Rollback()
+		return nil, nil
+	}
+
+	changes, err := supersedeActive(ctx, tx, id, startedAt, thingIDs)
+	if err != nil {
+		tx.Rollback()
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	if _, err := tx.NamedExecContext(ctx, qStartThings, params); err != nil {
+		tx.Rollback()
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	for range thingIDs {
+		changes = append(changes, dbStatusChange{
+			UpdateID:  id,
+			OldStatus: ota.StatusScheduled,
+			NewStatus: ota.StatusPending,
+		})
+	}
+
+	if err := adjustStats(ctx, tx, changes); err != nil {
+		tx.Rollback()
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	if _, err := tx.NamedExecContext(ctx, qStartUpdate, params); err != nil {
+		tx.Rollback()
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return thingIDs, nil
+}
+
 func (ur updateRepository) RetrieveByID(ctx context.Context, id string) (ota.Update, error) {
 	q := `SELECT id, group_id, file_name, version, file_size, checksum, description,
-		timeout, created_at, status, targets, pending_count, downloading_count, installing_count,
-		succeeded_count, failed_count
+		timeout, created_at, start_at, started_at, status, targets, scheduled_count, pending_count,
+		downloading_count, installing_count, succeeded_count, failed_count
 		FROM updates
 		WHERE id = $1;`
 
@@ -130,8 +209,8 @@ func (ur updateRepository) RetrieveByGroup(ctx context.Context, groupID string, 
 	whereClause := dbutil.BuildWhereClause("group_id = :group_id", sq)
 
 	q := fmt.Sprintf(`SELECT id, group_id, file_name, version, file_size, checksum, description,
-		timeout, created_at, status, targets, pending_count, downloading_count, installing_count,
-		succeeded_count, failed_count
+		timeout, created_at, start_at, started_at, status, targets, scheduled_count, pending_count,
+		downloading_count, installing_count, succeeded_count, failed_count
 		FROM updates
 		%s
 		ORDER BY %s %s;`, whereClause, oq, olq)
@@ -285,7 +364,7 @@ func (ur updateRepository) UpdateThingUpdate(ctx context.Context, tu ota.ThingUp
 		FROM old
 		WHERE t.update_id = old.update_id
 		AND t.thing_id = old.thing_id
-		RETURNING t.update_id, old.status;`
+		RETURNING t.update_id, old.status AS old_status, t.status AS new_status;`
 
 	params := map[string]any{
 		"status":           tu.Status,
@@ -302,8 +381,8 @@ func (ur updateRepository) UpdateThingUpdate(ctx context.Context, tu ota.ThingUp
 		return errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
 
-	var oldStatuses []dbOldStatus
-	if err := namedSelect(ctx, tx, &oldStatuses, q, params); err != nil {
+	var changes []dbStatusChange
+	if err := namedSelect(ctx, tx, &changes, q, params); err != nil {
 		tx.Rollback()
 		pgErr, ok := err.(*pgconn.PgError)
 		if ok && pgErr.Code == pgerrcode.StringDataRightTruncationDataException {
@@ -312,12 +391,12 @@ func (ur updateRepository) UpdateThingUpdate(ctx context.Context, tu ota.ThingUp
 		return errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
 
-	if len(oldStatuses) == 0 {
+	if len(changes) == 0 {
 		tx.Rollback()
 		return dbutil.ErrNotFound
 	}
 
-	if err := adjustStats(ctx, tx, oldStatuses, tu.Status); err != nil {
+	if err := adjustStats(ctx, tx, changes); err != nil {
 		tx.Rollback()
 		return errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
@@ -341,7 +420,7 @@ func (ur updateRepository) RetrieveFailedThingIDs(ctx context.Context, updateID 
 }
 
 func (ur updateRepository) RetryFailed(ctx context.Context, updateID string, thingIDs []string) ([]string, error) {
-	// Things with a newer update are skipped.
+	// Things with an update started later are skipped; scheduled updates have no started_at.
 	q := `UPDATE thing_updates t
 		SET status = :pending, error = '', updated_at = :updated_at
 		FROM updates u
@@ -353,7 +432,7 @@ func (ur updateRepository) RetryFailed(ctx context.Context, updateID string, thi
 			SELECT 1 FROM thing_updates nt
 			JOIN updates nu ON nu.id = nt.update_id
 			WHERE nt.thing_id = t.thing_id
-			AND nu.created_at > u.created_at
+			AND nu.started_at > u.started_at
 		)
 		RETURNING t.thing_id;`
 
@@ -376,12 +455,16 @@ func (ur updateRepository) RetryFailed(ctx context.Context, updateID string, thi
 		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
 
-	oldStatuses := make([]dbOldStatus, len(retriedThingIDs))
-	for i := range oldStatuses {
-		oldStatuses[i] = dbOldStatus{UpdateID: updateID, Status: ota.StatusFailed}
+	changes := make([]dbStatusChange, len(retriedThingIDs))
+	for i := range changes {
+		changes[i] = dbStatusChange{
+			UpdateID:  updateID,
+			OldStatus: ota.StatusFailed,
+			NewStatus: ota.StatusPending,
+		}
 	}
 
-	if err := adjustStats(ctx, tx, oldStatuses, ota.StatusPending); err != nil {
+	if err := adjustStats(ctx, tx, changes); err != nil {
 		tx.Rollback()
 		return nil, errors.Wrap(dbutil.ErrUpdateEntity, err)
 	}
@@ -406,7 +489,7 @@ func (ur updateRepository) FailTimedOut(ctx context.Context, now time.Time) erro
 		FROM old
 		WHERE t.update_id = old.update_id
 		AND t.thing_id = old.thing_id
-		RETURNING t.update_id, old.status;`
+		RETURNING t.update_id, old.status AS old_status, t.status AS new_status;`
 
 	params := map[string]any{
 		"failed": ota.StatusFailed,
@@ -415,34 +498,34 @@ func (ur updateRepository) FailTimedOut(ctx context.Context, now time.Time) erro
 		"active": ota.ActiveStatuses,
 	}
 
-	return ur.changeThingUpdates(ctx, q, params, ota.StatusFailed, dbutil.ErrUpdateEntity)
+	return ur.changeThingUpdates(ctx, q, params, dbutil.ErrUpdateEntity)
 }
 
 func (ur updateRepository) RemoveThingUpdatesByThing(ctx context.Context, thingID string) error {
 	q := `DELETE FROM thing_updates
 		WHERE thing_id = :thing_id
-		RETURNING update_id, status;`
+		RETURNING update_id, status AS old_status, '' AS new_status;`
 
 	params := map[string]any{"thing_id": thingID}
 
-	return ur.changeThingUpdates(ctx, q, params, "", dbutil.ErrRemoveEntity)
+	return ur.changeThingUpdates(ctx, q, params, dbutil.ErrRemoveEntity)
 }
 
-// changeThingUpdates runs q, which returns the old statuses of the thing updates it changed to
-// newStatus, and applies the changes to their updates in the same transaction.
-func (ur updateRepository) changeThingUpdates(ctx context.Context, q string, params map[string]any, newStatus string, errType error) error {
+// changeThingUpdates runs q, which returns the status changes of the thing updates it changed,
+// and applies them to their updates in the same transaction.
+func (ur updateRepository) changeThingUpdates(ctx context.Context, q string, params map[string]any, errType error) error {
 	tx, err := ur.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return errors.Wrap(errType, err)
 	}
 
-	var oldStatuses []dbOldStatus
-	if err := namedSelect(ctx, tx, &oldStatuses, q, params); err != nil {
+	var changes []dbStatusChange
+	if err := namedSelect(ctx, tx, &changes, q, params); err != nil {
 		tx.Rollback()
 		return errors.Wrap(errType, err)
 	}
 
-	if err := adjustStats(ctx, tx, oldStatuses, newStatus); err != nil {
+	if err := adjustStats(ctx, tx, changes); err != nil {
 		tx.Rollback()
 		return errors.Wrap(errType, err)
 	}
@@ -468,37 +551,70 @@ func (ur updateRepository) retrieveThingUpdate(ctx context.Context, q string, ar
 	return toThingUpdate(dbtu), nil
 }
 
-// adjustStats moves each changed thing update from its old status counter to the newStatus
+// supersedeActive fails the active thing updates of the given things as superseded by the given
+// update and returns their status changes.
+func supersedeActive(ctx context.Context, tx *sqlx.Tx, updateID string, now time.Time, thingIDs []string) ([]dbStatusChange, error) {
+	q := `WITH old AS (
+			SELECT update_id, thing_id, status FROM thing_updates
+			WHERE thing_id = ANY(:thing_ids)
+			AND status = ANY(:active)
+			FOR UPDATE
+		)
+		UPDATE thing_updates t
+		SET status = :failed, error = :error, updated_at = :updated_at
+		FROM old
+		WHERE t.update_id = old.update_id
+		AND t.thing_id = old.thing_id
+		RETURNING t.update_id, old.status AS old_status, t.status AS new_status;`
+	params := map[string]any{
+		"failed":     ota.StatusFailed,
+		"error":      fmt.Sprintf(ota.ErrMsgSuperseded, updateID),
+		"updated_at": now,
+		"thing_ids":  thingIDs,
+		"active":     ota.ActiveStatuses,
+	}
+
+	var changes []dbStatusChange
+	if err := namedSelect(ctx, tx, &changes, q, params); err != nil {
+		return nil, err
+	}
+
+	return changes, nil
+}
+
+// adjustStats moves each changed thing update from its old status counter to its new status
 // counter in its update's stats, and stores the stats with the resulting status. An empty
-// newStatus means the thing updates were removed. Every change of thing updates calls it in the
+// new status means the thing update was removed. Every change of thing updates calls it in the
 // same transaction, so the stored stats and status never drift.
-func adjustStats(ctx context.Context, tx *sqlx.Tx, oldStatuses []dbOldStatus, newStatus string) error {
-	if len(oldStatuses) == 0 {
+func adjustStats(ctx context.Context, tx *sqlx.Tx, changes []dbStatusChange) error {
+	if len(changes) == 0 {
 		return nil
 	}
 
-	updateIDs := make([]string, len(oldStatuses))
-	for i, old := range oldStatuses {
-		updateIDs[i] = old.UpdateID
+	updateIDs := make([]string, len(changes))
+	for i, change := range changes {
+		updateIDs[i] = change.UpdateID
 	}
 
 	// The lock orders changes of the same update, so each one counts into the latest stats.
-	qLock := `SELECT id, targets, pending_count, downloading_count, installing_count,
-		succeeded_count, failed_count
+	qLock := `SELECT id, targets, scheduled_count, pending_count, downloading_count,
+		installing_count, succeeded_count, failed_count
 		FROM updates
 		WHERE id = ANY(:update_ids)
 		ORDER BY id
 		FOR UPDATE;`
 	qStore := `UPDATE updates u
-		SET status = s.status, targets = s.targets, pending_count = s.pending_count,
+		SET status = s.status, targets = s.targets,
+		scheduled_count = s.scheduled_count, pending_count = s.pending_count,
 		downloading_count = s.downloading_count, installing_count = s.installing_count,
 		succeeded_count = s.succeeded_count, failed_count = s.failed_count
 		FROM unnest(CAST(:update_ids AS uuid[]), CAST(:statuses AS varchar[]),
-			CAST(:targets AS bigint[]), CAST(:pending_counts AS bigint[]),
+			CAST(:targets AS bigint[]),
+			CAST(:scheduled_counts AS bigint[]), CAST(:pending_counts AS bigint[]),
 			CAST(:downloading_counts AS bigint[]), CAST(:installing_counts AS bigint[]),
 			CAST(:succeeded_counts AS bigint[]), CAST(:failed_counts AS bigint[]))
-			AS s (id, status, targets, pending_count, downloading_count, installing_count,
-			succeeded_count, failed_count)
+			AS s (id, status, targets, scheduled_count, pending_count, downloading_count,
+			installing_count, succeeded_count, failed_count)
 		WHERE u.id = s.id;`
 
 	var dbus []dbUpdate
@@ -511,16 +627,16 @@ func adjustStats(ctx context.Context, tx *sqlx.Tx, oldStatuses []dbOldStatus, ne
 		updates[dbu.ID] = toUpdate(dbu)
 	}
 
-	for _, old := range oldStatuses {
-		u, ok := updates[old.UpdateID]
+	for _, change := range changes {
+		u, ok := updates[change.UpdateID]
 		if !ok {
 			return dbutil.ErrNotFound
 		}
-		u.Stats.Remove(old.Status)
-		if newStatus != "" {
-			u.Stats.Add(newStatus)
+		u.Stats.Remove(change.OldStatus)
+		if change.NewStatus != "" {
+			u.Stats.Add(change.NewStatus)
 		}
-		updates[old.UpdateID] = u
+		updates[change.UpdateID] = u
 	}
 
 	if _, err := tx.NamedExecContext(ctx, qStore, toDBUpdateStats(updates)); err != nil {
@@ -562,22 +678,25 @@ func createErr(err error) error {
 }
 
 type dbUpdate struct {
-	ID               string    `db:"id"`
-	GroupID          string    `db:"group_id"`
-	FileName         string    `db:"file_name"`
-	Version          string    `db:"version"`
-	FileSize         int64     `db:"file_size"`
-	Checksum         string    `db:"checksum"`
-	Description      string    `db:"description"`
-	Timeout          int64     `db:"timeout"`
-	CreatedAt        time.Time `db:"created_at"`
-	Status           string    `db:"status"`
-	Targets          uint64    `db:"targets"`
-	PendingCount     uint64    `db:"pending_count"`
-	DownloadingCount uint64    `db:"downloading_count"`
-	InstallingCount  uint64    `db:"installing_count"`
-	SucceededCount   uint64    `db:"succeeded_count"`
-	FailedCount      uint64    `db:"failed_count"`
+	ID               string       `db:"id"`
+	GroupID          string       `db:"group_id"`
+	FileName         string       `db:"file_name"`
+	Version          string       `db:"version"`
+	FileSize         int64        `db:"file_size"`
+	Checksum         string       `db:"checksum"`
+	Description      string       `db:"description"`
+	Timeout          int64        `db:"timeout"`
+	CreatedAt        time.Time    `db:"created_at"`
+	StartAt          sql.NullTime `db:"start_at"`
+	StartedAt        sql.NullTime `db:"started_at"`
+	Status           string       `db:"status"`
+	Targets          uint64       `db:"targets"`
+	ScheduledCount   uint64       `db:"scheduled_count"`
+	PendingCount     uint64       `db:"pending_count"`
+	DownloadingCount uint64       `db:"downloading_count"`
+	InstallingCount  uint64       `db:"installing_count"`
+	SucceededCount   uint64       `db:"succeeded_count"`
+	FailedCount      uint64       `db:"failed_count"`
 }
 
 func toDBUpdate(u ota.Update) dbUpdate {
@@ -591,8 +710,11 @@ func toDBUpdate(u ota.Update) dbUpdate {
 		Description:      u.Description,
 		Timeout:          int64(u.Timeout / time.Second),
 		CreatedAt:        u.CreatedAt,
+		StartAt:          sql.NullTime{Time: u.StartAt, Valid: !u.StartAt.IsZero()},
+		StartedAt:        sql.NullTime{Time: u.StartedAt, Valid: !u.StartedAt.IsZero()},
 		Status:           u.Status,
 		Targets:          u.Stats.Targets,
+		ScheduledCount:   u.Stats.Scheduled,
 		PendingCount:     u.Stats.Pending,
 		DownloadingCount: u.Stats.Downloading,
 		InstallingCount:  u.Stats.Installing,
@@ -612,9 +734,12 @@ func toUpdate(dbu dbUpdate) ota.Update {
 		Description: dbu.Description,
 		Timeout:     time.Duration(dbu.Timeout) * time.Second,
 		CreatedAt:   dbu.CreatedAt,
+		StartAt:     dbu.StartAt.Time.UTC(),
+		StartedAt:   dbu.StartedAt.Time.UTC(),
 		Status:      dbu.Status,
 		Stats: ota.UpdateStats{
 			Targets:     dbu.Targets,
+			Scheduled:   dbu.ScheduledCount,
 			Pending:     dbu.PendingCount,
 			Downloading: dbu.DownloadingCount,
 			Installing:  dbu.InstallingCount,
@@ -629,6 +754,7 @@ type dbUpdateStats struct {
 	UpdateIDs         []string `db:"update_ids"`
 	Statuses          []string `db:"statuses"`
 	Targets           []uint64 `db:"targets"`
+	ScheduledCounts   []uint64 `db:"scheduled_counts"`
 	PendingCounts     []uint64 `db:"pending_counts"`
 	DownloadingCounts []uint64 `db:"downloading_counts"`
 	InstallingCounts  []uint64 `db:"installing_counts"`
@@ -642,6 +768,7 @@ func toDBUpdateStats(updates map[string]ota.Update) dbUpdateStats {
 		dbus.UpdateIDs = append(dbus.UpdateIDs, u.ID)
 		dbus.Statuses = append(dbus.Statuses, u.Stats.Status())
 		dbus.Targets = append(dbus.Targets, u.Stats.Targets)
+		dbus.ScheduledCounts = append(dbus.ScheduledCounts, u.Stats.Scheduled)
 		dbus.PendingCounts = append(dbus.PendingCounts, u.Stats.Pending)
 		dbus.DownloadingCounts = append(dbus.DownloadingCounts, u.Stats.Downloading)
 		dbus.InstallingCounts = append(dbus.InstallingCounts, u.Stats.Installing)
@@ -652,10 +779,11 @@ func toDBUpdateStats(updates map[string]ota.Update) dbUpdateStats {
 	return dbus
 }
 
-// dbOldStatus is the status a thing update of an update had before it changed.
-type dbOldStatus struct {
-	UpdateID string `db:"update_id"`
-	Status   string `db:"status"`
+// dbStatusChange is a status change of one thing update of an update.
+type dbStatusChange struct {
+	UpdateID  string `db:"update_id"`
+	OldStatus string `db:"old_status"`
+	NewStatus string `db:"new_status"`
 }
 
 type dbThingUpdate struct {

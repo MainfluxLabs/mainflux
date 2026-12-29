@@ -93,6 +93,27 @@ func migrateDB(db *sqlx.DB) error {
 					"DROP TABLE updates",
 				},
 			},
+			{
+				Id: "ota_02",
+				Up: []string{
+					`ALTER TABLE updates
+						ADD COLUMN start_at TIMESTAMPTZ,
+						ADD COLUMN started_at TIMESTAMPTZ,
+						ADD COLUMN scheduled_count BIGINT NOT NULL DEFAULT 0`,
+					`UPDATE updates SET started_at = created_at`,
+					`CREATE INDEX IF NOT EXISTS idx_updates_scheduled_start_at
+						ON updates (start_at)
+						WHERE status = 'scheduled'`,
+				},
+				Down: []string{
+					"DELETE FROM updates WHERE status = 'scheduled'",
+					"DROP INDEX idx_updates_scheduled_start_at",
+					`ALTER TABLE updates
+						DROP COLUMN start_at,
+						DROP COLUMN started_at,
+						DROP COLUMN scheduled_count`,
+				},
+			},
 		},
 	}
 	_, err := migrate.Exec(db.DB, "postgres", migrations, migrate.Up)

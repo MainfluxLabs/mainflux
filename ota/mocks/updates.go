@@ -47,16 +47,11 @@ func (urm *updateRepositoryMock) Save(_ context.Context, u ota.Update, thingIDs 
 		return dbutil.ErrConflict
 	}
 
-	for _, thingID := range thingIDs {
-		for k, old := range urm.thingUpdates {
-			if old.ThingID == thingID && isActive(old.Status) {
-				urm.changeStats(old.UpdateID, old.Status, ota.StatusFailed)
-				old.Status = ota.StatusFailed
-				old.Error = fmt.Sprintf(ota.ErrMsgSuperseded, u.ID)
-				old.UpdatedAt = u.CreatedAt
-				urm.thingUpdates[k] = old
-			}
-		}
+	thingStatus := ota.StatusPending
+	if u.Status == ota.UpdateStatusScheduled {
+		thingStatus = ota.StatusScheduled
+	} else {
+		urm.supersedeActive(u.ID, u.CreatedAt, thingIDs)
 	}
 
 	urm.updates[u.ID] = u
@@ -64,12 +59,63 @@ func (urm *updateRepositoryMock) Save(_ context.Context, u ota.Update, thingIDs 
 		urm.thingUpdates[thingUpdateKey(u.ID, thingID)] = ota.ThingUpdate{
 			UpdateID:  u.ID,
 			ThingID:   thingID,
-			Status:    ota.StatusPending,
+			Status:    thingStatus,
 			UpdatedAt: u.CreatedAt,
 		}
 	}
 
 	return nil
+}
+
+func (urm *updateRepositoryMock) RetrieveDue(_ context.Context, now time.Time) ([]ota.Update, error) {
+	urm.mu.Lock()
+	defer urm.mu.Unlock()
+
+	var items []ota.Update
+	for _, u := range urm.updates {
+		if u.Status == ota.UpdateStatusScheduled && !u.StartAt.After(now) {
+			items = append(items, u)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].StartAt.Equal(items[j].StartAt) {
+			return items[i].CreatedAt.Before(items[j].CreatedAt)
+		}
+		return items[i].StartAt.Before(items[j].StartAt)
+	})
+
+	return items, nil
+}
+
+func (urm *updateRepositoryMock) Start(_ context.Context, id string, startedAt time.Time) ([]string, error) {
+	urm.mu.Lock()
+	defer urm.mu.Unlock()
+
+	var thingIDs []string
+	for _, tu := range urm.thingUpdates {
+		if tu.UpdateID == id && tu.Status == ota.StatusScheduled {
+			thingIDs = append(thingIDs, tu.ThingID)
+		}
+	}
+	if len(thingIDs) == 0 {
+		return nil, nil
+	}
+
+	urm.supersedeActive(id, startedAt, thingIDs)
+	for _, thingID := range thingIDs {
+		k := thingUpdateKey(id, thingID)
+		tu := urm.thingUpdates[k]
+		urm.changeStats(id, tu.Status, ota.StatusPending)
+		tu.Status = ota.StatusPending
+		tu.UpdatedAt = startedAt
+		urm.thingUpdates[k] = tu
+	}
+
+	u := urm.updates[id]
+	u.StartedAt = startedAt
+	urm.updates[id] = u
+
+	return thingIDs, nil
 }
 
 func (urm *updateRepositoryMock) RetrieveByID(_ context.Context, id string) (ota.Update, error) {
@@ -284,10 +330,23 @@ func (urm *updateRepositoryMock) RemoveThingUpdatesByThing(_ context.Context, th
 	return nil
 }
 
+func (urm *updateRepositoryMock) supersedeActive(updateID string, now time.Time, thingIDs []string) {
+	for k, tu := range urm.thingUpdates {
+		if !slices.Contains(thingIDs, tu.ThingID) || !isActive(tu.Status) {
+			continue
+		}
+		urm.changeStats(tu.UpdateID, tu.Status, ota.StatusFailed)
+		tu.Status = ota.StatusFailed
+		tu.Error = fmt.Sprintf(ota.ErrMsgSuperseded, updateID)
+		tu.UpdatedAt = now
+		urm.thingUpdates[k] = tu
+	}
+}
+
 func (urm *updateRepositoryMock) hasNewerUpdate(tu ota.ThingUpdate) bool {
-	createdAt := urm.updates[tu.UpdateID].CreatedAt
+	startedAt := urm.updates[tu.UpdateID].StartedAt
 	for _, other := range urm.thingUpdates {
-		if other.ThingID == tu.ThingID && urm.updates[other.UpdateID].CreatedAt.After(createdAt) {
+		if other.ThingID == tu.ThingID && urm.updates[other.UpdateID].StartedAt.After(startedAt) {
 			return true
 		}
 	}
