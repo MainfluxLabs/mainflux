@@ -164,6 +164,10 @@ func (req thingGroupCommandReq) validate() error {
 	return nil
 }
 
+type thingIDsReq struct {
+	thingIDs []string
+}
+
 type profileIDReq struct {
 	profileID string
 }

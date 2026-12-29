@@ -42,6 +42,7 @@ type grpcClient struct {
 	removeGroupMembershipsByOrg endpoint.Endpoint
 	getGroup                    endpoint.Endpoint
 	getKeyByThingID             endpoint.Endpoint
+	getGroupIDsByThings         endpoint.Endpoint
 }
 
 // NewClient returns new gRPC client instance implementing domain.Client.
@@ -211,6 +212,14 @@ func NewClient(conn *grpc.ClientConn, tracer opentracing.Tracer, timeout time.Du
 			decodeGetKeyByThingIDResponse,
 			protomfx.ThingKey{},
 		).Endpoint()),
+		getGroupIDsByThings: kitot.TraceClient(tracer, "get_group_ids_by_things")(kitgrpc.NewClient(
+			conn,
+			svcName,
+			"GetGroupIDsByThings",
+			encodeGetGroupIDsByThingsRequest,
+			decodeGetGroupIDsByThingsResponse,
+			protomfx.GroupIDsByThings{},
+		).Endpoint()),
 	}
 }
 
@@ -358,6 +367,20 @@ func (client grpcClient) GetThingIDsByProfile(ctx context.Context, profileID str
 	ids := res.(thingIDsRes)
 
 	return ids.thingIDs, nil
+}
+
+func (client grpcClient) GetGroupIDsByThings(ctx context.Context, thingIDs []string) (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, client.timeout)
+	defer cancel()
+
+	res, err := client.getGroupIDsByThings(ctx, thingIDsReq{thingIDs: thingIDs})
+	if err != nil {
+		return nil, err
+	}
+
+	ids := res.(groupIDsByThingsRes)
+
+	return ids.groupIDs, nil
 }
 
 func (client grpcClient) GetThingIDsByGroup(ctx context.Context, ar domain.UserAccessReq) ([]string, error) {
@@ -631,4 +654,14 @@ func encodeGetKeyByThingIDRequest(_ context.Context, grpcReq any) (any, error) {
 func decodeGetKeyByThingIDResponse(_ context.Context, grpcRes any) (any, error) {
 	res := grpcRes.(*protomfx.ThingKey)
 	return thingKeyRes{value: res.GetValue(), keyType: res.GetType()}, nil
+}
+
+func encodeGetGroupIDsByThingsRequest(_ context.Context, grpcReq any) (any, error) {
+	req := grpcReq.(thingIDsReq)
+	return &protomfx.ThingIDs{Ids: req.thingIDs}, nil
+}
+
+func decodeGetGroupIDsByThingsResponse(_ context.Context, grpcRes any) (any, error) {
+	res := grpcRes.(*protomfx.GroupIDsByThings)
+	return groupIDsByThingsRes{groupIDs: res.GetGroupIds()}, nil
 }

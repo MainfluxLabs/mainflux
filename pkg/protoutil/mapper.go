@@ -36,6 +36,7 @@ func ProtoConfigToDomain(c *protomfx.Config) *domain.ProfileConfig {
 		WriteEnabled:   c.GetWriteEnabled(),
 		WebhookEnabled: c.GetWebhookEnabled(),
 		RuleEnabled:    c.GetRuleEnabled(),
+		KafkaEnabled:   c.GetKafkaEnabled(),
 	}
 }
 
@@ -60,6 +61,7 @@ func DomainConfigToProto(c *domain.ProfileConfig) *protomfx.Config {
 		WriteEnabled:   c.WriteEnabled,
 		WebhookEnabled: c.WebhookEnabled,
 		RuleEnabled:    c.RuleEnabled,
+		KafkaEnabled:   c.KafkaEnabled,
 	}
 
 	return cfg

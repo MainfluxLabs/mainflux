@@ -176,6 +176,16 @@ func (svc thingsServiceMock) GetGroupIDByThing(_ context.Context, thingID string
 	return "", dbutil.ErrNotFound
 }
 
+func (svc thingsServiceMock) GetGroupIDsByThings(_ context.Context, thingIDs []string) (map[string]string, error) {
+	groupIDs := make(map[string]string, len(thingIDs))
+	for _, thingID := range thingIDs {
+		if th, ok := svc.things[thingID]; ok {
+			groupIDs[thingID] = th.GroupID
+		}
+	}
+	return groupIDs, nil
+}
+
 func (svc thingsServiceMock) GetGroupIDByProfile(_ context.Context, profileID string) (string, error) {
 	if pr, ok := svc.profiles[profileID]; ok {
 		return pr.GroupID, nil

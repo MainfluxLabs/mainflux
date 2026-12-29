@@ -178,6 +178,11 @@ func (pub *publisher) Dispatch(msg protomfx.Message, pc *domain.ProfileConfig) e
 			return err
 		}
 	}
+	if pc.KafkaEnabled {
+		if err := pub.Publish(SubjectKafka, msg); err != nil {
+			return err
+		}
+	}
 	if pc.WebhookEnabled {
 		payload, err := messaging.ToPayload(msg)
 		if err != nil {

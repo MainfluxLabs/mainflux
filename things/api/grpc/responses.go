@@ -35,6 +35,10 @@ type thingIDsRes struct {
 	thingIDs []string
 }
 
+type groupIDsByThingsRes struct {
+	groupIDs map[string]string
+}
+
 type thingKeyRes struct {
 	value   string
 	keyType string

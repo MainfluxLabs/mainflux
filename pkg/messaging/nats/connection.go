@@ -23,6 +23,7 @@ var streamSubjects = []string{
 	SubjectSmpp,
 	SubjectWebhooks,
 	SubjectRules,
+	SubjectKafka,
 }
 
 // StreamConfig holds the retention limits of the JetStream stream.
