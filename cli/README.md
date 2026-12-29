@@ -60,6 +60,11 @@ mainfluxlabs-cli things create '{"name":"<thing_name>","profile_id":"<profile_id
 mainfluxlabs-cli things create '{"name":"<thing_name>","profile_id":"<profile_id>","metadata": {\"key1\":\"value1\"}}' <group_id> <user_token>
 ```
 
+#### Create Thing with default location
+```bash
+mainfluxlabs-cli things create '{"name":"<thing_name>","type":"device","default_location":{"lat":45.25,"lon":19.82}}' <profile_id> <user_token>
+```
+
 #### Bulk Provision Things
 ```bash
 mainfluxlabs-cli provision things <file> <group_id> <user_token>
@@ -71,6 +76,11 @@ mainfluxlabs-cli provision things <file> <group_id> <user_token>
 #### Update Thing
 ```bash
 mainfluxlabs-cli things update '{"name":"<new_name>","profile_id":"<profile_id>"}' <thing_id> <user_token>
+```
+
+#### Remove Thing default location
+```bash
+mainfluxlabs-cli things update '{"name":"<thing_name>","type":"device","key":"<thing_key>","default_location":{}}' <thing_id> <user_token>
 ```
 
 #### Remove Thing

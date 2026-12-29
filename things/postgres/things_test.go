@@ -158,12 +158,18 @@ func TestUpdateThing(t *testing.T) {
 	_, err := profileRepo.Save(context.Background(), p)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+	lat, lon := 45.25, 19.82
+	zero := 0.0
+	location := &things.Location{Lat: &lat, Lon: &lon}
+	zeroLocation := &things.Location{Lat: &zero, Lon: &zero}
+
 	thing := things.Thing{
-		ID:        thID,
-		GroupID:   group.ID,
-		ProfileID: prID,
-		Name:      thingName,
-		Key:       thkey,
+		ID:              thID,
+		GroupID:         group.ID,
+		ProfileID:       prID,
+		Name:            thingName,
+		Key:             thkey,
+		DefaultLocation: location,
 	}
 
 	sths, err := thingRepo.Save(context.Background(), thing)
@@ -224,6 +230,47 @@ func TestUpdateThing(t *testing.T) {
 	for _, tc := range cases {
 		err := thingRepo.Update(context.Background(), tc.thing)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+	}
+
+	locationCases := []struct {
+		desc     string
+		update   func(context.Context, things.Thing) error
+		thing    things.Thing
+		location *things.Location
+	}{
+		{
+			desc:     "update thing without default location",
+			update:   thingRepo.Update,
+			thing:    things.Thing{ID: thID, Name: validName},
+			location: location,
+		},
+		{
+			desc:     "update thing group and profile",
+			update:   thingRepo.UpdateGroupAndProfile,
+			thing:    things.Thing{ID: thID, GroupID: group.ID, ProfileID: prID},
+			location: location,
+		},
+		{
+			desc:     "update thing with zero default location",
+			update:   thingRepo.Update,
+			thing:    things.Thing{ID: thID, DefaultLocation: zeroLocation},
+			location: zeroLocation,
+		},
+		{
+			desc:     "update thing with empty default location",
+			update:   thingRepo.Update,
+			thing:    things.Thing{ID: thID, DefaultLocation: &things.Location{}},
+			location: nil,
+		},
+	}
+
+	for _, tc := range locationCases {
+		err := tc.update(context.Background(), tc.thing)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+
+		th, err := thingRepo.RetrieveByID(context.Background(), thID)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		assert.Equal(t, tc.location, th.DefaultLocation, fmt.Sprintf("%s: unexpected default location", tc.desc))
 	}
 }
 
@@ -805,6 +852,8 @@ func TestBackupAll(t *testing.T) {
 	json.Unmarshal([]byte(subMetaStr), &subMeta)
 
 	metaNum := uint64(3)
+	lat, lon := 45.25, 19.82
+	location := &things.Location{Lat: &lat, Lon: &lon}
 	ths := []things.Thing{}
 	n := uint64(101)
 	for i := uint64(0); i < n; i++ {
@@ -812,11 +861,12 @@ func TestBackupAll(t *testing.T) {
 		key := generateUUID(t)
 		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 		th := things.Thing{
-			ID:        fmt.Sprintf("%s%012d", prefixID, suffix),
-			GroupID:   group.ID,
-			ProfileID: prID,
-			Name:      fmt.Sprintf("%s-%d", thingName, suffix),
-			Key:       key,
+			ID:              fmt.Sprintf("%s%012d", prefixID, suffix),
+			GroupID:         group.ID,
+			ProfileID:       prID,
+			Name:            fmt.Sprintf("%s-%d", thingName, suffix),
+			Key:             key,
+			DefaultLocation: location,
 		}
 		if i < metaNum {
 			th.Metadata = metadata
@@ -844,6 +894,9 @@ func TestBackupAll(t *testing.T) {
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", desc, tc.err, err))
 		assert.Equal(t, tc.size, size, fmt.Sprintf("%s: expected size %d got %d\n", desc, tc.size, size))
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %d\n", desc, err))
+		for _, thing := range things {
+			assert.Equal(t, location, thing.DefaultLocation, fmt.Sprintf("%s: unexpected default location", desc))
+		}
 	}
 }
 

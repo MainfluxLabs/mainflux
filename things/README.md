@@ -23,16 +23,17 @@ Organization
 
 A thing represents a device or endpoint that connects to the platform. Things communicate with the platform using unique authentication keys.
 
-| Field          | Description                                                                    |
-|----------------|--------------------------------------------------------------------------------|
-| `id`           | Unique thing identifier (UUID)                                                 |
-| `group_id`     | ID of the group the thing belongs to                                           |
-| `profile_id`   | ID of the profile assigned to the thing                                        |
-| `name`         | Human-readable device name                                                     |
-| `type`         | Device classification: `device`, `sensor`, `actuator`, `controller`, `gateway` |
-| `key`          | Internal authentication key used to authenticate the device                    |
-| `external_key` | Optional external authentication key (e.g. for hardware-provisioned devices)   |
-| `metadata`     | Arbitrary key-value pairs for custom attributes                                |
+| Field              | Description                                                                    |
+|--------------------|--------------------------------------------------------------------------------|
+| `id`               | Unique thing identifier (UUID)                                                 |
+| `group_id`         | ID of the group the thing belongs to                                           |
+| `profile_id`       | ID of the profile assigned to the thing                                        |
+| `name`             | Human-readable device name                                                     |
+| `type`             | Device classification: `device`, `sensor`, `actuator`, `controller`, `gateway` |
+| `key`              | Internal authentication key used to authenticate the device                    |
+| `external_key`     | Optional external authentication key (e.g. for hardware-provisioned devices)   |
+| `default_location` | Optional position (`lat`, `lon`) of a thing that does not publish coordinates  |
+| `metadata`         | Arbitrary key-value pairs for custom attributes                                |
 
 ### Thing Stats
 

@@ -31,7 +31,7 @@ func LoggingMiddleware(svc things.Service, logger log.Logger) things.Service {
 func (lm *loggingMiddleware) CreateThings(ctx context.Context, token, profileID string, ths ...things.Thing) (saved []things.Thing, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
-		message := fmt.Sprintf("Method create_things by user %s, things %s took %s to complete", email, saved, time.Since(begin))
+		message := fmt.Sprintf("Method create_things by user %s, things %v took %s to complete", email, saved, time.Since(begin))
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return

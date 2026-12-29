@@ -282,6 +282,10 @@ func (ts *thingsService) CreateThings(ctx context.Context, token, profileID stri
 			thing.Key = key
 		}
 
+		if thing.DefaultLocation != nil && thing.DefaultLocation.IsEmpty() {
+			thing.DefaultLocation = nil
+		}
+
 		ths = append(ths, thing)
 	}
 

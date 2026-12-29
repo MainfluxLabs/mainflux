@@ -222,6 +222,9 @@ var (
 	// ErrInvalidThingType indicates an invalid or missing thing type
 	ErrInvalidThingType = errors.New("missing or invalid thing type")
 
+	// ErrInvalidDefaultLocation indicates an incomplete or out of range default location
+	ErrInvalidDefaultLocation = errors.New("invalid default location")
+
 	// ErrInvalidSenderType indicates an invalid command sender type.
 	ErrInvalidSenderType = errors.New("invalid sender type")
 

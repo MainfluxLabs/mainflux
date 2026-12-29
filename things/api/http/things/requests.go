@@ -5,6 +5,7 @@ package things
 
 import (
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/things"
 	"github.com/MainfluxLabs/mainflux/things/api"
 )
@@ -16,12 +17,13 @@ const (
 )
 
 type createThingReq struct {
-	Name        string         `json:"name"`
-	Type        string         `json:"type"`
-	Key         string         `json:"key,omitempty"`
-	ExternalKey string         `json:"external_key,omitempty"`
-	ID          string         `json:"id,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
+	Name            string           `json:"name"`
+	Type            string           `json:"type"`
+	Key             string           `json:"key,omitempty"`
+	ExternalKey     string           `json:"external_key,omitempty"`
+	DefaultLocation *domain.Location `json:"default_location,omitempty"`
+	ID              string           `json:"id,omitempty"`
+	Metadata        map[string]any   `json:"metadata,omitempty"`
 }
 
 type createThingsReq struct {
@@ -57,6 +59,10 @@ func (req createThingsReq) validate() error {
 		if thing.Name == "" || len(thing.Name) > maxNameSize {
 			return apiutil.ErrNameSize
 		}
+
+		if thing.DefaultLocation != nil && !thing.DefaultLocation.IsValid() {
+			return apiutil.ErrInvalidDefaultLocation
+		}
 	}
 
 	return nil
@@ -76,12 +82,13 @@ func validateType(t string) error {
 }
 
 type updateThingReq struct {
-	token    string
-	id       string
-	Key      string         `json:"key,omitempty"`
-	Name     string         `json:"name,omitempty"`
-	Type     string         `json:"type,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	token           string
+	id              string
+	Key             string           `json:"key,omitempty"`
+	Name            string           `json:"name,omitempty"`
+	Type            string           `json:"type,omitempty"`
+	DefaultLocation *domain.Location `json:"default_location,omitempty"`
+	Metadata        map[string]any   `json:"metadata,omitempty"`
 }
 
 func (req updateThingReq) validate() error {
@@ -99,6 +106,10 @@ func (req updateThingReq) validate() error {
 
 	if req.Name == "" || len(req.Name) > maxNameSize {
 		return apiutil.ErrNameSize
+	}
+
+	if req.DefaultLocation != nil && !req.DefaultLocation.IsValid() {
+		return apiutil.ErrInvalidDefaultLocation
 	}
 
 	return validateType(req.Type)

@@ -23,12 +23,13 @@ func createThingsEndpoint(svc things.Service) endpoint.Endpoint {
 		ths := []things.Thing{}
 		for _, t := range req.Things {
 			th := things.Thing{
-				ID:          t.ID,
-				Name:        t.Name,
-				Type:        t.Type,
-				Key:         t.Key,
-				ExternalKey: t.ExternalKey,
-				Metadata:    t.Metadata,
+				ID:              t.ID,
+				Name:            t.Name,
+				Type:            t.Type,
+				Key:             t.Key,
+				ExternalKey:     t.ExternalKey,
+				DefaultLocation: t.DefaultLocation,
+				Metadata:        t.Metadata,
 			}
 			ths = append(ths, th)
 		}
@@ -45,14 +46,15 @@ func createThingsEndpoint(svc things.Service) endpoint.Endpoint {
 
 		for _, t := range saved {
 			th := thingRes{
-				ID:          t.ID,
-				GroupID:     t.GroupID,
-				ProfileID:   t.ProfileID,
-				Name:        t.Name,
-				Type:        t.Type,
-				Key:         t.Key,
-				ExternalKey: t.ExternalKey,
-				Metadata:    t.Metadata,
+				ID:              t.ID,
+				GroupID:         t.GroupID,
+				ProfileID:       t.ProfileID,
+				Name:            t.Name,
+				Type:            t.Type,
+				Key:             t.Key,
+				ExternalKey:     t.ExternalKey,
+				DefaultLocation: t.DefaultLocation,
+				Metadata:        t.Metadata,
 			}
 			res.Things = append(res.Things, th)
 		}
@@ -75,14 +77,15 @@ func viewThingEndpoint(svc things.Service) endpoint.Endpoint {
 		}
 
 		res := viewThingRes{
-			ID:          thing.ID,
-			GroupID:     thing.GroupID,
-			ProfileID:   thing.ProfileID,
-			Name:        thing.Name,
-			Type:        thing.Type,
-			Key:         thing.Key,
-			ExternalKey: thing.ExternalKey,
-			Metadata:    thing.Metadata,
+			ID:              thing.ID,
+			GroupID:         thing.GroupID,
+			ProfileID:       thing.ProfileID,
+			Name:            thing.Name,
+			Type:            thing.Type,
+			Key:             thing.Key,
+			ExternalKey:     thing.ExternalKey,
+			DefaultLocation: thing.DefaultLocation,
+			Metadata:        thing.Metadata,
 		}
 		return res, nil
 	}
@@ -216,11 +219,12 @@ func updateThingEndpoint(svc things.Service) endpoint.Endpoint {
 		}
 
 		thing := things.Thing{
-			ID:       req.id,
-			Name:     req.Name,
-			Key:      req.Key,
-			Type:     req.Type,
-			Metadata: req.Metadata,
+			ID:              req.id,
+			Name:            req.Name,
+			Key:             req.Key,
+			Type:            req.Type,
+			DefaultLocation: req.DefaultLocation,
+			Metadata:        req.Metadata,
 		}
 
 		if err := svc.UpdateThing(ctx, req.token, thing); err != nil {
@@ -380,13 +384,14 @@ func buildThingsResponse(tp things.ThingsPage, pm things.PageMetadata) ThingsPag
 
 	for _, t := range tp.Things {
 		view := thingRes{
-			ID:        t.ID,
-			GroupID:   t.GroupID,
-			ProfileID: t.ProfileID,
-			Name:      t.Name,
-			Type:      t.Type,
-			Key:       t.Key,
-			Metadata:  t.Metadata,
+			ID:              t.ID,
+			GroupID:         t.GroupID,
+			ProfileID:       t.ProfileID,
+			Name:            t.Name,
+			Type:            t.Type,
+			Key:             t.Key,
+			DefaultLocation: t.DefaultLocation,
+			Metadata:        t.Metadata,
 		}
 		res.Things = append(res.Things, view)
 	}
