@@ -150,3 +150,16 @@ func (lm loggingMiddleware) RemoveRuns(ctx context.Context, token string, ids ..
 
 	return lm.svc.RemoveRuns(ctx, token, ids...)
 }
+
+func (lm loggingMiddleware) LoadAndScheduleTasks(ctx context.Context) (err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method load_and_schedule_tasks took %s to complete", time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.LoadAndScheduleTasks(ctx)
+}

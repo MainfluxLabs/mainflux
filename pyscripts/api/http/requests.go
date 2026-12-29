@@ -6,8 +6,10 @@ package http
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pyscripts"
 	"github.com/MainfluxLabs/mainflux/pyscripts/api"
@@ -35,10 +37,13 @@ const (
 	maxPayloadSize = 1 << 20
 )
 
+var ErrInvalidScheduler = errors.New("invalid scheduler")
+
 type script struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Source      string `json:"source"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Source      string          `json:"source"`
+	Scheduler   *cron.Scheduler `json:"scheduler,omitempty"`
 }
 
 func (s script) validate() error {
@@ -48,6 +53,23 @@ func (s script) validate() error {
 
 	if s.Source == "" || strings.ContainsRune(s.Name+s.Description, 0) {
 		return errors.ErrMalformedEntity
+	}
+
+	return validateScheduler(s.Scheduler)
+}
+
+func validateScheduler(s *cron.Scheduler) error {
+	if s == nil {
+		return nil
+	}
+
+	scheduler := cron.NormalizeTimezone(*s)
+	if _, err := time.LoadLocation(scheduler.TimeZone); err != nil || !scheduler.IsValid() {
+		return ErrInvalidScheduler
+	}
+
+	if scheduler.Frequency == cron.WeeklyFreq && len(scheduler.Week.Days) == 0 {
+		return ErrInvalidScheduler
 	}
 
 	return nil
@@ -123,9 +145,10 @@ func (req scriptReq) validate() error {
 type updateScriptReq struct {
 	token       string
 	id          string
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	Source      string `json:"source"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Source      string          `json:"source"`
+	Scheduler   *cron.Scheduler `json:"scheduler,omitempty"`
 }
 
 func (req updateScriptReq) validate() error {
@@ -137,7 +160,7 @@ func (req updateScriptReq) validate() error {
 		return apiutil.ErrMissingScriptID
 	}
 
-	return script{Name: req.Name, Description: req.Description, Source: req.Source}.validate()
+	return script{Name: req.Name, Description: req.Description, Source: req.Source, Scheduler: req.Scheduler}.validate()
 }
 
 type removeScriptsReq struct {

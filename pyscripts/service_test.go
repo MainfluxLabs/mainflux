@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/logger"
+	"github.com/MainfluxLabs/mainflux/pkg/cron"
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
 	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
@@ -31,6 +33,8 @@ const (
 	validSource   = "1 + 1"
 	badSource     = "def (:"
 	maxScriptSize = 1024
+
+	maxScheduledScripts = 3
 )
 
 type countingThings struct {
@@ -59,11 +63,35 @@ func newCountingService() (pyscripts.Service, *psmocks.Runner, *countingThings) 
 	run.Invalid[badSource] = "invalid syntax"
 	idp := uuid.NewMock()
 
-	return pyscripts.New(repo, run, things, idp, logger.NewMock(), maxScriptSize), run, things
+	return pyscripts.New(repo, run, things, idp, logger.NewMock(), maxScriptSize, maxScheduledScripts), run, things
 }
 
 func script(name, source string) pyscripts.Script {
 	return pyscripts.Script{Name: name, Source: source}
+}
+
+func scheduledScript(name string, scheduler cron.Scheduler) pyscripts.Script {
+	return pyscripts.Script{Name: name, Source: validSource, Scheduler: scheduler}
+}
+
+func onceAt(t time.Time) cron.Scheduler {
+	return cron.Scheduler{Frequency: cron.OnceFreq, DateTime: t.UTC().Format(cron.DateTimeLayout), TimeZone: "UTC"}
+}
+
+type changedSchedulerRepo struct {
+	pyscripts.ScriptRepository
+}
+
+func (r changedSchedulerRepo) RetrieveScriptByID(ctx context.Context, id string) (pyscripts.Script, error) {
+	s, err := r.ScriptRepository.RetrieveScriptByID(ctx, id)
+	s.Scheduler = cron.Scheduler{}
+	return s, err
+}
+
+func runsOf(t *testing.T, svc pyscripts.Service, scriptID string) uint64 {
+	page, err := svc.ListRunsByScript(context.Background(), token, scriptID, pyscripts.PageMetadata{})
+	require.Nil(t, err, fmt.Sprintf("unexpected list runs error: %s", err))
+	return page.Total
 }
 
 func TestCreateScripts(t *testing.T) {
@@ -133,6 +161,296 @@ func TestCreateScripts(t *testing.T) {
 				assert.Equal(t, pyscripts.Checksum(s.Source), s.Checksum, fmt.Sprintf("%s: expected checksum of the source", tc.desc))
 			}
 		}
+	}
+}
+
+func TestCreateScriptsScheduled(t *testing.T) {
+	cases := []struct {
+		desc   string
+		script pyscripts.Script
+		runs   uint64
+	}{
+		{
+			desc:   "scheduled one-time script runs and records a run",
+			script: scheduledScript("due", onceAt(time.Now())),
+			runs:   1,
+		},
+		{
+			desc:   "script without scheduler records no run",
+			script: script("plain", validSource),
+			runs:   0,
+		},
+	}
+
+	for _, tc := range cases {
+		svc, run := newService()
+		saved, err := svc.CreateScripts(context.Background(), token, groupID, tc.script)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected create error: %s", tc.desc, err))
+		id := saved[0].ID
+
+		switch tc.runs {
+		case 0:
+			assert.Never(t, func() bool { return runsOf(t, svc, id) > 0 }, 200*time.Millisecond, 10*time.Millisecond, fmt.Sprintf("%s: expected no run", tc.desc))
+		default:
+			assert.Eventually(t, func() bool { return runsOf(t, svc, id) == tc.runs }, time.Second, 10*time.Millisecond, fmt.Sprintf("%s: expected %d runs", tc.desc, tc.runs))
+			assert.Equal(t, pyscripts.Input{}, run.Input, fmt.Sprintf("%s: expected a scheduled run to get empty input", tc.desc))
+			assert.Eventually(t, func() bool {
+				s, err := svc.ViewScript(context.Background(), token, id)
+				return err == nil && s.Scheduler.Frequency == ""
+			}, time.Second, 10*time.Millisecond, fmt.Sprintf("%s: expected the fired one-time scheduler to be cleared", tc.desc))
+		}
+	}
+}
+
+func TestUpdateScriptScheduled(t *testing.T) {
+	cases := []struct {
+		desc      string
+		created   pyscripts.Script
+		scheduler cron.Scheduler
+		runs      uint64
+	}{
+		{
+			desc:      "update adds a schedule that runs",
+			created:   script("a", validSource),
+			scheduler: onceAt(time.Now()),
+			runs:      1,
+		},
+		{
+			desc:      "update clears a schedule",
+			created:   scheduledScript("b", onceAt(time.Now().Add(time.Hour))),
+			scheduler: cron.Scheduler{},
+			runs:      0,
+		},
+	}
+
+	for _, tc := range cases {
+		svc, _ := newService()
+		saved, err := svc.CreateScripts(context.Background(), token, groupID, tc.created)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected create error: %s", tc.desc, err))
+		id := saved[0].ID
+
+		err = svc.UpdateScript(context.Background(), token, pyscripts.Script{ID: id, Name: "renamed", Source: validSource, Scheduler: tc.scheduler})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected update error: %s", tc.desc, err))
+
+		s, err := svc.ViewScript(context.Background(), token, id)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected view error: %s", tc.desc, err))
+		assert.Equal(t, tc.scheduler, s.Scheduler, fmt.Sprintf("%s: expected stored scheduler to be replaced", tc.desc))
+
+		switch tc.runs {
+		case 0:
+			assert.Never(t, func() bool { return runsOf(t, svc, id) > 0 }, 200*time.Millisecond, 10*time.Millisecond, fmt.Sprintf("%s: expected no run", tc.desc))
+		default:
+			assert.Eventually(t, func() bool { return runsOf(t, svc, id) == tc.runs }, time.Second, 10*time.Millisecond, fmt.Sprintf("%s: expected %d runs", tc.desc, tc.runs))
+		}
+	}
+}
+
+func TestScheduledRunGroupConcurrency(t *testing.T) {
+	svc, run := newService()
+	run.Gate = make(chan struct{})
+
+	saved, err := svc.CreateScripts(context.Background(), token, groupID, scheduledScript("due", onceAt(time.Now())))
+	require.Nil(t, err, fmt.Sprintf("unexpected create error: %s", err))
+	id := saved[0].ID
+
+	select {
+	case <-run.Gate:
+	case <-time.After(time.Second):
+		require.FailNow(t, "expected the scheduled run to start")
+	}
+
+	_, err = svc.RunScript(context.Background(), token, id, pyscripts.Input{})
+	assert.True(t, errors.Contains(err, pyscripts.ErrRateLimited), fmt.Sprintf("expected the scheduled run to hold the group's worker, got %v", err))
+
+	<-run.Gate
+	assert.Eventually(t, func() bool { return runsOf(t, svc, id) == 1 }, time.Second, 10*time.Millisecond, "expected the scheduled run to be recorded")
+}
+
+func TestScheduledRunFollowsStoredScheduler(t *testing.T) {
+	things := pkgmocks.NewThingsService(nil, map[string]domain.Thing{}, map[string]domain.Group{token: {ID: groupID}})
+	repo := changedSchedulerRepo{ScriptRepository: psmocks.NewScriptRepository()}
+	svc := pyscripts.New(repo, psmocks.NewRunner(), things, uuid.NewMock(), logger.NewMock(), maxScriptSize, maxScheduledScripts)
+
+	saved, err := svc.CreateScripts(context.Background(), token, groupID, scheduledScript("removed", onceAt(time.Now())))
+	require.Nil(t, err, fmt.Sprintf("unexpected create error: %s", err))
+
+	assert.Never(t, func() bool { return runsOf(t, svc, saved[0].ID) > 0 }, 300*time.Millisecond, 10*time.Millisecond, "expected no run once the stored scheduler no longer matches the scheduled task")
+}
+
+func TestScheduledRunsSkipBusyGroup(t *testing.T) {
+	svc, run := newService()
+	run.Gate = make(chan struct{})
+
+	saved, err := svc.CreateScripts(context.Background(), token, groupID, scheduledScript("first", onceAt(time.Now())), scheduledScript("second", onceAt(time.Now())))
+	require.Nil(t, err, fmt.Sprintf("unexpected create error: %s", err))
+
+	select {
+	case <-run.Gate:
+	case <-time.After(time.Second):
+		require.FailNow(t, "expected one scheduled run of the group to start")
+	}
+
+	skipped := func() int {
+		n := 0
+		for _, sc := range saved {
+			s, err := svc.ViewScript(context.Background(), token, sc.ID)
+			if err == nil && s.Scheduler.Frequency == "" && runsOf(t, svc, sc.ID) == 0 {
+				n++
+			}
+		}
+		return n
+	}
+	assert.Eventually(t, func() bool { return skipped() == 1 }, time.Second, 10*time.Millisecond, "expected the firing that found the group busy to be skipped and its one-time scheduler cleared")
+
+	<-run.Gate
+
+	total := func() uint64 { return runsOf(t, svc, saved[0].ID) + runsOf(t, svc, saved[1].ID) }
+	assert.Eventually(t, func() bool { return total() == 1 }, time.Second, 10*time.Millisecond, "expected exactly one scheduled run to be recorded")
+	assert.Never(t, func() bool { return total() > 1 }, 300*time.Millisecond, 10*time.Millisecond, "expected the skipped firing not to run later")
+}
+
+func TestCreateScriptsScheduledLimit(t *testing.T) {
+	daily := cron.Scheduler{Frequency: cron.DailyFreq, DayTime: "08:00", TimeZone: "UTC"}
+
+	cases := []struct {
+		desc     string
+		existing []pyscripts.Script
+		create   []pyscripts.Script
+		err      error
+	}{
+		{
+			desc:   "create scheduled scripts up to the limit",
+			create: []pyscripts.Script{scheduledScript("a", daily), scheduledScript("b", daily), scheduledScript("c", daily)},
+		},
+		{
+			desc:   "create a batch with more scheduled scripts than the limit",
+			create: []pyscripts.Script{scheduledScript("a", daily), scheduledScript("b", daily), scheduledScript("c", daily), scheduledScript("d", daily)},
+			err:    pyscripts.ErrScheduledLimit,
+		},
+		{
+			desc:     "create a scheduled script in a group at the limit",
+			existing: []pyscripts.Script{scheduledScript("a", daily), scheduledScript("b", daily), scheduledScript("c", daily)},
+			create:   []pyscripts.Script{scheduledScript("d", daily)},
+			err:      pyscripts.ErrScheduledLimit,
+		},
+		{
+			desc:     "create unscheduled scripts in a group at the limit",
+			existing: []pyscripts.Script{scheduledScript("a", daily), scheduledScript("b", daily), scheduledScript("c", daily)},
+			create:   []pyscripts.Script{script("d", validSource), script("e", validSource), script("f", validSource), script("g", validSource)},
+		},
+	}
+
+	for _, tc := range cases {
+		svc, _ := newService()
+		if len(tc.existing) > 0 {
+			_, err := svc.CreateScripts(context.Background(), token, groupID, tc.existing...)
+			require.Nil(t, err, fmt.Sprintf("%s: unexpected setup error: %s", tc.desc, err))
+		}
+
+		_, err := svc.CreateScripts(context.Background(), token, groupID, tc.create...)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.err, err))
+
+		page, err := svc.ListScriptsByGroup(context.Background(), token, groupID, pyscripts.PageMetadata{})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected list error: %s", tc.desc, err))
+		want := len(tc.existing) + len(tc.create)
+		if tc.err != nil {
+			want = len(tc.existing)
+		}
+		assert.Equal(t, uint64(want), page.Total, fmt.Sprintf("%s: expected %d stored scripts", tc.desc, want))
+	}
+}
+
+func TestUpdateScriptScheduledLimit(t *testing.T) {
+	daily := cron.Scheduler{Frequency: cron.DailyFreq, DayTime: "08:00", TimeZone: "UTC"}
+	hourly := cron.Scheduler{Frequency: cron.HourlyFreq, Hour: 2, TimeZone: "UTC"}
+
+	cases := []struct {
+		desc      string
+		target    int
+		scheduler cron.Scheduler
+		err       error
+	}{
+		{
+			desc:      "add a scheduler to a script in a group at the limit",
+			target:    3,
+			scheduler: daily,
+			err:       pyscripts.ErrScheduledLimit,
+		},
+		{
+			desc:      "change the scheduler of a scheduled script in a group at the limit",
+			target:    0,
+			scheduler: hourly,
+		},
+		{
+			desc:   "remove the scheduler of a scheduled script in a group at the limit",
+			target: 0,
+		},
+	}
+
+	for _, tc := range cases {
+		svc, _ := newService()
+		saved, err := svc.CreateScripts(context.Background(), token, groupID, scheduledScript("a", daily), scheduledScript("b", daily), scheduledScript("c", daily), script("d", validSource))
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected setup error: %s", tc.desc, err))
+
+		target := saved[tc.target]
+		err = svc.UpdateScript(context.Background(), token, pyscripts.Script{ID: target.ID, Name: target.Name, Source: validSource, Scheduler: tc.scheduler})
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.err, err))
+
+		stored, err := svc.ViewScript(context.Background(), token, target.ID)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected view error: %s", tc.desc, err))
+		want := tc.scheduler
+		if tc.err != nil {
+			want = target.Scheduler
+		}
+		assert.Equal(t, want, stored.Scheduler, fmt.Sprintf("%s: unexpected stored scheduler", tc.desc))
+	}
+}
+
+func TestLoadAndScheduleTasks(t *testing.T) {
+	cases := []struct {
+		desc    string
+		script  pyscripts.Script
+		runs    uint64
+		cleared bool
+	}{
+		{
+			desc:   "load schedules stored scripts",
+			script: pyscripts.Script{ID: "f7c4c8a4-2ad1-4f7e-9d5b-0d8b2c1a3e01", GroupID: groupID, Name: "future", Source: validSource, Scheduler: onceAt(time.Now().Add(time.Hour))},
+			runs:   0,
+		},
+		{
+			desc:   "load skips a schedule it cannot register",
+			script: pyscripts.Script{ID: "f7c4c8a4-2ad1-4f7e-9d5b-0d8b2c1a3e03", GroupID: groupID, Name: "no-days", Source: validSource, Scheduler: cron.Scheduler{Frequency: cron.WeeklyFreq, Week: cron.Week{Time: "08:00"}, TimeZone: "UTC"}},
+			runs:   0,
+		},
+		{
+			desc:   "load skips a one-time schedule with a malformed date",
+			script: pyscripts.Script{ID: "f7c4c8a4-2ad1-4f7e-9d5b-0d8b2c1a3e04", GroupID: groupID, Name: "bad-date", Source: validSource, Scheduler: cron.Scheduler{Frequency: cron.OnceFreq, DateTime: "tomorrow", TimeZone: "UTC"}},
+			runs:   0,
+		},
+		{
+			desc:    "load skips and clears past one-time schedules",
+			script:  pyscripts.Script{ID: "f7c4c8a4-2ad1-4f7e-9d5b-0d8b2c1a3e02", GroupID: groupID, Name: "past", Source: validSource, Scheduler: onceAt(time.Now().Add(-time.Hour))},
+			runs:    0,
+			cleared: true,
+		},
+	}
+
+	for _, tc := range cases {
+		things := pkgmocks.NewThingsService(nil, map[string]domain.Thing{}, map[string]domain.Group{token: {ID: groupID}})
+		repo := psmocks.NewScriptRepository()
+		_, err := repo.SaveScripts(context.Background(), tc.script)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected save error: %s", tc.desc, err))
+		svc := pyscripts.New(repo, psmocks.NewRunner(), things, uuid.NewMock(), logger.NewMock(), maxScriptSize, maxScheduledScripts)
+
+		ctx, cancel := context.WithCancel(context.Background())
+		err = svc.LoadAndScheduleTasks(ctx)
+		assert.Nil(t, err, fmt.Sprintf("%s: unexpected load error: %s", tc.desc, err))
+		assert.Never(t, func() bool { return runsOf(t, svc, tc.script.ID) > tc.runs }, 200*time.Millisecond, 10*time.Millisecond, fmt.Sprintf("%s: expected %d runs", tc.desc, tc.runs))
+		stored, err := repo.RetrieveScriptByID(context.Background(), tc.script.ID)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected retrieve error: %s", tc.desc, err))
+		assert.Equal(t, tc.cleared, stored.Scheduler.Frequency == "", fmt.Sprintf("%s: expected scheduler cleared %t", tc.desc, tc.cleared))
+		cancel()
 	}
 }
 
@@ -301,7 +619,7 @@ func TestUpdateScript(t *testing.T) {
 func TestRemoveScripts(t *testing.T) {
 	svc, _, things := newCountingService()
 
-	saved, err := svc.CreateScripts(context.Background(), token, groupID, script("a", validSource), script("b", validSource), script("c", validSource))
+	saved, err := svc.CreateScripts(context.Background(), token, groupID, script("a", validSource), script("b", validSource), script("c", validSource), scheduledScript("d", onceAt(time.Now().Add(time.Hour))))
 	require.Nil(t, err, fmt.Sprintf("unexpected create error: %s", err))
 
 	cases := []struct {
@@ -311,6 +629,13 @@ func TestRemoveScripts(t *testing.T) {
 		checks int
 		err    error
 	}{
+		{
+			desc:   "remove scheduled script",
+			token:  token,
+			ids:    []string{saved[3].ID},
+			checks: 1,
+			err:    nil,
+		},
 		{
 			desc:   "remove script with empty token",
 			token:  "",
@@ -365,7 +690,7 @@ func TestRemoveScripts(t *testing.T) {
 func TestRemoveScriptsByGroup(t *testing.T) {
 	svc, _ := newService()
 
-	saved, err := svc.CreateScripts(context.Background(), token, groupID, script("a", validSource), script("b", validSource))
+	saved, err := svc.CreateScripts(context.Background(), token, groupID, script("a", validSource), scheduledScript("b", onceAt(time.Now().Add(time.Hour))))
 	require.Nil(t, err, fmt.Sprintf("unexpected create error: %s", err))
 
 	err = svc.RemoveScriptsByGroup(context.Background(), groupID)
@@ -593,7 +918,7 @@ func TestRunScriptRateLimit(t *testing.T) {
 			token2: {ID: group2},
 		},
 	)
-	svc := pyscripts.New(psmocks.NewScriptRepository(), psmocks.NewRunner(), things, uuid.NewMock(), logger.NewMock(), maxScriptSize)
+	svc := pyscripts.New(psmocks.NewScriptRepository(), psmocks.NewRunner(), things, uuid.NewMock(), logger.NewMock(), maxScriptSize, maxScheduledScripts)
 
 	s1, err := svc.CreateScripts(context.Background(), token1, group1, script("a", validSource))
 	require.Nil(t, err, fmt.Sprintf("unexpected create error: %s", err))
@@ -637,7 +962,7 @@ func TestRunScriptGroupConcurrency(t *testing.T) {
 		},
 	)
 	run := psmocks.NewRunner()
-	svc := pyscripts.New(psmocks.NewScriptRepository(), run, things, uuid.NewMock(), logger.NewMock(), maxScriptSize)
+	svc := pyscripts.New(psmocks.NewScriptRepository(), run, things, uuid.NewMock(), logger.NewMock(), maxScriptSize, maxScheduledScripts)
 
 	s1, err := svc.CreateScripts(context.Background(), token1, group1, script("a", validSource))
 	require.Nil(t, err, fmt.Sprintf("unexpected create error: %s", err))
@@ -709,7 +1034,7 @@ func TestRunScriptUserConcurrency(t *testing.T) {
 		},
 	)
 	run := psmocks.NewRunner()
-	svc := pyscripts.New(psmocks.NewScriptRepository(), run, things, uuid.NewMock(), logger.NewMock(), maxScriptSize)
+	svc := pyscripts.New(psmocks.NewScriptRepository(), run, things, uuid.NewMock(), logger.NewMock(), maxScriptSize, maxScheduledScripts)
 
 	s1, err := svc.CreateScripts(context.Background(), alice1, group1, script("a", validSource))
 	require.Nil(t, err, fmt.Sprintf("unexpected create error: %s", err))
