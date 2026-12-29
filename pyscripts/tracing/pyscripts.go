@@ -27,6 +27,8 @@ const (
 	retrieveGroupIDsByRuns    = "retrieve_group_ids_by_runs"
 	retrieveRunsByScript      = "retrieve_runs_by_script"
 	removeRuns                = "remove_runs"
+
+	retrieveScheduledCountByGroup = "retrieve_scheduled_count_by_group"
 )
 
 var _ pyscripts.ScriptRepository = (*scriptRepositoryMiddleware)(nil)
@@ -79,6 +81,14 @@ func (srm scriptRepositoryMiddleware) RetrieveScheduledScripts(ctx context.Conte
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return srm.repo.RetrieveScheduledScripts(ctx)
+}
+
+func (srm scriptRepositoryMiddleware) RetrieveScheduledCountByGroup(ctx context.Context, groupID string) (uint64, error) {
+	span := dbutil.CreateSpan(ctx, srm.tracer, retrieveScheduledCountByGroup)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return srm.repo.RetrieveScheduledCountByGroup(ctx, groupID)
 }
 
 func (srm scriptRepositoryMiddleware) UpdateScript(ctx context.Context, script pyscripts.Script) error {

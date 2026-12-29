@@ -378,6 +378,64 @@ func TestRetrieveScheduledScripts(t *testing.T) {
 	}
 }
 
+func TestRetrieveScheduledCountByGroup(t *testing.T) {
+	cleanUp(t)
+	repo := postgres.NewScriptRepository(dbutil.NewDatabase(db))
+	ctx := context.Background()
+
+	groupID, err := idp.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
+	otherGroupID, err := idp.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
+	emptyGroupID, err := idp.ID()
+	require.Nil(t, err, fmt.Sprintf("unexpected id error: %s", err))
+
+	var scripts []pyscripts.Script
+	for i := range 3 {
+		s := newScript(t, groupID, fmt.Sprintf("scheduled-%d", i), "1 + 1")
+		s.Scheduler = scheduler
+		scripts = append(scripts, s)
+	}
+	other := newScript(t, otherGroupID, "other", "1 + 1")
+	other.Scheduler = scheduler
+	scripts = append(scripts, newScript(t, groupID, "plain", "1 + 1"), other)
+	_, err = repo.SaveScripts(ctx, scripts...)
+	require.Nil(t, err, fmt.Sprintf("unexpected save error: %s", err))
+
+	cases := []struct {
+		desc    string
+		groupID string
+		count   uint64
+	}{
+		{
+			desc:    "count scheduled scripts of a group",
+			groupID: groupID,
+			count:   3,
+		},
+		{
+			desc:    "count scheduled scripts of another group",
+			groupID: otherGroupID,
+			count:   1,
+		},
+		{
+			desc:    "count scheduled scripts of a group without scripts",
+			groupID: emptyGroupID,
+			count:   0,
+		},
+	}
+
+	for _, tc := range cases {
+		count, err := repo.RetrieveScheduledCountByGroup(ctx, tc.groupID)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		assert.Equal(t, tc.count, count, fmt.Sprintf("%s: expected %d got %d", tc.desc, tc.count, count))
+	}
+
+	require.Nil(t, repo.ClearScheduler(ctx, scripts[0].ID, scheduler))
+	count, err := repo.RetrieveScheduledCountByGroup(ctx, groupID)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	assert.Equal(t, uint64(2), count, "expected a cleared scheduler not to be counted")
+}
+
 func TestRetrieveGroupIDsByScripts(t *testing.T) {
 	cleanUp(t)
 	repo := postgres.NewScriptRepository(dbutil.NewDatabase(db))

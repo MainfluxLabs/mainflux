@@ -12,13 +12,14 @@ import (
 )
 
 var (
-	ErrScriptSize   = errors.New("script size exceeds limit")
-	ErrScriptSyntax = errors.New("script is not valid python")
-	ErrRunnerBusy   = errors.New("no python worker available")
-	ErrRunnerFailed = errors.New("python worker failed")
-	ErrOutputLimit  = errors.New("output limit exceeded")
-	ErrRunnerClosed = errors.New("runner is closed")
-	ErrRateLimited  = errors.New("too many requests, retry later")
+	ErrScriptSize     = errors.New("script size exceeds limit")
+	ErrScriptSyntax   = errors.New("script is not valid python")
+	ErrRunnerBusy     = errors.New("no python worker available")
+	ErrRunnerFailed   = errors.New("python worker failed")
+	ErrOutputLimit    = errors.New("output limit exceeded")
+	ErrRunnerClosed   = errors.New("runner is closed")
+	ErrRateLimited    = errors.New("too many requests, retry later")
+	ErrScheduledLimit = errors.New("group scheduled scripts limit reached")
 )
 
 const (
@@ -134,6 +135,9 @@ type ScriptRepository interface {
 
 	// RetrieveScheduledScripts retrieves all Scripts that have a scheduler, without their source.
 	RetrieveScheduledScripts(ctx context.Context) ([]Script, error)
+
+	// RetrieveScheduledCountByGroup retrieves the number of Scripts that have a scheduler in a specific Group.
+	RetrieveScheduledCountByGroup(ctx context.Context, groupID string) (uint64, error)
 
 	// UpdateScript updates the Script denoted by script.ID.
 	UpdateScript(ctx context.Context, script Script) error

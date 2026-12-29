@@ -78,6 +78,8 @@ const (
 	defMaxFileSize    = "0"
 	defBLASThreads    = "1"
 
+	defMaxScheduledScripts = "100"
+
 	envLogLevel          = "MF_PYSCRIPTS_LOG_LEVEL"
 	envDBHost            = "MF_PYSCRIPTS_DB_HOST"
 	envDBPort            = "MF_PYSCRIPTS_DB_PORT"
@@ -112,20 +114,23 @@ const (
 	envMaxMemory      = "MF_PYSCRIPTS_MAX_MEMORY"
 	envMaxFileSize    = "MF_PYSCRIPTS_MAX_FILE_SIZE"
 	envBLASThreads    = "MF_PYSCRIPTS_BLAS_THREADS"
+
+	envMaxScheduledScripts = "MF_PYSCRIPTS_MAX_SCHEDULED_SCRIPTS"
 )
 
 type config struct {
-	logLevel          string
-	dbConfig          postgres.Config
-	httpConfig        servers.Config
-	thingsConfig      clients.Config
-	authConfig        clients.Config
-	runnerConfig      runner.Config
-	jaegerURL         string
-	thingsGRPCTimeout time.Duration
-	authGRPCTimeout   time.Duration
-	esURL             string
-	maxScriptSize     int
+	logLevel            string
+	dbConfig            postgres.Config
+	httpConfig          servers.Config
+	thingsConfig        clients.Config
+	authConfig          clients.Config
+	runnerConfig        runner.Config
+	jaegerURL           string
+	thingsGRPCTimeout   time.Duration
+	authGRPCTimeout     time.Duration
+	esURL               string
+	maxScriptSize       int
+	maxScheduledScripts int
 }
 
 func main() {
@@ -170,7 +175,7 @@ func main() {
 	}
 	defer run.Close()
 
-	svc := newService(dbTracer, db, run, tc, logger, cfg.maxScriptSize)
+	svc := newService(dbTracer, db, run, tc, logger, cfg.maxScriptSize, cfg.maxScheduledScripts)
 
 	g.Go(func() error {
 		return servershttp.Start(ctx, httpapi.MakeHandler(httpTracer, svc, auth, logger), cfg.httpConfig, logger)
@@ -275,11 +280,12 @@ func loadConfig() config {
 				MaxFileSize: int64(envInt(envMaxFileSize, defMaxFileSize)),
 			},
 		},
-		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
-		thingsGRPCTimeout: thingsGRPCTimeout,
-		authGRPCTimeout:   authGRPCTimeout,
-		esURL:             mainflux.Env(envESURL, defESURL),
-		maxScriptSize:     envInt(envMaxScriptSize, defMaxScriptSize),
+		jaegerURL:           mainflux.Env(envJaegerURL, defJaegerURL),
+		thingsGRPCTimeout:   thingsGRPCTimeout,
+		authGRPCTimeout:     authGRPCTimeout,
+		esURL:               mainflux.Env(envESURL, defESURL),
+		maxScriptSize:       envInt(envMaxScriptSize, defMaxScriptSize),
+		maxScheduledScripts: envInt(envMaxScheduledScripts, defMaxScheduledScripts),
 	}
 }
 
@@ -321,14 +327,14 @@ func subscribeToThingsES(ctx context.Context, svc pyscripts.Service, cfg config,
 	return subscriber.Subscribe(ctx, events.NewEventHandler(svc))
 }
 
-func newService(dbTracer opentracing.Tracer, db *sqlx.DB, run pyscripts.Runner, tc domain.ThingsClient, logger logger.Logger, maxScriptSize int) pyscripts.Service {
+func newService(dbTracer opentracing.Tracer, db *sqlx.DB, run pyscripts.Runner, tc domain.ThingsClient, logger logger.Logger, maxScriptSize, maxScheduledScripts int) pyscripts.Service {
 	database := dbutil.NewDatabase(db)
 
 	repo := postgres.NewScriptRepository(database)
 	repo = tracing.ScriptRepositoryMiddleware(dbTracer, repo)
 
 	idProvider := uuid.New()
-	svc := pyscripts.New(repo, run, tc, idProvider, logger, maxScriptSize)
+	svc := pyscripts.New(repo, run, tc, idProvider, logger, maxScriptSize, maxScheduledScripts)
 	svc = api.LoggingMiddleware(svc, logger)
 	svc = api.MetricsMiddleware(
 		svc,

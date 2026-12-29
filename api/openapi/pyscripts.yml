@@ -43,8 +43,9 @@ paths:
         '400':
           description: |
             Malformed request, more than 32 scripts in one request, script
-            exceeds the size limit, or the source does not compile. A syntax
-            error is reported with Python's own message.
+            exceeds the size limit, the source does not compile, or the group
+            would exceed MF_PYSCRIPTS_MAX_SCHEDULED_SCRIPTS scripts with a
+            scheduler. A syntax error is reported with Python's own message.
         '401':
           description: Missing or invalid access token.
         '403':
@@ -118,8 +119,10 @@ paths:
           description: Script updated.
         '400':
           description: |
-            Malformed request, script exceeds the size limit, or the source does
-            not compile. A syntax error is reported with Python's own message.
+            Malformed request, script exceeds the size limit, the source does
+            not compile, or adding a scheduler would exceed the group's
+            MF_PYSCRIPTS_MAX_SCHEDULED_SCRIPTS limit. A syntax error is
+            reported with Python's own message.
         '401':
           description: Missing or invalid access token.
         '403':
@@ -371,7 +374,8 @@ components:
         When the script runs on its own. Each scheduled run executes the current
         source with an empty message and is recorded like an on-demand run.
         Omitted when the script only runs on demand. A one-time scheduler is
-        removed once it has fired.
+        removed once it has fired. A run that is due while the group's worker
+        is busy is skipped.
       required: [frequency]
       properties:
         time_zone:

@@ -126,6 +126,20 @@ func (srm *scriptRepositoryMock) RetrieveScheduledScripts(_ context.Context) ([]
 	return scripts, nil
 }
 
+func (srm *scriptRepositoryMock) RetrieveScheduledCountByGroup(_ context.Context, groupID string) (uint64, error) {
+	srm.mu.Lock()
+	defer srm.mu.Unlock()
+
+	var count uint64
+	for _, s := range srm.scripts {
+		if s.GroupID == groupID && s.Scheduler.Frequency != "" {
+			count++
+		}
+	}
+
+	return count, nil
+}
+
 func (srm *scriptRepositoryMock) UpdateScript(_ context.Context, script pyscripts.Script) error {
 	srm.mu.Lock()
 	defer srm.mu.Unlock()

@@ -27,9 +27,6 @@ const (
 	groupBurst = 10
 
 	retiredHold = 2 * time.Second
-
-	scheduledWorkerWait = time.Minute
-	scheduledWorkerPoll = 100 * time.Millisecond
 )
 
 type workerLimiter struct {
@@ -111,28 +108,30 @@ type Service interface {
 }
 
 type pyscriptsService struct {
-	scripts       ScriptRepository
-	runner        Runner
-	maxScriptSize int
-	things        domain.ThingsClient
-	idProvider    uuid.IDProvider
-	logger        logger.Logger
-	workerLimiter workerLimiter
-	scheduler     *cron.ScheduleManager
+	scripts             ScriptRepository
+	runner              Runner
+	maxScriptSize       int
+	maxScheduledScripts int
+	things              domain.ThingsClient
+	idProvider          uuid.IDProvider
+	logger              logger.Logger
+	workerLimiter       workerLimiter
+	scheduler           *cron.ScheduleManager
 }
 
 var _ Service = (*pyscriptsService)(nil)
 
 // New instantiates the pyscripts service implementation.
-func New(scripts ScriptRepository, run Runner, things domain.ThingsClient, idp uuid.IDProvider, logger logger.Logger, maxScriptSize int) Service {
+func New(scripts ScriptRepository, run Runner, things domain.ThingsClient, idp uuid.IDProvider, logger logger.Logger, maxScriptSize, maxScheduledScripts int) Service {
 	return &pyscriptsService{
-		scripts:       scripts,
-		runner:        run,
-		things:        things,
-		idProvider:    idp,
-		logger:        logger,
-		maxScriptSize: maxScriptSize,
-		scheduler:     cron.NewScheduleManager(),
+		scripts:             scripts,
+		runner:              run,
+		things:              things,
+		idProvider:          idp,
+		logger:              logger,
+		maxScriptSize:       maxScriptSize,
+		maxScheduledScripts: maxScheduledScripts,
+		scheduler:           cron.NewScheduleManager(),
 	}
 }
 
@@ -146,13 +145,8 @@ func (ps *pyscriptsService) CreateScripts(ctx context.Context, token, groupID st
 		return []Script{}, ErrRateLimited
 	}
 
-	err := ps.prepareScripts(ctx, groupID, scripts)
+	saved, err := ps.saveScripts(ctx, groupID, scripts)
 	done()
-	if err != nil {
-		return []Script{}, err
-	}
-
-	saved, err := ps.scripts.SaveScripts(ctx, scripts...)
 	if err != nil {
 		return []Script{}, err
 	}
@@ -164,6 +158,42 @@ func (ps *pyscriptsService) CreateScripts(ctx context.Context, token, groupID st
 	}
 
 	return saved, nil
+}
+
+func (ps *pyscriptsService) saveScripts(ctx context.Context, groupID string, scripts []Script) ([]Script, error) {
+	if err := ps.prepareScripts(ctx, groupID, scripts); err != nil {
+		return nil, err
+	}
+
+	scheduled := 0
+	for _, s := range scripts {
+		if s.Scheduler.Frequency != "" {
+			scheduled++
+		}
+	}
+
+	if err := ps.checkScheduledLimit(ctx, groupID, scheduled); err != nil {
+		return nil, err
+	}
+
+	return ps.scripts.SaveScripts(ctx, scripts...)
+}
+
+func (ps *pyscriptsService) checkScheduledLimit(ctx context.Context, groupID string, added int) error {
+	if added == 0 {
+		return nil
+	}
+
+	count, err := ps.scripts.RetrieveScheduledCountByGroup(ctx, groupID)
+	if err != nil {
+		return err
+	}
+
+	if count+uint64(added) > uint64(ps.maxScheduledScripts) {
+		return ErrScheduledLimit
+	}
+
+	return nil
 }
 
 func (ps *pyscriptsService) prepareScripts(ctx context.Context, groupID string, scripts []Script) error {
@@ -221,22 +251,35 @@ func (ps *pyscriptsService) UpdateScript(ctx context.Context, token string, scri
 		return ErrRateLimited
 	}
 
-	err = ps.validateSource(ctx, script.Source)
-	done()
-	if err != nil {
-		return err
-	}
-
 	script.GroupID = existing.GroupID
 	script.Checksum = Checksum(script.Source)
 
-	if err := ps.scripts.UpdateScript(ctx, script); err != nil {
+	err = ps.updateScript(ctx, existing, script)
+	done()
+	if err != nil {
 		return err
 	}
 
 	ps.unscheduleTask(script.ID)
 
 	return ps.scheduleTask(script)
+}
+
+func (ps *pyscriptsService) updateScript(ctx context.Context, existing, script Script) error {
+	if err := ps.validateSource(ctx, script.Source); err != nil {
+		return err
+	}
+
+	added := 0
+	if existing.Scheduler.Frequency == "" && script.Scheduler.Frequency != "" {
+		added = 1
+	}
+
+	if err := ps.checkScheduledLimit(ctx, script.GroupID, added); err != nil {
+		return err
+	}
+
+	return ps.scripts.UpdateScript(ctx, script)
 }
 
 func (ps *pyscriptsService) RemoveScripts(ctx context.Context, token string, ids ...string) error {
@@ -408,9 +451,9 @@ func (ps *pyscriptsService) scheduleTask(s Script) error {
 	case "":
 		return nil
 	case cron.OnceFreq:
-		return ps.scheduler.ScheduleOneTimeTask(ps.createTask(s.ID, s.Scheduler), s.Scheduler, s.ID)
+		return ps.scheduler.ScheduleOneTimeTask(ps.createTask(s.ID, s.GroupID, s.Scheduler), s.Scheduler, s.ID)
 	default:
-		return ps.scheduler.ScheduleRepeatingTask(ps.createTask(s.ID, s.Scheduler), s.Scheduler, s.ID)
+		return ps.scheduler.ScheduleRepeatingTask(ps.createTask(s.ID, s.GroupID, s.Scheduler), s.Scheduler, s.ID)
 	}
 }
 
@@ -419,35 +462,27 @@ func (ps *pyscriptsService) unscheduleTask(id string) {
 	ps.scheduler.RemoveTimer(id)
 }
 
-func (ps *pyscriptsService) createTask(id string, scheduler cron.Scheduler) func() {
+func (ps *pyscriptsService) createTask(id, groupID string, scheduler cron.Scheduler) func() {
 	return func() {
 		ctx := context.Background()
 
-		script, err := ps.scripts.RetrieveScriptByID(ctx, id)
-		if errors.Contains(err, dbutil.ErrNotFound) {
-			ps.unscheduleTask(id)
-			ps.logger.Info(fmt.Sprintf("unscheduled removed script %s", id))
-			return
-		}
-		if err != nil {
-			ps.logger.Error(fmt.Sprintf("failed to retrieve scheduled script %s: %s", id, err))
+		done, ok := ps.workerLimiter.allow(groupID, "")
+		if !ok {
+			ps.logger.Warn(fmt.Sprintf("skipped scheduled run of script %s because its group is busy", id))
+			if scheduler.Frequency == cron.OnceFreq {
+				ps.clearScheduler(id, scheduler)
+			}
 			return
 		}
 
-		if !reflect.DeepEqual(script.Scheduler, scheduler) {
-			ps.unscheduleTask(id)
-			ps.restoreTask(script)
+		script, ok := ps.scheduledScript(ctx, id, scheduler)
+		if !ok {
+			done()
 			return
 		}
 
 		if scheduler.Frequency == cron.OnceFreq {
 			defer ps.clearScheduler(id, scheduler)
-		}
-
-		done, err := ps.waitForWorker(ctx, script.GroupID)
-		if err != nil {
-			ps.logger.Error(fmt.Sprintf("failed to run scheduled script %s: %s", id, err))
-			return
 		}
 
 		run, err := ps.run(ctx, script, Input{}, done)
@@ -460,29 +495,30 @@ func (ps *pyscriptsService) createTask(id string, scheduler cron.Scheduler) func
 	}
 }
 
+func (ps *pyscriptsService) scheduledScript(ctx context.Context, id string, scheduler cron.Scheduler) (Script, bool) {
+	script, err := ps.scripts.RetrieveScriptByID(ctx, id)
+	if errors.Contains(err, dbutil.ErrNotFound) {
+		ps.unscheduleTask(id)
+		ps.logger.Info(fmt.Sprintf("unscheduled removed script %s", id))
+		return Script{}, false
+	}
+	if err != nil {
+		ps.logger.Error(fmt.Sprintf("failed to retrieve scheduled script %s: %s", id, err))
+		return Script{}, false
+	}
+
+	if !reflect.DeepEqual(script.Scheduler, scheduler) {
+		ps.unscheduleTask(id)
+		ps.restoreTask(script)
+		return Script{}, false
+	}
+
+	return script, true
+}
+
 func (ps *pyscriptsService) clearScheduler(id string, scheduler cron.Scheduler) {
 	if err := ps.scripts.ClearScheduler(context.Background(), id, scheduler); err != nil {
 		ps.logger.Error(fmt.Sprintf("failed to clear one-time schedule of script %s: %s", id, err))
-	}
-}
-
-func (ps *pyscriptsService) waitForWorker(ctx context.Context, groupID string) (func(), error) {
-	ctx, cancel := context.WithTimeout(ctx, scheduledWorkerWait)
-	defer cancel()
-
-	poll := time.NewTicker(scheduledWorkerPoll)
-	defer poll.Stop()
-
-	for {
-		if done, ok := ps.workerLimiter.allow(groupID, ""); ok {
-			return done, nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil, ErrRateLimited
-		case <-poll.C:
-		}
 	}
 }
 

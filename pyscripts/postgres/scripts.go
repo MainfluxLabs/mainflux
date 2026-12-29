@@ -212,6 +212,18 @@ func (sr scriptRepository) RetrieveScheduledScripts(ctx context.Context) ([]pysc
 	return scripts, nil
 }
 
+func (sr scriptRepository) RetrieveScheduledCountByGroup(ctx context.Context, groupID string) (uint64, error) {
+	query := `SELECT COUNT(*) FROM scripts WHERE group_id = :group_id AND scheduler IS NOT NULL;`
+
+	params := map[string]any{"group_id": groupID}
+	total, err := dbutil.Total(ctx, sr.db, query, params)
+	if err != nil {
+		return 0, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	return total, nil
+}
+
 func (sr scriptRepository) UpdateScript(ctx context.Context, script pyscripts.Script) error {
 	query := `
 		UPDATE scripts

@@ -40,6 +40,8 @@ const (
 	badSource     = "def (:"
 	syntaxMsg     = "invalid syntax (script.py, line 1)"
 	maxScriptSize = 1024
+
+	maxScheduledScripts = 3
 )
 
 var (
@@ -99,7 +101,7 @@ func newService() pyscripts.Service {
 	run.Invalid[badSource] = syntaxMsg
 	idp := uuid.NewMock()
 
-	return pyscripts.New(repo, run, things, idp, logger.NewMock(), maxScriptSize)
+	return pyscripts.New(repo, run, things, idp, logger.NewMock(), maxScriptSize, maxScheduledScripts)
 }
 
 func newHTTPServer(svc pyscripts.Service) *httptest.Server {
@@ -229,6 +231,20 @@ func TestCreateScripts(t *testing.T) {
 			token:       token,
 			status:      http.StatusBadRequest,
 			err:         errInvalidScheduler,
+		},
+		{
+			desc: "create scheduled scripts over the group limit",
+			body: toJSON(map[string]any{"scripts": []map[string]any{
+				{"name": "s1", "source": validSource, "scheduler": validScheduler},
+				{"name": "s2", "source": validSource, "scheduler": validScheduler},
+				{"name": "s3", "source": validSource, "scheduler": validScheduler},
+				{"name": "s4", "source": validSource, "scheduler": validScheduler},
+			}}),
+			groupID:     groupID,
+			contentType: contentType,
+			token:       token,
+			status:      http.StatusBadRequest,
+			err:         pyscripts.ErrScheduledLimit.Error(),
 		},
 		{
 			desc:        "create scripts with empty token",
@@ -656,7 +672,7 @@ func TestRunScriptLargeInteger(t *testing.T) {
 		map[string]domain.Group{token: {ID: groupID}},
 	)
 	run := psmocks.NewRunner()
-	svc := pyscripts.New(psmocks.NewScriptRepository(), run, things, uuid.NewMock(), logger.NewMock(), maxScriptSize)
+	svc := pyscripts.New(psmocks.NewScriptRepository(), run, things, uuid.NewMock(), logger.NewMock(), maxScriptSize, maxScheduledScripts)
 	ts := newHTTPServer(svc)
 	defer ts.Close()
 

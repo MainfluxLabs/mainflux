@@ -313,6 +313,7 @@ func encodeError(_ context.Context, err error, w http.ResponseWriter) {
 
 	switch {
 	case errors.Contains(err, pyscripts.ErrScriptSize),
+		errors.Contains(err, pyscripts.ErrScheduledLimit),
 		errors.Contains(err, pyscripts.ErrScriptSyntax),
 		errors.Contains(err, ErrInvalidScheduler):
 		w.WriteHeader(http.StatusBadRequest)
