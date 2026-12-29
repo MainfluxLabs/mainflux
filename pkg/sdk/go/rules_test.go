@@ -34,7 +34,7 @@ func newRulesServer(repo rules.Repository) *httptest.Server {
 		map[string]things.Group{token: {ID: groupID}},
 	)
 	ac := mocks.NewAuthService("", usersList, nil)
-	svc := rules.New(repo, ths, rulesmocks.NewPublisher(),
+	svc := rules.New(repo, rulesmocks.NewScriptCache(), ths, rulesmocks.NewPublisher(),
 		uuid.NewMock(), logger.NewMock())
 	return httptest.NewServer(httpapi.MakeHandler(mocktracer.New(), svc, ac, logger.NewMock()))
 }

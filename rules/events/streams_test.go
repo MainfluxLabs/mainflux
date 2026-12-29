@@ -93,7 +93,7 @@ func newEnv(t *testing.T) testEnv {
 	t.Cleanup(func() { _ = pub.Close() })
 
 	repo := rlmocks.NewRuleRepository()
-	svc := rules.New(repo, tc, rlmocks.NewPublisher(), uuid.NewMock(), logger.NewMock())
+	svc := rules.New(repo, rlmocks.NewScriptCache(), tc, rlmocks.NewPublisher(), uuid.NewMock(), logger.NewMock())
 
 	return testEnv{
 		svc:  rlevents.NewEventStoreMiddleware(svc, tc, pub),

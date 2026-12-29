@@ -88,15 +88,17 @@ func (rrm *ruleRepositoryMock) RemoveScripts(_ context.Context, ids ...string) (
 	return removed, nil
 }
 
-func (rrm *ruleRepositoryMock) RemoveScriptsByGroup(_ context.Context, groupID string) error {
+func (rrm *ruleRepositoryMock) RemoveScriptsByGroup(_ context.Context, groupID string) ([]string, error) {
 	rrm.mu.Lock()
 	defer rrm.mu.Unlock()
 
+	var ids []string
 	for id, s := range rrm.scripts {
 		if s.GroupID == groupID {
 			delete(rrm.scripts, id)
+			ids = append(ids, id)
 		}
 	}
 
-	return nil
+	return ids, nil
 }

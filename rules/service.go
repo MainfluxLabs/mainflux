@@ -130,23 +130,25 @@ type Publisher interface {
 }
 
 type rulesService struct {
-	rules      Repository
-	things     domain.ThingsClient
-	pub        Publisher
-	idProvider uuid.IDProvider
-	logger     logger.Logger
+	rules       Repository
+	scriptCache ScriptCache
+	things      domain.ThingsClient
+	pub         Publisher
+	idProvider  uuid.IDProvider
+	logger      logger.Logger
 }
 
 var _ Service = (*rulesService)(nil)
 
 // New instantiates the rules service implementation.
-func New(rules Repository, things domain.ThingsClient, pub Publisher, idp uuid.IDProvider, logger logger.Logger) Service {
+func New(rules Repository, scriptCache ScriptCache, things domain.ThingsClient, pub Publisher, idp uuid.IDProvider, logger logger.Logger) Service {
 	return &rulesService{
-		rules:      rules,
-		things:     things,
-		pub:        pub,
-		idProvider: idp,
-		logger:     logger,
+		rules:       rules,
+		scriptCache: scriptCache,
+		things:      things,
+		pub:         pub,
+		idProvider:  idp,
+		logger:      logger,
 	}
 }
 
@@ -388,7 +390,11 @@ func (rs *rulesService) UpdateScript(ctx context.Context, token string, script L
 		return err
 	}
 
-	return rs.rules.UpdateScript(ctx, script)
+	if err := rs.rules.UpdateScript(ctx, script); err != nil {
+		return err
+	}
+
+	return rs.scriptCache.Remove(ctx, script.ID)
 }
 
 func (rs *rulesService) RemoveScripts(ctx context.Context, token string, ids ...string) ([]LuaScript, error) {
@@ -403,11 +409,30 @@ func (rs *rulesService) RemoveScripts(ctx context.Context, token string, ids ...
 		}
 	}
 
-	return rs.rules.RemoveScripts(ctx, ids...)
+	removed, err := rs.rules.RemoveScripts(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+
+	removedIDs := make([]string, len(removed))
+	for i, s := range removed {
+		removedIDs[i] = s.ID
+	}
+
+	if err := rs.scriptCache.Remove(ctx, removedIDs...); err != nil {
+		return nil, err
+	}
+
+	return removed, nil
 }
 
 func (rs *rulesService) RemoveScriptsByGroup(ctx context.Context, groupID string) error {
-	return rs.rules.RemoveScriptsByGroup(ctx, groupID)
+	ids, err := rs.rules.RemoveScriptsByGroup(ctx, groupID)
+	if err != nil {
+		return err
+	}
+
+	return rs.scriptCache.Remove(ctx, ids...)
 }
 
 func (rs *rulesService) ListRunsByThing(ctx context.Context, token, thingID string, pm PageMetadata) (RuleRunsPage, error) {
@@ -607,8 +632,8 @@ type RepositoryScripts interface {
 	// RemoveScripts removes Lua scripts with the provided ids and returns the removed ones.
 	RemoveScripts(ctx context.Context, ids ...string) ([]LuaScript, error)
 
-	// RemoveScriptsByGroup removes all Lua scripts belonging to a specific Group.
-	RemoveScriptsByGroup(ctx context.Context, groupID string) error
+	// RemoveScriptsByGroup removes all Lua scripts belonging to a specific Group and returns the IDs of the removed ones.
+	RemoveScriptsByGroup(ctx context.Context, groupID string) ([]string, error)
 }
 
 type RepositoryRules interface {

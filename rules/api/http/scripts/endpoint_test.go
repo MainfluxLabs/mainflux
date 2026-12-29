@@ -68,7 +68,7 @@ func newService() rules.Service {
 	idp := uuid.NewMock()
 	log := logger.NewMock()
 
-	return rules.New(rulesRepo, ths, pub, idp, log)
+	return rules.New(rulesRepo, rulesmocks.NewScriptCache(), ths, pub, idp, log)
 }
 
 func newHTTPServer(svc rules.Service) *httptest.Server {
