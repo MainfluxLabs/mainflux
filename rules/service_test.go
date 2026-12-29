@@ -1795,7 +1795,7 @@ func TestConsumeMessageScriptFromCache(t *testing.T) {
 
 	cached := scripts[0]
 	cached.Script = "return true"
-	err = cache.Save(context.Background(), cached)
+	err = cache.Save(context.Background(), cached, 0)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
 	msg := protomfx.Message{

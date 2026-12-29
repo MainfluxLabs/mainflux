@@ -15,6 +15,7 @@ const (
 	saveScriptToCache       = "save_script_to_cache"
 	retrieveScriptFromCache = "retrieve_script_from_cache"
 	removeScriptsFromCache  = "remove_scripts_from_cache"
+	retrieveScriptVersion   = "retrieve_script_version_from_cache"
 )
 
 var _ rules.ScriptCache = (*scriptCacheMiddleware)(nil)
@@ -33,12 +34,12 @@ func ScriptCacheMiddleware(tracer opentracing.Tracer, cache rules.ScriptCache) r
 	}
 }
 
-func (scm scriptCacheMiddleware) Save(ctx context.Context, script rules.LuaScript) error {
+func (scm scriptCacheMiddleware) Save(ctx context.Context, script rules.LuaScript, version uint64) error {
 	span := dbutil.CreateSpan(ctx, scm.tracer, saveScriptToCache)
 	defer span.Finish()
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
-	return scm.cache.Save(ctx, script)
+	return scm.cache.Save(ctx, script, version)
 }
 
 func (scm scriptCacheMiddleware) Retrieve(ctx context.Context, id string) (rules.LuaScript, error) {
@@ -47,6 +48,14 @@ func (scm scriptCacheMiddleware) Retrieve(ctx context.Context, id string) (rules
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return scm.cache.Retrieve(ctx, id)
+}
+
+func (scm scriptCacheMiddleware) Version(ctx context.Context, id string) (uint64, error) {
+	span := dbutil.CreateSpan(ctx, scm.tracer, retrieveScriptVersion)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return scm.cache.Version(ctx, id)
 }
 
 func (scm scriptCacheMiddleware) Remove(ctx context.Context, ids ...string) error {
