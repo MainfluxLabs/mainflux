@@ -62,6 +62,7 @@ const (
 	defClientTLS             = "false"
 	defCACerts               = ""
 	defHTTPPort              = "9025"
+	defMetricsPort           = "9316"
 	defJaegerURL             = ""
 	defServerCert            = ""
 	defServerKey             = ""
@@ -89,6 +90,7 @@ const (
 	envClientTLS             = "MF_DOWNLINKS_CLIENT_TLS"
 	envCACerts               = "MF_DOWNLINKS_CA_CERTS"
 	envHTTPPort              = "MF_DOWNLINKS_HTTP_PORT"
+	envMetricsPort           = "MF_DOWNLINKS_METRICS_PORT"
 	envServerCert            = "MF_DOWNLINKS_SERVER_CERT"
 	envServerKey             = "MF_DOWNLINKS_SERVER_KEY"
 	envJaegerURL             = "MF_JAEGER_URL"
@@ -108,6 +110,7 @@ type config struct {
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	jaegerURL         string
@@ -192,6 +195,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		return svc.LoadAndScheduleTasks(ctx)
 	})
 
@@ -244,6 +251,12 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+		StopWaitTime: stopWaitTime,
+	}
+
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
@@ -284,6 +297,7 @@ func loadConfig() config {
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),

@@ -15,10 +15,12 @@ import (
 )
 
 const (
-	JSONTable  = "json"
-	JSONOrder  = "created"
-	SenMLTable = "senml"
-	SenMLOrder = "time"
+	JSONTable        = "json"
+	JSONOrder        = "created"
+	JSONThingIDType  = "text"
+	SenMLTable       = "senml"
+	SenMLOrder       = "time"
+	SenMLThingIDType = "uuid"
 
 	// EqualKey represents the equal comparison operator key.
 	EqualKey = "eq"
@@ -388,4 +390,49 @@ func ComparatorSymbol(key string) string {
 	default:
 		return "="
 	}
+}
+
+// FixedIntervalNs returns the width in nanoseconds of a fixed-duration aggregation interval.
+// Calendar units (month and year) have no fixed duration.
+func FixedIntervalNs(intervalVal uint64, intervalUnit string) (uint64, bool) {
+	const nanosPerSecond = 1_000_000_000
+
+	var unitNs uint64
+	switch intervalUnit {
+	case MicrosecondInterval:
+		unitNs = 1_000
+	case MillisecondInterval:
+		unitNs = 1_000_000
+	case SecondInterval:
+		unitNs = nanosPerSecond
+	case MinuteInterval:
+		unitNs = 60 * nanosPerSecond
+	case HourInterval:
+		unitNs = 3600 * nanosPerSecond
+	case DayInterval:
+		unitNs = 24 * 3600 * nanosPerSecond
+	case WeekInterval:
+		unitNs = 7 * 24 * 3600 * nanosPerSecond
+	default:
+		return 0, false
+	}
+
+	return intervalVal * unitNs, true
+}
+
+// MessageCountsQuery returns the query that counts messages per bucket, protocol and thing.
+// It takes the thing IDs, the start and the end of the time range as $1, $2 and $3.
+func MessageCountsQuery(table, timeColumn, thingIDType, bucket string) string {
+	return fmt.Sprintf(
+		`SELECT %s AS time, COALESCE(protocol, '') AS protocol, thing_id, COUNT(*) AS count
+		FROM %s
+		WHERE thing_id = ANY($1::%s[]) AND %s >= $2 AND %s < $3
+		GROUP BY 1, 2, 3
+		ORDER BY 1;`,
+		bucket,
+		table,
+		thingIDType,
+		timeColumn,
+		timeColumn,
+	)
 }

@@ -441,6 +441,87 @@ func TestRetrieveByKey(t *testing.T) {
 	}
 }
 
+func TestRetrieveThingIDsByGroups(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	thingRepo := postgres.NewThingRepository(dbMiddleware)
+	profileRepo := postgres.NewProfileRepository(dbMiddleware)
+
+	groups := []things.Group{
+		createGroup(t, dbMiddleware),
+		createGroup(t, dbMiddleware),
+	}
+
+	idsByGroup := make(map[string][]string, len(groups))
+	for _, group := range groups {
+		prID := generateUUID(t)
+		p := things.Profile{
+			ID:      prID,
+			GroupID: group.ID,
+			Name:    profileName,
+		}
+		_, err := profileRepo.Save(context.Background(), p)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		for i := 0; i < 3; i++ {
+			th := things.Thing{
+				ID:        generateUUID(t),
+				GroupID:   group.ID,
+				ProfileID: prID,
+				Name:      fmt.Sprintf("%s-%d", thingName, i),
+				Key:       generateUUID(t),
+			}
+
+			ths, err := thingRepo.Save(context.Background(), th)
+			require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+			idsByGroup[group.ID] = append(idsByGroup[group.ID], ths[0].ID)
+		}
+	}
+
+	firstGroupID := groups[0].ID
+	secondGroupID := groups[1].ID
+	allIDs := append(append([]string{}, idsByGroup[firstGroupID]...), idsByGroup[secondGroupID]...)
+
+	cases := map[string]struct {
+		groupIDs []string
+		ids      []string
+		err      error
+	}{
+		"retrieve thing ids of one group": {
+			groupIDs: []string{firstGroupID},
+			ids:      idsByGroup[firstGroupID],
+			err:      nil,
+		},
+		"retrieve thing ids of several groups": {
+			groupIDs: []string{firstGroupID, secondGroupID},
+			ids:      allIDs,
+			err:      nil,
+		},
+		"retrieve thing ids with a non-existing group id": {
+			groupIDs: []string{generateUUID(t)},
+			ids:      []string{},
+			err:      nil,
+		},
+		"retrieve thing ids with an empty list of group ids": {
+			groupIDs: []string{},
+			ids:      []string{},
+			err:      nil,
+		},
+		"retrieve thing ids with a malformed group id": {
+			groupIDs: []string{invalidID},
+			ids:      []string{},
+			err:      dbutil.ErrMalformedEntity,
+		},
+	}
+
+	for desc, tc := range cases {
+		ids, err := thingRepo.RetrieveIDsByGroups(context.Background(), tc.groupIDs)
+		idsMsg := fmt.Sprintf("%s: expected %v got %v\n", desc, tc.ids, ids)
+		assert.ElementsMatch(t, tc.ids, ids, idsMsg)
+		errMsg := fmt.Sprintf("%s: expected %s got %s\n", desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+	}
+}
+
 func TestRetrieveThingsByGroupIDs(t *testing.T) {
 	dbMiddleware := dbutil.NewDatabase(db)
 	err := cleanTestTable(context.Background(), "things", dbMiddleware)
@@ -592,6 +673,107 @@ func TestRetrieveThingsByGroupIDs(t *testing.T) {
 
 		// Check if Things list have been sorted properly
 		testSortThings(t, tc.pageMetadata, page.Things)
+	}
+}
+
+func TestRetrieveThingStatsByGroups(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	thingRepo := postgres.NewThingRepository(dbMiddleware)
+	profileRepo := postgres.NewProfileRepository(dbMiddleware)
+
+	group := createGroup(t, dbMiddleware)
+	otherGroup := createGroup(t, dbMiddleware)
+
+	profiles := []things.Profile{
+		{
+			ID:      generateUUID(t),
+			GroupID: group.ID,
+			Name:    "alpha",
+		},
+		{
+			ID:      generateUUID(t),
+			GroupID: group.ID,
+			Name:    "beta",
+		},
+		{
+			ID:      generateUUID(t),
+			GroupID: otherGroup.ID,
+			Name:    "gamma",
+		},
+	}
+	_, err := profileRepo.Save(context.Background(), profiles...)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	alpha, beta, gamma := profiles[0], profiles[1], profiles[2]
+
+	thingsByProfile := []struct {
+		profile things.Profile
+		thType  string
+	}{
+		{profile: alpha, thType: things.ThingTypeSensor},
+		{profile: alpha, thType: things.ThingTypeSensor},
+		{profile: beta, thType: things.ThingTypeSensor},
+		{profile: alpha, thType: things.ThingTypeGateway},
+		{profile: gamma, thType: things.ThingTypeSensor},
+	}
+	for i, tp := range thingsByProfile {
+		th := things.Thing{
+			ID:        generateUUID(t),
+			GroupID:   tp.profile.GroupID,
+			ProfileID: tp.profile.ID,
+			Name:      fmt.Sprintf("%s-stats-%d", thingName, i),
+			Type:      tp.thType,
+			Key:       generateUUID(t),
+		}
+		_, err := thingRepo.Save(context.Background(), th)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	}
+
+	cases := map[string]struct {
+		groupIDs []string
+		stats    []things.ThingStat
+		err      error
+	}{
+		"retrieve thing stats of group": {
+			groupIDs: []string{group.ID},
+			stats: []things.ThingStat{
+				{Type: things.ThingTypeGateway, ProfileID: alpha.ID, ProfileName: alpha.Name, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: alpha.ID, ProfileName: alpha.Name, Count: 2},
+				{Type: things.ThingTypeSensor, ProfileID: beta.ID, ProfileName: beta.Name, Count: 1},
+			},
+			err: nil,
+		},
+		"retrieve thing stats of several groups": {
+			groupIDs: []string{group.ID, otherGroup.ID},
+			stats: []things.ThingStat{
+				{Type: things.ThingTypeGateway, ProfileID: alpha.ID, ProfileName: alpha.Name, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: alpha.ID, ProfileName: alpha.Name, Count: 2},
+				{Type: things.ThingTypeSensor, ProfileID: beta.ID, ProfileName: beta.Name, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: gamma.ID, ProfileName: gamma.Name, Count: 1},
+			},
+			err: nil,
+		},
+		"retrieve thing stats of group without things": {
+			groupIDs: []string{generateUUID(t)},
+			stats:    []things.ThingStat{},
+			err:      nil,
+		},
+		"retrieve thing stats without group ids": {
+			groupIDs: []string{},
+			stats:    []things.ThingStat{},
+			err:      nil,
+		},
+		"retrieve thing stats with invalid group id": {
+			groupIDs: []string{group.ID, invalidID},
+			stats:    nil,
+			err:      dbutil.ErrMalformedEntity,
+		},
+	}
+
+	for desc, tc := range cases {
+		stats, err := thingRepo.RetrieveStatsByGroups(context.Background(), tc.groupIDs)
+		errMsg := fmt.Sprintf("%s: expected %s got %s\n", desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch\n", desc))
 	}
 }
 

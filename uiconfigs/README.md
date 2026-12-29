@@ -40,6 +40,7 @@ default values.
 |----------------------------------|----------------------------------------------------------------------------|--------------------------|
 | `MF_UI_CONFIGS_LOG_LEVEL`        | Log level for the UI Configs service (debug, info, warn, error)            | error                    |
 | `MF_UI_CONFIGS_HTTP_PORT`        | UI Configs service HTTP port                                               | 9029                     |
+| `MF_UI_CONFIGS_METRICS_PORT`     | Metrics HTTP port                                                          | 9324                     |
 | `MF_JAEGER_URL`                  | Jaeger server URL for distributed tracing. Leave empty to disable tracing. |                          |
 | `MF_UI_CONFIGS_DB_HOST`          | Database host address                                                      | localhost                |
 | `MF_UI_CONFIGS_DB_PORT`          | Database host port                                                         | 5432                     |
@@ -82,6 +83,7 @@ make install
 # Set the environment variables and run the service
 MF_UI_CONFIGS_LOG_LEVEL=[UI Configs log level] \
 MF_UI_CONFIGS_HTTP_PORT=[UI Configs service HTTP port] \
+MF_UI_CONFIGS_METRICS_PORT=[Metrics HTTP port] \
 MF_UI_CONFIGS_DB_HOST=[Database host address] \
 MF_UI_CONFIGS_DB_PORT=[Database host port] \
 MF_UI_CONFIGS_DB_USER=[Database user] \

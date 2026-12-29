@@ -8,6 +8,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux/auth"
@@ -635,4 +636,18 @@ func (lm *loggingMiddleware) ActivateOrgInvite(ctx context.Context, platformInvi
 	}(time.Now())
 
 	return lm.svc.ActivateOrgInvite(ctx, platformInviteID, userID, orgInviteRedirectPath)
+}
+
+func (lm *loggingMiddleware) QueryMetrics(ctx context.Context, token, endpoint string, params url.Values) (res auth.MetricsResult, err error) {
+	defer func(begin time.Time) {
+		email := authn.EmailFromToken(token)
+		message := fmt.Sprintf("Method query_metrics by user %s for endpoint %s took %s to complete", email, endpoint, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.QueryMetrics(ctx, token, endpoint, params)
 }

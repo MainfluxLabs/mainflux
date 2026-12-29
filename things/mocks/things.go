@@ -4,8 +4,10 @@
 package mocks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/MainfluxLabs/mainflux/pkg/dbutil"
@@ -139,6 +141,38 @@ func (trm *thingRepositoryMock) RetrieveGroupIDsByThings(_ context.Context, ids 
 	return grIDs, nil
 }
 
+func (trm *thingRepositoryMock) RetrieveStatsByGroups(_ context.Context, groupIDs []string) ([]things.ThingStat, error) {
+	trm.mu.Lock()
+	defer trm.mu.Unlock()
+
+	counts := make(map[things.ThingStat]uint64)
+	for _, th := range trm.things {
+		if !slices.Contains(groupIDs, th.GroupID) {
+			continue
+		}
+
+		key := things.ThingStat{
+			Type:      th.Type,
+			ProfileID: th.ProfileID,
+		}
+		counts[key]++
+	}
+
+	stats := make([]things.ThingStat, 0, len(counts))
+	for key, count := range counts {
+		key.Count = count
+		stats = append(stats, key)
+	}
+	slices.SortFunc(stats, func(a, b things.ThingStat) int {
+		return cmp.Or(
+			cmp.Compare(a.Type, b.Type),
+			cmp.Compare(a.ProfileID, b.ProfileID),
+		)
+	})
+
+	return stats, nil
+}
+
 func (trm *thingRepositoryMock) RetrieveByGroups(_ context.Context, groupIDs []string, pm things.PageMetadata) (things.ThingsPage, error) {
 	trm.mu.Lock()
 	defer trm.mu.Unlock()
@@ -183,6 +217,22 @@ func (trm *thingRepositoryMock) RetrieveByGroups(_ context.Context, groupIDs []s
 	}
 
 	return page, nil
+}
+
+func (trm *thingRepositoryMock) RetrieveIDsByGroups(_ context.Context, groupIDs []string) ([]string, error) {
+	trm.mu.Lock()
+	defer trm.mu.Unlock()
+
+	ids := make([]string, 0)
+	for _, grID := range groupIDs {
+		for _, th := range trm.things {
+			if th.GroupID == grID {
+				ids = append(ids, th.ID)
+			}
+		}
+	}
+
+	return ids, nil
 }
 
 func (trm *thingRepositoryMock) RetrieveByProfile(_ context.Context, chID string, pm things.PageMetadata) (things.ThingsPage, error) {

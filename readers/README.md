@@ -39,6 +39,7 @@ The service is configured using the environment variables presented in the follo
 |---------------------------------------|----------------------------------------------------------------------------|----------------|
 | `MF_POSTGRES_READER_LOG_LEVEL`        | Log level (debug, info, warn, error)                                       | error          |
 | `MF_POSTGRES_READER_PORT`             | HTTP port                                                                  | 8180           |
+| `MF_POSTGRES_READER_METRICS_PORT`     | Metrics HTTP port                                                          | 9310           |
 | `MF_POSTGRES_READER_CLIENT_TLS`       | Flag that indicates if TLS should be turned on                             | false          |
 | `MF_POSTGRES_READER_CA_CERTS`         | Path to trusted CAs in PEM format                                          |                |
 | `MF_POSTGRES_READER_SERVER_CERT`      | Path to server certificate in PEM format                                   |                |
@@ -84,6 +85,7 @@ make install
 # Set the environment variables and run the service
 MF_POSTGRES_READER_LOG_LEVEL=[Log level] \
 MF_POSTGRES_READER_PORT=[HTTP port] \
+MF_POSTGRES_READER_METRICS_PORT=[Metrics HTTP port] \
 MF_POSTGRES_READER_DB_HOST=[Database host address] \
 MF_POSTGRES_READER_DB_PORT=[Database host port] \
 MF_POSTGRES_READER_DB_USER=[Database user] \
@@ -98,5 +100,11 @@ $GOBIN/mainfluxlabs-postgres-reader
 Starting the service exposes the HTTP API for querying persisted messages. Authentication is performed using the Thing key passed in the `Authorization` header.
 
 For the full API reference, see the [API documentation](https://mainfluxlabs.github.io/docs/swagger/).
+
+### Message stats
+
+`GET /groups/{groupId}/messages/stats` and `GET /orgs/{orgId}/messages/stats` take a user token and a
+`from`, `to` and `agg_interval` query. They return the SenML and JSON message counts of the things in the
+group or organization per time bucket, protocol and thing.
 
 [doc]: https://mainfluxlabs.github.io/docs

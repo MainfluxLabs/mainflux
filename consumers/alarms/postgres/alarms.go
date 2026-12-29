@@ -193,6 +193,39 @@ func (ar *alarmRepository) RetrieveByGroups(ctx context.Context, groupIDs []stri
 	return ar.retrieve(ctx, query, cquery, params)
 }
 
+func (ar *alarmRepository) RetrieveStatsByGroups(ctx context.Context, groupIDs []string) ([]alarms.AlarmStat, error) {
+	if len(groupIDs) == 0 {
+		return []alarms.AlarmStat{}, nil
+	}
+
+	type alarmStat struct {
+		Level  int32  `db:"level"`
+		Status string `db:"status"`
+		Count  uint64 `db:"count"`
+	}
+
+	whereClause := dbutil.BuildWhereClause(dbutil.GetGroupIDsQuery(groupIDs))
+	query := fmt.Sprintf(`SELECT level, status, COUNT(*) AS count FROM alarms %s
+		GROUP BY level, status ORDER BY level, status;`, whereClause)
+
+	var rows []alarmStat
+	if err := ar.db.SelectContext(ctx, &rows, query); err != nil {
+		return nil, errors.Wrap(dbutil.ErrRetrieveEntity, err)
+	}
+
+	stats := make([]alarms.AlarmStat, 0, len(rows))
+	for _, row := range rows {
+		stat := alarms.AlarmStat{
+			Level:  row.Level,
+			Status: row.Status,
+			Count:  row.Count,
+		}
+		stats = append(stats, stat)
+	}
+
+	return stats, nil
+}
+
 func (ar *alarmRepository) Remove(ctx context.Context, ids ...string) ([]alarms.Alarm, error) {
 	q := `DELETE FROM alarms WHERE id = ANY(:ids)
 		RETURNING id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created;`

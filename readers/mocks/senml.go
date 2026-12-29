@@ -6,6 +6,7 @@ package mocks
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 
 	mfreaders "github.com/MainfluxLabs/mainflux/pkg/readers"
@@ -65,6 +66,50 @@ func (repo *senmlRepositoryMock) RemoveByThing(ctx context.Context, thingID stri
 	}
 
 	return nil
+}
+
+// Calendar intervals put every message into the bucket that starts at the beginning of the range.
+func (repo *senmlRepositoryMock) RetrieveCounts(_ context.Context, thingIDs []string, q readers.MessageStatsQuery) ([]readers.MessageCount, error) {
+	repo.mu.Lock()
+	defer repo.mu.Unlock()
+
+	widthNs, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
+
+	countsByKey := make(map[readers.MessageCount]uint64)
+	for _, messages := range repo.messages {
+		for _, m := range messages {
+			msg, ok := m.(senml.Message)
+			if !ok {
+				continue
+			}
+
+			isOtherThing := !slices.Contains(thingIDs, msg.ThingID)
+			isOutsideRange := msg.Time < q.From || msg.Time >= q.To
+			if isOtherThing || isOutsideRange {
+				continue
+			}
+
+			bucket := q.From
+			if isFixed {
+				bucket = msg.Time - msg.Time%int64(widthNs)
+			}
+
+			key := readers.MessageCount{
+				Time:     bucket,
+				Protocol: msg.Protocol,
+				ThingID:  msg.ThingID,
+			}
+			countsByKey[key]++
+		}
+	}
+
+	counts := make([]readers.MessageCount, 0, len(countsByKey))
+	for key, total := range countsByKey {
+		key.Count = total
+		counts = append(counts, key)
+	}
+
+	return counts, nil
 }
 
 func (repo *senmlRepositoryMock) Remove(ctx context.Context, rpm readers.SenMLPageMetadata) error {

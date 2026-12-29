@@ -19,7 +19,6 @@ import (
 	kithttp "github.com/go-kit/kit/transport/http"
 	"github.com/go-zoo/bone"
 	"github.com/opentracing/opentracing-go"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 const topicKey = "topic"
@@ -46,7 +45,6 @@ func MakeHandler(tracer opentracing.Tracer, svc mqtt.Service, ac domain.AuthClie
 	))
 
 	r.GetFunc("/health", mainflux.Health("mqtt"))
-	r.Handle("/metrics", promhttp.Handler())
 
 	return r
 }

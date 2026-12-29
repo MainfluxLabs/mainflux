@@ -13,6 +13,7 @@ import (
 var (
 	_ apiutil.Response = (*listJSONMessagesRes)(nil)
 	_ apiutil.Response = (*listSenMLMessagesRes)(nil)
+	_ apiutil.Response = (*messageStatsRes)(nil)
 )
 
 type listJSONMessagesRes struct {
@@ -116,5 +117,33 @@ func (res searchSenMLMessagesRes) Code() int {
 }
 
 func (res searchSenMLMessagesRes) Empty() bool {
+	return false
+}
+
+type messageStatsRes struct {
+	From        int64            `json:"from"`
+	To          int64            `json:"to"`
+	AggInterval string           `json:"agg_interval"`
+	AggValue    uint64           `json:"agg_value"`
+	Counts      []messageStatRes `json:"counts"`
+}
+
+type messageStatRes struct {
+	Time     int64  `json:"time"`
+	Protocol string `json:"protocol"`
+	ThingID  string `json:"thing_id"`
+	SenML    uint64 `json:"senml"`
+	JSON     uint64 `json:"json"`
+}
+
+func (res messageStatsRes) Headers() map[string]string {
+	return map[string]string{}
+}
+
+func (res messageStatsRes) Code() int {
+	return http.StatusOK
+}
+
+func (res messageStatsRes) Empty() bool {
 	return false
 }

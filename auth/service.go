@@ -99,6 +99,7 @@ type Service interface {
 	Invites
 	Keys
 	Sessions
+	Metrics
 }
 
 var _ Service = (*service)(nil)
@@ -113,6 +114,7 @@ type service struct {
 	memberships        OrgMembershipsRepository
 	invites            OrgInvitesRepository
 	email              Emailer
+	metrics            MetricsReader
 	idProvider         uuid.IDProvider
 	tokenizer          Tokenizer
 	loginDuration      time.Duration
@@ -123,7 +125,7 @@ type service struct {
 
 // New instantiates the auth service implementation.
 func New(orgs OrgRepository, tc domain.ThingsClient, uc domain.UsersClient, keys KeyRepository, sessions SessionRepository, roles RolesRepository,
-	memberships OrgMembershipsRepository, invites OrgInvitesRepository, emailer Emailer, idp uuid.IDProvider, tokenizer Tokenizer, loginDuration time.Duration, maxSessionDuration time.Duration, inviteDuration time.Duration) Service {
+	memberships OrgMembershipsRepository, invites OrgInvitesRepository, emailer Emailer, metrics MetricsReader, idp uuid.IDProvider, tokenizer Tokenizer, loginDuration time.Duration, maxSessionDuration time.Duration, inviteDuration time.Duration) Service {
 	return &service{
 		tokenizer:          tokenizer,
 		things:             tc,
@@ -135,6 +137,7 @@ func New(orgs OrgRepository, tc domain.ThingsClient, uc domain.UsersClient, keys
 		memberships:        memberships,
 		invites:            invites,
 		email:              emailer,
+		metrics:            metrics,
 		idProvider:         idp,
 		loginDuration:      loginDuration,
 		maxSessionDuration: maxSessionDuration,

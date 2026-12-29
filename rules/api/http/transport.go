@@ -14,7 +14,6 @@ import (
 	httpscripts "github.com/MainfluxLabs/mainflux/rules/api/http/scripts"
 	"github.com/go-zoo/bone"
 	"github.com/opentracing/opentracing-go"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // MakeHandler returns a HTTP handler for Rule API endpoints.
@@ -24,7 +23,6 @@ func MakeHandler(tracer opentracing.Tracer, svc rules.Service, ac domain.AuthCli
 	mux = httpscripts.MakeHandler(svc, ac, mux, tracer, logger)
 
 	mux.GetFunc("/health", mainflux.Health("rules"))
-	mux.Handle("/metrics", promhttp.Handler())
 
 	return mux
 }

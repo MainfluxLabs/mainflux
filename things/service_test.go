@@ -3648,6 +3648,136 @@ func TestListThingsByGroup(t *testing.T) {
 	}
 }
 
+func TestViewThingStatsByGroup(t *testing.T) {
+	svc := newService()
+
+	grs, err := svc.CreateGroups(context.Background(), token, orgID, createdGroup)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	grID := grs[0].ID
+
+	prs, err := svc.CreateProfiles(context.Background(), token, grID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	prID := prs[0].ID
+
+	thingTypes := []string{things.ThingTypeSensor, things.ThingTypeSensor, things.ThingTypeGateway}
+	var ths []things.Thing
+	for i, thType := range thingTypes {
+		th := thing
+		th.Name = fmt.Sprintf("thing-%012d", i+1)
+		th.Type = thType
+		ths = append(ths, th)
+	}
+	_, err = svc.CreateThings(context.Background(), token, prID, ths...)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc    string
+		token   string
+		groupID string
+		stats   []things.ThingStat
+		err     error
+	}{
+		{
+			desc:    "get thing stats by group",
+			token:   token,
+			groupID: grID,
+			stats: []things.ThingStat{
+				{Type: things.ThingTypeGateway, ProfileID: prID, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: prID, Count: 2},
+			},
+			err: nil,
+		},
+		{
+			desc:    "get thing stats by group with wrong credentials",
+			token:   wrongValue,
+			groupID: grID,
+			stats:   nil,
+			err:     errors.ErrAuthentication,
+		},
+		{
+			desc:    "get thing stats by non-existing group",
+			token:   token,
+			groupID: wrongValue,
+			stats:   nil,
+			err:     dbutil.ErrNotFound,
+		},
+	}
+
+	for _, tc := range cases {
+		stats, err := svc.ViewThingStatsByGroup(context.Background(), tc.token, tc.groupID)
+		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch\n", tc.desc))
+		errMsg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+	}
+}
+
+func TestViewThingStatsByOrg(t *testing.T) {
+	svc := newService()
+
+	grs, err := svc.CreateGroups(context.Background(), platformOwnerToken, orgID, createdGroup)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	grs2, err := svc.CreateGroups(context.Background(), otherToken, orgID, createdGroup)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	gr, gr2 := grs[0], grs2[0]
+
+	prs, err := svc.CreateProfiles(context.Background(), platformOwnerToken, gr.ID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	prs2, err := svc.CreateProfiles(context.Background(), otherToken, gr2.ID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	pr, pr2 := prs[0], prs2[0]
+
+	sensor := thing
+	sensor.Type = things.ThingTypeSensor
+	_, err = svc.CreateThings(context.Background(), platformOwnerToken, pr.ID, sensor)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	gateway := thing
+	gateway.Type = things.ThingTypeGateway
+	_, err = svc.CreateThings(context.Background(), otherToken, pr2.ID, gateway)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := []struct {
+		desc  string
+		token string
+		orgID string
+		stats []things.ThingStat
+		err   error
+	}{
+		{
+			desc:  "get thing stats by org as org owner",
+			token: token,
+			orgID: orgID,
+			stats: []things.ThingStat{
+				{Type: things.ThingTypeGateway, ProfileID: pr2.ID, Count: 1},
+				{Type: things.ThingTypeSensor, ProfileID: pr.ID, Count: 1},
+			},
+			err: nil,
+		},
+		{
+			desc:  "get thing stats by org from groups the user belongs to",
+			token: otherToken,
+			orgID: orgID,
+			stats: []things.ThingStat{
+				{Type: things.ThingTypeGateway, ProfileID: pr2.ID, Count: 1},
+			},
+			err: nil,
+		},
+		{
+			desc:  "get thing stats by org with wrong credentials",
+			token: wrongValue,
+			orgID: orgID,
+			stats: nil,
+			err:   errors.ErrAuthentication,
+		},
+	}
+
+	for _, tc := range cases {
+		stats, err := svc.ViewThingStatsByOrg(context.Background(), tc.token, tc.orgID)
+		assert.Equal(t, tc.stats, stats, fmt.Sprintf("%s: stats mismatch\n", tc.desc))
+		errMsg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+	}
+}
+
 func TestListProfilesByGroup(t *testing.T) {
 	svc := newService()
 
@@ -4643,6 +4773,140 @@ func TestGetThingIDsByProfile(t *testing.T) {
 		thingIDs, err := svc.GetThingIDsByProfile(context.Background(), tc.profileID)
 		assert.Equal(t, tc.size, len(thingIDs), fmt.Sprintf("%s: expected %d got %d\n", tc.desc, tc.size, len(thingIDs)))
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+	}
+}
+
+func TestGetThingIDsByGroup(t *testing.T) {
+	svc := newService()
+
+	grs, err := svc.CreateGroups(context.Background(), token, orgID, createdGroup)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	grID := grs[0].ID
+
+	otherGroup := things.Group{
+		Name:  "other-group",
+		OrgID: orgID,
+	}
+	otherGrs, err := svc.CreateGroups(context.Background(), token, orgID, otherGroup)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	otherGrID := otherGrs[0].ID
+
+	prs, err := svc.CreateProfiles(context.Background(), token, grID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	prID := prs[0].ID
+
+	otherPrs, err := svc.CreateProfiles(context.Background(), token, otherGrID, profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	otherPrID := otherPrs[0].ID
+
+	var thingCount = 3
+	for i := 0; i < thingCount; i++ {
+		_, err := svc.CreateThings(context.Background(), token, prID, thing)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+	}
+
+	_, err = svc.CreateThings(context.Background(), token, otherPrID, thing)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+
+	cases := []struct {
+		desc string
+		req  things.UserAccessReq
+		size int
+		err  error
+	}{
+		{
+			desc: "get thing ids by group",
+			req:  things.UserAccessReq{Token: token, ID: grID, Action: things.Viewer},
+			size: thingCount,
+			err:  nil,
+		},
+		{
+			desc: "get thing ids by group with wrong credentials",
+			req:  things.UserAccessReq{Token: wrongValue, ID: grID, Action: things.Viewer},
+			size: 0,
+			err:  errors.ErrAuthentication,
+		},
+		{
+			desc: "get thing ids by non-existing group",
+			req:  things.UserAccessReq{Token: token, ID: wrongValue, Action: things.Viewer},
+			size: 0,
+			err:  dbutil.ErrNotFound,
+		},
+		{
+			desc: "get thing ids by group without access",
+			req:  things.UserAccessReq{Token: unauthToken, ID: grID, Action: things.Viewer},
+			size: 0,
+			err:  dbutil.ErrNotFound,
+		},
+	}
+
+	for _, tc := range cases {
+		thingIDs, err := svc.GetThingIDsByGroup(context.Background(), tc.req)
+		sizeMsg := fmt.Sprintf("%s: expected %d got %d\n", tc.desc, tc.size, len(thingIDs))
+		assert.Equal(t, tc.size, len(thingIDs), sizeMsg)
+		errMsg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
+	}
+}
+
+func TestGetThingIDsByOrg(t *testing.T) {
+	svc := newService()
+
+	var groupCount = 2
+	var thingsPerGroup = 3
+	for i := 0; i < groupCount; i++ {
+		group := things.Group{
+			Name:  fmt.Sprintf("group-%d", i),
+			OrgID: orgID,
+		}
+		grs, err := svc.CreateGroups(context.Background(), token, orgID, group)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		prs, err := svc.CreateProfiles(context.Background(), token, grs[0].ID, profile)
+		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+		for j := 0; j < thingsPerGroup; j++ {
+			_, err := svc.CreateThings(context.Background(), token, prs[0].ID, thing)
+			require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
+		}
+	}
+
+	cases := []struct {
+		desc  string
+		orgID string
+		token string
+		size  int
+		err   error
+	}{
+		{
+			desc:  "get thing ids by org",
+			orgID: orgID,
+			token: token,
+			size:  groupCount * thingsPerGroup,
+			err:   nil,
+		},
+		{
+			desc:  "get thing ids by org with wrong credentials",
+			orgID: orgID,
+			token: wrongValue,
+			size:  0,
+			err:   errors.ErrAuthentication,
+		},
+		{
+			desc:  "get thing ids by non-existing org",
+			orgID: wrongValue,
+			token: token,
+			size:  0,
+			err:   errors.ErrAuthorization,
+		},
+	}
+
+	for _, tc := range cases {
+		thingIDs, err := svc.GetThingIDsByOrg(context.Background(), tc.orgID, tc.token)
+		sizeMsg := fmt.Sprintf("%s: expected %d got %d\n", tc.desc, tc.size, len(thingIDs))
+		assert.Equal(t, tc.size, len(thingIDs), sizeMsg)
+		errMsg := fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err)
+		assert.True(t, errors.Contains(err, tc.err), errMsg)
 	}
 }
 

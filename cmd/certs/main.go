@@ -55,6 +55,7 @@ const (
 	defClientTLS         = "false"
 	defCACerts           = ""
 	defHTTPPort          = "8204"
+	defMetricsPort       = "9327"
 	defServerCert        = ""
 	defServerKey         = ""
 	defSDKCertsURL       = "http://localhost"
@@ -79,6 +80,7 @@ const (
 	defCRLPath        = "/etc/ssl/certs/crl/crl.pem"
 
 	envHTTPPort              = "MF_CERTS_HTTP_PORT"
+	envMetricsPort           = "MF_CERTS_METRICS_PORT"
 	envLogLevel              = "MF_CERTS_LOG_LEVEL"
 	envDBHost                = "MF_CERTS_DB_HOST"
 	envDBPort                = "MF_CERTS_DB_PORT"
@@ -125,6 +127,7 @@ type config struct {
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	authConfig        clients.Config
 	thingsConfig      clients.Config
 	certsURL          string
@@ -230,6 +233,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		return certScheduler.Start(ctx, schedule)
 	})
 
@@ -272,6 +279,12 @@ func loadConfig() config {
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
 		ServerKey:    mainflux.Env(envServerKey, defServerKey),
 		Port:         mainflux.Env(envHTTPPort, defHTTPPort),
+		StopWaitTime: stopWaitTime,
+	}
+
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -330,6 +343,7 @@ func loadConfig() config {
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		authConfig:        authConfig,
 		thingsConfig:      thingsConfig,
 		certsURL:          mainflux.Env(envSDKCertsURL, defSDKCertsURL),

@@ -1,0 +1,89 @@
+# Copyright (c) Mainflux
+# SPDX-License-Identifier: Apache-2.0
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: auth
+    static_configs:
+      - targets: ["auth:${MF_AUTH_METRICS_PORT}"]
+  - job_name: users
+    static_configs:
+      - targets: ["users:${MF_USERS_METRICS_PORT}"]
+  - job_name: things
+    static_configs:
+      - targets: ["things:${MF_THINGS_METRICS_PORT}"]
+  - job_name: http-adapter
+    static_configs:
+      - targets: ["http-adapter:${MF_HTTP_ADAPTER_METRICS_PORT}"]
+  - job_name: mqtt-adapter
+    static_configs:
+      - targets: ["mqtt-adapter:${MF_MQTT_ADAPTER_METRICS_PORT}"]
+  - job_name: ws-adapter
+    static_configs:
+      - targets: ["ws-adapter:${MF_WS_ADAPTER_METRICS_PORT}"]
+  - job_name: coap-adapter
+    static_configs:
+      - targets: ["coap-adapter:${MF_COAP_ADAPTER_METRICS_PORT}"]
+  - job_name: postgres-writer
+    static_configs:
+      - targets: ["postgres-writer:${MF_POSTGRES_WRITER_METRICS_PORT}"]
+  - job_name: timescale-writer
+    static_configs:
+      - targets: ["timescale-writer:${MF_TIMESCALE_WRITER_METRICS_PORT}"]
+  - job_name: postgres-reader
+    static_configs:
+      - targets: ["postgres-reader:${MF_POSTGRES_READER_METRICS_PORT}"]
+  - job_name: timescale-reader
+    static_configs:
+      - targets: ["timescale-reader:${MF_TIMESCALE_READER_METRICS_PORT}"]
+  - job_name: filestore
+    static_configs:
+      - targets: ["filestore:${MF_FILESTORE_METRICS_PORT}"]
+  - job_name: webhooks
+    static_configs:
+      - targets: ["webhooks:${MF_WEBHOOKS_METRICS_PORT}"]
+  - job_name: smtp-notifier
+    static_configs:
+      - targets: ["smtp-notifier:${MF_SMTP_NOTIFIER_METRICS_PORT}"]
+  - job_name: smpp-notifier
+    static_configs:
+      - targets: ["smpp-notifier:${MF_SMPP_NOTIFIER_METRICS_PORT}"]
+  - job_name: downlinks
+    static_configs:
+      - targets: ["downlinks:${MF_DOWNLINKS_METRICS_PORT}"]
+  - job_name: converters
+    static_configs:
+      - targets: ["converters:${MF_CONVERTERS_METRICS_PORT}"]
+  - job_name: shadows
+    static_configs:
+      - targets: ["shadows:${MF_SHADOWS_METRICS_PORT}"]
+  - job_name: ota
+    static_configs:
+      - targets: ["ota:${MF_OTA_METRICS_PORT}"]
+  - job_name: commands
+    static_configs:
+      - targets: ["commands:${MF_COMMANDS_METRICS_PORT}"]
+  - job_name: alarms
+    static_configs:
+      - targets: ["alarms:${MF_ALARMS_METRICS_PORT}"]
+  - job_name: rules
+    static_configs:
+      - targets: ["rules:${MF_RULES_METRICS_PORT}"]
+  - job_name: modbus
+    static_configs:
+      - targets: ["modbus:${MF_MODBUS_METRICS_PORT}"]
+  - job_name: uiconfigs
+    static_configs:
+      - targets: ["uiconfigs:${MF_UI_CONFIGS_METRICS_PORT}"]
+  - job_name: audit
+    static_configs:
+      - targets: ["audit:${MF_AUDIT_METRICS_PORT}"]
+  - job_name: pyscripts
+    static_configs:
+      - targets: ["pyscripts:${MF_PYSCRIPTS_METRICS_PORT}"]
+  - job_name: certs
+    static_configs:
+      - targets: ["certs:${MF_CERTS_METRICS_PORT}"]

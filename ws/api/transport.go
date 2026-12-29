@@ -16,7 +16,6 @@ import (
 	"github.com/MainfluxLabs/mainflux/ws"
 	"github.com/go-zoo/bone"
 	"github.com/gorilla/websocket"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 const (
@@ -43,7 +42,6 @@ func MakeHandler(svc ws.Service, logger log.Logger) http.Handler {
 	mux.GetFunc("/groups/:id/commands/*", groupCommandsHandshake(svc, logger))
 	mux.GetFunc("/health", mainflux.Health(protocol))
 	mux.GetFunc("/version", mainflux.Health(protocol))
-	mux.Handle("/metrics", promhttp.Handler())
 
 	return mux
 }

@@ -11,12 +11,12 @@ import (
 	"github.com/MainfluxLabs/mainflux/auth/api/http/invites"
 	"github.com/MainfluxLabs/mainflux/auth/api/http/keys"
 	"github.com/MainfluxLabs/mainflux/auth/api/http/memberships"
+	"github.com/MainfluxLabs/mainflux/auth/api/http/metrics"
 	"github.com/MainfluxLabs/mainflux/auth/api/http/orgs"
 	"github.com/MainfluxLabs/mainflux/auth/api/http/sessions"
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/go-zoo/bone"
 	"github.com/opentracing/opentracing-go"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // MakeHandler returns a HTTP handler for API endpoints.
@@ -28,8 +28,8 @@ func MakeHandler(svc auth.Service, ac auth.Authn, tracer opentracing.Tracer, log
 	mux = invites.MakeHandler(svc, ac, mux, tracer, logger)
 	mux = backup.MakeHandler(svc, ac, mux, tracer, logger)
 	mux = sessions.MakeHandler(svc, ac, mux, tracer, logger)
+	mux = metrics.MakeHandler(svc, ac, mux, tracer, logger)
 
 	mux.GetFunc("/health", mainflux.Health("auth"))
-	mux.Handle("/metrics", promhttp.Handler())
 	return mux
 }

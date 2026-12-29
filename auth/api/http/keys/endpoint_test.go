@@ -72,7 +72,7 @@ func newService() auth.Service {
 	idProvider := uuid.NewMock()
 	t := jwt.New(secret)
 
-	return auth.New(nil, nil, nil, repo, mocks.NewSessionRepository(), nil, nil, nil, nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
+	return auth.New(nil, nil, nil, repo, mocks.NewSessionRepository(), nil, nil, nil, nil, nil, idProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func newServer(svc auth.Service) *httptest.Server {

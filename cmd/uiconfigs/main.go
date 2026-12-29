@@ -59,6 +59,7 @@ const (
 	defClientTLS         = "false"
 	defCACerts           = ""
 	defHTTPPort          = "9029"
+	defMetricsPort       = "9324"
 	defJaegerURL         = ""
 	defServerCert        = ""
 	defServerKey         = ""
@@ -81,6 +82,7 @@ const (
 	envClientTLS         = "MF_UI_CONFIGS_CLIENT_TLS"
 	envCACerts           = "MF_UI_CONFIGS_CA_CERTS"
 	envHTTPPort          = "MF_UI_CONFIGS_HTTP_PORT"
+	envMetricsPort       = "MF_UI_CONFIGS_METRICS_PORT"
 	envServerCert        = "MF_UI_CONFIGS_SERVER_CERT"
 	envServerKey         = "MF_UI_CONFIGS_SERVER_KEY"
 	envJaegerURL         = "MF_JAEGER_URL"
@@ -95,6 +97,7 @@ type config struct {
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	jaegerURL         string
@@ -153,6 +156,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
 			logger.Info(fmt.Sprintf("UI Config service shutdown by signal: %s", sig))
@@ -201,6 +208,12 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+		StopWaitTime: stopWaitTime,
+	}
+
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
@@ -219,6 +232,7 @@ func loadConfig() config {
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),

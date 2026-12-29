@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	tailCursor = "$"
+	emptyStreamID = "0-0"
 
 	readCount     = 100
 	blockDuration = time.Second
@@ -202,22 +202,38 @@ func (es *subEventStore) dispatch(ctx context.Context, h EventHandler, event Eve
 }
 
 // loadCursor returns the starting stream ID for this subscriber. If no
-// persisted cursor exists, it starts reading from `$`.
+// persisted cursor exists, it starts from the stream's current last ID.
 func (es *subEventStore) loadCursor(ctx context.Context) (string, error) {
 	val, err := es.client.Get(ctx, es.cursor).Result()
-	if err == redis.Nil {
-		return tailCursor, nil
+	if err != nil && err != redis.Nil {
+		return "", err
 	}
 
+	if val != "" {
+		return val, nil
+	}
+
+	return es.initCursor(ctx)
+}
+
+// initCursor persists the stream's current last ID as the cursor, so events
+// published before the first processed event are not skipped.
+func (es *subEventStore) initCursor(ctx context.Context) (string, error) {
+	entries, err := es.client.XRevRangeN(ctx, es.stream, "+", "-", 1).Result()
 	if err != nil {
 		return "", err
 	}
 
-	if val == "" {
-		return tailCursor, nil
+	id := emptyStreamID
+	if len(entries) > 0 {
+		id = entries[0].ID
 	}
 
-	return val, nil
+	if err := es.saveCursor(id); err != nil {
+		return "", err
+	}
+
+	return id, nil
 }
 
 // saveCursor persists the last received message (event) ID. It uses a seaparate

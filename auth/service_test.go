@@ -6,6 +6,8 @@ package auth_test
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -58,6 +60,7 @@ var (
 	usersByEmails = map[string]users.User{adminEmail: {ID: adminID, Email: adminEmail}, editorEmail: {ID: editorID, Email: editorEmail}, viewerEmail: {ID: viewerID, Email: viewerEmail}, ownerEmail: {ID: ownerID, Email: ownerEmail}}
 	usersByIDs    = map[string]users.User{adminID: {ID: adminID, Email: adminEmail}, editorID: {ID: editorID, Email: editorEmail}, viewerID: {ID: viewerID, Email: viewerEmail}, ownerID: {ID: ownerID, Email: ownerEmail}}
 	idProvider    = uuid.New()
+	metricsResult = auth.MetricsResult{StatusCode: http.StatusOK, Body: []byte(`{"status":"success"}`)}
 )
 
 func newService() auth.Service {
@@ -86,7 +89,7 @@ func newService() auth.Service {
 	tc := thmocks.NewThingsService(nil, nil, createGroups())
 	t := jwt.New(secret)
 
-	return auth.New(orgRepo, tc, uc, keyRepo, mocks.NewSessionRepository(), roleRepo, membsRepo, invitesRepo, emailerMock, idMockProvider, t, loginDuration, maxSessionDuration, inviteDuration)
+	return auth.New(orgRepo, tc, uc, keyRepo, mocks.NewSessionRepository(), roleRepo, membsRepo, invitesRepo, emailerMock, mocks.NewMetricsReader(metricsResult), idMockProvider, t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 // newServiceWithMaxSessionDuration builds a service whose sessions are capped
@@ -96,7 +99,7 @@ func newServiceWithMaxSessionDuration(maxDuration time.Duration) auth.Service {
 
 	return auth.New(mocks.NewOrgRepository(membsRepo), thmocks.NewThingsService(nil, nil, createGroups()),
 		mocks.NewUsersService(usersByIDs, usersByEmails), mocks.NewKeyRepository(), mocks.NewSessionRepository(),
-		mocks.NewRolesRepository(), membsRepo, mocks.NewInvitesRepository(), mocks.NewEmailer(),
+		mocks.NewRolesRepository(), membsRepo, mocks.NewInvitesRepository(), mocks.NewEmailer(), nil,
 		uuid.NewMock(), jwt.New(secret), loginDuration, maxDuration, inviteDuration)
 }
 
@@ -121,7 +124,7 @@ func newServiceWithThings(tc domain.ThingsClient) auth.Service {
 	t := jwt.New(secret)
 
 	return auth.New(orgRepo, tc, uc, keyRepo, sessionRepo, roleRepo, membsRepo, invitesRepo,
-		emailerMock, uuid.NewMock(), t, loginDuration, maxSessionDuration, inviteDuration)
+		emailerMock, nil, uuid.NewMock(), t, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func TestRefreshSessionMaxDuration(t *testing.T) {
@@ -875,6 +878,64 @@ func TestAuthorize(t *testing.T) {
 	pr := auth.AuthzReq{Token: adminToken, Subject: auth.PlatformSub}
 	err = svc.Authorize(context.Background(), pr)
 	require.Nil(t, err, fmt.Sprintf("authorizing initial %v authz request expected to succeed: %s", pr, err))
+}
+
+func TestQueryMetrics(t *testing.T) {
+	svc := newService()
+
+	_, adminToken, err := svc.Issue(context.Background(), "", auth.Key{Type: auth.LoginKey, IssuedAt: time.Now(), IssuerID: adminID, Subject: adminEmail})
+	require.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
+
+	err = svc.AssignRole(context.Background(), adminID, auth.PlatformAdmin)
+	require.Nil(t, err, fmt.Sprintf("saving role expected to succeed: %s", err))
+
+	_, viewerToken, err := svc.Issue(context.Background(), "", auth.Key{Type: auth.LoginKey, IssuedAt: time.Now(), IssuerID: viewerID, Subject: viewerEmail})
+	require.Nil(t, err, fmt.Sprintf("Issuing login key expected to succeed: %s", err))
+
+	params := url.Values{"query": []string{"up"}}
+
+	cases := []struct {
+		desc     string
+		token    string
+		endpoint string
+		res      auth.MetricsResult
+		err      error
+	}{
+		{
+			desc:     "query metrics as platform admin",
+			token:    adminToken,
+			endpoint: auth.MetricsQuery,
+			res:      metricsResult,
+			err:      nil,
+		},
+		{
+			desc:     "query metrics range as platform admin",
+			token:    adminToken,
+			endpoint: auth.MetricsQueryRange,
+			res:      metricsResult,
+			err:      nil,
+		},
+		{
+			desc:     "query metrics as user without platform role",
+			token:    viewerToken,
+			endpoint: auth.MetricsQuery,
+			res:      auth.MetricsResult{},
+			err:      errors.ErrAuthorization,
+		},
+		{
+			desc:     "query metrics with invalid token",
+			token:    invalid,
+			endpoint: auth.MetricsQuery,
+			res:      auth.MetricsResult{},
+			err:      errors.ErrAuthentication,
+		},
+	}
+
+	for _, tc := range cases {
+		res, err := svc.QueryMetrics(context.Background(), tc.token, tc.endpoint, params)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
+		assert.Equal(t, tc.res, res, fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.res, res))
+	}
 }
 
 func TestCreateOrg(t *testing.T) {

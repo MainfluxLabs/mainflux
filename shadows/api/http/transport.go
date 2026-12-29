@@ -21,7 +21,6 @@ import (
 	kithttp "github.com/go-kit/kit/transport/http"
 	"github.com/go-zoo/bone"
 	"github.com/opentracing/opentracing-go"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 // MakeHandler returns a HTTP handler for API endpoints.
@@ -64,7 +63,6 @@ func MakeHandler(tracer opentracing.Tracer, svc shadows.Service, ac domain.AuthC
 	))
 
 	r.GetFunc("/health", mainflux.Health("shadows"))
-	r.Handle("/metrics", promhttp.Handler())
 
 	return r
 }

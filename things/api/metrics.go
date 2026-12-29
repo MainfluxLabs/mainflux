@@ -112,6 +112,15 @@ func (ms *metricsMiddleware) ListThingsByOrg(ctx context.Context, token string, 
 	return ms.svc.ListThingsByOrg(ctx, token, orgID, pm)
 }
 
+func (ms *metricsMiddleware) ViewThingStatsByOrg(ctx context.Context, token, orgID string) ([]things.ThingStat, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "view_thing_stats_by_org").Add(1)
+		ms.latency.With("method", "view_thing_stats_by_org").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.ViewThingStatsByOrg(ctx, token, orgID)
+}
+
 func (ms *metricsMiddleware) RemoveThings(ctx context.Context, token string, id ...string) error {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_things").Add(1)
@@ -327,6 +336,24 @@ func (ms *metricsMiddleware) GetGroupIDsByOrg(ctx context.Context, orgID string,
 	return ms.svc.GetGroupIDsByOrg(ctx, orgID, token)
 }
 
+func (ms *metricsMiddleware) GetThingIDsByGroup(ctx context.Context, req things.UserAccessReq) ([]string, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "get_thing_ids_by_group").Add(1)
+		ms.latency.With("method", "get_thing_ids_by_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.GetThingIDsByGroup(ctx, req)
+}
+
+func (ms *metricsMiddleware) GetThingIDsByOrg(ctx context.Context, orgID string, token string) ([]string, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "get_thing_ids_by_org").Add(1)
+		ms.latency.With("method", "get_thing_ids_by_org").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.GetThingIDsByOrg(ctx, orgID, token)
+}
+
 func (ms *metricsMiddleware) Backup(ctx context.Context, token string) (bk things.Backup, err error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "backup").Add(1)
@@ -406,6 +433,15 @@ func (ms *metricsMiddleware) ListThingsByGroup(ctx context.Context, token, group
 	}(time.Now())
 
 	return ms.svc.ListThingsByGroup(ctx, token, groupID, pm)
+}
+
+func (ms *metricsMiddleware) ViewThingStatsByGroup(ctx context.Context, token, groupID string) ([]things.ThingStat, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "view_thing_stats_by_group").Add(1)
+		ms.latency.With("method", "view_thing_stats_by_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.ViewThingStatsByGroup(ctx, token, groupID)
 }
 
 func (ms *metricsMiddleware) ViewGroupByThing(ctx context.Context, token, thingID string) (things.Group, error) {
@@ -535,13 +571,14 @@ func (ms *metricsMiddleware) GetThingIDsByProfile(ctx context.Context, profileID
 	return ms.svc.GetThingIDsByProfile(ctx, profileID)
 }
 
-func (ms *metricsMiddleware) GetThingIDsByGroup(ctx context.Context, groupID string) ([]string, error) {
+func (ms *metricsMiddleware) GetThingIDsByGroupInternal(ctx context.Context, groupID string) ([]string, error) {
 	defer func(begin time.Time) {
-		ms.counter.With("method", "get_thing_ids_by_group").Add(1)
-		ms.latency.With("method", "get_thing_ids_by_group").Observe(time.Since(begin).Seconds())
+		ms.counter.With("method", "get_thing_ids_by_group_internal").Add(1)
+		latency := time.Since(begin).Seconds()
+		ms.latency.With("method", "get_thing_ids_by_group_internal").Observe(latency)
 	}(time.Now())
 
-	return ms.svc.GetThingIDsByGroup(ctx, groupID)
+	return ms.svc.GetThingIDsByGroupInternal(ctx, groupID)
 }
 
 func (ms *metricsMiddleware) GetGroupIDsByOrgInternal(ctx context.Context, orgID string) ([]string, error) {
