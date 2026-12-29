@@ -240,6 +240,124 @@ func TestCreateUpdate(t *testing.T) {
 	}
 }
 
+func TestCreateUpdateStartAt(t *testing.T) {
+	svc := newService()
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	startAt := time.Now().Add(time.Hour).Truncate(time.Second)
+	zone := time.FixedZone("UTC+2", 2*60*60)
+
+	cases := []struct {
+		desc         string
+		startAt      string
+		status       int
+		updateStatus string
+		resStartAt   any
+	}{
+		{
+			desc:         "create scheduled update",
+			startAt:      fmt.Sprintf("%q", startAt.UTC().Format(time.RFC3339)),
+			status:       http.StatusCreated,
+			updateStatus: ota.UpdateStatusScheduled,
+			resStartAt:   startAt.UTC().Format(time.RFC3339),
+		},
+		{
+			desc:         "create scheduled update with time zone offset",
+			startAt:      fmt.Sprintf("%q", startAt.In(zone).Format(time.RFC3339)),
+			status:       http.StatusCreated,
+			updateStatus: ota.UpdateStatusScheduled,
+			resStartAt:   startAt.UTC().Format(time.RFC3339),
+		},
+		{
+			desc:         "create update with null start time",
+			startAt:      "null",
+			status:       http.StatusCreated,
+			updateStatus: ota.UpdateStatusInProgress,
+			resStartAt:   nil,
+		},
+		{
+			desc:    "create update with past start time",
+			startAt: fmt.Sprintf("%q", time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)),
+			status:  http.StatusBadRequest,
+		},
+		{
+			desc:    "create update with zero start time",
+			startAt: `"0001-01-01T00:00:00Z"`,
+			status:  http.StatusBadRequest,
+		},
+		{
+			desc:    "create update with start time without time zone",
+			startAt: `"2100-01-01T02:00:00"`,
+			status:  http.StatusBadRequest,
+		},
+	}
+
+	for _, tc := range cases {
+		data := fmt.Sprintf(`{"file_name":"fw.bin","version":"%s","checksum":"%s","start_at":%s,"thing_ids":["%s"]}`, fwVersion, firmware.Checksum, tc.startAt, thingID)
+		req := testRequest{
+			client:      ts.Client(),
+			method:      http.MethodPost,
+			url:         fmt.Sprintf("%s/groups/%s/updates", ts.URL, groupID),
+			contentType: contentType,
+			token:       token,
+			body:        strings.NewReader(data),
+		}
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, tc.status, res.StatusCode))
+		if tc.status == http.StatusCreated {
+			var body map[string]any
+			require.Nil(t, json.NewDecoder(res.Body).Decode(&body), fmt.Sprintf("%s: invalid response body", tc.desc))
+			assert.Equal(t, tc.updateStatus, body["status"], fmt.Sprintf("%s: status mismatch", tc.desc))
+			assert.Equal(t, tc.resStartAt, body["start_at"], fmt.Sprintf("%s: start time mismatch", tc.desc))
+		}
+		res.Body.Close()
+	}
+}
+
+func TestListScheduled(t *testing.T) {
+	svc := newService()
+	ts := newHTTPServer(svc)
+	defer ts.Close()
+
+	createUpdate(t, svc)
+	future := firmware
+	future.StartAt = time.Now().UTC().Add(time.Hour)
+	u, err := svc.CreateUpdate(context.Background(), token, groupID, future, thingID)
+	require.Nil(t, err, fmt.Sprintf("creating scheduled update failed: %s", err))
+
+	cases := []struct {
+		desc string
+		url  string
+	}{
+		{
+			desc: "list scheduled updates",
+			url:  fmt.Sprintf("%s/groups/%s/updates?status=scheduled&order=start_at", ts.URL, groupID),
+		},
+		{
+			desc: "list scheduled things of an update",
+			url:  fmt.Sprintf("%s/updates/%s/things?status=scheduled", ts.URL, u.ID),
+		},
+	}
+
+	for _, tc := range cases {
+		req := testRequest{
+			client: ts.Client(),
+			method: http.MethodGet,
+			url:    tc.url,
+			token:  token,
+		}
+		res, err := req.make()
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
+		assert.Equal(t, http.StatusOK, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, http.StatusOK, res.StatusCode))
+		var body map[string]any
+		require.Nil(t, json.NewDecoder(res.Body).Decode(&body), fmt.Sprintf("%s: invalid response body", tc.desc))
+		assert.Equal(t, float64(1), body["total"], fmt.Sprintf("%s: total mismatch", tc.desc))
+		res.Body.Close()
+	}
+}
+
 func TestViewUpdate(t *testing.T) {
 	svc := newService()
 	ts := newHTTPServer(svc)

@@ -5,6 +5,7 @@ package http
 
 import (
 	"encoding/hex"
+	"time"
 
 	"github.com/MainfluxLabs/mainflux/ota"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
@@ -40,6 +41,9 @@ var (
 	// ErrInvalidTimeout indicates a negative or too long timeout.
 	ErrInvalidTimeout = errors.New("invalid timeout")
 
+	// ErrInvalidStartAt indicates a start time that is not in the future.
+	ErrInvalidStartAt = errors.New("start time must be in the future")
+
 	// ErrDuplicateThingIDs indicates a thing ID listed more than once.
 	ErrDuplicateThingIDs = errors.New("duplicate thing ids")
 )
@@ -53,13 +57,14 @@ func validatePageMetadata(pm ota.PageMetadata, orderFields map[string]string) er
 type createUpdateReq struct {
 	token       string
 	groupID     string
-	FileName    string   `json:"file_name"`
-	Version     string   `json:"version"`
-	FileSize    int64    `json:"file_size"`
-	Checksum    string   `json:"checksum"`
-	Description string   `json:"description,omitempty"`
-	Timeout     int64    `json:"timeout,omitempty"`
-	ThingIDs    []string `json:"thing_ids"`
+	FileName    string     `json:"file_name"`
+	Version     string     `json:"version"`
+	FileSize    int64      `json:"file_size"`
+	Checksum    string     `json:"checksum"`
+	Description string     `json:"description,omitempty"`
+	Timeout     int64      `json:"timeout,omitempty"`
+	StartAt     *time.Time `json:"start_at,omitempty"`
+	ThingIDs    []string   `json:"thing_ids"`
 }
 
 func (req createUpdateReq) validate() error {
@@ -89,6 +94,10 @@ func (req createUpdateReq) validate() error {
 
 	if req.Timeout < 0 || req.Timeout > maxTimeout {
 		return ErrInvalidTimeout
+	}
+
+	if req.StartAt != nil && !req.StartAt.After(time.Now()) {
+		return ErrInvalidStartAt
 	}
 
 	if len(req.ThingIDs) == 0 || len(req.ThingIDs) > maxThingIDs {
@@ -150,7 +159,7 @@ func (req listUpdatesReq) validate() error {
 	}
 
 	switch req.pageMetadata.Status {
-	case "", ota.UpdateStatusInProgress, ota.UpdateStatusCompleted,
+	case "", ota.UpdateStatusScheduled, ota.UpdateStatusInProgress, ota.UpdateStatusCompleted,
 		ota.UpdateStatusCompletedWithFailures:
 	default:
 		return ota.ErrInvalidStatus
@@ -175,8 +184,8 @@ func (req listThingUpdatesReq) validate() error {
 	}
 
 	switch req.pageMetadata.Status {
-	case "", ota.StatusPending, ota.StatusDownloading, ota.StatusInstalling, ota.StatusSucceeded,
-		ota.StatusFailed:
+	case "", ota.StatusScheduled, ota.StatusPending, ota.StatusDownloading, ota.StatusInstalling,
+		ota.StatusSucceeded, ota.StatusFailed:
 	default:
 		return ota.ErrInvalidStatus
 	}

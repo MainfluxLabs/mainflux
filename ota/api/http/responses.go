@@ -28,6 +28,7 @@ type pageRes struct {
 
 type statsRes struct {
 	Targets     uint64 `json:"targets"`
+	Scheduled   uint64 `json:"scheduled"`
 	Pending     uint64 `json:"pending"`
 	Downloading uint64 `json:"downloading"`
 	Installing  uint64 `json:"installing"`
@@ -36,17 +37,18 @@ type statsRes struct {
 }
 
 type updateRes struct {
-	ID          string    `json:"id"`
-	GroupID     string    `json:"group_id"`
-	FileName    string    `json:"file_name"`
-	Version     string    `json:"version"`
-	FileSize    int64     `json:"file_size"`
-	Checksum    string    `json:"checksum"`
-	Description string    `json:"description,omitempty"`
-	Timeout     int64     `json:"timeout"`
-	CreatedAt   time.Time `json:"created_at"`
-	Status      string    `json:"status"`
-	Stats       statsRes  `json:"stats"`
+	ID          string     `json:"id"`
+	GroupID     string     `json:"group_id"`
+	FileName    string     `json:"file_name"`
+	Version     string     `json:"version"`
+	FileSize    int64      `json:"file_size"`
+	Checksum    string     `json:"checksum"`
+	Description string     `json:"description,omitempty"`
+	Timeout     int64      `json:"timeout"`
+	CreatedAt   time.Time  `json:"created_at"`
+	StartAt     *time.Time `json:"start_at,omitempty"`
+	Status      string     `json:"status"`
+	Stats       statsRes   `json:"stats"`
 	created     bool
 }
 
@@ -132,7 +134,7 @@ func (res pendingRes) Empty() bool {
 }
 
 func buildUpdateRes(u ota.Update, created bool) updateRes {
-	return updateRes{
+	res := updateRes{
 		ID:          u.ID,
 		GroupID:     u.GroupID,
 		FileName:    u.FileName,
@@ -145,6 +147,7 @@ func buildUpdateRes(u ota.Update, created bool) updateRes {
 		Status:      u.Status,
 		Stats: statsRes{
 			Targets:     u.Stats.Targets,
+			Scheduled:   u.Stats.Scheduled,
 			Pending:     u.Stats.Pending,
 			Downloading: u.Stats.Downloading,
 			Installing:  u.Stats.Installing,
@@ -153,6 +156,12 @@ func buildUpdateRes(u ota.Update, created bool) updateRes {
 		},
 		created: created,
 	}
+
+	if !u.StartAt.IsZero() {
+		res.StartAt = &u.StartAt
+	}
+
+	return res
 }
 
 func buildUpdatesPageRes(page ota.UpdatesPage, pm ota.PageMetadata) updatesPageRes {

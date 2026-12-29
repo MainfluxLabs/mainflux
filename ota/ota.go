@@ -151,9 +151,11 @@ type ThingUpdatesPage struct {
 var UpdateOrderFields = map[string]string{
 	"id":          "id",
 	"created_at":  "created_at",
+	"start_at":    "start_at",
 	"version":     "version",
 	"status":      "status",
 	"targets":     "targets",
+	"scheduled":   "scheduled_count",
 	"pending":     "pending_count",
 	"downloading": "downloading_count",
 	"installing":  "installing_count",

@@ -30,6 +30,9 @@ func createUpdateEndpoint(svc ota.Service) endpoint.Endpoint {
 			Description: req.Description,
 			Timeout:     time.Duration(req.Timeout) * time.Second,
 		}
+		if req.StartAt != nil {
+			u.StartAt = req.StartAt.UTC()
+		}
 
 		saved, err := svc.CreateUpdate(ctx, req.token, req.groupID, u, req.ThingIDs...)
 		if err != nil {

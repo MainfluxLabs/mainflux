@@ -238,6 +238,7 @@ func encodeError(_ context.Context, err error, w http.ResponseWriter) {
 		errors.Contains(err, ErrInvalidChecksum),
 		errors.Contains(err, ErrInvalidFileSize),
 		errors.Contains(err, ErrInvalidTimeout),
+		errors.Contains(err, ErrInvalidStartAt),
 		errors.Contains(err, ErrDuplicateThingIDs),
 		errors.Contains(err, ota.ErrInvalidStatus),
 		errors.Contains(err, ota.ErrMissingReportedVersion):

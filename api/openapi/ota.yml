@@ -14,7 +14,8 @@ paths:
       description: |
         Creates a firmware update for the given things of the group and sends the
         `ota` command to them. Older running updates of the same things are marked
-        failed as superseded.
+        failed as superseded. With `start_at`, the update is only scheduled: its things
+        are notified and their running updates superseded once the start time has passed.
       tags:
         - updates
       parameters:
@@ -233,6 +234,13 @@ components:
             Seconds without progress after which a thing is marked failed. Defaults
             to 86400 (24 hours) when omitted or 0, at most 604800 (7 days).
           example: 86400
+        start_at:
+          type: string
+          format: date-time
+          description: |
+            Time at which the update starts, in RFC 3339 format with a time zone offset. Must be
+            in the future. The update starts immediately when omitted.
+          example: 2027-01-10T02:00:00+01:00
         thing_ids:
           type: array
           minItems: 1
@@ -252,6 +260,8 @@ components:
       description: Number of the update's things by status.
       properties:
         targets:
+          type: integer
+        scheduled:
           type: integer
         pending:
           type: integer
@@ -290,6 +300,10 @@ components:
         created_at:
           type: string
           format: date-time
+        start_at:
+          type: string
+          format: date-time
+          description: Requested start time, omitted for updates that start when created.
         status:
           $ref: "#/components/schemas/UpdateStatus"
         stats:
@@ -390,13 +404,14 @@ components:
         - status
     ThingUpdateStatus:
       type: string
-      enum: [pending, downloading, installing, succeeded, failed]
+      enum: [scheduled, pending, downloading, installing, succeeded, failed]
     UpdateStatus:
       type: string
-      enum: [in_progress, completed, completed_with_failures]
+      enum: [scheduled, in_progress, completed, completed_with_failures]
       description: |
-        Derived from the update's things: `in_progress` while any thing is pending, downloading
-        or installing; otherwise `completed_with_failures` if any thing failed, else `completed`.
+        Derived from the update's things: `scheduled` until the update starts, `in_progress` while
+        any thing is pending, downloading or installing; otherwise `completed_with_failures` if any
+        thing failed, else `completed`.
         An update without things is `completed`.
 
   parameters:
@@ -438,7 +453,7 @@ components:
     UpdateOrder:
       name: order
       description: |
-        Order the updates by the given field. `targets`, `pending`, `downloading`,
+        Order the updates by the given field. `targets`, `scheduled`, `pending`, `downloading`,
         `installing`, `succeeded` and `failed` order by the matching `stats` count.
       in: query
       schema:
@@ -447,9 +462,11 @@ components:
         enum:
           - id
           - created_at
+          - start_at
           - version
           - status
           - targets
+          - scheduled
           - pending
           - downloading
           - installing
