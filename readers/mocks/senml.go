@@ -73,11 +73,7 @@ func (repo *senmlRepositoryMock) RetrieveCounts(_ context.Context, thingIDs []st
 	repo.mu.Lock()
 	defer repo.mu.Unlock()
 
-	widthNs, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
-	var offsetNs int64
-	if q.AggInterval == mfreaders.WeekInterval {
-		offsetNs = mfreaders.WeekOffsetNs
-	}
+	widthNs, offsetNs, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
 
 	countsByKey := make(map[readers.MessageCount]uint64)
 	for _, messages := range repo.messages {
@@ -95,7 +91,11 @@ func (repo *senmlRepositoryMock) RetrieveCounts(_ context.Context, thingIDs []st
 
 			bucket := q.From
 			if isFixed {
-				bucket = msg.Time - (msg.Time-offsetNs)%int64(widthNs)
+				remainder := (msg.Time - offsetNs) % int64(widthNs)
+				if remainder < 0 {
+					remainder += int64(widthNs)
+				}
+				bucket = msg.Time - remainder
 			}
 
 			key := readers.MessageCount{

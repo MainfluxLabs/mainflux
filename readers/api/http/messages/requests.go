@@ -342,7 +342,7 @@ func validateMessageStatsQuery(q readers.MessageStatsQuery) error {
 		return errors.Wrap(apiutil.ErrInvalidQueryParams, apiutil.ErrInvalidAggInterval)
 	}
 
-	widthNs, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
+	widthNs, _, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
 	if !isFixed {
 		return nil
 	}

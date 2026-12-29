@@ -949,6 +949,8 @@ func TestRetrieveSenMLCounts(t *testing.T) {
 	to := from + int64(2*time.Hour)
 	secondBucket := from + int64(time.Hour)
 	monthStart := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).UnixNano()
+	epochTime := int64(time.Second)
+	epochWeekStart := time.Date(1969, 12, 29, 0, 0, 0, 0, time.UTC).UnixNano()
 
 	messages := []struct {
 		thingID  string
@@ -962,6 +964,9 @@ func TestRetrieveSenMLCounts(t *testing.T) {
 		{thingID: thingID, protocol: mqttProt, time: from - int64(time.Minute)},
 		{thingID: thingID, protocol: mqttProt, time: to},
 		{thingID: otherThingID, protocol: mqttProt, time: from + int64(time.Minute)},
+		{thingID: thingID, protocol: mqttProt, time: epochTime},
+		{thingID: thingID, protocol: mqttProt, time: epochTime + int64(120*time.Millisecond)},
+		{thingID: thingID, protocol: mqttProt, time: epochTime + int64(450*time.Millisecond)},
 	}
 	for _, msg := range messages {
 		name, err := idProvider.ID()
@@ -995,6 +1000,15 @@ func TestRetrieveSenMLCounts(t *testing.T) {
 	monthQuery.AggInterval = mfreaders.MonthInterval
 	firstBucketQuery := hourQuery
 	firstBucketQuery.To = secondBucket
+	epochWeekQuery := readers.MessageStatsQuery{
+		From:        epochTime,
+		To:          epochTime + int64(time.Hour),
+		AggInterval: mfreaders.WeekInterval,
+		AggValue:    1,
+	}
+	millisecondQuery := epochWeekQuery
+	millisecondQuery.AggInterval = mfreaders.MillisecondInterval
+	millisecondQuery.AggValue = 100
 
 	cases := []struct {
 		desc     string
@@ -1028,6 +1042,34 @@ func TestRetrieveSenMLCounts(t *testing.T) {
 			counts: []readers.MessageCount{
 				{Time: monthStart, Protocol: mqttProt, ThingID: thingID, Count: 3},
 				{Time: monthStart, Protocol: "", ThingID: thingID, Count: 1},
+			},
+		},
+		{
+			desc:     "retrieve senml counts per week at the epoch",
+			thingIDs: []string{thingID},
+			query:    epochWeekQuery,
+			counts: []readers.MessageCount{
+				{Time: epochWeekStart, Protocol: mqttProt, ThingID: thingID, Count: 3},
+			},
+		},
+		{
+			desc:     "retrieve senml counts per hundred milliseconds",
+			thingIDs: []string{thingID},
+			query:    millisecondQuery,
+			counts: []readers.MessageCount{
+				{Time: epochTime, Protocol: mqttProt, ThingID: thingID, Count: 1},
+				{
+					Time:     epochTime + int64(100*time.Millisecond),
+					Protocol: mqttProt,
+					ThingID:  thingID,
+					Count:    1,
+				},
+				{
+					Time:     epochTime + int64(400*time.Millisecond),
+					Protocol: mqttProt,
+					ThingID:  thingID,
+					Count:    1,
+				},
 			},
 		},
 		{

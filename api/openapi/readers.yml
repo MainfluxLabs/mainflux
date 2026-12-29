@@ -957,7 +957,9 @@ components:
       name: agg_interval
       description: |
         Bucket interval unit. A range can hold at most 1000 buckets of a
-        fixed-length interval (every unit up to week).
+        fixed-length interval (every unit up to week). Buckets of these
+        intervals are aligned to the Unix epoch in UTC, and weeks start on
+        Monday at 00:00 UTC.
       in: query
       schema:
         type: string
@@ -1109,7 +1111,10 @@ components:
       required: false
     AggInterval:
       name: agg_interval
-      description: Aggregation interval for time-based grouping.
+      description: |
+        Aggregation interval for time-based grouping. Buckets of intervals up
+        to week are aligned to the Unix epoch in UTC, and weeks start on Monday
+        at 00:00 UTC.
       in: query
       schema:
         type: string
