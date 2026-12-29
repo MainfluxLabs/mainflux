@@ -74,6 +74,7 @@ const (
 	defESBufferSize          = "10000"
 	defFirmwareURL           = "https://localhost/fs/groupfiles"
 	defTimeoutCheckInterval  = "10m"
+	defStartCheckInterval    = "1m"
 
 	envBrokerURL             = "MF_BROKER_URL"
 	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
@@ -104,6 +105,7 @@ const (
 	envESBufferSize          = "MF_OTA_ES_BUFFER_SIZE"
 	envFirmwareURL           = "MF_OTA_FIRMWARE_URL"
 	envTimeoutCheckInterval  = "MF_OTA_TIMEOUT_CHECK_INTERVAL"
+	envStartCheckInterval    = "MF_OTA_START_CHECK_INTERVAL"
 )
 
 type config struct {
@@ -123,6 +125,7 @@ type config struct {
 	esBufferSize         int
 	firmwareURL          string
 	timeoutCheckInterval time.Duration
+	startCheckInterval   time.Duration
 }
 
 func main() {
@@ -198,7 +201,11 @@ func main() {
 	}
 
 	g.Go(func() error {
-		return failTimedOut(ctx, svc, cfg.timeoutCheckInterval)
+		return runPeriodically(ctx, cfg.timeoutCheckInterval, svc.FailTimedOut)
+	})
+
+	g.Go(func() error {
+		return runPeriodically(ctx, cfg.startCheckInterval, svc.StartScheduled)
 	})
 
 	g.Go(func() error {
@@ -272,6 +279,14 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: must be positive", envTimeoutCheckInterval)
 	}
 
+	startCheckInterval, err := time.ParseDuration(mainflux.Env(envStartCheckInterval, defStartCheckInterval))
+	if err != nil {
+		log.Fatalf("Invalid %s value: %s", envStartCheckInterval, err.Error())
+	}
+	if startCheckInterval <= 0 {
+		log.Fatalf("Invalid %s value: must be positive", envStartCheckInterval)
+	}
+
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
@@ -325,6 +340,7 @@ func loadConfig() config {
 		esBufferSize:         esBufferSize,
 		firmwareURL:          mainflux.Env(envFirmwareURL, defFirmwareURL),
 		timeoutCheckInterval: timeoutCheckInterval,
+		startCheckInterval:   startCheckInterval,
 	}
 }
 
@@ -358,8 +374,8 @@ func subscribeToThingsES(ctx context.Context, svc ota.Service, cfg config, logge
 	return subscriber.Subscribe(ctx, handler)
 }
 
-// failTimedOut periodically fails stalled thing updates; the service middleware logs errors.
-func failTimedOut(ctx context.Context, svc ota.Service, interval time.Duration) error {
+// runPeriodically runs the check every interval; the service middleware logs its errors.
+func runPeriodically(ctx context.Context, interval time.Duration, check func(context.Context) error) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -368,7 +384,7 @@ func failTimedOut(ctx context.Context, svc ota.Service, interval time.Duration) 
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			svc.FailTimedOut(ctx)
+			check(ctx)
 		}
 	}
 }

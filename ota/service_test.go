@@ -44,7 +44,25 @@ var firmware = ota.Update{
 	Timeout:  time.Hour,
 }
 
+// failingStartRepository fails to start the update with the given ID.
+type failingStartRepository struct {
+	ota.UpdateRepository
+	updateID string
+}
+
+func (repo *failingStartRepository) Start(ctx context.Context, id string, startedAt time.Time) ([]string, error) {
+	if id == repo.updateID {
+		return nil, dbutil.ErrUpdateEntity
+	}
+
+	return repo.UpdateRepository.Start(ctx, id, startedAt)
+}
+
 func newService() (ota.Service, *otamocks.CommandPublisher) {
+	return newServiceWithRepository(otamocks.NewUpdateRepository())
+}
+
+func newServiceWithRepository(repo ota.UpdateRepository) (ota.Service, *otamocks.CommandPublisher) {
 	things := map[string]domain.Thing{
 		token:    {ID: thingID, GroupID: groupID},
 		thingKey: {ID: thingID, GroupID: groupID},
@@ -54,7 +72,7 @@ func newService() (ota.Service, *otamocks.CommandPublisher) {
 	tc := mocks.NewThingsService(nil, things, groups)
 	pub := otamocks.NewCommandPublisher()
 
-	return ota.New(tc, otamocks.NewUpdateRepository(), pub, uuid.NewMock(), firmwareURL, logger.NewMock()), pub
+	return ota.New(tc, repo, pub, uuid.NewMock(), firmwareURL, logger.NewMock()), pub
 }
 
 func createUpdate(t *testing.T, svc ota.Service, u ota.Update) ota.Update {
@@ -400,6 +418,101 @@ func TestRetryFailedMovedThing(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("listing thing updates failed: %s", err))
 	assert.Equal(t, ota.StatusFailed, page.ThingUpdates[0].Status, "moved thing must stay failed")
 	assert.Len(t, pub.Commands(nats.GetOTASubject(thingID, nats.OTAUpdateSubtopic)), 1, "moved thing must not be notified again")
+}
+
+func TestCreateUpdateScheduled(t *testing.T) {
+	svc, pub := newService()
+	current := createUpdate(t, svc, firmware)
+
+	future := firmware
+	future.StartAt = time.Now().UTC().Add(time.Hour)
+	u := createUpdate(t, svc, future)
+	assert.Equal(t, ota.UpdateStatusScheduled, u.Status, "status mismatch")
+	assert.Equal(t, ota.UpdateStats{Targets: 1, Scheduled: 1}, u.Stats, "stats mismatch")
+
+	err := svc.StartScheduled(context.Background())
+	require.Nil(t, err, fmt.Sprintf("starting scheduled updates failed: %s", err))
+
+	u, err = svc.ViewUpdate(context.Background(), token, u.ID)
+	require.Nil(t, err, fmt.Sprintf("viewing update failed: %s", err))
+	assert.Equal(t, ota.UpdateStatusScheduled, u.Status, "update must not start before its start time")
+
+	pending, err := svc.ViewPending(context.Background(), key())
+	require.Nil(t, err, fmt.Sprintf("viewing pending update failed: %s", err))
+	assert.Equal(t, current.ID, pending.UpdateID, "running update must stay pending until the start")
+	assert.Len(t, pub.Commands(nats.GetOTASubject(thingID, nats.OTAUpdateSubtopic)), 1, "scheduled update must not be sent")
+}
+
+func TestStartScheduled(t *testing.T) {
+	svc, pub := newService()
+	now := time.Now().UTC()
+
+	// Created in reverse order, so the start time and not the creation time decides.
+	due := firmware
+	due.StartAt = now.Add(-time.Minute)
+	later := createUpdate(t, svc, due)
+	due.StartAt = now.Add(-2 * time.Minute)
+	earlier := createUpdate(t, svc, due)
+
+	_, err := svc.ViewPending(context.Background(), key())
+	assert.True(t, errors.Contains(err, dbutil.ErrNotFound), fmt.Sprintf("scheduled update must not be pending: got %s", err))
+
+	err = svc.StartScheduled(context.Background())
+	require.Nil(t, err, fmt.Sprintf("starting scheduled updates failed: %s", err))
+
+	pending, err := svc.ViewPending(context.Background(), key())
+	require.Nil(t, err, fmt.Sprintf("viewing pending update failed: %s", err))
+	assert.Equal(t, later.ID, pending.UpdateID, "update with the latest start time must be pending")
+
+	page, err := svc.ListThingUpdates(context.Background(), token, earlier.ID, ota.PageMetadata{})
+	require.Nil(t, err, fmt.Sprintf("listing thing updates failed: %s", err))
+	assert.Equal(t, "superseded by update "+later.ID, page.ThingUpdates[0].Error, "superseded error mismatch")
+
+	subject := nats.GetOTASubject(thingID, nats.OTAUpdateSubtopic)
+	assert.Len(t, pub.Commands(subject), 2, "started updates must be sent")
+
+	err = svc.StartScheduled(context.Background())
+	require.Nil(t, err, fmt.Sprintf("starting scheduled updates failed: %s", err))
+	assert.Len(t, pub.Commands(subject), 2, "started updates must not be sent again")
+}
+
+func TestStartScheduledContinues(t *testing.T) {
+	repo := &failingStartRepository{UpdateRepository: otamocks.NewUpdateRepository()}
+	svc, _ := newServiceWithRepository(repo)
+	now := time.Now().UTC()
+
+	due := firmware
+	due.StartAt = now.Add(-2 * time.Minute)
+	failing := createUpdate(t, svc, due)
+	due.StartAt = now.Add(-time.Minute)
+	next := createUpdate(t, svc, due)
+	repo.updateID = failing.ID
+
+	err := svc.StartScheduled(context.Background())
+	require.Nil(t, err, fmt.Sprintf("starting scheduled updates failed: %s", err))
+
+	cases := []struct {
+		desc   string
+		id     string
+		status string
+	}{
+		{
+			desc:   "failed update stays scheduled",
+			id:     failing.ID,
+			status: ota.UpdateStatusScheduled,
+		},
+		{
+			desc:   "next update starts",
+			id:     next.ID,
+			status: ota.UpdateStatusInProgress,
+		},
+	}
+
+	for _, tc := range cases {
+		u, err := svc.ViewUpdate(context.Background(), token, tc.id)
+		require.Nil(t, err, fmt.Sprintf("%s: viewing update failed: %s", tc.desc, err))
+		assert.Equal(t, tc.status, u.Status, fmt.Sprintf("%s: status mismatch", tc.desc))
+	}
 }
 
 func TestFailTimedOut(t *testing.T) {
