@@ -18,7 +18,8 @@ An update describes the firmware and who should install it.
 | `checksum`    | Hex-encoded SHA-256 of the firmware, for the thing to verify the download               |
 | `description` | Free text                                                                               |
 | `timeout`     | Seconds without progress after which a thing is marked failed (default 24h, max 7 days) |
-| `status`      | `in_progress`, `completed` or `completed_with_failures`, derived from its things        |
+| `start_at`    | Time at which the update starts; without it, the update starts when created             |
+| `status`      | `scheduled`, `in_progress`, `completed` or `completed_with_failures`                    |
 | `stats`       | Number of the update's things by status                                                 |
 
 Each thing of an update has its own progress: `status`, `error`, `reported_version` and `updated_at`.
@@ -26,13 +27,14 @@ Each thing of an update has its own progress: `status`, `error`, `reported_versi
 ### Thing status
 
 ```
-pending ─► downloading ─► installing ─► succeeded
-   │            │              │
-   └────────────┴──────────────┴──────► failed
+scheduled ─► pending ─► downloading ─► installing ─► succeeded
+                │            │              │
+                └────────────┴──────────────┴──────► failed
 ```
 
 | Status        | Meaning                                                                      |
 | ------------- | ---------------------------------------------------------------------------- |
+| `scheduled`   | The start time of the update has not come yet                                |
 | `pending`     | The thing has not started the update yet                                     |
 | `downloading` | The thing is downloading the firmware                                        |
 | `installing`  | The thing is installing the firmware                                         |
@@ -43,11 +45,12 @@ pending ─► downloading ─► installing ─► succeeded
 
 The update stores its `stats` and `status`, and every change of its things updates them in the
 same transaction. Use `status` to filter the updates list with `?status=`, and `status` or a
-`stats` count (`targets`, `pending`, `downloading`, `installing`, `succeeded`, `failed`) to
-sort it with `?order=`.
+`stats` count (`targets`, `scheduled`, `pending`, `downloading`, `installing`, `succeeded`,
+`failed`) to sort it with `?order=`.
 
 | Status                    | Meaning                                                  |
 | ------------------------- | -------------------------------------------------------- |
+| `scheduled`               | The start time has not come yet                          |
 | `in_progress`             | At least one thing is pending, downloading or installing |
 | `completed`               | No thing is running or failed                            |
 | `completed_with_failures` | No thing is running and at least one failed              |
@@ -58,7 +61,8 @@ An update whose things were all removed (deleted or moved to another group) is `
 
 1. **Create.** A user creates an update for things of a group (`POST /groups/{id}/updates`). Every
    thing starts as `pending`. A thing runs at most one update at a time: its older running update is
-   marked `failed` with `superseded by update <id>`.
+   marked `failed` with `superseded by update <id>`. An update with `start_at` is only scheduled,
+   see [Scheduled updates](#scheduled-updates).
 2. **Notify.** The service publishes the update on each thing's `things/<id>/ota/update` topic.
    Online things receive it over MQTT by subscribing to `things/<id>/ota/update`. Only the OTA
    service can publish there, so other things and users can't send a forged update. Things that
@@ -105,6 +109,25 @@ An update whose things were all removed (deleted or moved to another group) is `
    (`POST /updates/{id}/retry`); they are notified again. Things with a newer update are skipped.
    Preventing a downgrade is the firmware's job. The service never retries on its own.
 
+### Scheduled updates
+
+An update created with `start_at` waits as `scheduled` until that time. `start_at` is an RFC 3339
+timestamp with a time zone offset, e.g. `2027-01-10T02:00:00+01:00`, and must be in the future.
+
+- Until the start, things are not notified, `GET /ota/pending` does not return the update, and the
+  running updates of its things continue.
+- The service checks for due updates every `MF_OTA_START_CHECK_INTERVAL`, so an update can start
+  that much later than `start_at`. Updates that came due while the service was down start once it
+  runs again.
+- At the start, the update continues as an immediate one: older running updates are superseded,
+  things are notified and the `timeout` begins. Things that are offline fetch the update on
+  reconnect, so they can install it later than `start_at`.
+- If several updates of the same thing are due, the one with the latest `start_at` wins. An update
+  starts even if the thing got a newer version in the meantime.
+- To cancel or reschedule an update, remove it and create a new one. A retry starts immediately.
+
+### Access
+
 Authorization is delegated to the Things service: viewing updates requires `viewer` access on the
 group, while creating, retrying or removing updates requires `editor` access. Things authenticate
 with their thing key. Updates and progress are removed when their group or thing is removed, and
@@ -148,6 +171,7 @@ default values.
 | `MF_OTA_ES_BUFFER_SIZE`         | Capacity of the in-memory buffer for events awaiting publishing            | 10000                           |
 | `MF_OTA_FIRMWARE_URL`           | Public base URL things download firmware group files from                  | https://localhost/fs/groupfiles |
 | `MF_OTA_TIMEOUT_CHECK_INTERVAL` | How often things without progress are checked for timeout                  | 10m                             |
+| `MF_OTA_START_CHECK_INTERVAL`   | How often scheduled updates are checked for their start time               | 1m                              |
 
 ## Deployment
 
