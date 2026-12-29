@@ -62,7 +62,6 @@ message Webhook {
     int64  created   = 3;
 }
 
-
 service ThingsService {
     rpc GetPubConfigByKey(ThingKey) returns (PubConfigByKeyRes) {}
     rpc GetConfigByThing(ThingID) returns (ConfigByThingRes){}
@@ -166,7 +165,6 @@ message GroupID {
 message GroupIDs {
     repeated string ids = 1;
 }
-
 
 message GroupIDsByThings {
     map<string, string> group_ids = 1;
