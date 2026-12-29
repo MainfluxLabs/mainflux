@@ -42,6 +42,7 @@ const (
 
 	defLogLevel          = "error"
 	defPort              = "8911"
+	defMetricsPort       = "9311"
 	defClientTLS         = "false"
 	defCACerts           = ""
 	defDBHost            = "localhost"
@@ -62,6 +63,7 @@ const (
 
 	envLogLevel          = "MF_TIMESCALE_READER_LOG_LEVEL"
 	envPort              = "MF_TIMESCALE_READER_PORT"
+	envMetricsPort       = "MF_TIMESCALE_READER_METRICS_PORT"
 	envClientTLS         = "MF_TIMESCALE_READER_CLIENT_TLS"
 	envCACerts           = "MF_TIMESCALE_READER_CA_CERTS"
 	envDBHost            = "MF_TIMESCALE_READER_DB_HOST"
@@ -85,6 +87,7 @@ type config struct {
 	logLevel          string
 	dbConfig          timescale.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	authConfig        clients.Config
 	thingsConfig      clients.Config
 	jaegerURL         string
@@ -134,6 +137,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		return subscribeToThingsES(ctx, svc, cfg, logger)
 	})
 
@@ -166,6 +173,12 @@ func loadConfig() config {
 	httpConfig := servers.Config{
 		ServerName:   svcName,
 		Port:         mainflux.Env(envPort, defPort),
+		StopWaitTime: stopWaitTime,
+	}
+
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -202,6 +215,7 @@ func loadConfig() config {
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),

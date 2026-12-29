@@ -56,6 +56,7 @@ const (
 	defForwarderTimeout      = "30s"
 	defMQTTTargetHealthCheck = ""
 	defHTTPPort              = "8080"
+	defMetricsPort           = "9305"
 	defWSTargetHost          = "localhost"
 	defWSTargetPort          = "8080"
 	defWSTargetPath          = "/mqtt"
@@ -92,6 +93,7 @@ const (
 	envForwarder             = "MF_MQTT_ADAPTER_FORWARDER"
 	envForwarderTimeout      = "MF_MQTT_ADAPTER_FORWARDER_TIMEOUT"
 	envHTTPPort              = "MF_MQTT_ADAPTER_HTTP_PORT"
+	envMetricsPort           = "MF_MQTT_ADAPTER_METRICS_PORT"
 	envWSTargetHost          = "MF_MQTT_ADAPTER_WS_TARGET_HOST"
 	envWSTargetPort          = "MF_MQTT_ADAPTER_WS_TARGET_PORT"
 	envWSTargetPath          = "MF_MQTT_ADAPTER_WS_TARGET_PATH"
@@ -124,6 +126,7 @@ const (
 type config struct {
 	port              string
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	authConfig        clients.Config
 	thingsConfig      clients.Config
 	targetHost        string
@@ -251,6 +254,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
 			logger.Info(fmt.Sprintf("mProxy shutdown by signal: %s", sig))
@@ -304,6 +311,12 @@ func loadConfig() config {
 		StopWaitTime: stopWaitTime,
 	}
 
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+		StopWaitTime: stopWaitTime,
+	}
+
 	thingsConfig := clients.Config{
 		ClientTLS:  tls,
 		CaCerts:    mainflux.Env(envCACerts, defCACerts),
@@ -331,6 +344,7 @@ func loadConfig() config {
 	return config{
 		port:              mainflux.Env(envMQTTPort, defMQTTPort),
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		authConfig:        authConfig,
 		thingsConfig:      thingsConfig,
 		targetHost:        mainflux.Env(envMQTTTargetHost, defMQTTTargetHost),

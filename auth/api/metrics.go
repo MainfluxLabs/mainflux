@@ -7,6 +7,7 @@ package api
 
 import (
 	"context"
+	"net/url"
 	"time"
 
 	"github.com/MainfluxLabs/mainflux/auth"
@@ -410,4 +411,13 @@ func (ms *metricsMiddleware) ActivateOrgInvite(ctx context.Context, platformInvi
 	}(time.Now())
 
 	return ms.svc.ActivateOrgInvite(ctx, platformInviteID, userID, orgInviteRedirectPath)
+}
+
+func (ms *metricsMiddleware) QueryMetrics(ctx context.Context, token, endpoint string, params url.Values) (auth.MetricsResult, error) {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "query_metrics").Add(1)
+		ms.latency.With("method", "query_metrics").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.QueryMetrics(ctx, token, endpoint, params)
 }

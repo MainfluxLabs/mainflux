@@ -24,6 +24,8 @@ import (
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/errors"
 	"github.com/MainfluxLabs/mainflux/pkg/messaging/nats"
+	"github.com/MainfluxLabs/mainflux/pkg/servers"
+	servershttp "github.com/MainfluxLabs/mainflux/pkg/servers/http"
 	thingsapi "github.com/MainfluxLabs/mainflux/things/api/grpc"
 	adapter "github.com/MainfluxLabs/mainflux/ws"
 	"github.com/MainfluxLabs/mainflux/ws/api"
@@ -34,6 +36,7 @@ const (
 	stopWaitTime = 5 * time.Second
 
 	defPort                  = "8190"
+	defMetricsPort           = "9306"
 	defBrokerURL             = "nats://localhost:4222"
 	defNATSJetStreamMaxAge   = "168h"
 	defNATSJetStreamMaxBytes = "8589934592"
@@ -47,6 +50,7 @@ const (
 	defAuthGRPCTimeout       = "1s"
 
 	envPort                  = "MF_WS_ADAPTER_PORT"
+	envMetricsPort           = "MF_WS_ADAPTER_METRICS_PORT"
 	envBrokerURL             = "MF_BROKER_URL"
 	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
 	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
@@ -64,6 +68,7 @@ type config struct {
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	port              string
+	metricsConfig     servers.Config
 	brokerURL         string
 	jetStreamConfig   nats.StreamConfig
 	logLevel          string
@@ -110,6 +115,10 @@ func main() {
 
 	g.Go(func() error {
 		return startWSServer(ctx, cfg, svc, logger)
+	})
+
+	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
 	})
 
 	g.Go(func() error {
@@ -167,11 +176,16 @@ func loadConfig() config {
 	}
 
 	return config{
-		thingsConfig:      thingsConfig,
-		authConfig:        authConfig,
-		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
-		jetStreamConfig:   nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
-		port:              mainflux.Env(envPort, defPort),
+		thingsConfig:    thingsConfig,
+		authConfig:      authConfig,
+		brokerURL:       mainflux.Env(envBrokerURL, defBrokerURL),
+		jetStreamConfig: nats.StreamConfig{MaxAge: jetStreamMaxAge, MaxBytes: jetStreamMaxBytes},
+		port:            mainflux.Env(envPort, defPort),
+		metricsConfig: servers.Config{
+			ServerName:   "ws-adapter metrics",
+			Port:         mainflux.Env(envMetricsPort, defMetricsPort),
+			StopWaitTime: stopWaitTime,
+		},
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
 		thingsGRPCTimeout: thingsGRPCTimeout,

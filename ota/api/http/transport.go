@@ -22,7 +22,6 @@ import (
 	kithttp "github.com/go-kit/kit/transport/http"
 	"github.com/go-zoo/bone"
 	"github.com/opentracing/opentracing-go"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 const (
@@ -109,7 +108,6 @@ func MakeHandler(tracer opentracing.Tracer, svc ota.Service, ac domain.AuthClien
 	))
 
 	r.GetFunc("/health", mainflux.Health("ota"))
-	r.Handle("/metrics", promhttp.Handler())
 
 	return r
 }

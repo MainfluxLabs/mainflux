@@ -64,6 +64,7 @@ const (
 	defClientTLS             = "false"
 	defCACerts               = ""
 	defHTTPPort              = "9021"
+	defMetricsPort           = "9313"
 	defJaegerURL             = ""
 	defServerCert            = ""
 	defServerKey             = ""
@@ -91,6 +92,7 @@ const (
 	envClientTLS             = "MF_WEBHOOKS_CLIENT_TLS"
 	envCACerts               = "MF_WEBHOOKS_CA_CERTS"
 	envHTTPPort              = "MF_WEBHOOKS_HTTP_PORT"
+	envMetricsPort           = "MF_WEBHOOKS_METRICS_PORT"
 	envServerCert            = "MF_WEBHOOKS_SERVER_CERT"
 	envServerKey             = "MF_WEBHOOKS_SERVER_KEY"
 	envJaegerURL             = "MF_JAEGER_URL"
@@ -109,6 +111,7 @@ type config struct {
 	logLevel          string
 	dbConfig          postgres.Config
 	httpConfig        servers.Config
+	metricsConfig     servers.Config
 	thingsConfig      clients.Config
 	authConfig        clients.Config
 	jaegerURL         string
@@ -195,6 +198,10 @@ func main() {
 	})
 
 	g.Go(func() error {
+		return servershttp.StartMetrics(ctx, cfg.metricsConfig, logger)
+	})
+
+	g.Go(func() error {
 		if sig := errors.SignalHandler(ctx); sig != nil {
 			cancel()
 			logger.Info(fmt.Sprintf("Webhooks service shutdown by signal: %s", sig))
@@ -235,6 +242,12 @@ func loadConfig() config {
 		ServerCert:   mainflux.Env(envServerCert, defServerCert),
 		ServerKey:    mainflux.Env(envServerKey, defServerKey),
 		Port:         mainflux.Env(envHTTPPort, defHTTPPort),
+		StopWaitTime: stopWaitTime,
+	}
+
+	metricsConfig := servers.Config{
+		ServerName:   svcName + " metrics",
+		Port:         mainflux.Env(envMetricsPort, defMetricsPort),
 		StopWaitTime: stopWaitTime,
 	}
 
@@ -285,6 +298,7 @@ func loadConfig() config {
 		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
 		dbConfig:          dbConfig,
 		httpConfig:        httpConfig,
+		metricsConfig:     metricsConfig,
 		thingsConfig:      thingsConfig,
 		authConfig:        authConfig,
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),

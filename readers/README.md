@@ -39,6 +39,7 @@ The service is configured using the environment variables presented in the follo
 |---------------------------------------|----------------------------------------------------------------------------|----------------|
 | `MF_POSTGRES_READER_LOG_LEVEL`        | Log level (debug, info, warn, error)                                       | error          |
 | `MF_POSTGRES_READER_PORT`             | HTTP port                                                                  | 8180           |
+| `MF_POSTGRES_READER_METRICS_PORT`     | Metrics HTTP port                                                          | 9310           |
 | `MF_POSTGRES_READER_CLIENT_TLS`       | Flag that indicates if TLS should be turned on                             | false          |
 | `MF_POSTGRES_READER_CA_CERTS`         | Path to trusted CAs in PEM format                                          |                |
 | `MF_POSTGRES_READER_SERVER_CERT`      | Path to server certificate in PEM format                                   |                |
@@ -84,6 +85,7 @@ make install
 # Set the environment variables and run the service
 MF_POSTGRES_READER_LOG_LEVEL=[Log level] \
 MF_POSTGRES_READER_PORT=[HTTP port] \
+MF_POSTGRES_READER_METRICS_PORT=[Metrics HTTP port] \
 MF_POSTGRES_READER_DB_HOST=[Database host address] \
 MF_POSTGRES_READER_DB_PORT=[Database host port] \
 MF_POSTGRES_READER_DB_USER=[Database user] \

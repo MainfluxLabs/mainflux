@@ -48,7 +48,7 @@ func newAuthService() auth.Service {
 	tokenizer := jwt.New(authSecret)
 
 	return auth.New(orgsRepo, tc, uc, keysRepo, sessionsRepo, rolesRepo, membsRepo, invitesRepo,
-		emailer, uuid.NewMock(), tokenizer, loginDuration, maxSessionDuration, inviteDuration)
+		emailer, nil, uuid.NewMock(), tokenizer, loginDuration, maxSessionDuration, inviteDuration)
 }
 
 func newAuthHTTPServer(svc auth.Service) *httptest.Server {

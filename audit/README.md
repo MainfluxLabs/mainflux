@@ -18,6 +18,7 @@ The service is configured using the environment variables presented in the follo
 | `MF_AUDIT_DB_SSL_CERT`         | Path to the PEM encoded certificate file                                    |                          |
 | `MF_AUDIT_DB_SSL_KEY`          | Path to the PEM encoded key file                                            |                          |
 | `MF_AUDIT_DB_SSL_ROOT_CERT`    | Path to the PEM encoded root certificate file                               |                          |
+| `MF_AUDIT_METRICS_PORT`        | Metrics HTTP port                                                           | 9325                     |
 | `MF_AUDIT_HTTP_PORT`           | Audit service HTTP port                                                     | 8030                     |
 | `MF_AUDIT_SERVER_CERT`         | Path to server certificate in PEM format                                    |                          |
 | `MF_AUDIT_SERVER_KEY`          | Path to server key in PEM format                                            |                          |
@@ -44,6 +45,7 @@ Or build and run the binary directly:
 
 ```bash
 make audit
+MF_AUDIT_METRICS_PORT=[Metrics HTTP port] \
 MF_AUDIT_HTTP_PORT=8030 \
 MF_AUDIT_ES_URL=redis://localhost:6379/0 \
 MF_AUTH_GRPC_URL=localhost:8181 \
