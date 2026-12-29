@@ -193,11 +193,8 @@ func (es eventStore) CreateDormantOrgInvite(ctx context.Context, token string, o
 		return invite, err
 	}
 
-	// Called over gRPC, so the context carries no identity for the actor.
-	inviter, err := es.Service.Identify(ctx, token)
-	if err != nil {
-		return invite, err
-	}
+	// Called over gRPC with no actor in the context; a failed lookup only leaves the actor out.
+	inviter, _ := es.Service.Identify(ctx, token)
 
 	es.pub.Publish(ctx, events.Event{
 		Action: events.OrgInviteCreated{

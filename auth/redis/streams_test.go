@@ -996,3 +996,36 @@ func TestLogoutAll(t *testing.T) {
 		assert.Equal(t, tc.event, event, msg)
 	}
 }
+
+// failingIdentify fails the identity lookup the event store makes and serves everything else.
+type failingIdentify struct {
+	auth.Service
+}
+
+func (failingIdentify) Identify(context.Context, string) (auth.Identity, error) {
+	return auth.Identity{}, errors.New("lookup failed")
+}
+
+func TestFailedIdentifyKeepsDormantOrgInvite(t *testing.T) {
+	_ = redisClient.FlushAll(context.Background()).Err()
+
+	svc := newService()
+	ownerToken, o := setupOrg(t, svc)
+	svc = withEventStore(t, failingIdentify{svc})
+
+	oi := auth.OrgInvite{OrgID: o.ID, InviteeRole: auth.Viewer}
+	invite, err := svc.CreateDormantOrgInvite(context.Background(), ownerToken, oi, "platform-invite-id")
+	assert.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	expected := map[string]any{
+		"id":            invite.ID,
+		"invitee_id":    "",
+		"invitee_email": "",
+		"invitee_role":  auth.Viewer,
+		"operation":     events.OrgInviteCreate,
+		"evt_org_id":    o.ID,
+		"evt_group_id":  "",
+	}
+	event, _ := nextEvent(t, "create dormant org invite", "0")
+	assert.Equal(t, expected, event, fmt.Sprintf("expected %v got %v", expected, event))
+}
