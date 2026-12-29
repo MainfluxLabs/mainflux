@@ -29,7 +29,7 @@ func MakeHandler(tracer opentracing.Tracer, svc webrtc.Service, logger log.Logge
 
 	r := bone.New()
 
-	r.Get("/webrtc/ice-servers", kithttp.NewServer(
+	r.Get("/webrtc/things/:id/ice-servers", kithttp.NewServer(
 		kitot.TraceServer(tracer, "view_ice_servers")(viewICEServersEndpoint(svc)),
 		decodeViewICEServers,
 		encodeResponse,
@@ -55,7 +55,7 @@ func MakeHandler(tracer opentracing.Tracer, svc webrtc.Service, logger log.Logge
 }
 
 func decodeViewICEServers(_ context.Context, r *http.Request) (any, error) {
-	return iceServersReq{token: apiutil.ExtractBearerToken(r)}, nil
+	return iceServersReq{token: apiutil.ExtractBearerToken(r), thingID: bone.GetValue(r, apiutil.IDKey)}, nil
 }
 
 func decodeView(_ context.Context, r *http.Request) (any, error) {
@@ -103,6 +103,13 @@ func encodeResponse(_ context.Context, w http.ResponseWriter, response any) erro
 }
 
 func encodeError(_ context.Context, err error, w http.ResponseWriter) {
-	apiutil.EncodeError(err, w)
+	switch {
+	case errors.Contains(err, webrtc.ErrTooManySessions):
+		w.Header().Set("Content-Type", apiutil.ContentTypeJSON)
+		w.WriteHeader(http.StatusTooManyRequests)
+	default:
+		apiutil.EncodeError(err, w)
+	}
+
 	apiutil.WriteErrorResponse(err, w)
 }

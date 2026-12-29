@@ -29,10 +29,10 @@ func LoggingMiddleware(svc webrtc.Service, logger log.Logger) webrtc.Service {
 	return &loggingMiddleware{logger, svc}
 }
 
-func (lm *loggingMiddleware) ViewICEServers(ctx context.Context, token string) (response []webrtc.ICEServer, err error) {
+func (lm *loggingMiddleware) ViewICEServers(ctx context.Context, token, thingID string) (response []webrtc.ICEServer, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)
-		message := fmt.Sprintf("Method view_ice_servers by user %s took %s to complete", email, time.Since(begin))
+		message := fmt.Sprintf("Method view_ice_servers for thing %s by user %s took %s to complete", thingID, email, time.Since(begin))
 		if err != nil {
 			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
 			return
@@ -40,7 +40,7 @@ func (lm *loggingMiddleware) ViewICEServers(ctx context.Context, token string) (
 		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
 	}(time.Now())
 
-	return lm.svc.ViewICEServers(ctx, token)
+	return lm.svc.ViewICEServers(ctx, token, thingID)
 }
 
 func (lm *loggingMiddleware) View(ctx context.Context, token, thingID, offer string) (response webrtc.Session, err error) {

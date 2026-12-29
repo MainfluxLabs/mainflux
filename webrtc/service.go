@@ -29,8 +29,8 @@ const (
 // implementation, and all of its decorators (e.g. logging & metrics).
 type Service interface {
 	// ViewICEServers returns the ICE servers, with short-lived TURN credentials
-	// when configured, for the user identified by the provided token.
-	ViewICEServers(ctx context.Context, token string) ([]ICEServer, error)
+	// when configured, for viewing the thing identified by the provided ID.
+	ViewICEServers(ctx context.Context, token, thingID string) ([]ICEServer, error)
 
 	// View attaches the user to the live stream of the thing identified by the
 	// provided ID and returns the viewer session with the SDP answer.
@@ -67,9 +67,13 @@ func New(things domain.ThingsClient, auth domain.AuthClient, sfu SFU, commands m
 	}
 }
 
-func (ws *webrtcService) ViewICEServers(ctx context.Context, token string) ([]ICEServer, error) {
+func (ws *webrtcService) ViewICEServers(ctx context.Context, token, thingID string) ([]ICEServer, error) {
 	identity, err := ws.auth.Identify(ctx, token)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := ws.things.CanUserAccessThing(ctx, domain.UserAccessReq{Token: token, ID: thingID, Action: domain.GroupViewer}); err != nil {
 		return nil, err
 	}
 

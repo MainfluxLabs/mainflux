@@ -19,7 +19,7 @@ func viewICEServersEndpoint(svc webrtc.Service) endpoint.Endpoint {
 			return nil, err
 		}
 
-		servers, err := svc.ViewICEServers(ctx, req.token)
+		servers, err := svc.ViewICEServers(ctx, req.token, req.thingID)
 		if err != nil {
 			return nil, err
 		}

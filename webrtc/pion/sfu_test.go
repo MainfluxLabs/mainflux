@@ -25,6 +25,7 @@ const (
 	otherThing = "thing-2"
 	userID     = "user-1"
 	otherUser  = "user-2"
+	thirdUser  = "user-3"
 	waitFor    = 10 * time.Second
 	dropWait   = time.Second
 	invalidSDP = "not an sdp"
@@ -264,6 +265,39 @@ func TestView(t *testing.T) {
 				t.Errorf("%s: viewer did not receive a track\n", tc.desc)
 			}
 		}
+	}
+}
+
+func TestViewLimits(t *testing.T) {
+	sfu, err := pion.New(pion.Config{
+		ListenAddr:         "127.0.0.1:0",
+		IncludeLoopback:    true,
+		DisableMDNS:        true,
+		MaxViewersPerThing: 2,
+		MaxSessionsPerUser: 1,
+	})
+	require.Nil(t, err, fmt.Sprintf("unexpected error creating sfu: %s", err))
+	t.Cleanup(func() { _ = sfu.Close() })
+
+	publish(t, sfu, "pub-1", thingID)
+	publish(t, sfu, "pub-2", otherThing)
+
+	cases := []struct {
+		desc  string
+		thing string
+		user  string
+		err   error
+	}{
+		{desc: "view within limits", thing: thingID, user: userID, err: nil},
+		{desc: "view over the session limit of the user", thing: otherThing, user: userID, err: webrtc.ErrTooManySessions},
+		{desc: "view by another user", thing: thingID, user: otherUser, err: nil},
+		{desc: "view over the viewer limit of the thing", thing: thingID, user: thirdUser, err: webrtc.ErrTooManySessions},
+		{desc: "view of another thing", thing: otherThing, user: thirdUser, err: nil},
+	}
+
+	for i, tc := range cases {
+		_, err := newViewer(t).viewWhenReady(sfu, fmt.Sprintf("view-%d", i), tc.thing, tc.user)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %v got %v\n", tc.desc, tc.err, err))
 	}
 }
 

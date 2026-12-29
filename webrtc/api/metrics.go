@@ -33,13 +33,13 @@ func MetricsMiddleware(svc webrtc.Service, counter metrics.Counter, latency metr
 	}
 }
 
-func (ms *metricsMiddleware) ViewICEServers(ctx context.Context, token string) ([]webrtc.ICEServer, error) {
+func (ms *metricsMiddleware) ViewICEServers(ctx context.Context, token, thingID string) ([]webrtc.ICEServer, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "view_ice_servers").Add(1)
 		ms.latency.With("method", "view_ice_servers").Observe(time.Since(begin).Seconds())
 	}(time.Now())
 
-	return ms.svc.ViewICEServers(ctx, token)
+	return ms.svc.ViewICEServers(ctx, token, thingID)
 }
 
 func (ms *metricsMiddleware) View(ctx context.Context, token, thingID, offer string) (webrtc.Session, error) {

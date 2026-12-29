@@ -10,12 +10,17 @@ import (
 )
 
 type iceServersReq struct {
-	token string
+	token   string
+	thingID string
 }
 
 func (req iceServersReq) validate() error {
 	if req.token == "" {
 		return apiutil.ErrBearerToken
+	}
+
+	if req.thingID == "" {
+		return apiutil.ErrMissingThingID
 	}
 
 	return nil

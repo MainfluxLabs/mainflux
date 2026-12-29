@@ -56,6 +56,8 @@ const (
 	defTURNURLs              = ""
 	defTURNSecret            = ""
 	defTURNTTL               = "24h"
+	defMaxViewersPerThing    = "20"
+	defMaxSessionsPerUser    = "10"
 	defNATSJetStreamMaxAge   = "168h"
 	defNATSJetStreamMaxBytes = "8589934592"
 
@@ -77,23 +79,27 @@ const (
 	envTURNURLs              = "MF_WEBRTC_TURN_URLS"
 	envTURNSecret            = "MF_WEBRTC_TURN_SECRET"
 	envTURNTTL               = "MF_WEBRTC_TURN_TTL"
+	envMaxViewersPerThing    = "MF_WEBRTC_MAX_VIEWERS_PER_THING"
+	envMaxSessionsPerUser    = "MF_WEBRTC_MAX_SESSIONS_PER_USER"
 	envNATSJetStreamMaxAge   = "MF_NATS_JETSTREAM_MAX_AGE"
 	envNATSJetStreamMaxBytes = "MF_NATS_JETSTREAM_MAX_BYTES"
 )
 
 type config struct {
-	brokerURL         string
-	logLevel          string
-	httpConfig        servers.Config
-	thingsConfig      clients.Config
-	authConfig        clients.Config
-	jaegerURL         string
-	thingsGRPCTimeout time.Duration
-	authGRPCTimeout   time.Duration
-	udpPort           string
-	publicIPs         []string
-	webrtc            webrtc.Config
-	jetStreamConfig   nats.StreamConfig
+	brokerURL          string
+	logLevel           string
+	httpConfig         servers.Config
+	thingsConfig       clients.Config
+	authConfig         clients.Config
+	jaegerURL          string
+	thingsGRPCTimeout  time.Duration
+	authGRPCTimeout    time.Duration
+	udpPort            string
+	publicIPs          []string
+	maxViewersPerThing int
+	maxSessionsPerUser int
+	webrtc             webrtc.Config
+	jetStreamConfig    nats.StreamConfig
 }
 
 func main() {
@@ -133,9 +139,11 @@ func main() {
 	auth := authapi.NewClient(authConn, authTracer, cfg.authGRPCTimeout)
 
 	sfu, err := pion.New(pion.Config{
-		ListenAddr: ":" + cfg.udpPort,
-		ICEServers: cfg.webrtc.STUNURLs,
-		PublicIPs:  cfg.publicIPs,
+		ListenAddr:         ":" + cfg.udpPort,
+		ICEServers:         cfg.webrtc.STUNURLs,
+		PublicIPs:          cfg.publicIPs,
+		MaxViewersPerThing: cfg.maxViewersPerThing,
+		MaxSessionsPerUser: cfg.maxSessionsPerUser,
 	})
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to create SFU: %s", err))
@@ -204,6 +212,16 @@ func loadConfig() config {
 		log.Fatalf("Invalid %s value: %s", envTURNTTL, err.Error())
 	}
 
+	maxViewersPerThing, err := strconv.Atoi(mainflux.Env(envMaxViewersPerThing, defMaxViewersPerThing))
+	if err != nil || maxViewersPerThing < 0 {
+		log.Fatalf("Invalid %s value: %s", envMaxViewersPerThing, mainflux.Env(envMaxViewersPerThing, defMaxViewersPerThing))
+	}
+
+	maxSessionsPerUser, err := strconv.Atoi(mainflux.Env(envMaxSessionsPerUser, defMaxSessionsPerUser))
+	if err != nil || maxSessionsPerUser < 0 {
+		log.Fatalf("Invalid %s value: %s", envMaxSessionsPerUser, mainflux.Env(envMaxSessionsPerUser, defMaxSessionsPerUser))
+	}
+
 	jetStreamMaxAge, err := time.ParseDuration(mainflux.Env(envNATSJetStreamMaxAge, defNATSJetStreamMaxAge))
 	if err != nil {
 		log.Fatalf("Invalid %s value: %s", envNATSJetStreamMaxAge, err.Error())
@@ -237,16 +255,18 @@ func loadConfig() config {
 	}
 
 	return config{
-		brokerURL:         mainflux.Env(envBrokerURL, defBrokerURL),
-		logLevel:          mainflux.Env(envLogLevel, defLogLevel),
-		httpConfig:        httpConfig,
-		thingsConfig:      thingsConfig,
-		authConfig:        authConfig,
-		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),
-		thingsGRPCTimeout: thingsGRPCTimeout,
-		authGRPCTimeout:   authGRPCTimeout,
-		udpPort:           mainflux.Env(envUDPPort, defUDPPort),
-		publicIPs:         split(mainflux.Env(envPublicIPs, defPublicIPs)),
+		brokerURL:          mainflux.Env(envBrokerURL, defBrokerURL),
+		logLevel:           mainflux.Env(envLogLevel, defLogLevel),
+		httpConfig:         httpConfig,
+		thingsConfig:       thingsConfig,
+		authConfig:         authConfig,
+		jaegerURL:          mainflux.Env(envJaegerURL, defJaegerURL),
+		thingsGRPCTimeout:  thingsGRPCTimeout,
+		authGRPCTimeout:    authGRPCTimeout,
+		udpPort:            mainflux.Env(envUDPPort, defUDPPort),
+		publicIPs:          split(mainflux.Env(envPublicIPs, defPublicIPs)),
+		maxViewersPerThing: maxViewersPerThing,
+		maxSessionsPerUser: maxSessionsPerUser,
 		webrtc: webrtc.Config{
 			STUNURLs:   split(mainflux.Env(envSTUNURLs, defSTUNURLs)),
 			TURNURLs:   split(mainflux.Env(envTURNURLs, defTURNURLs)),

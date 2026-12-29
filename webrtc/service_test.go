@@ -40,6 +40,7 @@ const (
 	publisherSID = "publisher-session"
 	offer        = "v=0 offer"
 	invalidSDP   = "invalid"
+	fullSDP      = "full"
 	stunURL      = "stun:stun.example.com:3478"
 	turnURL      = "turn:turn.example.com:3478"
 	turnSecret   = "turn-secret"
@@ -73,20 +74,22 @@ func newService(turn bool) (webrtc.Service, *wmocks.SFU, *wmocks.Publisher) {
 
 func TestViewICEServers(t *testing.T) {
 	cases := []struct {
-		desc  string
-		token string
-		turn  bool
-		err   error
+		desc    string
+		token   string
+		thingID string
+		turn    bool
+		err     error
 	}{
-		{desc: "view ice servers with stun and turn", token: token, turn: true},
-		{desc: "view ice servers without turn config", token: token},
-		{desc: "view ice servers with invalid token", token: wrongValue, turn: true, err: errors.ErrAuthentication},
+		{desc: "view ice servers with stun and turn", token: token, thingID: thingID, turn: true},
+		{desc: "view ice servers without turn config", token: token, thingID: thingID},
+		{desc: "view ice servers with invalid token", token: wrongValue, thingID: thingID, turn: true, err: errors.ErrAuthentication},
+		{desc: "view ice servers of thing without access", token: token, thingID: otherThingID, turn: true, err: errors.ErrAuthorization},
 	}
 
 	for _, tc := range cases {
 		svc, _, _ := newService(tc.turn)
 		now := time.Now()
-		servers, err := svc.ViewICEServers(context.Background(), tc.token)
+		servers, err := svc.ViewICEServers(context.Background(), tc.token, tc.thingID)
 		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %s got %s\n", tc.desc, tc.err, err))
 		if tc.err != nil {
 			continue
@@ -135,6 +138,7 @@ func TestView(t *testing.T) {
 		{desc: "view stream of thing without access", token: token, thingID: otherThingID, offer: offer, publisher: true, err: errors.ErrAuthorization},
 		{desc: "view stream of thing without publisher", token: token, thingID: thingID, offer: offer, err: dbutil.ErrNotFound},
 		{desc: "view stream with malformed offer", token: token, thingID: thingID, offer: invalidSDP, publisher: true, err: errors.ErrMalformedEntity},
+		{desc: "view stream over the session limit", token: token, thingID: thingID, offer: fullSDP, publisher: true, err: webrtc.ErrTooManySessions},
 	}
 
 	for _, tc := range cases {

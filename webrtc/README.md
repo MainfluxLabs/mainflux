@@ -40,11 +40,13 @@ All endpoints require `Authorization: Bearer <user token>`. See `api/openapi/web
 
 | Endpoint                                  | Description                                                                       |
 |-------------------------------------------|-----------------------------------------------------------------------------------|
-| `GET /webrtc/ice-servers`                 | Returns the ICE servers, with short-lived TURN credentials when TURN is configured |
+| `GET /webrtc/things/{id}/ice-servers`     | Returns the ICE servers, with short-lived TURN credentials when TURN is configured. Requires viewer access to the thing |
 | `POST /webrtc/things/{id}/view`           | Body `{"sdp": "<offer>"}`. Returns `{"session_id", "sdp"}` once ICE gathering is complete |
 | `PATCH /webrtc/sessions/{id}/candidates`  | Body `{"candidate": {...}}`. Adds a viewer ICE candidate                          |
 
 Viewing a thing without an active publisher returns 404. A publisher is active once it has a media track or an open data channel, so a thing that only sends data can be viewed too. The server does not trickle candidates to viewers.
+
+A thing accepts at most `MF_WEBRTC_MAX_VIEWERS_PER_THING` viewers, and a user can hold at most `MF_WEBRTC_MAX_SESSIONS_PER_USER` viewer sessions. Above either limit, viewing returns 429 until a session closes.
 
 ## TURN credentials
 
@@ -60,7 +62,11 @@ The expiry is now plus `MF_WEBRTC_TURN_TTL`. The compose file does not ship cotu
 ```
 use-auth-secret
 static-auth-secret=<same value as MF_WEBRTC_TURN_SECRET>
+denied-peer-ip=0.0.0.0-255.255.255.255
+allowed-peer-ip=<IP the WebRTC service is reached on>
 ```
+
+The WebRTC service is the only peer clients connect to, so the last two lines restrict relaying to it and stop the TURN server from being used as an open relay, even with a leaked credential.
 
 ## Configuration
 
@@ -80,6 +86,8 @@ Any unset variable is replaced with its default value.
 | `MF_WEBRTC_TURN_URLS`         | Comma separated TURN URLs. TURN is disabled when empty                              |                                  |
 | `MF_WEBRTC_TURN_SECRET`       | Shared secret with coturn. TURN is disabled when empty                              |                                  |
 | `MF_WEBRTC_TURN_TTL`          | Lifetime of TURN credentials                                                        | 24h                              |
+| `MF_WEBRTC_MAX_VIEWERS_PER_THING` | Maximum viewer sessions of one thing, 0 for no limit                            | 20                               |
+| `MF_WEBRTC_MAX_SESSIONS_PER_USER` | Maximum viewer sessions of one user, 0 for no limit                             | 10                               |
 | `MF_BROKER_URL`               | Message broker URL                                                                  | nats://localhost:4222            |
 | `MF_NATS_JETSTREAM_MAX_AGE`   | Max age of JetStream stream messages                                                | 168h                             |
 | `MF_NATS_JETSTREAM_MAX_BYTES` | Max size of the JetStream stream in bytes                                           | 8589934592                       |

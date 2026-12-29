@@ -14,6 +14,7 @@ import (
 
 const (
 	invalidOffer = "invalid"
+	fullOffer    = "full"
 	emitWait     = 50 * time.Millisecond
 )
 
@@ -82,6 +83,10 @@ func (s *SFU) View(sessionID, thingID, userID, offer string) (string, error) {
 
 	if offer == invalidOffer {
 		return "", errors.ErrMalformedEntity
+	}
+
+	if offer == fullOffer {
+		return "", webrtc.ErrTooManySessions
 	}
 
 	s.sessions[sessionID] = session{thingID: thingID, owner: userID}

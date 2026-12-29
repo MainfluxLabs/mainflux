@@ -29,6 +29,9 @@ type Config struct {
 	ICEServers []string
 	// PublicIPs are advertised as NAT 1:1 host candidates when set.
 	PublicIPs []string
+	// MaxViewersPerThing and MaxSessionsPerUser cap the viewer sessions; zero means no limit.
+	MaxViewersPerThing int
+	MaxSessionsPerUser int
 	// IncludeLoopback and DisableMDNS exist for in-process tests.
 	IncludeLoopback bool
 	DisableMDNS     bool
@@ -54,9 +57,11 @@ type publisher struct {
 }
 
 type sfu struct {
-	api        *pwebrtc.API
-	mux        ice.UDPMux
-	iceServers []pwebrtc.ICEServer
+	api                *pwebrtc.API
+	mux                ice.UDPMux
+	iceServers         []pwebrtc.ICEServer
+	maxViewersPerThing int
+	maxSessionsPerUser int
 
 	mu         sync.Mutex
 	publishers map[string]*publisher
@@ -90,10 +95,12 @@ func New(cfg Config) (webrtc.SFU, error) {
 	}
 
 	s := &sfu{
-		api:        pwebrtc.NewAPI(pwebrtc.WithSettingEngine(se)),
-		mux:        mux,
-		publishers: make(map[string]*publisher),
-		sessions:   make(map[string]*session),
+		api:                pwebrtc.NewAPI(pwebrtc.WithSettingEngine(se)),
+		mux:                mux,
+		maxViewersPerThing: cfg.MaxViewersPerThing,
+		maxSessionsPerUser: cfg.MaxSessionsPerUser,
+		publishers:         make(map[string]*publisher),
+		sessions:           make(map[string]*session),
 	}
 	if len(cfg.ICEServers) > 0 {
 		s.iceServers = []pwebrtc.ICEServer{{URLs: cfg.ICEServers}}
@@ -194,10 +201,15 @@ func (s *sfu) View(sessionID, thingID, userID, offer string) (string, error) {
 		tracks = append(tracks, pub.tracks...)
 		active = len(tracks) > 0 || len(pub.channels) > 0
 	}
+	full := active && s.full(pub, userID)
 	s.mu.Unlock()
 
 	if !active {
 		return "", dbutil.ErrNotFound
+	}
+
+	if full {
+		return "", webrtc.ErrTooManySessions
 	}
 
 	pc, err := s.newPeerConnection()
@@ -238,6 +250,11 @@ func (s *sfu) View(sessionID, thingID, userID, offer string) (string, error) {
 		s.mu.Unlock()
 		_ = pc.Close()
 		return "", dbutil.ErrNotFound
+	}
+	if s.full(pub, userID) {
+		s.mu.Unlock()
+		_ = pc.Close()
+		return "", webrtc.ErrTooManySessions
 	}
 	pub.viewers[sessionID] = sess
 	s.sessions[sessionID] = sess
@@ -286,6 +303,25 @@ func (s *sfu) Close() error {
 	}
 
 	return s.mux.Close()
+}
+
+func (s *sfu) full(pub *publisher, userID string) bool {
+	if s.maxViewersPerThing > 0 && len(pub.viewers) >= s.maxViewersPerThing {
+		return true
+	}
+
+	if s.maxSessionsPerUser == 0 {
+		return false
+	}
+
+	n := 0
+	for _, sess := range s.sessions {
+		if sess.owner == userID {
+			n++
+		}
+	}
+
+	return n >= s.maxSessionsPerUser
 }
 
 func (s *sfu) removePublisher(pub *publisher) {

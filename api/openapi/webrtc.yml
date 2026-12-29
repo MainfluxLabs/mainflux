@@ -7,12 +7,16 @@ info:
   version: 1.0.0
 
 paths:
-  /webrtc/ice-servers:
+  /webrtc/things/{thingId}/ice-servers:
     get:
-      summary: Retrieves ICE servers
-      description: Retrieves the STUN and TURN servers, with short-lived TURN credentials when TURN is configured.
+      summary: Retrieves ICE servers for viewing a thing
+      description: |
+        Retrieves the STUN and TURN servers, with short-lived TURN credentials when TURN is configured.
+        The user must have viewer access to the thing.
       tags:
         - webrtc
+      parameters:
+        - $ref: "#/components/parameters/ThingId"
       security:
         - bearerAuth: []
       responses:
@@ -24,6 +28,8 @@ paths:
                 $ref: "#/components/schemas/ICEServersRes"
         '401':
           description: Missing or invalid access token provided.
+        '403':
+          description: Failed to perform authorization over the entity.
         '500':
           $ref: "#/components/responses/ServiceError"
   /webrtc/things/{thingId}/view:
@@ -67,6 +73,8 @@ paths:
           description: Thing has no active publisher, or its session has no media track or open data channel yet.
         '415':
           description: Missing or invalid content type.
+        '429':
+          description: The thing has reached its viewer limit, or the user has reached their session limit.
         '500':
           $ref: "#/components/responses/ServiceError"
   /webrtc/sessions/{sessionId}/candidates:

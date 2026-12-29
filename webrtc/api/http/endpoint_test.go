@@ -40,6 +40,7 @@ const (
 
 	validView      = `{"sdp":"v=0 offer"}`
 	invalidSDPView = `{"sdp":"invalid"}`
+	fullView       = `{"sdp":"full"}`
 	emptySDPView   = `{"sdp":""}`
 	validCandidate = `{"candidate":{"candidate":"candidate:1 1 UDP 1 127.0.0.1 5000 typ host"}}`
 	emptyCandidate = `{"candidate":{"candidate":""}}`
@@ -107,17 +108,19 @@ func TestViewICEServers(t *testing.T) {
 	ts, _ := newServer(t, false)
 
 	cases := []struct {
-		desc   string
-		token  string
-		status int
+		desc    string
+		token   string
+		thingID string
+		status  int
 	}{
-		{desc: "view ice servers", token: token, status: http.StatusOK},
-		{desc: "view ice servers with invalid token", token: wrongValue, status: http.StatusUnauthorized},
-		{desc: "view ice servers with empty token", token: emptyValue, status: http.StatusUnauthorized},
+		{desc: "view ice servers", token: token, thingID: thingID, status: http.StatusOK},
+		{desc: "view ice servers with invalid token", token: wrongValue, thingID: thingID, status: http.StatusUnauthorized},
+		{desc: "view ice servers with empty token", token: emptyValue, thingID: thingID, status: http.StatusUnauthorized},
+		{desc: "view ice servers of thing without access", token: token, thingID: otherThingID, status: http.StatusForbidden},
 	}
 
 	for _, tc := range cases {
-		req := testRequest{client: ts.Client(), method: http.MethodGet, url: ts.URL + "/webrtc/ice-servers", token: tc.token}
+		req := testRequest{client: ts.Client(), method: http.MethodGet, url: fmt.Sprintf("%s/webrtc/things/%s/ice-servers", ts.URL, tc.thingID), token: tc.token}
 		res, err := req.make()
 		assert.Nil(t, err, fmt.Sprintf("%s: unexpected error %s", tc.desc, err))
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, tc.status, res.StatusCode))
@@ -153,6 +156,7 @@ func TestView(t *testing.T) {
 		{desc: "view stream of thing without access", publisher: true, thingID: otherThingID, data: validView, contentType: contentType, token: token, status: http.StatusForbidden},
 		{desc: "view stream of thing without publisher", publisher: false, thingID: thingID, data: validView, contentType: contentType, token: token, status: http.StatusNotFound},
 		{desc: "view stream with invalid content type", publisher: true, thingID: thingID, data: validView, contentType: "text/plain", token: token, status: http.StatusUnsupportedMediaType},
+		{desc: "view stream over the session limit", publisher: true, thingID: thingID, data: fullView, contentType: contentType, token: token, status: http.StatusTooManyRequests},
 	}
 
 	for _, tc := range cases {

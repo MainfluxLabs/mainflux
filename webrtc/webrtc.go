@@ -3,7 +3,14 @@
 
 package webrtc
 
-import "time"
+import (
+	"time"
+
+	"github.com/MainfluxLabs/mainflux/pkg/errors"
+)
+
+// ErrTooManySessions indicates that a viewer session limit is reached.
+var ErrTooManySessions = errors.New("too many viewer sessions, retry later")
 
 // ICEServer is an ICE server entry in the W3C RTCIceServer shape.
 type ICEServer struct {
