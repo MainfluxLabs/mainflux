@@ -44,6 +44,9 @@ type WebhookRepository interface {
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, w Webhook) error
 
+	// UpdateGroup updates the group ID of webhooks related to the given thing ID.
+	UpdateGroup(ctx context.Context, thingID, groupID string) error
+
 	// Remove removes the webhooks identified with the provided IDs and returns the removed ones.
 	Remove(ctx context.Context, ids ...string) ([]Webhook, error)
 

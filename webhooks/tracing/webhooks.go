@@ -14,6 +14,7 @@ const (
 	retrieveWebhooksByThing = "retrieve_webhooks_by_thing"
 	retrieveWebhookByID     = "retrieve_webhook_by_id"
 	updateWebhook           = "update_webhook"
+	updateWebhooksGroup     = "update_webhooks_group"
 	removeWebhooks          = "remove_webhooks"
 	removeWebhooksByThing   = "remove_webhooks_by_thing"
 	removeWebhooksByGroup   = "remove_webhooks_by_group"
@@ -75,6 +76,14 @@ func (wrm webhookRepositoryMiddleware) Update(ctx context.Context, w webhooks.We
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return wrm.repo.Update(ctx, w)
+}
+
+func (wrm webhookRepositoryMiddleware) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	span := dbutil.CreateSpan(ctx, wrm.tracer, updateWebhooksGroup)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return wrm.repo.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (wrm webhookRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]webhooks.Webhook, error) {

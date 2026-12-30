@@ -79,6 +79,15 @@ func (ms *metricsMiddleware) UpdateWebhook(ctx context.Context, token string, we
 	return ms.svc.UpdateWebhook(ctx, token, webhook)
 }
 
+func (ms *metricsMiddleware) UpdateWebhooksGroup(ctx context.Context, thingID, groupID string) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "update_webhooks_group").Add(1)
+		ms.latency.With("method", "update_webhooks_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.UpdateWebhooksGroup(ctx, thingID, groupID)
+}
+
 func (ms *metricsMiddleware) RemoveWebhooks(ctx context.Context, token string, id ...string) ([]webhooks.Webhook, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_webhooks").Add(1)

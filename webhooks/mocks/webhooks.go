@@ -110,6 +110,20 @@ func (wrm *webhookRepositoryMock) Update(_ context.Context, w webhooks.Webhook) 
 	return nil
 }
 
+func (wrm *webhookRepositoryMock) UpdateGroup(_ context.Context, thingID, groupID string) error {
+	wrm.mu.Lock()
+	defer wrm.mu.Unlock()
+
+	for id, wh := range wrm.webhooks {
+		if wh.ThingID == thingID {
+			wh.GroupID = groupID
+			wrm.webhooks[id] = wh
+		}
+	}
+
+	return nil
+}
+
 func (wrm *webhookRepositoryMock) Remove(_ context.Context, ids ...string) ([]webhooks.Webhook, error) {
 	wrm.mu.Lock()
 	defer wrm.mu.Unlock()

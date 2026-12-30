@@ -182,6 +182,17 @@ func (wr webhookRepository) Update(ctx context.Context, w webhooks.Webhook) erro
 	return nil
 }
 
+func (wr webhookRepository) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	dbwh := dbWebhook{ThingID: thingID, GroupID: groupID}
+	q := `UPDATE webhooks SET group_id = :group_id WHERE thing_id = :thing_id;`
+
+	if _, err := wr.db.NamedExecContext(ctx, q, dbwh); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return nil
+}
+
 func (wr webhookRepository) Remove(ctx context.Context, ids ...string) ([]webhooks.Webhook, error) {
 	q := `DELETE FROM webhooks WHERE id = ANY(:ids) RETURNING id, thing_id, group_id, name, url, headers, metadata;`
 

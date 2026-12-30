@@ -55,6 +55,9 @@ type Service interface {
 	// UpdateWebhook updates the webhook identified by the provided ID.
 	UpdateWebhook(ctx context.Context, token string, webhook Webhook) error
 
+	// UpdateWebhooksGroup updates the group ID of webhooks related to the given thing ID.
+	UpdateWebhooksGroup(ctx context.Context, thingID, groupID string) error
+
 	// RemoveWebhooks removes the webhooks identified with the provided IDs and returns the removed webhooks.
 	RemoveWebhooks(ctx context.Context, token string, id ...string) ([]Webhook, error)
 
@@ -171,6 +174,10 @@ func (ws *webhooksService) UpdateWebhook(ctx context.Context, token string, webh
 	}
 
 	return ws.webhooks.Update(ctx, webhook)
+}
+
+func (ws *webhooksService) UpdateWebhooksGroup(ctx context.Context, thingID, groupID string) error {
+	return ws.webhooks.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (ws *webhooksService) RemoveWebhooks(ctx context.Context, token string, ids ...string) ([]Webhook, error) {
