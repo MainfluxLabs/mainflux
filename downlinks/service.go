@@ -55,6 +55,9 @@ type Service interface {
 	// UpdateDownlink updates the downlink identified by the provided ID.
 	UpdateDownlink(ctx context.Context, token string, downlink Downlink) error
 
+	// UpdateDownlinksGroup updates the group ID of downlinks related to the given thing ID.
+	UpdateDownlinksGroup(ctx context.Context, thingID, groupID string) error
+
 	// RemoveDownlinks removes downlinks identified with the provided IDs and returns the removed downlinks.
 	RemoveDownlinks(ctx context.Context, token string, id ...string) ([]Downlink, error)
 
@@ -219,6 +222,10 @@ func (ds *downlinksService) UpdateDownlink(ctx context.Context, token string, do
 
 	downlink.ThingID = dl.ThingID
 	return ds.scheduleTasks(ctx, downlink)
+}
+
+func (ds *downlinksService) UpdateDownlinksGroup(ctx context.Context, thingID, groupID string) error {
+	return ds.downlinks.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (ds *downlinksService) RemoveDownlinks(ctx context.Context, token string, ids ...string) ([]Downlink, error) {

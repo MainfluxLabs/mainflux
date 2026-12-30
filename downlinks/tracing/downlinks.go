@@ -15,6 +15,7 @@ const (
 	retrieveDownlinkByID     = "retrieve_downlink_by_id"
 	retrieveAllDownlinks     = "retrieve_all_downlinks"
 	updateDownlink           = "update_downlink"
+	updateDownlinksGroup     = "update_downlinks_group"
 	removeDownlinks          = "remove_downlinks"
 	removeDownlinksByThing   = "remove_downlinks_by_thing"
 	removeDownlinksByGroup   = "remove_downlinks_by_group"
@@ -83,6 +84,14 @@ func (drm downlinkRepositoryMiddleware) Update(ctx context.Context, d downlinks.
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return drm.repo.Update(ctx, d)
+}
+
+func (drm downlinkRepositoryMiddleware) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	span := dbutil.CreateSpan(ctx, drm.tracer, updateDownlinksGroup)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return drm.repo.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (drm downlinkRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]downlinks.Downlink, error) {
