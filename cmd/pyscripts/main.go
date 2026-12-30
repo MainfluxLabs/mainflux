@@ -77,6 +77,7 @@ const (
 	defMaxCPUSeconds  = "5"
 	defMaxMemory      = "268435456"
 	defMaxFileSize    = "0"
+	defMaxProcesses   = "512"
 	defBLASThreads    = "1"
 
 	envLogLevel          = "MF_PYSCRIPTS_LOG_LEVEL"
@@ -113,6 +114,7 @@ const (
 	envMaxCPUSeconds  = "MF_PYSCRIPTS_MAX_CPU_SECONDS"
 	envMaxMemory      = "MF_PYSCRIPTS_MAX_MEMORY"
 	envMaxFileSize    = "MF_PYSCRIPTS_MAX_FILE_SIZE"
+	envMaxProcesses   = "MF_PYSCRIPTS_MAX_PROCESSES"
 	envBLASThreads    = "MF_PYSCRIPTS_BLAS_THREADS"
 )
 
@@ -278,9 +280,10 @@ func loadConfig() config {
 			MaxLogLines:    envInt(envMaxLogLines, defMaxLogLines),
 			BLASThreads:    envInt(envBLASThreads, defBLASThreads),
 			Limits: runner.Limits{
-				CPUSeconds:  envInt(envMaxCPUSeconds, defMaxCPUSeconds),
-				MaxMemory:   int64(envInt(envMaxMemory, defMaxMemory)),
-				MaxFileSize: int64(envInt(envMaxFileSize, defMaxFileSize)),
+				CPUSeconds:   envInt(envMaxCPUSeconds, defMaxCPUSeconds),
+				MaxMemory:    int64(envInt(envMaxMemory, defMaxMemory)),
+				MaxFileSize:  int64(envInt(envMaxFileSize, defMaxFileSize)),
+				MaxProcesses: envInt(envMaxProcesses, defMaxProcesses),
 			},
 		},
 		jaegerURL:         mainflux.Env(envJaegerURL, defJaegerURL),

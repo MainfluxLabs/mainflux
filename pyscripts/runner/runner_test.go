@@ -489,6 +489,42 @@ func TestRunSandboxed(t *testing.T) {
 	assert.Equal(t, "data", string(data), "deny truncating a file opened read-only: expected the file to keep its content")
 }
 
+func TestRunMaxProcesses(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("RLIMIT_NPROC does not apply to root")
+	}
+
+	code := "import threading\nt = threading.Thread(target=print)\nt.start()\nt.join()\n1"
+
+	cases := []struct {
+		desc         string
+		maxProcesses int
+		value        any
+		err          string
+	}{
+		{
+			desc:         "start a thread within the process limit",
+			maxProcesses: 1 << 20,
+			value:        json.Number("1"),
+		},
+		{
+			desc:         "deny starting a thread beyond the process limit",
+			maxProcesses: 1,
+			err:          "can't start new thread",
+		},
+	}
+
+	for _, tc := range cases {
+		p := newSandboxPool(t)
+		p.cfg.Limits.MaxProcesses = tc.maxProcesses
+
+		res, err := p.Run(context.Background(), code, Input{})
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected run error: %s", tc.desc, err))
+		assert.Equal(t, tc.value, res.Value, fmt.Sprintf("%s: unexpected value", tc.desc))
+		assert.Contains(t, res.Error, tc.err, fmt.Sprintf("%s: unexpected error %q", tc.desc, res.Error))
+	}
+}
+
 func TestRunDoesNotSeeEarlierJobs(t *testing.T) {
 	p := newSandboxPool(t)
 

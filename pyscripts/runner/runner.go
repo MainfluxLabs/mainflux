@@ -75,6 +75,9 @@ type Limits struct {
 	CPUSeconds  int   `json:"cpu_seconds"`
 	MaxMemory   int64 `json:"max_memory"`
 	MaxFileSize int64 `json:"max_file_size"`
+	// MaxProcesses bounds the processes and threads of the service's uid, not
+	// of one run, past which a run can start no more threads.
+	MaxProcesses int `json:"max_processes"`
 }
 
 type Config struct {

@@ -14,6 +14,9 @@ RUN apk update \
 
 FROM python:3.15-slim
 
+# The runner caps threads with RLIMIT_NPROC, which counts every task of the uid on
+# the host, so the uid must differ from the 65532 other images run as.
+#
 # pyseccomp is a pure-python ctypes wrapper that resolves libseccomp at import time, and pip
 # installing it succeeds whether or not the shared library is present. On this
 # base image the library happens to arrive because apt depends on it, at
@@ -24,7 +27,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir numpy==2.1.3 pandas==2.2.3 pyseccomp==0.1.2 \
     && find /usr/local -name '__pycache__' -type d -prune -exec rm -rf {} + \
-    && useradd --uid 65532 --create-home --shell /usr/sbin/nologin nonroot
+    && useradd --uid 10933 --create-home --shell /usr/sbin/nologin nonroot
 
 # Fail the build, not the deployment, if the sandbox cannot actually be built.
 # Constructing a filter needs no privilege, so this proves libseccomp resolved
