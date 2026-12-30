@@ -89,6 +89,15 @@ func (ms *metricsMiddleware) UpdateAlarmStatus(ctx context.Context, token, id, s
 	return ms.svc.UpdateAlarmStatus(ctx, token, id, status)
 }
 
+func (ms *metricsMiddleware) UpdateAlarmsGroup(ctx context.Context, thingID, groupID string) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "update_alarms_group").Add(1)
+		ms.latency.With("method", "update_alarms_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.UpdateAlarmsGroup(ctx, thingID, groupID)
+}
+
 func (ms *metricsMiddleware) RemoveAlarms(ctx context.Context, token string, id ...string) ([]alarms.Alarm, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_alarms").Add(1)

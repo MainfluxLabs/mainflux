@@ -71,6 +71,9 @@ type AlarmRepository interface {
 	// of the groups identified by the given group IDs.
 	RetrieveStatsByGroups(ctx context.Context, groupIDs []string) ([]AlarmStat, error)
 
+	// UpdateGroup updates the group ID of alarms related to the given thing ID.
+	UpdateGroup(ctx context.Context, thingID, groupID string) error
+
 	// Remove removes alarms having the provided IDs and returns the removed ones.
 	Remove(ctx context.Context, ids ...string) ([]Alarm, error)
 
