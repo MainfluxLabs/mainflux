@@ -127,6 +127,20 @@ func (crm *clientRepositoryMock) Update(_ context.Context, c modbus.Client) erro
 	return nil
 }
 
+func (crm *clientRepositoryMock) UpdateGroup(_ context.Context, thingID, groupID string) error {
+	crm.mu.Lock()
+	defer crm.mu.Unlock()
+
+	for id, c := range crm.clients {
+		if c.ThingID == thingID {
+			c.GroupID = groupID
+			crm.clients[id] = c
+		}
+	}
+
+	return nil
+}
+
 func (crm *clientRepositoryMock) Remove(_ context.Context, ids ...string) ([]modbus.Client, error) {
 	crm.mu.Lock()
 	defer crm.mu.Unlock()

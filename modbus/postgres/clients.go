@@ -302,6 +302,17 @@ func (cr clientRepository) Update(ctx context.Context, c modbus.Client) error {
 	return nil
 }
 
+func (cr clientRepository) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	dbCl := dbClient{ThingID: thingID, GroupID: groupID}
+	q := `UPDATE clients SET group_id = :group_id WHERE thing_id = :thing_id;`
+
+	if _, err := cr.db.NamedExecContext(ctx, q, dbCl); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return nil
+}
+
 func (cr clientRepository) Remove(ctx context.Context, ids ...string) ([]modbus.Client, error) {
 	q := `DELETE FROM clients WHERE id = ANY(:ids)
 		RETURNING id, group_id, thing_id, name, ip_address, port, slave_id, function_code, scheduler, data_fields, metadata;`

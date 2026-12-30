@@ -138,6 +138,19 @@ func (lm *loggingMiddleware) UpdateClient(ctx context.Context, token string, cli
 	return lm.svc.UpdateClient(ctx, token, client)
 }
 
+func (lm *loggingMiddleware) UpdateClientsGroup(ctx context.Context, thingID, groupID string) (err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method update_clients_group for thing %s took %s to complete", thingID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.UpdateClientsGroup(ctx, thingID, groupID)
+}
+
 func (lm *loggingMiddleware) RemoveClients(ctx context.Context, token string, id ...string) (response []modbus.Client, err error) {
 	defer func(begin time.Time) {
 		email := authn.EmailFromToken(token)

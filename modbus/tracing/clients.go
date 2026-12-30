@@ -15,6 +15,7 @@ const (
 	retrieveClientByID     = "retrieve_client_by_id"
 	retrieveAllClients     = "retrieve_all_clients"
 	updateClient           = "update_client"
+	updateClientsGroup     = "update_clients_group"
 	removeClients          = "remove_clients"
 	removeClientsByThing   = "remove_clients_by_thing"
 	removeClientsByGroup   = "remove_clients_by_group"
@@ -81,6 +82,14 @@ func (crm clientRepositoryMiddleware) Update(ctx context.Context, c modbus.Clien
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return crm.repo.Update(ctx, c)
+}
+
+func (crm clientRepositoryMiddleware) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	span := dbutil.CreateSpan(ctx, crm.tracer, updateClientsGroup)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return crm.repo.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (crm clientRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]modbus.Client, error) {

@@ -68,6 +68,9 @@ type Service interface {
 	// UpdateClient updates client identified by the provided ID.
 	UpdateClient(ctx context.Context, token string, client Client) error
 
+	// UpdateClientsGroup updates the group ID of Modbus clients related to the given thing ID.
+	UpdateClientsGroup(ctx context.Context, thingID, groupID string) error
+
 	// RemoveClients removes clients identified with the provided IDs and returns the removed clients.
 	RemoveClients(ctx context.Context, token string, id ...string) ([]Client, error)
 
@@ -467,6 +470,10 @@ func (cs *clientsService) UpdateClient(ctx context.Context, token string, client
 	client.ThingID = c.ThingID
 
 	return cs.scheduleTasks(ctx, client)
+}
+
+func (cs *clientsService) UpdateClientsGroup(ctx context.Context, thingID, groupID string) error {
+	return cs.clients.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (cs *clientsService) RemoveClients(ctx context.Context, token string, ids ...string) ([]Client, error) {
