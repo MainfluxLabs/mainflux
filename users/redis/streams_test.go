@@ -73,6 +73,10 @@ func newEnv(emailVerifyEnabled bool) testEnv {
 		EmailVerifyEnabled:  emailVerifyEnabled,
 		SelfRegisterEnabled: true,
 		PassMinLength:       users.MinPasswordLength,
+		LoginRateLimit: users.LoginRateLimitConfig{
+			MaxAttempts: 5,
+			Window:      15 * time.Minute,
+		},
 	}
 
 	return newEnvWithConfig(c, usersList)
@@ -412,8 +416,12 @@ func TestOAuthCallback(t *testing.T) {
 		InviteDuration:      inviteDuration,
 		SelfRegisterEnabled: true,
 		PassMinLength:       users.MinPasswordLength,
-		GoogleOAuth:         oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: srv.URL + "/token"}},
-		GitHubOAuth:         oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: srv.URL + "/token"}},
+		LoginRateLimit: users.LoginRateLimitConfig{
+			MaxAttempts: 5,
+			Window:      15 * time.Minute,
+		},
+		GoogleOAuth: oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: srv.URL + "/token"}},
+		GitHubOAuth: oauth2.Config{Endpoint: oauth2.Endpoint{TokenURL: srv.URL + "/token"}},
 		URLs: users.ConfigURLs{
 			GoogleUserInfoURL:   srv.URL + "/google/userinfo",
 			GitHubUserInfoURL:   srv.URL + "/github/user",

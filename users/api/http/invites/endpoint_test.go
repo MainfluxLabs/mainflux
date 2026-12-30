@@ -125,6 +125,10 @@ func newService() users.Service {
 		GoogleOAuth:         oauthGoogleCfg,
 		GitHubOAuth:         oauthGithubCfg,
 		URLs:                cfgURLs,
+		LoginRateLimit: users.LoginRateLimitConfig{
+			MaxAttempts: 5,
+			Window:      15 * time.Minute,
+		},
 	}
 	return users.New(usersRepo, verificationsRepo, invitesRepo, identityRepo, hasher, usmocks.NewLegacyHasher(), auth, email, idProvider, logger.NewMock(), c)
 }
