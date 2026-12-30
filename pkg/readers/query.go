@@ -392,12 +392,16 @@ func ComparatorSymbol(key string) string {
 	}
 }
 
-// FixedIntervalNs returns the width in nanoseconds of a fixed-duration aggregation interval.
+// FixedIntervalNs returns the width and the offset in nanoseconds of fixed-duration buckets.
 // Calendar units (month and year) have no fixed duration.
-func FixedIntervalNs(intervalVal uint64, intervalUnit string) (uint64, bool) {
-	const nanosPerSecond = 1_000_000_000
+func FixedIntervalNs(intervalVal uint64, intervalUnit string) (uint64, int64, bool) {
+	const (
+		nanosPerSecond = 1_000_000_000
+		nanosPerDay    = 24 * 3600 * nanosPerSecond
+	)
 
 	var unitNs uint64
+	var offsetNs int64
 	switch intervalUnit {
 	case MicrosecondInterval:
 		unitNs = 1_000
@@ -410,14 +414,16 @@ func FixedIntervalNs(intervalVal uint64, intervalUnit string) (uint64, bool) {
 	case HourInterval:
 		unitNs = 3600 * nanosPerSecond
 	case DayInterval:
-		unitNs = 24 * 3600 * nanosPerSecond
+		unitNs = nanosPerDay
 	case WeekInterval:
-		unitNs = 7 * 24 * 3600 * nanosPerSecond
+		unitNs = 7 * nanosPerDay
+		// The epoch is a Thursday, so the offset moves the week start to Monday.
+		offsetNs = 4 * nanosPerDay
 	default:
-		return 0, false
+		return 0, 0, false
 	}
 
-	return intervalVal * unitNs, true
+	return intervalVal * unitNs, offsetNs, true
 }
 
 // MessageCountsQuery returns the query that counts messages per bucket, protocol and thing.

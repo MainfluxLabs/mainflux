@@ -366,6 +366,19 @@ func buildTimeIntervals(qp queryParams) string {
 }
 
 func buildTruncTimeExpression(intervalVal uint64, intervalUnit string, timeColumn string) string {
+	// Fixed-duration buckets are computed on the nanosecond column, as in the Timescale reader.
+	if widthNs, offsetNs, ok := mfreaders.FixedIntervalNs(intervalVal, intervalUnit); ok {
+		return fmt.Sprintf(
+			"(%s - mod(mod(%s - %d, %d) + %d, %d))",
+			timeColumn,
+			timeColumn,
+			offsetNs,
+			widthNs,
+			widthNs,
+			widthNs,
+		)
+	}
+
 	timestamp := fmt.Sprintf("to_timestamp(%s / 1000000000)", timeColumn)
 
 	if intervalVal == 1 {

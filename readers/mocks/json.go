@@ -78,7 +78,7 @@ func (repo *jsonRepositoryMock) RetrieveCounts(_ context.Context, thingIDs []str
 	repo.mu.Lock()
 	defer repo.mu.Unlock()
 
-	widthNs, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
+	widthNs, offsetNs, isFixed := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval)
 
 	countsByKey := make(map[readers.MessageCount]uint64)
 	for _, messages := range repo.messages {
@@ -96,7 +96,11 @@ func (repo *jsonRepositoryMock) RetrieveCounts(_ context.Context, thingIDs []str
 
 			bucket := q.From
 			if isFixed {
-				bucket = msg.Created - msg.Created%int64(widthNs)
+				remainder := (msg.Created - offsetNs) % int64(widthNs)
+				if remainder < 0 {
+					remainder += int64(widthNs)
+				}
+				bucket = msg.Created - remainder
 			}
 
 			key := readers.MessageCount{

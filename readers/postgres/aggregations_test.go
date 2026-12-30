@@ -88,21 +88,56 @@ func TestBuildTruncTimeExpression(t *testing.T) {
 			intervalVal:  1,
 			intervalUnit: "hour",
 			timeColumn:   "time",
-			resPart:      "date_trunc('hour'",
+			resPart:      "(time - mod(mod(time - 0, 3600000000000) + 3600000000000, 3600000000000))",
 		},
 		{
 			desc:         "multiple hours",
 			intervalVal:  5,
 			intervalUnit: "hour",
 			timeColumn:   "time",
-			resPart:      "interval '5 hours'",
+			resPart:      "(time - mod(mod(time - 0, 18000000000000) + 18000000000000, 18000000000000))",
 		},
 		{
 			desc:         "single day",
 			intervalVal:  1,
 			intervalUnit: "day",
 			timeColumn:   "created",
-			resPart:      "date_trunc('day'",
+			resPart:      "(created - mod(mod(created - 0, 86400000000000) + 86400000000000, 86400000000000))",
+		},
+		{
+			desc:         "single week starts on Monday",
+			intervalVal:  1,
+			intervalUnit: "week",
+			timeColumn:   "time",
+			resPart:      "(time - mod(mod(time - 345600000000000, 604800000000000) + 604800000000000, 604800000000000))",
+		},
+		{
+			desc:         "multiple weeks start on Monday",
+			intervalVal:  2,
+			intervalUnit: "week",
+			timeColumn:   "created",
+			resPart:      "(created - mod(mod(created - 345600000000000, 1209600000000000) + 1209600000000000, 1209600000000000))",
+		},
+		{
+			desc:         "single millisecond",
+			intervalVal:  1,
+			intervalUnit: "millisecond",
+			timeColumn:   "time",
+			resPart:      "(time - mod(mod(time - 0, 1000000) + 1000000, 1000000))",
+		},
+		{
+			desc:         "single month",
+			intervalVal:  1,
+			intervalUnit: "month",
+			timeColumn:   "time",
+			resPart:      "date_trunc('month', to_timestamp(time / 1000000000))",
+		},
+		{
+			desc:         "multiple months",
+			intervalVal:  3,
+			intervalUnit: "month",
+			timeColumn:   "created",
+			resPart:      "interval '3 months'",
 		},
 	}
 
@@ -110,7 +145,6 @@ func TestBuildTruncTimeExpression(t *testing.T) {
 		t.Run(tc.desc, func(t *testing.T) {
 			result := buildTruncTimeExpression(tc.intervalVal, tc.intervalUnit, tc.timeColumn)
 			assert.Contains(t, result, tc.resPart)
-			assert.Contains(t, result, "to_timestamp")
 		})
 	}
 }

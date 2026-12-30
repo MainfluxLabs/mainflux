@@ -150,9 +150,11 @@ func (jr *jsonRepository) RetrieveCounts(ctx context.Context, thingIDs []string,
 		Count    uint64 `db:"count"`
 	}
 
-	// The truncated time is a timestamp, so it is converted to nanoseconds.
-	truncatedTime := buildTruncTimeExpression(q.AggValue, q.AggInterval, mfreaders.JSONOrder)
-	bucket := fmt.Sprintf("(EXTRACT(EPOCH FROM %s) * 1000000000)::BIGINT", truncatedTime)
+	bucket := buildTruncTimeExpression(q.AggValue, q.AggInterval, mfreaders.JSONOrder)
+	// Calendar buckets are timestamps, so they are converted to nanoseconds.
+	if _, _, ok := mfreaders.FixedIntervalNs(q.AggValue, q.AggInterval); !ok {
+		bucket = fmt.Sprintf("(EXTRACT(EPOCH FROM %s) * 1000000000)::BIGINT", bucket)
+	}
 	query := mfreaders.MessageCountsQuery(
 		mfreaders.JSONTable,
 		mfreaders.JSONOrder,

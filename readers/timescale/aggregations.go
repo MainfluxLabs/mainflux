@@ -222,8 +222,8 @@ func scanAggregatedMessages(rows *sqlx.Rows, table string) ([]readers.Message, e
 // partitioning column. Calendar units (month/year) have no fixed duration,
 // so they fall back to bucketing on a converted timestamptz.
 func timeBucketExpr(intervalVal uint64, intervalUnit, timeColumn string) string {
-	if widthNs, ok := mfreaders.FixedIntervalNs(intervalVal, intervalUnit); ok {
-		return fmt.Sprintf("time_bucket(%d, %s)", widthNs, timeColumn)
+	if widthNs, offsetNs, ok := mfreaders.FixedIntervalNs(intervalVal, intervalUnit); ok {
+		return fmt.Sprintf("time_bucket(%d, %s, %d)", widthNs, timeColumn, offsetNs)
 	}
 
 	interval := fmt.Sprintf("%d %s", intervalVal, intervalUnit)
