@@ -42,7 +42,7 @@ func (tr thingRepository) Save(ctx context.Context, ths ...things.Thing) ([]thin
 
 	q := `INSERT INTO things (id, group_id, profile_id, name, type,
 			key, external_key, default_lat, default_lon, metadata)
-		VALUES (:id, :group_id, :profile_id, :name, :type,
+		  VALUES (:id, :group_id, :profile_id, :name, :type,
 			:key, :external_key, :default_lat, :default_lon, :metadata);`
 
 	dbths := make([]dbThing, 0, len(ths))

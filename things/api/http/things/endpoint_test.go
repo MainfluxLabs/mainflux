@@ -153,6 +153,7 @@ func TestCreateThings(t *testing.T) {
 	dataLocation := `[{"name": "3", "key": "3", "type": "sensor", "default_location": {"lat": 0, "lon": 0}}, {"name": "4", "key": "4", "type": "sensor", "default_location": {}}]`
 	dataPartialLocation := `[{"name": "5", "key": "5", "type": "sensor", "default_location": {"lat": 45.25}}]`
 	dataInvalidLocation := `[{"name": "6", "key": "6", "type": "sensor", "default_location": {"lat": 90.1, "lon": 19.82}}]`
+	dataMistypedLocation := `[{"name": "7", "key": "7", "type": "sensor", "default_location": {"latitude": 45.25, "longitude": 19.82}}]`
 	dataInvalidName := fmt.Sprintf(`[{"name": "%s", "key": "10","profile_id":"%s","type":"device"}]`, invalidName, prID)
 
 	cases := []struct {
@@ -236,6 +237,14 @@ func TestCreateThings(t *testing.T) {
 			response:    emptyValue,
 		},
 		{
+			desc:        "create thing with mistyped default location coordinates",
+			data:        dataMistypedLocation,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+			response:    emptyValue,
+		},
+		{
 			desc:        "create thing with existing key",
 			data:        data,
 			contentType: contentTypeJSON,
@@ -312,6 +321,7 @@ func TestUpdateThing(t *testing.T) {
 	dataEmptyLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {}}`
 	dataPartialLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {"lon": 19.82}}`
 	dataInvalidLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {"lat": 45.25, "lon": -180.1}}`
+	dataMistypedLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {"latitude": 45.25, "longitude": 19.82}}`
 	dataInvalidName := fmt.Sprintf(`{"name": "%s", "key": "tk1", "type":"device"}`, invalidName)
 
 	cases := []struct {
@@ -357,6 +367,14 @@ func TestUpdateThing(t *testing.T) {
 		{
 			desc:        "update thing with out-of-range default location",
 			req:         dataInvalidLocation,
+			id:          th.ID,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "update thing with mistyped default location coordinates",
+			req:         dataMistypedLocation,
 			id:          th.ID,
 			contentType: contentTypeJSON,
 			auth:        token,

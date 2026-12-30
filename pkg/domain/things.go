@@ -5,6 +5,7 @@ package domain
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -26,6 +27,29 @@ const (
 type Location struct {
 	Lat *float64 `json:"lat,omitempty"`
 	Lon *float64 `json:"lon,omitempty"`
+}
+
+// UnmarshalJSON accepts an empty location or one with both coordinates.
+func (l *Location) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+
+	if len(fields) == 0 {
+		*l = Location{}
+		return nil
+	}
+
+	var point Point
+	if err := json.Unmarshal(data, &point); err != nil {
+		return err
+	}
+
+	l.Lat = &point.Lat
+	l.Lon = &point.Lon
+
+	return nil
 }
 
 // IsEmpty reports whether the location has no coordinates.

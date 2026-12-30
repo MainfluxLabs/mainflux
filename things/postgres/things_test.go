@@ -270,8 +270,8 @@ func TestUpdateThing(t *testing.T) {
 
 		th, err := thingRepo.RetrieveByID(context.Background(), thID)
 		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
-		assert.Equal(t, tc.location, th.DefaultLocation, fmt.Sprintf(
-			"%s: unexpected default location", tc.desc))
+		assert.Equal(t, tc.location, th.DefaultLocation,
+			fmt.Sprintf("%s: unexpected default location", tc.desc))
 	}
 }
 
@@ -598,6 +598,8 @@ func TestRetrieveThingsByGroupIDs(t *testing.T) {
 
 	offset := uint64(1)
 	metaNum := uint64(3)
+	lat, lon := 45.25, 19.82
+	location := &things.Location{Lat: &lat, Lon: &lon}
 	var ths []things.Thing
 	n := uint64(101)
 
@@ -606,11 +608,12 @@ func TestRetrieveThingsByGroupIDs(t *testing.T) {
 		key := generateUUID(t)
 		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 		th := things.Thing{
-			ID:        fmt.Sprintf("%s%012d", prefixID, suffix),
-			GroupID:   group.ID,
-			ProfileID: prID,
-			Name:      fmt.Sprintf("%s-%d", thingName, suffix),
-			Key:       key,
+			ID:              fmt.Sprintf("%s%012d", prefixID, suffix),
+			GroupID:         group.ID,
+			ProfileID:       prID,
+			Name:            fmt.Sprintf("%s-%d", thingName, suffix),
+			Key:             key,
+			DefaultLocation: location,
 		}
 
 		if i < metaNum {
@@ -718,6 +721,11 @@ func TestRetrieveThingsByGroupIDs(t *testing.T) {
 		size := uint64(len(page.Things))
 		assert.Equal(t, tc.size, size, fmt.Sprintf("%s: expected size %d got %d\n", desc, tc.size, size))
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %d\n", desc, err))
+
+		for _, th := range page.Things {
+			assert.Equal(t, location, th.DefaultLocation,
+				fmt.Sprintf("%s: unexpected default location", desc))
+		}
 
 		// Check if Things list have been sorted properly
 		testSortThings(t, tc.pageMetadata, page.Things)
@@ -896,9 +904,84 @@ func TestBackupAll(t *testing.T) {
 		assert.Equal(t, tc.size, size, fmt.Sprintf("%s: expected size %d got %d\n", desc, tc.size, size))
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %d\n", desc, err))
 		for _, thing := range things {
-			assert.Equal(t, location, thing.DefaultLocation, fmt.Sprintf(
-				"%s: unexpected default location", desc))
+			assert.Equal(t, location, thing.DefaultLocation,
+				fmt.Sprintf("%s: unexpected default location", desc))
 		}
+	}
+}
+
+func TestRetrieveAll(t *testing.T) {
+	dbMiddleware := dbutil.NewDatabase(db)
+	err := cleanTestTable(context.Background(), "things", dbMiddleware)
+	require.Nil(t, err, fmt.Sprintf("cleaning table 'things' expected to success %v", err))
+	thingRepo := postgres.NewThingRepository(dbMiddleware)
+	profileRepo := postgres.NewProfileRepository(dbMiddleware)
+
+	group := createGroup(t, dbMiddleware)
+	profile := things.Profile{
+		ID:      generateUUID(t),
+		GroupID: group.ID,
+		Name:    profileName,
+	}
+	_, err = profileRepo.Save(context.Background(), profile)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	lat, lon := 45.25, 19.82
+	location := &things.Location{Lat: &lat, Lon: &lon}
+	n := uint64(5)
+	ths := []things.Thing{}
+	for i := uint64(0); i < n; i++ {
+		suffix := i + 1
+		th := things.Thing{
+			ID:              fmt.Sprintf("%s%012d", prefixID, suffix),
+			GroupID:         group.ID,
+			ProfileID:       profile.ID,
+			Name:            fmt.Sprintf("%s-%d", thingName, suffix),
+			Key:             generateUUID(t),
+			DefaultLocation: location,
+		}
+		ths = append(ths, th)
+	}
+	_, err = thingRepo.Save(context.Background(), ths...)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+
+	cases := map[string]struct {
+		pageMetadata things.PageMetadata
+		size         uint64
+	}{
+		"retrieve all things": {
+			pageMetadata: things.PageMetadata{
+				Limit: n,
+				Order: nameOrder,
+				Dir:   ascDir,
+			},
+			size: n,
+		},
+		"retrieve subset of things": {
+			pageMetadata: things.PageMetadata{
+				Offset: 2,
+				Limit:  n,
+				Order:  nameOrder,
+				Dir:    descDir,
+			},
+			size: n - 2,
+		},
+	}
+
+	for desc, tc := range cases {
+		page, err := thingRepo.RetrieveAll(context.Background(), tc.pageMetadata)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", desc, err))
+		size := uint64(len(page.Things))
+		assert.Equal(t, tc.size, size,
+			fmt.Sprintf("%s: expected size %d got %d", desc, tc.size, size))
+		assert.Equal(t, n, page.Total,
+			fmt.Sprintf("%s: expected total %d got %d", desc, n, page.Total))
+		for _, th := range page.Things {
+			assert.Equal(t, location, th.DefaultLocation,
+				fmt.Sprintf("%s: unexpected default location", desc))
+		}
+
+		testSortThings(t, tc.pageMetadata, page.Things)
 	}
 }
 
@@ -919,17 +1002,20 @@ func TestRetrieveByProfile(t *testing.T) {
 	_, err := profileRepo.Save(context.Background(), p)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+	lat, lon := 45.25, 19.82
+	location := &things.Location{Lat: &lat, Lon: &lon}
 	var ths []things.Thing
 	for i := uint64(0); i < n; i++ {
 		suffix := n + i + 1
 		thkey, err := idProvider.ID()
 		require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 		th := things.Thing{
-			ID:        fmt.Sprintf("%s%012d", prefixID, suffix),
-			GroupID:   group.ID,
-			ProfileID: prID,
-			Name:      fmt.Sprintf("%s-%d", thingName, suffix),
-			Key:       thkey,
+			ID:              fmt.Sprintf("%s%012d", prefixID, suffix),
+			GroupID:         group.ID,
+			ProfileID:       prID,
+			Name:            fmt.Sprintf("%s-%d", thingName, suffix),
+			Key:             thkey,
+			DefaultLocation: location,
 		}
 		ths = append(ths, th)
 	}
@@ -1026,6 +1112,8 @@ func TestRetrieveByProfile(t *testing.T) {
 		for _, th := range page.Things {
 			msg := fmt.Sprintf("%s: expected profile id %s got %s\n", desc, tc.prID, th.ProfileID)
 			assert.Equal(t, tc.prID, th.ProfileID, msg)
+			assert.Equal(t, location, th.DefaultLocation,
+				fmt.Sprintf("%s: unexpected default location", desc))
 		}
 
 		// Check if Things by Profile list have been sorted properly

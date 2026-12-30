@@ -754,8 +754,8 @@ func TestUpdateThing(t *testing.T) {
 
 		thing, err := mainfluxSDK.GetThing(tc.thing.ID, tc.token)
 		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
-		assert.Equal(t, tc.location, thing.DefaultLocation, fmt.Sprintf(
-			"%s: unexpected default location", tc.desc))
+		assert.Equal(t, tc.location, thing.DefaultLocation,
+			fmt.Sprintf("%s: unexpected default location", tc.desc))
 	}
 }
 

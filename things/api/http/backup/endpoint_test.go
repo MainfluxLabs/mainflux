@@ -413,12 +413,8 @@ func TestRestore(t *testing.T) {
 	backup, err := svc.Backup(context.Background(), platformOwnerToken)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	require.Len(t, backup.Things, 1)
-	assert.Equal(
-		t,
-		testThing.DefaultLocation,
-		backup.Things[0].DefaultLocation,
-		"unexpected default location",
-	)
+	assert.Equal(t, testThing.DefaultLocation, backup.Things[0].DefaultLocation,
+		"unexpected default location")
 }
 
 type viewThingRes struct {
