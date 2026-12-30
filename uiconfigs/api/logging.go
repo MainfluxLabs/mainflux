@@ -140,6 +140,19 @@ func (lm *loggingMiddleware) UpdateThingConfig(ctx context.Context, token string
 	return lm.svc.UpdateThingConfig(ctx, token, thingConfig)
 }
 
+func (lm *loggingMiddleware) UpdateThingConfigGroup(ctx context.Context, thingID, groupID string) (err error) {
+	defer func(begin time.Time) {
+		message := fmt.Sprintf("Method update_thing_config_group for thing %s took %s to complete", thingID, time.Since(begin))
+		if err != nil {
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+			return
+		}
+		lm.logger.Info(fmt.Sprintf("%s without errors.", message))
+	}(time.Now())
+
+	return lm.svc.UpdateThingConfigGroup(ctx, thingID, groupID)
+}
+
 func (lm *loggingMiddleware) RemoveThingConfig(ctx context.Context, thingID string) (err error) {
 	defer func(begin time.Time) {
 		message := fmt.Sprintf("Method remove_thing_config for thing %v took %s to complete", thingID, time.Since(begin))

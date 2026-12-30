@@ -12,6 +12,7 @@ const (
 	saveThingFile           = "save_thing_file"
 	updateThingFile         = "update_thing_file"
 	updateThingFileObject   = "update_thing_file_object"
+	updateThingFilesGroup   = "update_thing_files_group"
 	retrieveThingFile       = "retrieve_thing_file"
 	retrieveThingFiles      = "retrieve_thing_files"
 	removeThingFile         = "remove_thing_file"
@@ -77,6 +78,14 @@ func (trm thingsRepositoryMiddleware) RetrieveByThing(ctx context.Context, thing
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return trm.repo.RetrieveByThing(ctx, thingID, fi, pm)
+}
+
+func (trm thingsRepositoryMiddleware) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	span := dbutil.CreateSpan(ctx, trm.tracer, updateThingFilesGroup)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return trm.repo.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (trm thingsRepositoryMiddleware) Remove(ctx context.Context, thingID string, fi filestore.FileInfo) error {

@@ -868,6 +868,62 @@ func TestUpdateStatus(t *testing.T) {
 	assert.Equal(t, other, stored, "other alarm must not be updated")
 }
 
+func TestUpdateGroup(t *testing.T) {
+	repo := postgres.NewAlarmRepository(dbutil.NewDatabase(db))
+	thingID, groupID, newGroupID := newID(t), newID(t), newID(t)
+
+	ruleAlarm := newAlarm(t, thingID, groupID)
+	scriptAlarm := newScriptAlarm(t, thingID, groupID)
+	other := newAlarm(t, newID(t), groupID)
+	saveAlarms(t, repo, ruleAlarm, scriptAlarm, other)
+
+	cases := []struct {
+		desc          string
+		thingID       string
+		groupID       string
+		storedGroupID string
+		err           error
+	}{
+		{
+			desc:          "update group with invalid group id",
+			thingID:       thingID,
+			groupID:       invalidID,
+			storedGroupID: groupID,
+			err:           dbutil.ErrUpdateEntity,
+		},
+		{
+			desc:          "update group of thing without alarms",
+			thingID:       newID(t),
+			groupID:       newGroupID,
+			storedGroupID: groupID,
+			err:           nil,
+		},
+		{
+			desc:          "update group of thing alarms",
+			thingID:       thingID,
+			groupID:       newGroupID,
+			storedGroupID: newGroupID,
+			err:           nil,
+		},
+	}
+
+	for _, tc := range cases {
+		err := repo.UpdateGroup(context.Background(), tc.thingID, tc.groupID)
+		assert.True(t, errors.Contains(err, tc.err), fmt.Sprintf("%s: expected %v got %v", tc.desc, tc.err, err))
+
+		for _, expected := range []alarms.Alarm{ruleAlarm, scriptAlarm} {
+			expected.GroupID = tc.storedGroupID
+			stored, err := repo.RetrieveByID(context.Background(), expected.ID)
+			require.Nil(t, err, fmt.Sprintf("%s: retrieving alarm failed: %s", tc.desc, err))
+			assert.Equal(t, expected, stored, fmt.Sprintf("%s: alarm mismatch", tc.desc))
+		}
+	}
+
+	stored, err := repo.RetrieveByID(context.Background(), other.ID)
+	require.Nil(t, err, fmt.Sprintf("retrieving alarm failed: %s", err))
+	assert.Equal(t, other, stored, "alarm of other thing must not be updated")
+}
+
 func TestRemove(t *testing.T) {
 	repo := postgres.NewAlarmRepository(dbutil.NewDatabase(db))
 	thingID, groupID := newID(t), newID(t)

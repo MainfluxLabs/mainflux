@@ -62,6 +62,9 @@ type Service interface {
 	// UpdateAlarmStatus updates the status of the alarm identified by the provided ID.
 	UpdateAlarmStatus(ctx context.Context, token, id, status string) error
 
+	// UpdateAlarmsGroup updates the group ID of alarms related to the given thing ID.
+	UpdateAlarmsGroup(ctx context.Context, thingID, groupID string) error
+
 	// RemoveAlarmsByThing removes alarms related to the specified thing,
 	// identified by the provided thing ID.
 	RemoveAlarmsByThing(ctx context.Context, thingID string) error
@@ -180,6 +183,10 @@ func (as *alarmService) UpdateAlarmStatus(ctx context.Context, token, id, status
 	}
 
 	return as.alarms.UpdateStatus(ctx, id, status)
+}
+
+func (as *alarmService) UpdateAlarmsGroup(ctx context.Context, thingID, groupID string) error {
+	return as.alarms.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (as *alarmService) RemoveAlarms(ctx context.Context, token string, ids ...string) ([]Alarm, error) {

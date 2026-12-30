@@ -101,6 +101,18 @@ func (tcrm *thingConfigRepositoryMock) Update(ctx context.Context, tc uiconfigs.
 	return nil
 }
 
+func (tcrm *thingConfigRepositoryMock) UpdateGroup(_ context.Context, thingID, groupID string) error {
+	tcrm.mu.Lock()
+	defer tcrm.mu.Unlock()
+
+	if tc, ok := tcrm.configs[thingID]; ok {
+		tc.GroupID = groupID
+		tcrm.configs[thingID] = tc
+	}
+
+	return nil
+}
+
 func (tcrm *thingConfigRepositoryMock) Remove(_ context.Context, thingID string) error {
 	tcrm.mu.Lock()
 	defer tcrm.mu.Unlock()

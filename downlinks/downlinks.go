@@ -69,6 +69,9 @@ type DownlinkRepository interface {
 	// A non-nil error is returned to indicate operation failure.
 	Update(ctx context.Context, d Downlink) error
 
+	// UpdateGroup updates the group ID of downlinks related to the given thing ID.
+	UpdateGroup(ctx context.Context, thingID, groupID string) error
+
 	// Remove removes downlinks having the provided IDs and returns the removed ones.
 	Remove(ctx context.Context, ids ...string) ([]Downlink, error)
 

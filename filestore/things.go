@@ -23,6 +23,8 @@ type ThingsRepository interface {
 	Retrieve(ctx context.Context, thingID string, fi FileInfo) (FileInfo, error)
 	// RetrieveByThing retrieves files from filestore by thing
 	RetrieveByThing(ctx context.Context, thingID string, fi FileInfo, pm PageMetadata) (FileThingsPage, error)
+	// UpdateGroup updates the group ID of files related to the given thing ID.
+	UpdateGroup(ctx context.Context, thingID, groupID string) error
 	// Remove removes path from filestore
 	Remove(ctx context.Context, thingID string, fi FileInfo) error
 	// RemoveByThing removes paths from filestore by thing ID

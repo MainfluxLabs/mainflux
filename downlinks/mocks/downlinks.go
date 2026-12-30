@@ -125,6 +125,20 @@ func (drm *downlinkRepositoryMock) Update(_ context.Context, dl downlinks.Downli
 	return nil
 }
 
+func (drm *downlinkRepositoryMock) UpdateGroup(_ context.Context, thingID, groupID string) error {
+	drm.mu.Lock()
+	defer drm.mu.Unlock()
+
+	for id, dl := range drm.downlinks {
+		if dl.ThingID == thingID {
+			dl.GroupID = groupID
+			drm.downlinks[id] = dl
+		}
+	}
+
+	return nil
+}
+
 func (drm *downlinkRepositoryMock) Remove(_ context.Context, ids ...string) ([]downlinks.Downlink, error) {
 	drm.mu.Lock()
 	defer drm.mu.Unlock()

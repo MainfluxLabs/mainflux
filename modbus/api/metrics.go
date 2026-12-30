@@ -102,6 +102,15 @@ func (ms *metricsMiddleware) UpdateClient(ctx context.Context, token string, cli
 	return ms.svc.UpdateClient(ctx, token, client)
 }
 
+func (ms *metricsMiddleware) UpdateClientsGroup(ctx context.Context, thingID, groupID string) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "update_clients_group").Add(1)
+		ms.latency.With("method", "update_clients_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.UpdateClientsGroup(ctx, thingID, groupID)
+}
+
 func (ms *metricsMiddleware) RemoveClients(ctx context.Context, token string, id ...string) ([]modbus.Client, error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_clients").Add(1)

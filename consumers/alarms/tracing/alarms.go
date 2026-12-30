@@ -16,6 +16,7 @@ const (
 	retrieveAlarmStatsByGroups = "retrieve_alarm_stats_by_groups"
 	retrieveAlarmByID          = "retrieve_alarm_by_id"
 	updateAlarmStatus          = "update_alarm_status"
+	updateAlarmsGroup          = "update_alarms_group"
 	removeAlarms               = "remove_alarms"
 	removeAlarmsByThing        = "remove_alarms_by_thing"
 	removeAlarmsByGroup        = "remove_alarms_by_group"
@@ -94,6 +95,14 @@ func (arm alarmRepositoryMiddleware) UpdateStatus(ctx context.Context, id, statu
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return arm.repo.UpdateStatus(ctx, id, status)
+}
+
+func (arm alarmRepositoryMiddleware) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	span := dbutil.CreateSpan(ctx, arm.tracer, updateAlarmsGroup)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return arm.repo.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (arm alarmRepositoryMiddleware) Remove(ctx context.Context, ids ...string) ([]alarms.Alarm, error) {

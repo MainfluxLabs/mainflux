@@ -226,6 +226,17 @@ func (ar *alarmRepository) RetrieveStatsByGroups(ctx context.Context, groupIDs [
 	return stats, nil
 }
 
+func (ar *alarmRepository) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	q := `UPDATE alarms SET group_id = :group_id WHERE thing_id = :thing_id;`
+
+	dba := dbAlarm{ThingID: thingID, GroupID: groupID}
+	if _, err := ar.db.NamedExecContext(ctx, q, dba); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return nil
+}
+
 func (ar *alarmRepository) Remove(ctx context.Context, ids ...string) ([]alarms.Alarm, error) {
 	q := `DELETE FROM alarms WHERE id = ANY(:ids)
 		RETURNING id, thing_id, group_id, rule_id, script_id, subtopic, protocol, rule, level, status, created;`

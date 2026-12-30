@@ -46,6 +46,9 @@ type Service interface {
 	// UpdateThingConfig updates an existing thing config for the authenticated user.
 	UpdateThingConfig(ctx context.Context, token string, thingConfig ThingConfig) error
 
+	// UpdateThingConfigGroup updates the group ID of the thing config related to the given thing ID.
+	UpdateThingConfigGroup(ctx context.Context, thingID, groupID string) error
+
 	// RemoveThingConfig removes the thing config by thing id.
 	RemoveThingConfig(ctx context.Context, thingID string) error
 
@@ -224,6 +227,10 @@ func (svc *configService) UpdateThingConfig(ctx context.Context, token string, t
 	thingConfig.GroupID = groupID
 
 	return svc.thingConfigs.Update(ctx, thingConfig)
+}
+
+func (svc *configService) UpdateThingConfigGroup(ctx context.Context, thingID, groupID string) error {
+	return svc.thingConfigs.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (svc *configService) RemoveThingConfig(ctx context.Context, thingID string) error {

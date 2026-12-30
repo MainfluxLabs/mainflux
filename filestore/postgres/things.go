@@ -218,6 +218,18 @@ func (tr thingsRepository) RetrieveByThing(ctx context.Context, thingID string, 
 	}, nil
 }
 
+func (tr thingsRepository) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	dbFile := dbThingFile{ThingID: thingID, GroupID: groupID}
+
+	q := `UPDATE things_files SET group_id = :group_id WHERE thing_id = :thing_id`
+
+	if _, err := tr.db.NamedExecContext(ctx, q, dbFile); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return nil
+}
+
 func (tr thingsRepository) Remove(ctx context.Context, thingID string, fi filestore.FileInfo) error {
 	dbFile := dbThingFile{
 		ThingID: thingID,

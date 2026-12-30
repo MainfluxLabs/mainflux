@@ -167,6 +167,20 @@ func (arm *alarmRepositoryMock) UpdateStatus(_ context.Context, id, status strin
 	return nil
 }
 
+func (arm *alarmRepositoryMock) UpdateGroup(_ context.Context, thingID, groupID string) error {
+	arm.mu.Lock()
+	defer arm.mu.Unlock()
+
+	for id, a := range arm.alarms {
+		if a.ThingID == thingID {
+			a.GroupID = groupID
+			arm.alarms[id] = a
+		}
+	}
+
+	return nil
+}
+
 func (arm *alarmRepositoryMock) Remove(_ context.Context, ids ...string) ([]alarms.Alarm, error) {
 	arm.mu.Lock()
 	defer arm.mu.Unlock()

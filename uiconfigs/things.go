@@ -37,6 +37,9 @@ type ThingConfigRepository interface {
 	// Update performs an update to the existing thing config.
 	Update(ctx context.Context, tc ThingConfig) error
 
+	// UpdateGroup updates the group ID of the thing config related to the given thing ID.
+	UpdateGroup(ctx context.Context, thingID, groupID string) error
+
 	// Remove removes the thing configs with the given thing ID.
 	Remove(ctx context.Context, thingID string) error
 

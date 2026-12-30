@@ -278,6 +278,17 @@ func (dr downlinkRepository) Update(ctx context.Context, w downlinks.Downlink) e
 	return nil
 }
 
+func (dr downlinkRepository) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	dbDl := dbDownlink{ThingID: thingID, GroupID: groupID}
+	q := `UPDATE downlinks SET group_id = :group_id WHERE thing_id = :thing_id;`
+
+	if _, err := dr.db.NamedExecContext(ctx, q, dbDl); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return nil
+}
+
 func (dr downlinkRepository) Remove(ctx context.Context, ids ...string) ([]downlinks.Downlink, error) {
 	q := `DELETE FROM downlinks WHERE id = ANY(:ids)
 		RETURNING id, group_id, thing_id, name, url, method, payload, headers, scheduler, time_filter, metadata;`

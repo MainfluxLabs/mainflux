@@ -164,6 +164,21 @@ func (tr thingConfigRepository) Update(ctx context.Context, t uiconfigs.ThingCon
 	return nil
 }
 
+func (tr thingConfigRepository) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	q := `UPDATE thing_configs SET group_id = :group_id WHERE thing_id = :thing_id`
+
+	args := map[string]any{
+		"thing_id": thingID,
+		"group_id": groupID,
+	}
+
+	if _, err := tr.db.NamedExecContext(ctx, q, args); err != nil {
+		return errors.Wrap(dbutil.ErrUpdateEntity, err)
+	}
+
+	return nil
+}
+
 func (tr thingConfigRepository) Remove(ctx context.Context, thingID string) error {
 	q := `DELETE FROM thing_configs WHERE thing_id = :thing_id`
 

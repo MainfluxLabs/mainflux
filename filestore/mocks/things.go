@@ -85,6 +85,15 @@ func (r *ThingsRepository) RetrieveByThing(_ context.Context, _ string, _ filest
 	return filestore.FileThingsPage{}, nil
 }
 
+func (r *ThingsRepository) UpdateGroup(_ context.Context, thingID, groupID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.group[thingID]; ok {
+		r.group[thingID] = groupID
+	}
+	return nil
+}
+
 func (r *ThingsRepository) Remove(_ context.Context, thingID string, fi filestore.FileInfo) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

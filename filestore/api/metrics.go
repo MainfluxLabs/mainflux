@@ -69,6 +69,15 @@ func (ms *metricsMiddleware) ListFiles(ctx context.Context, key string, fi files
 	return ms.svc.ListFiles(ctx, key, fi, pm)
 }
 
+func (ms *metricsMiddleware) UpdateFilesGroup(ctx context.Context, thingID, groupID string) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "update_files_group").Add(1)
+		ms.latency.With("method", "update_files_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.UpdateFilesGroup(ctx, thingID, groupID)
+}
+
 func (ms *metricsMiddleware) RemoveFile(ctx context.Context, key string, fi filestore.FileInfo) (err error) {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_file").Add(1)

@@ -34,6 +34,8 @@ type Service interface {
 	ViewFile(ctx context.Context, key string, fi FileInfo, byteRange *ByteRange) (File, error)
 	// ListFiles retrieves files from filestore by thing
 	ListFiles(ctx context.Context, key string, fi FileInfo, pm PageMetadata) (FileThingsPage, error)
+	// UpdateFilesGroup updates the group ID of files related to the given thing ID.
+	UpdateFilesGroup(ctx context.Context, thingID, groupID string) error
 	// RemoveFile removes file from filestore
 	RemoveFile(ctx context.Context, key string, fi FileInfo) error
 	// RemoveFiles removes files from filestore by thing ID
@@ -235,6 +237,10 @@ func (fs *filestoreService) ListFiles(ctx context.Context, key string, fi FileIn
 	}
 
 	return ftp, nil
+}
+
+func (fs *filestoreService) UpdateFilesGroup(ctx context.Context, thingID, groupID string) error {
+	return fs.thingsRepo.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (fs *filestoreService) RemoveFile(ctx context.Context, key string, fi FileInfo) error {
