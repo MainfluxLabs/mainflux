@@ -73,6 +73,7 @@ type Command struct {
 // the user performing the operation.
 type Service interface {
 	// CreateUpdate creates an update of the given things in the group and notifies them.
+	// An update with a start time is only scheduled; StartScheduled starts it later.
 	CreateUpdate(ctx context.Context, token, groupID string, u Update, thingIDs ...string) (Update, error)
 
 	// ListUpdatesByGroup retrieves a page of updates of the given group.
@@ -95,6 +96,9 @@ type Service interface {
 
 	// ReportStatus records the progress of an update reported by the thing identified by the key.
 	ReportStatus(ctx context.Context, key domain.ThingKey, report StatusReport) error
+
+	// StartScheduled starts scheduled updates whose start time has passed and notifies their things.
+	StartScheduled(ctx context.Context) error
 
 	// FailTimedOut marks thing updates without progress for their update's timeout as failed.
 	FailTimedOut(ctx context.Context) error
@@ -160,14 +164,23 @@ func (ots *otaService) CreateUpdate(ctx context.Context, token, groupID string, 
 		u.Timeout = defaultTimeout
 	}
 
-	u.Stats = UpdateStats{Targets: uint64(len(thingIDs)), Pending: uint64(len(thingIDs))}
+	targets := uint64(len(thingIDs))
+	scheduled := !u.StartAt.IsZero()
+	if scheduled {
+		u.Stats = UpdateStats{Targets: targets, Scheduled: targets}
+	} else {
+		u.StartedAt = now
+		u.Stats = UpdateStats{Targets: targets, Pending: targets}
+	}
 	u.Status = u.Stats.Status()
 
 	if err := ots.updates.Save(ctx, u, thingIDs...); err != nil {
 		return Update{}, err
 	}
 
-	ots.notify(u, thingIDs...)
+	if !scheduled {
+		ots.notify(u, thingIDs...)
+	}
 
 	return u, nil
 }
@@ -310,6 +323,27 @@ func (ots *otaService) ReportStatus(ctx context.Context, key domain.ThingKey, re
 	}
 
 	return ots.reportStatus(ctx, thingID, report)
+}
+
+func (ots *otaService) StartScheduled(ctx context.Context) error {
+	updates, err := ots.updates.RetrieveDue(ctx, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+
+	// Updates start one by one, so of those sharing a thing the one with the latest start time wins.
+	for _, u := range updates {
+		thingIDs, err := ots.updates.Start(ctx, u.ID, time.Now().UTC())
+		if err != nil {
+			// The update stays scheduled, so the next check starts it.
+			ots.logger.Warn(fmt.Sprintf("failed to start scheduled update %s: %s", u.ID, err))
+			continue
+		}
+
+		ots.notify(u, thingIDs...)
+	}
+
+	return nil
 }
 
 func (ots *otaService) FailTimedOut(ctx context.Context) error {

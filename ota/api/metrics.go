@@ -106,6 +106,15 @@ func (ms *metricsMiddleware) ReportStatus(ctx context.Context, key domain.ThingK
 	return ms.svc.ReportStatus(ctx, key, report)
 }
 
+func (ms *metricsMiddleware) StartScheduled(ctx context.Context) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "start_scheduled").Add(1)
+		ms.latency.With("method", "start_scheduled").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.StartScheduled(ctx)
+}
+
 func (ms *metricsMiddleware) FailTimedOut(ctx context.Context) error {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "fail_timed_out").Add(1)

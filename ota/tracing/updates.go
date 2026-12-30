@@ -14,6 +14,8 @@ import (
 
 const (
 	saveUpdate                = "save_update"
+	retrieveDueUpdates        = "retrieve_due_updates"
+	startUpdate               = "start_update"
 	retrieveUpdateByID        = "retrieve_update_by_id"
 	retrieveUpdatesByGroup    = "retrieve_updates_by_group"
 	removeUpdate              = "remove_update"
@@ -50,6 +52,22 @@ func (urm updateRepositoryMiddleware) Save(ctx context.Context, u ota.Update, th
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return urm.repo.Save(ctx, u, thingIDs...)
+}
+
+func (urm updateRepositoryMiddleware) RetrieveDue(ctx context.Context, now time.Time) ([]ota.Update, error) {
+	span := dbutil.CreateSpan(ctx, urm.tracer, retrieveDueUpdates)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return urm.repo.RetrieveDue(ctx, now)
+}
+
+func (urm updateRepositoryMiddleware) Start(ctx context.Context, id string, startedAt time.Time) ([]string, error) {
+	span := dbutil.CreateSpan(ctx, urm.tracer, startUpdate)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return urm.repo.Start(ctx, id, startedAt)
 }
 
 func (urm updateRepositoryMiddleware) RetrieveByID(ctx context.Context, id string) (ota.Update, error) {

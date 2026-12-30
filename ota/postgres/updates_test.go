@@ -44,6 +44,7 @@ func saveUpdate(t *testing.T, repo ota.UpdateRepository, groupID string, created
 		Checksum:  "9f2c4a0e7b1d3c5f6a8e9b0c2d4f6a8b0c2e4f6a8b0c2d4e6f8a0b2c4d6ea71e",
 		Timeout:   time.Hour,
 		CreatedAt: createdAt,
+		StartedAt: createdAt,
 		Stats:     ota.UpdateStats{Targets: uint64(len(thingIDs)), Pending: uint64(len(thingIDs))},
 	}
 	u.Status = u.Stats.Status()
@@ -54,11 +55,33 @@ func saveUpdate(t *testing.T, repo ota.UpdateRepository, groupID string, created
 	return u
 }
 
+func scheduleUpdate(t *testing.T, repo ota.UpdateRepository, createdAt, startAt time.Time, thingIDs ...string) ota.Update {
+	t.Helper()
+
+	u := ota.Update{
+		ID:        newID(t),
+		GroupID:   newID(t),
+		FileName:  "fw.bin",
+		Version:   "1.5.0",
+		Timeout:   time.Hour,
+		CreatedAt: createdAt,
+		StartAt:   startAt,
+		Stats:     ota.UpdateStats{Targets: uint64(len(thingIDs)), Scheduled: uint64(len(thingIDs))},
+	}
+	u.Status = u.Stats.Status()
+
+	err := repo.Save(context.Background(), u, thingIDs...)
+	require.Nil(t, err, fmt.Sprintf("saving scheduled update failed: %s", err))
+
+	return u
+}
+
 // assertStoredStats compares the stored stats and status of an update with a recount of its things.
 func assertStoredStats(t *testing.T, repo ota.UpdateRepository, updateID string) {
 	t.Helper()
 
 	q := `SELECT COUNT(*) AS targets,
+		COUNT(*) FILTER (WHERE status = 'scheduled') AS scheduled,
 		COUNT(*) FILTER (WHERE status = 'pending') AS pending,
 		COUNT(*) FILTER (WHERE status = 'downloading') AS downloading,
 		COUNT(*) FILTER (WHERE status = 'installing') AS installing,
@@ -69,6 +92,7 @@ func assertStoredStats(t *testing.T, repo ota.UpdateRepository, updateID string)
 
 	var counted struct {
 		Targets     uint64 `db:"targets"`
+		Scheduled   uint64 `db:"scheduled"`
 		Pending     uint64 `db:"pending"`
 		Downloading uint64 `db:"downloading"`
 		Installing  uint64 `db:"installing"`
@@ -103,6 +127,132 @@ func TestSaveSupersedes(t *testing.T) {
 
 	assertStoredStats(t, repo, first.ID)
 	assertStoredStats(t, repo, second.ID)
+}
+
+func TestSaveScheduled(t *testing.T) {
+	repo := postgres.NewUpdateRepository(dbutil.NewDatabase(db))
+	thingID := newID(t)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	current := saveUpdate(t, repo, newID(t), now, thingID)
+	scheduled := scheduleUpdate(t, repo, now, now.Add(time.Hour), thingID)
+
+	got, err := repo.RetrieveByID(context.Background(), scheduled.ID)
+	require.Nil(t, err, fmt.Sprintf("retrieving update failed: %s", err))
+	assert.Equal(t, ota.UpdateStatusScheduled, got.Status, "status mismatch")
+	assert.Equal(t, scheduled.StartAt, got.StartAt, "start time mismatch")
+	assert.True(t, got.StartedAt.IsZero(), "scheduled update must not have started")
+
+	active, err := repo.RetrieveActiveThingUpdate(context.Background(), thingID)
+	require.Nil(t, err, fmt.Sprintf("retrieving active thing update failed: %s", err))
+	assert.Equal(t, current.ID, active.UpdateID, "scheduled update must not supersede the running one")
+
+	err = repo.FailTimedOut(context.Background(), now.Add(48*time.Hour))
+	require.Nil(t, err, fmt.Sprintf("failing timed out thing updates failed: %s", err))
+	tu, err := repo.RetrieveThingUpdate(context.Background(), scheduled.ID, thingID)
+	require.Nil(t, err, fmt.Sprintf("retrieving thing update failed: %s", err))
+	assert.Equal(t, ota.StatusScheduled, tu.Status, "scheduled thing update must not time out")
+
+	assertStoredStats(t, repo, current.ID)
+	assertStoredStats(t, repo, scheduled.ID)
+}
+
+func TestRetrieveDue(t *testing.T) {
+	repo := postgres.NewUpdateRepository(dbutil.NewDatabase(db))
+	_, err := db.Exec("DELETE FROM updates")
+	require.Nil(t, err, fmt.Sprintf("cleaning updates failed: %s", err))
+
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	later := scheduleUpdate(t, repo, now, now, newID(t))
+	earlier := scheduleUpdate(t, repo, now, now.Add(-time.Minute), newID(t))
+	scheduleUpdate(t, repo, now, now.Add(time.Minute), newID(t))
+	saveUpdate(t, repo, newID(t), now, newID(t))
+	started := scheduleUpdate(t, repo, now, now.Add(-time.Hour), newID(t))
+	_, err = repo.Start(context.Background(), started.ID, now)
+	require.Nil(t, err, fmt.Sprintf("starting update failed: %s", err))
+
+	due, err := repo.RetrieveDue(context.Background(), now)
+	require.Nil(t, err, fmt.Sprintf("retrieving due updates failed: %s", err))
+
+	var ids []string
+	for _, u := range due {
+		ids = append(ids, u.ID)
+	}
+	assert.Equal(t, []string{earlier.ID, later.ID}, ids, "only due updates must be retrieved, ordered by start time")
+}
+
+func TestStart(t *testing.T) {
+	repo := postgres.NewUpdateRepository(dbutil.NewDatabase(db))
+	thingID, otherThingID, removedThingID := newID(t), newID(t), newID(t)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	scheduled := scheduleUpdate(t, repo, now, now.Add(time.Hour), thingID, otherThingID, removedThingID)
+	current := saveUpdate(t, repo, newID(t), now.Add(time.Minute), thingID)
+	err := repo.RemoveThingUpdatesByThing(context.Background(), removedThingID)
+	require.Nil(t, err, fmt.Sprintf("removing thing updates failed: %s", err))
+
+	startedAt := now.Add(time.Hour)
+	thingIDs, err := repo.Start(context.Background(), scheduled.ID, startedAt)
+	require.Nil(t, err, fmt.Sprintf("starting update failed: %s", err))
+	assert.ElementsMatch(t, []string{thingID, otherThingID}, thingIDs, "started things mismatch")
+
+	got, err := repo.RetrieveByID(context.Background(), scheduled.ID)
+	require.Nil(t, err, fmt.Sprintf("retrieving update failed: %s", err))
+	assert.Equal(t, ota.UpdateStatusInProgress, got.Status, "status mismatch")
+	assert.Equal(t, startedAt, got.StartedAt, "actual start time mismatch")
+
+	active, err := repo.RetrieveActiveThingUpdate(context.Background(), thingID)
+	require.Nil(t, err, fmt.Sprintf("retrieving active thing update failed: %s", err))
+	assert.Equal(t, scheduled.ID, active.UpdateID, "started update must be active")
+	assert.Equal(t, startedAt, active.UpdatedAt, "start must start the timeout clock")
+
+	old, err := repo.RetrieveThingUpdate(context.Background(), current.ID, thingID)
+	require.Nil(t, err, fmt.Sprintf("retrieving thing update failed: %s", err))
+	assert.Equal(t, ota.StatusFailed, old.Status, "running thing update must fail")
+	assert.Equal(t, fmt.Sprintf(ota.ErrMsgSuperseded, scheduled.ID), old.Error, "superseded error mismatch")
+
+	assertStoredStats(t, repo, scheduled.ID)
+	assertStoredStats(t, repo, current.ID)
+
+	thingIDs, err = repo.Start(context.Background(), scheduled.ID, startedAt.Add(time.Minute))
+	require.Nil(t, err, fmt.Sprintf("starting started update failed: %s", err))
+	assert.Empty(t, thingIDs, "started update must not start again")
+
+	removed := scheduleUpdate(t, repo, now, now, newID(t))
+	err = repo.Remove(context.Background(), removed.ID)
+	require.Nil(t, err, fmt.Sprintf("removing update failed: %s", err))
+	thingIDs, err = repo.Start(context.Background(), removed.ID, startedAt)
+	require.Nil(t, err, fmt.Sprintf("starting removed update failed: %s", err))
+	assert.Empty(t, thingIDs, "removed update must not start")
+}
+
+func TestRetryFailedScheduled(t *testing.T) {
+	repo := postgres.NewUpdateRepository(dbutil.NewDatabase(db))
+	thingID := newID(t)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+
+	fail := func(updateID string) {
+		tu := ota.ThingUpdate{UpdateID: updateID, ThingID: thingID, Status: ota.StatusFailed, UpdatedAt: now}
+		err := repo.UpdateThingUpdate(context.Background(), tu)
+		require.Nil(t, err, fmt.Sprintf("updating thing update failed: %s", err))
+	}
+	retry := func(updateID string) []string {
+		thingIDs, err := repo.RetryFailed(context.Background(), updateID, []string{thingID})
+		require.Nil(t, err, fmt.Sprintf("retrying failed thing updates failed: %s", err))
+		return thingIDs
+	}
+
+	current := saveUpdate(t, repo, newID(t), now, thingID)
+	scheduled := scheduleUpdate(t, repo, now.Add(time.Minute), now.Add(time.Hour), thingID)
+	fail(current.ID)
+	assert.Equal(t, []string{thingID}, retry(current.ID), "scheduled update must not block a retry")
+
+	between := saveUpdate(t, repo, newID(t), now.Add(2*time.Minute), thingID)
+	_, err := repo.Start(context.Background(), scheduled.ID, now.Add(time.Hour))
+	require.Nil(t, err, fmt.Sprintf("starting update failed: %s", err))
+	fail(scheduled.ID)
+	assert.Empty(t, retry(between.ID), "update started earlier must not be retried")
+	assert.Equal(t, []string{thingID}, retry(scheduled.ID), "update created later but started earlier must not block a retry")
 }
 
 func TestSaveSupersedesMany(t *testing.T) {

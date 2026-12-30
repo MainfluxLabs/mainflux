@@ -161,6 +161,18 @@ func (lm *loggingMiddleware) ReportStatus(ctx context.Context, key domain.ThingK
 	return lm.svc.ReportStatus(ctx, key, report)
 }
 
+// StartScheduled logs only errors, because it runs every start check interval.
+func (lm *loggingMiddleware) StartScheduled(ctx context.Context) (err error) {
+	defer func(begin time.Time) {
+		if err != nil {
+			message := fmt.Sprintf("Method start_scheduled took %s to complete", time.Since(begin))
+			lm.logger.Warn(fmt.Sprintf("%s with error: %s.", message, err))
+		}
+	}(time.Now())
+
+	return lm.svc.StartScheduled(ctx)
+}
+
 func (lm *loggingMiddleware) FailTimedOut(ctx context.Context) (err error) {
 	defer func(begin time.Time) {
 		message := fmt.Sprintf("Method fail_timed_out took %s to complete", time.Since(begin))
