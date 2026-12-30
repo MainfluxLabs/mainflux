@@ -55,11 +55,13 @@ The rate limit is per group and applies to creating, updating and running script
 
 At startup the service launches `MF_PYSCRIPTS_WORKERS` Python workers that import NumPy and pandas once. Each run is executed in a child forked from a worker, so no run can affect the next one. Before any user code runs, the child:
 
-- sets `RLIMIT_CPU`, `RLIMIT_DATA`, `RLIMIT_FSIZE` and disables core dumps,
+- sets `RLIMIT_CPU`, `RLIMIT_DATA`, `RLIMIT_FSIZE`, `RLIMIT_NPROC` and disables core dumps,
 - installs a seccomp allow-list filter that denies networking, new processes, file writes and signals to other processes,
 - starts a new session and replaces stdin, stdout and stderr with `/dev/null`.
 
 The service kills the run's process group when `MF_PYSCRIPTS_RUN_TIMEOUT` expires and refuses to start a worker that reports no seccomp filter, so `pyseccomp` and `libseccomp` must be installed in the image.
+
+A run cannot create processes, but it can create threads. `MF_PYSCRIPTS_MAX_PROCESSES` caps them on every platform, including Kubernetes, where a container has no equivalent of the docker-compose `pids_limit`. The kernel counts all processes and threads of the uid on the host, not those of one run or container, so run the service under a uid nothing else uses (the image uses 10933). The limit does not apply to root.
 
 This is meant for scripts written by trusted group editors, not for hostile multi-tenant code. Script source and run logs are readable by every group viewer, so they must not contain credentials.
 
@@ -104,6 +106,7 @@ The service is configured using the environment variables from the following tab
 | `MF_PYSCRIPTS_MAX_CPU_SECONDS`   | CPU time limit of one run (`RLIMIT_CPU`), in seconds                             | 5                        |
 | `MF_PYSCRIPTS_MAX_MEMORY`        | Memory one run may allocate on top of the worker's own (`RLIMIT_DATA`), in bytes | 268435456                |
 | `MF_PYSCRIPTS_MAX_FILE_SIZE`     | File size limit of one run (`RLIMIT_FSIZE`), in bytes                            | 0                        |
+| `MF_PYSCRIPTS_MAX_PROCESSES`     | Processes and threads the service's uid may have (`RLIMIT_NPROC`)                | 512                      |
 | `MF_PYSCRIPTS_BLAS_THREADS`      | Number of BLAS/OpenMP threads per run                                            | 1                        |
 
 In docker-compose the container is also bounded by `MF_PYSCRIPTS_MEM_LIMIT` and `MF_PYSCRIPTS_PIDS_LIMIT`. Keep `MF_PYSCRIPTS_MEM_LIMIT` above `MF_PYSCRIPTS_WORKERS × (~120 MB + MF_PYSCRIPTS_MAX_MEMORY)` and below the memory available to Docker, and scale the three together.

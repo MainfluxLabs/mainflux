@@ -145,6 +145,11 @@ class Out:
 // already includes the worker's numpy and pandas, so max_memory is what the
 // script itself may allocate.
 //
+// RLIMIT_NPROC caps the threads that seccomp allows. The kernel counts every
+// task of the uid, in all containers of the host, so the image runs under a uid
+// no other service uses. Only the child is limited, so a script that reaches
+// the cap cannot stop the service or the worker from starting threads.
+//
 // Out implements enough of a text stream (isatty, fileno, encoding, writelines)
 // for libraries such as tqdm and rich. isolate puts /dev/null on fds 0, 1 and
 // 2, so a script can neither forge an exit frame on fd 1 nor bypass the output
@@ -322,6 +327,7 @@ def confine(lim):
     caps = [
         ("RLIMIT_DATA", None if mem is None else data_in_use() + mem, None),
         ("RLIMIT_FSIZE", lim.get("max_file_size"), None),
+        ("RLIMIT_NPROC", lim.get("max_processes"), None),
         ("RLIMIT_CORE", 0, None),
     ]
     if cpu is not None:
