@@ -4,7 +4,9 @@
 package domain
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -22,17 +24,52 @@ const (
 	GroupOwner  = "owner"
 )
 
+// Location is a geographic position given by latitude and longitude.
+type Location struct {
+	Lat *float64 `json:"lat,omitempty"`
+	Lon *float64 `json:"lon,omitempty"`
+}
+
+// UnmarshalJSON rejects unknown keys, so a mistyped coordinate does not clear the stored location.
+func (l *Location) UnmarshalJSON(data []byte) error {
+	type location Location
+
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+
+	return decoder.Decode((*location)(l))
+}
+
+// IsEmpty reports whether the location has no coordinates.
+func (l Location) IsEmpty() bool {
+	return l.Lat == nil && l.Lon == nil
+}
+
+// IsValid reports whether the location is empty or has both coordinates within limits.
+func (l Location) IsValid() bool {
+	if l.IsEmpty() {
+		return true
+	}
+
+	if l.Lat == nil || l.Lon == nil {
+		return false
+	}
+
+	return isInRange(*l.Lat, *l.Lon)
+}
+
 // Thing represents a Mainflux thing. Each thing is owned by one user, and
 // it is assigned with the unique identifier and (temporary) access key.
 type Thing struct {
-	ID          string   `json:"id,omitempty"`
-	GroupID     string   `json:"group_id,omitempty"`
-	ProfileID   string   `json:"profile_id,omitempty"`
-	Name        string   `json:"name,omitempty"`
-	Type        string   `json:"type,omitempty"`
-	Key         string   `json:"key,omitempty"`
-	ExternalKey string   `json:"external_key,omitempty"`
-	Metadata    Metadata `json:"metadata,omitempty"`
+	ID              string    `json:"id,omitempty"`
+	GroupID         string    `json:"group_id,omitempty"`
+	ProfileID       string    `json:"profile_id,omitempty"`
+	Name            string    `json:"name,omitempty"`
+	Type            string    `json:"type,omitempty"`
+	Key             string    `json:"key,omitempty"`
+	ExternalKey     string    `json:"external_key,omitempty"`
+	DefaultLocation *Location `json:"default_location,omitempty"`
+	Metadata        Metadata  `json:"metadata,omitempty"`
 }
 
 // ThingsPage contains page related metadata as well as list of things that

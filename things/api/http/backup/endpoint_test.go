@@ -18,6 +18,7 @@ import (
 	"github.com/MainfluxLabs/mainflux/auth"
 	"github.com/MainfluxLabs/mainflux/logger"
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 	"github.com/MainfluxLabs/mainflux/pkg/mocks"
 	"github.com/MainfluxLabs/mainflux/pkg/uuid"
 	"github.com/MainfluxLabs/mainflux/things"
@@ -145,15 +146,18 @@ func TestBackup(t *testing.T) {
 	}
 	pr := profiles[0]
 
+	lat, lon := 45.25, 19.82
+	location := &domain.Location{Lat: &lat, Lon: &lon}
 	ths := []things.Thing{}
 
 	for i := 0; i < 10; i++ {
 		name := "name_" + fmt.Sprintf("%03d", i+1)
 		things, err := svc.CreateThings(context.Background(), token, pr.ID,
 			things.Thing{
-				Name:        name,
-				Metadata:    metadata,
-				ExternalKey: fmt.Sprintf("external_key_%d", i),
+				Name:            name,
+				Metadata:        metadata,
+				ExternalKey:     fmt.Sprintf("external_key_%d", i),
+				DefaultLocation: location,
 			})
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 		th := things[0]
@@ -164,13 +168,14 @@ func TestBackup(t *testing.T) {
 	var thingsRes []viewThingRes
 	for _, th := range ths {
 		thingsRes = append(thingsRes, viewThingRes{
-			ID:          th.ID,
-			GroupID:     th.GroupID,
-			ProfileID:   th.ProfileID,
-			Name:        th.Name,
-			Key:         th.Key,
-			ExternalKey: th.ExternalKey,
-			Metadata:    th.Metadata,
+			ID:              th.ID,
+			GroupID:         th.GroupID,
+			ProfileID:       th.ProfileID,
+			Name:            th.Name,
+			Key:             th.Key,
+			ExternalKey:     th.ExternalKey,
+			DefaultLocation: th.DefaultLocation,
+			Metadata:        th.Metadata,
 		})
 	}
 
@@ -261,12 +266,14 @@ func TestRestore(t *testing.T) {
 	thKey, err := idProvider.ID()
 	require.Nil(t, err, fmt.Sprintf("got unexpected error: %s", err))
 
+	lat, lon := 45.25, 19.82
 	testThing := things.Thing{
-		ID:          thId,
-		Name:        nameKey,
-		Key:         thKey,
-		ExternalKey: "abc123",
-		Metadata:    metadata,
+		ID:              thId,
+		Name:            nameKey,
+		Key:             thKey,
+		ExternalKey:     "abc123",
+		DefaultLocation: &domain.Location{Lat: &lat, Lon: &lon},
+		Metadata:        metadata,
 	}
 
 	var groups []things.Group
@@ -297,11 +304,12 @@ func TestRestore(t *testing.T) {
 
 	thr := []restoreThingReq{
 		{
-			ID:          testThing.ID,
-			Name:        testThing.Name,
-			Key:         testThing.Key,
-			ExternalKey: testThing.ExternalKey,
-			Metadata:    testThing.Metadata,
+			ID:              testThing.ID,
+			Name:            testThing.Name,
+			Key:             testThing.Key,
+			ExternalKey:     testThing.ExternalKey,
+			DefaultLocation: testThing.DefaultLocation,
+			Metadata:        testThing.Metadata,
 		},
 	}
 
@@ -332,6 +340,15 @@ func TestRestore(t *testing.T) {
 
 	data := toJSON(resReq)
 	invalidData := toJSON(restoreReq{})
+
+	invalidLat := 90.1
+	invalidLocationThing := thr[0]
+	invalidLocationThing.DefaultLocation = &domain.Location{Lat: &invalidLat, Lon: &lon}
+	invalidLocationData := toJSON(restoreReq{
+		Things:   []restoreThingReq{invalidLocationThing},
+		Profiles: prr,
+		Groups:   gr,
+	})
 
 	cases := []struct {
 		desc        string
@@ -368,6 +385,13 @@ func TestRestore(t *testing.T) {
 			req:         invalidData,
 			contentType: contentTypeJSON,
 		},
+		{
+			desc:        "restore with invalid default location",
+			auth:        platformOwnerToken,
+			status:      http.StatusBadRequest,
+			req:         invalidLocationData,
+			contentType: contentTypeJSON,
+		},
 	}
 
 	for _, tc := range cases {
@@ -385,16 +409,23 @@ func TestRestore(t *testing.T) {
 		assert.Equal(t, tc.status, res.StatusCode, fmt.Sprintf("%s: expected status code %d got %d", tc.desc, tc.status, res.StatusCode))
 
 	}
+
+	backup, err := svc.Backup(context.Background(), platformOwnerToken)
+	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
+	require.Len(t, backup.Things, 1)
+	assert.Equal(t, testThing.DefaultLocation, backup.Things[0].DefaultLocation,
+		"unexpected default location")
 }
 
 type viewThingRes struct {
-	ID          string         `json:"id"`
-	GroupID     string         `json:"group_id,omitempty"`
-	ProfileID   string         `json:"profile_id"`
-	Name        string         `json:"name,omitempty"`
-	Key         string         `json:"key"`
-	ExternalKey string         `json:"external_key,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
+	ID              string           `json:"id"`
+	GroupID         string           `json:"group_id,omitempty"`
+	ProfileID       string           `json:"profile_id"`
+	Name            string           `json:"name,omitempty"`
+	Key             string           `json:"key"`
+	ExternalKey     string           `json:"external_key,omitempty"`
+	DefaultLocation *domain.Location `json:"default_location,omitempty"`
+	Metadata        map[string]any   `json:"metadata,omitempty"`
 }
 
 type backupProfileRes struct {
@@ -419,11 +450,12 @@ type backupRes struct {
 }
 
 type restoreThingReq struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Key         string         `json:"key"`
-	ExternalKey string         `json:"external_key"`
-	Metadata    map[string]any `json:"metadata"`
+	ID              string           `json:"id"`
+	Name            string           `json:"name"`
+	Key             string           `json:"key"`
+	ExternalKey     string           `json:"external_key"`
+	DefaultLocation *domain.Location `json:"default_location,omitempty"`
+	Metadata        map[string]any   `json:"metadata"`
 }
 
 type restoreProfileReq struct {

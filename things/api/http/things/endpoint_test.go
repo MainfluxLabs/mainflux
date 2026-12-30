@@ -150,6 +150,10 @@ func TestCreateThings(t *testing.T) {
 
 	data := fmt.Sprintf(`[{"name": "1", "key": "1","profile_id":"%s","type":"device"}, {"name": "2", "key": "2","profile_id":"%s","type":"sensor"}]`, prID, prID)
 	dataMissingType := fmt.Sprintf(`[{"name": "th", "key": "123","profile_id":"%s"}]`, prID)
+	dataLocation := `[{"name": "3", "key": "3", "type": "sensor", "default_location": {"lat": 0, "lon": 0}}, {"name": "4", "key": "4", "type": "sensor", "default_location": {}}]`
+	dataPartialLocation := `[{"name": "5", "key": "5", "type": "sensor", "default_location": {"lat": 45.25}}]`
+	dataInvalidLocation := `[{"name": "6", "key": "6", "type": "sensor", "default_location": {"lat": 90.1, "lon": 19.82}}]`
+	dataMistypedLocation := `[{"name": "7", "key": "7", "type": "sensor", "default_location": {"latitude": 45.25, "longitude": 19.82}}]`
 	dataInvalidName := fmt.Sprintf(`[{"name": "%s", "key": "10","profile_id":"%s","type":"device"}]`, invalidName, prID)
 
 	cases := []struct {
@@ -203,6 +207,38 @@ func TestCreateThings(t *testing.T) {
 		{
 			desc:        "create thing without type",
 			data:        dataMissingType,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+			response:    emptyValue,
+		},
+		{
+			desc:        "create things with default location and empty default location",
+			data:        dataLocation,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusCreated,
+			response:    emptyValue,
+		},
+		{
+			desc:        "create thing with incomplete default location",
+			data:        dataPartialLocation,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+			response:    emptyValue,
+		},
+		{
+			desc:        "create thing with out-of-range default location",
+			data:        dataInvalidLocation,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+			response:    emptyValue,
+		},
+		{
+			desc:        "create thing with mistyped default location coordinates",
+			data:        dataMistypedLocation,
 			contentType: contentTypeJSON,
 			auth:        token,
 			status:      http.StatusBadRequest,
@@ -281,6 +317,11 @@ func TestUpdateThing(t *testing.T) {
 	dataMissingKey := `{"name":"test", "type":"device"}`
 	dataMissingName := `{"key":"tk1", "type":"device"}`
 	dataMissingType := `{"name":"test", "key": "tk1"}`
+	dataLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {"lat": -90, "lon": 180}}`
+	dataEmptyLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {}}`
+	dataPartialLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {"lon": 19.82}}`
+	dataInvalidLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {"lat": 45.25, "lon": -180.1}}`
+	dataMistypedLocation := `{"name":"test", "key": "tk1", "type":"device", "default_location": {"latitude": 45.25, "longitude": 19.82}}`
 	dataInvalidName := fmt.Sprintf(`{"name": "%s", "key": "tk1", "type":"device"}`, invalidName)
 
 	cases := []struct {
@@ -298,6 +339,46 @@ func TestUpdateThing(t *testing.T) {
 			contentType: contentTypeJSON,
 			auth:        token,
 			status:      http.StatusOK,
+		},
+		{
+			desc:        "update thing with default location",
+			req:         dataLocation,
+			id:          th.ID,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusOK,
+		},
+		{
+			desc:        "update thing with empty default location",
+			req:         dataEmptyLocation,
+			id:          th.ID,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusOK,
+		},
+		{
+			desc:        "update thing with incomplete default location",
+			req:         dataPartialLocation,
+			id:          th.ID,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "update thing with out-of-range default location",
+			req:         dataInvalidLocation,
+			id:          th.ID,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
+		},
+		{
+			desc:        "update thing with mistyped default location coordinates",
+			req:         dataMistypedLocation,
+			id:          th.ID,
+			contentType: contentTypeJSON,
+			auth:        token,
+			status:      http.StatusBadRequest,
 		},
 		{
 			desc:        "update thing with empty JSON request",
@@ -556,17 +637,21 @@ func TestViewThing(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 	prID := prs[0].ID
 
-	ths, err := svc.CreateThings(context.Background(), token, prID, thing)
+	lat, lon := 45.25, 19.82
+	locatedThing := thing
+	locatedThing.DefaultLocation = &domain.Location{Lat: &lat, Lon: &lon}
+	ths, err := svc.CreateThings(context.Background(), token, prID, locatedThing)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	th := ths[0]
 
 	data := thingRes{
-		ID:        th.ID,
-		GroupID:   th.GroupID,
-		ProfileID: th.ProfileID,
-		Name:      th.Name,
-		Key:       th.Key,
-		Metadata:  th.Metadata,
+		ID:              th.ID,
+		GroupID:         th.GroupID,
+		ProfileID:       th.ProfileID,
+		Name:            th.Name,
+		Key:             th.Key,
+		DefaultLocation: locatedThing.DefaultLocation,
+		Metadata:        th.Metadata,
 	}
 
 	cases := []struct {
@@ -716,23 +801,28 @@ func TestListThings(t *testing.T) {
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s\n", err))
 	prID := prs[0].ID
 
+	lat, lon := 45.25, 19.82
+	location := &domain.Location{Lat: &lat, Lon: &lon}
+
 	data := []thingRes{}
 	for i := 0; i < n; i++ {
 		id := fmt.Sprintf("%s%012d", prefix, i+1)
 		thing1 := thing
 		thing1.ID = id
+		thing1.DefaultLocation = location
 
 		ths, err := svc.CreateThings(context.Background(), token, prID, thing1)
 		require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 		th := ths[0]
 
 		data = append(data, thingRes{
-			ID:        th.ID,
-			GroupID:   th.GroupID,
-			ProfileID: th.ProfileID,
-			Name:      th.Name,
-			Key:       th.Key,
-			Metadata:  th.Metadata,
+			ID:              th.ID,
+			GroupID:         th.GroupID,
+			ProfileID:       th.ProfileID,
+			Name:            th.Name,
+			Key:             th.Key,
+			DefaultLocation: location,
+			Metadata:        th.Metadata,
 		})
 	}
 
@@ -2524,13 +2614,14 @@ type viewMetadataRes struct {
 }
 
 type thingRes struct {
-	ID          string         `json:"id"`
-	GroupID     string         `json:"group_id,omitempty"`
-	ProfileID   string         `json:"profile_id,omitempty"`
-	Name        string         `json:"name,omitempty"`
-	Key         string         `json:"key"`
-	ExternalKey string         `json:"external_key"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
+	ID              string           `json:"id"`
+	GroupID         string           `json:"group_id,omitempty"`
+	ProfileID       string           `json:"profile_id,omitempty"`
+	Name            string           `json:"name,omitempty"`
+	Key             string           `json:"key"`
+	ExternalKey     string           `json:"external_key"`
+	DefaultLocation *domain.Location `json:"default_location,omitempty"`
+	Metadata        map[string]any   `json:"metadata,omitempty"`
 }
 
 type thingStatRes struct {

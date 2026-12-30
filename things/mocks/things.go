@@ -64,6 +64,12 @@ func (trm *thingRepositoryMock) Update(_ context.Context, thing things.Thing) er
 	thing.Key = trm.things[thing.ID].Key
 	thing.GroupID = trm.things[thing.ID].GroupID
 
+	if thing.DefaultLocation == nil {
+		thing.DefaultLocation = trm.things[thing.ID].DefaultLocation
+	} else if thing.DefaultLocation.IsEmpty() {
+		thing.DefaultLocation = nil
+	}
+
 	trm.things[thing.ID] = thing
 
 	return nil

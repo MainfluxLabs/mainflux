@@ -43,6 +43,8 @@ CREATE TABLE things (
     name         VARCHAR(1024) NOT NULL,
     metadata     JSONB,
     profile_id   UUID NOT NULL,
+    default_lat  DOUBLE PRECISION,
+    default_lon  DOUBLE PRECISION,
 
     CONSTRAINT group_name_ths UNIQUE (group_id, name),
     CONSTRAINT things_pkey PRIMARY KEY (id),

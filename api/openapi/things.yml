@@ -1105,6 +1105,22 @@ components:
             provided by the user or left blank. If the user provides a UUID,
             it would be validated. If there is not one provided then
             the service will generate one in UUID format.
+    Location:
+      type: object
+      description: Geographic position. Both coordinates are required, unless the object is empty.
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+          example: 45.25
+        lon:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+          example: 19.82
     ThingReqSchema:
       type: object
       properties:
@@ -1131,6 +1147,10 @@ components:
             - actuator
             - controller
             - gateway
+        default_location:
+          description: Default position of the thing.
+          allOf:
+            - $ref: "#/components/schemas/Location"
         metadata:
           type: object
           description: Arbitrary, object-encoded thing's data.
@@ -1208,6 +1228,10 @@ components:
           type: string
           format: uuid
           description: Profile ID assigned to the Thing
+        default_location:
+          description: Default position of the thing.
+          allOf:
+            - $ref: "#/components/schemas/Location"
         metadata:
           type: object
           example: { "key": "value" }
@@ -1809,6 +1833,10 @@ components:
                   - actuator
                   - controller
                   - gateway
+              default_location:
+                description: Default position of the thing. Unchanged when omitted, removed when empty.
+                allOf:
+                  - $ref: "#/components/schemas/Location"
               metadata:
                 type: object
               key:

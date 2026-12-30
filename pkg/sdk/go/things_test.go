@@ -321,7 +321,7 @@ func TestThing(t *testing.T) {
 	for _, tc := range cases {
 		respTh, err := mainfluxSDK.GetThing(tc.thID, tc.token)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
-		assert.Equal(t, tc.response, respTh, fmt.Sprintf("%s: expected response thing %s, got %s", tc.desc, tc.response, respTh))
+		assert.Equal(t, tc.response, respTh, fmt.Sprintf("%s: expected response thing %v, got %v", tc.desc, tc.response, respTh))
 	}
 }
 
@@ -496,7 +496,7 @@ func TestThings(t *testing.T) {
 		}
 		page, err := mainfluxSDK.ListThings(filter, tc.token)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
-		assert.Equal(t, tc.response, page.Things, fmt.Sprintf("%s: expected response profile %s, got %s", tc.desc, tc.response, page.Things))
+		assert.Equal(t, tc.response, page.Things, fmt.Sprintf("%s: expected response profile %v, got %v", tc.desc, tc.response, page.Things))
 	}
 }
 
@@ -625,7 +625,7 @@ func TestThingsByProfile(t *testing.T) {
 		}
 		page, err := mainfluxSDK.ListThingsByProfile(tc.profile, filter, tc.token)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
-		assert.Equal(t, tc.response, page.Things, fmt.Sprintf("%s: expected response profile %s, got %s", tc.desc, tc.response, page.Things))
+		assert.Equal(t, tc.response, page.Things, fmt.Sprintf("%s: expected response profile %v, got %v", tc.desc, tc.response, page.Things))
 	}
 }
 
@@ -647,16 +647,22 @@ func TestUpdateThing(t *testing.T) {
 	prID, err := mainfluxSDK.CreateProfile(profile, grID, token)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 
+	lat, lon := 45.25, 19.82
+	location := &domain.Location{Lat: &lat, Lon: &lon}
+
 	th1.ProfileID = prID
-	id, err := mainfluxSDK.CreateThing(th1, prID, token)
+	locatedThing := th1
+	locatedThing.DefaultLocation = location
+	id, err := mainfluxSDK.CreateThing(locatedThing, prID, token)
 	require.Nil(t, err, fmt.Sprintf("unexpected error: %s", err))
 	th1.Name = "test2"
 
 	cases := []struct {
-		desc  string
-		thing sdk.Thing
-		token string
-		err   error
+		desc     string
+		thing    sdk.Thing
+		token    string
+		err      error
+		location *domain.Location
 	}{
 		{
 			desc: "update existing thing",
@@ -668,8 +674,22 @@ func TestUpdateThing(t *testing.T) {
 				Key:       thingKey,
 				Metadata:  metadata2,
 			},
-			token: token,
-			err:   nil,
+			token:    token,
+			err:      nil,
+			location: location,
+		},
+		{
+			desc: "update existing thing with empty default location",
+			thing: sdk.Thing{
+				ID:              id,
+				Name:            "test_app",
+				Type:            things.ThingTypeDevice,
+				Key:             thingKey,
+				DefaultLocation: &domain.Location{},
+			},
+			token:    token,
+			err:      nil,
+			location: nil,
 		},
 		{
 			desc: "update non-existing thing",
@@ -728,6 +748,14 @@ func TestUpdateThing(t *testing.T) {
 	for _, tc := range cases {
 		err := mainfluxSDK.UpdateThing(tc.thing, tc.thing.ID, tc.token)
 		assert.Equal(t, tc.err, err, fmt.Sprintf("%s: expected error %s, got %s", tc.desc, tc.err, err))
+		if tc.err != nil {
+			continue
+		}
+
+		thing, err := mainfluxSDK.GetThing(tc.thing.ID, tc.token)
+		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
+		assert.Equal(t, tc.location, thing.DefaultLocation,
+			fmt.Sprintf("%s: unexpected default location", tc.desc))
 	}
 }
 

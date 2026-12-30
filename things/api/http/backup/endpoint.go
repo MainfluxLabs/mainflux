@@ -56,13 +56,14 @@ func buildBackupResponse(backup things.Backup) backupRes {
 
 	for _, thing := range backup.Things {
 		view := viewThingRes{
-			ID:          thing.ID,
-			GroupID:     thing.GroupID,
-			ProfileID:   thing.ProfileID,
-			Name:        thing.Name,
-			Key:         thing.Key,
-			ExternalKey: thing.ExternalKey,
-			Metadata:    thing.Metadata,
+			ID:              thing.ID,
+			GroupID:         thing.GroupID,
+			ProfileID:       thing.ProfileID,
+			Name:            thing.Name,
+			Key:             thing.Key,
+			ExternalKey:     thing.ExternalKey,
+			DefaultLocation: thing.DefaultLocation,
+			Metadata:        thing.Metadata,
 		}
 
 		res.Things = append(res.Things, view)
@@ -108,13 +109,14 @@ func buildBackupResponse(backup things.Backup) backupRes {
 func buildBackup(req restoreReq) (backup things.Backup) {
 	for _, thing := range req.Things {
 		th := things.Thing{
-			ID:          thing.ID,
-			GroupID:     thing.GroupID,
-			ProfileID:   thing.ProfileID,
-			Name:        thing.Name,
-			Key:         thing.Key,
-			ExternalKey: thing.ExternalKey,
-			Metadata:    thing.Metadata,
+			ID:              thing.ID,
+			GroupID:         thing.GroupID,
+			ProfileID:       thing.ProfileID,
+			Name:            thing.Name,
+			Key:             thing.Key,
+			ExternalKey:     thing.ExternalKey,
+			DefaultLocation: thing.DefaultLocation,
+			Metadata:        thing.Metadata,
 		}
 		backup.Things = append(backup.Things, th)
 	}

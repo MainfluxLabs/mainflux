@@ -207,6 +207,14 @@ func migrateDB(db *sqlx.DB) error {
 					`DELETE FROM group_memberships WHERE role = 'owner'`,
 				},
 			},
+			{
+				Id: "things_12",
+				Up: []string{
+					`ALTER TABLE things
+						ADD COLUMN default_lat DOUBLE PRECISION,
+						ADD COLUMN default_lon DOUBLE PRECISION;`,
+				},
+			},
 		},
 	}
 

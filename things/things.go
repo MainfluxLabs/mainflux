@@ -17,6 +17,8 @@ type (
 	ThingsPage = domain.ThingsPage
 
 	ThingKey = domain.ThingKey
+
+	Location = domain.Location
 )
 
 // ThingStat is the number of things having a certain type and profile.

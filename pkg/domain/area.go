@@ -96,14 +96,17 @@ func (a Area) IsValid() bool {
 	}
 
 	for _, point := range a {
-		isValidLat := math.Abs(point.Lat) <= maxLatitude
-		isValidLon := math.Abs(point.Lon) <= maxLongitude
-		if !isValidLat || !isValidLon {
+		if !isInRange(point.Lat, point.Lon) {
 			return false
 		}
 	}
 
 	return !a.hasTouchingEdges()
+}
+
+// isInRange reports whether a latitude and longitude are within coordinate limits.
+func isInRange(lat, lon float64) bool {
+	return math.Abs(lat) <= maxLatitude && math.Abs(lon) <= maxLongitude
 }
 
 // hasTouchingEdges reports whether two edges that do not follow each other cross or touch,

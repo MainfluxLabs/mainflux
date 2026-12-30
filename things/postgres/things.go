@@ -40,8 +40,10 @@ func (tr thingRepository) Save(ctx context.Context, ths ...things.Thing) ([]thin
 	}
 	defer tx.Rollback()
 
-	q := `INSERT INTO things (id, group_id, profile_id, name, type, key, external_key, metadata)
-		  VALUES (:id, :group_id, :profile_id, :name, :type, :key, :external_key, :metadata);`
+	q := `INSERT INTO things (id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata)
+		  VALUES (:id, :group_id, :profile_id, :name, :type,
+			:key, :external_key, :default_lat, :default_lon, :metadata);`
 
 	dbths := make([]dbThing, 0, len(ths))
 	for _, thing := range ths {
@@ -85,7 +87,10 @@ func (tr thingRepository) UpdateGroupAndProfile(ctx context.Context, t things.Th
 }
 
 func (tr thingRepository) RetrieveByID(ctx context.Context, id string) (things.Thing, error) {
-	q := `SELECT group_id, profile_id, name, type, key, external_key, metadata FROM things WHERE id = $1;`
+	q := `SELECT group_id, profile_id, name, type, key,
+			external_key, default_lat, default_lon, metadata
+		FROM things
+		WHERE id = $1;`
 
 	dbth := dbThing{ID: id}
 
@@ -171,7 +176,10 @@ func (tr thingRepository) RetrieveByGroups(ctx context.Context, groupIDs []strin
 	}
 
 	whereClause := dbutil.BuildWhereClause(giq, nq, tq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s`, whereClause, oq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata
+		FROM things %s
+		ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{
@@ -205,7 +213,9 @@ func (tr thingRepository) RetrieveIDsByGroups(ctx context.Context, groupIDs []st
 }
 
 func (tr thingRepository) BackupAll(ctx context.Context) ([]things.Thing, error) {
-	query := "SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things"
+	query := `SELECT id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata
+		FROM things`
 
 	var items []dbThing
 	err := tr.db.SelectContext(ctx, &items, query)
@@ -237,7 +247,10 @@ func (tr thingRepository) RetrieveAll(ctx context.Context, pm things.PageMetadat
 	}
 
 	whereClause := dbutil.BuildWhereClause(nq, tq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s`, whereClause, oq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata
+		FROM things %s
+		ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{
@@ -307,7 +320,10 @@ func (tr thingRepository) RetrieveByProfile(ctx context.Context, prID string, pm
 	}
 
 	whereClause := dbutil.BuildWhereClause(baseCondition, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, metadata FROM things %s ORDER BY %s %s;`, whereClause, oq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata
+		FROM things %s
+		ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{
@@ -461,6 +477,10 @@ func (tr thingRepository) update(ctx context.Context, t things.Thing) error {
 		fields = append(fields, "key = :key")
 	}
 
+	if t.DefaultLocation != nil {
+		fields = append(fields, "default_lat = :default_lat", "default_lon = :default_lon")
+	}
+
 	columns := strings.Join(fields, ",")
 	q := fmt.Sprintf(`UPDATE things SET %s WHERE id = :id;`, columns)
 
@@ -504,6 +524,8 @@ type dbThing struct {
 	Type        string         `db:"type"`
 	Key         string         `db:"key"`
 	ExternalKey sql.NullString `db:"external_key"`
+	DefaultLat  *float64       `db:"default_lat"`
+	DefaultLon  *float64       `db:"default_lon"`
 	Metadata    []byte         `db:"metadata"`
 }
 
@@ -517,6 +539,11 @@ func toDBThing(th things.Thing) (dbThing, error) {
 		data = b
 	}
 
+	var location things.Location
+	if th.DefaultLocation != nil {
+		location = *th.DefaultLocation
+	}
+
 	return dbThing{
 		ID:          th.ID,
 		GroupID:     th.GroupID,
@@ -525,6 +552,8 @@ func toDBThing(th things.Thing) (dbThing, error) {
 		Type:        th.Type,
 		Key:         th.Key,
 		ExternalKey: sql.NullString{String: th.ExternalKey, Valid: len(th.ExternalKey) > 0},
+		DefaultLat:  location.Lat,
+		DefaultLon:  location.Lon,
 		Metadata:    data,
 	}, nil
 }
@@ -535,15 +564,24 @@ func toThing(dbth dbThing) (things.Thing, error) {
 		return things.Thing{}, errors.Wrap(dbutil.ErrMalformedEntity, err)
 	}
 
+	var defaultLocation *things.Location
+	if dbth.DefaultLat != nil && dbth.DefaultLon != nil {
+		defaultLocation = &things.Location{
+			Lat: dbth.DefaultLat,
+			Lon: dbth.DefaultLon,
+		}
+	}
+
 	return things.Thing{
-		ID:          dbth.ID,
-		GroupID:     dbth.GroupID,
-		ProfileID:   dbth.ProfileID,
-		Name:        dbth.Name,
-		Type:        dbth.Type,
-		Key:         dbth.Key,
-		ExternalKey: dbth.ExternalKey.String,
-		Metadata:    metadata,
+		ID:              dbth.ID,
+		GroupID:         dbth.GroupID,
+		ProfileID:       dbth.ProfileID,
+		Name:            dbth.Name,
+		Type:            dbth.Type,
+		Key:             dbth.Key,
+		ExternalKey:     dbth.ExternalKey.String,
+		DefaultLocation: defaultLocation,
+		Metadata:        metadata,
 	}, nil
 }
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/MainfluxLabs/mainflux/pkg/apiutil"
+	"github.com/MainfluxLabs/mainflux/pkg/domain"
 )
 
 var (
@@ -16,15 +17,16 @@ var (
 )
 
 type thingRes struct {
-	ID          string         `json:"id"`
-	GroupID     string         `json:"group_id,omitempty"`
-	ProfileID   string         `json:"profile_id"`
-	Name        string         `json:"name,omitempty"`
-	Type        string         `json:"type,omitempty"`
-	Key         string         `json:"key"`
-	ExternalKey string         `json:"external_key,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
-	created     bool
+	ID              string           `json:"id"`
+	GroupID         string           `json:"group_id,omitempty"`
+	ProfileID       string           `json:"profile_id"`
+	Name            string           `json:"name,omitempty"`
+	Type            string           `json:"type,omitempty"`
+	Key             string           `json:"key"`
+	ExternalKey     string           `json:"external_key,omitempty"`
+	DefaultLocation *domain.Location `json:"default_location,omitempty"`
+	Metadata        map[string]any   `json:"metadata,omitempty"`
+	created         bool
 }
 
 type thingsRes struct {
@@ -49,14 +51,15 @@ func (res thingsRes) Empty() bool {
 }
 
 type viewThingRes struct {
-	ID          string         `json:"id"`
-	GroupID     string         `json:"group_id,omitempty"`
-	ProfileID   string         `json:"profile_id"`
-	Name        string         `json:"name,omitempty"`
-	Type        string         `json:"type,omitempty"`
-	Key         string         `json:"key"`
-	ExternalKey string         `json:"external_key,omitempty"`
-	Metadata    map[string]any `json:"metadata,omitempty"`
+	ID              string           `json:"id"`
+	GroupID         string           `json:"group_id,omitempty"`
+	ProfileID       string           `json:"profile_id"`
+	Name            string           `json:"name,omitempty"`
+	Type            string           `json:"type,omitempty"`
+	Key             string           `json:"key"`
+	ExternalKey     string           `json:"external_key,omitempty"`
+	DefaultLocation *domain.Location `json:"default_location,omitempty"`
+	Metadata        map[string]any   `json:"metadata,omitempty"`
 }
 
 func (res viewThingRes) Code() int {

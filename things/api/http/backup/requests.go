@@ -37,5 +37,11 @@ func (req restoreReq) validate() error {
 		return apiutil.ErrEmptyList
 	}
 
+	for _, thing := range req.Things {
+		if thing.DefaultLocation != nil && !thing.DefaultLocation.IsValid() {
+			return apiutil.ErrInvalidDefaultLocation
+		}
+	}
+
 	return nil
 }
