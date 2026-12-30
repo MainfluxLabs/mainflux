@@ -22,7 +22,7 @@ const (
 	GroupOwner  = "owner"
 )
 
-// Location is a geographic position. An empty location clears the stored one.
+// Location is a geographic position given by latitude and longitude.
 type Location struct {
 	Lat *float64 `json:"lat,omitempty"`
 	Lon *float64 `json:"lon,omitempty"`

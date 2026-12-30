@@ -1148,7 +1148,7 @@ components:
             - controller
             - gateway
         default_location:
-          description: Position of a thing that does not publish coordinates.
+          description: Default position of the thing.
           allOf:
             - $ref: "#/components/schemas/Location"
         metadata:
@@ -1229,7 +1229,7 @@ components:
           format: uuid
           description: Profile ID assigned to the Thing
         default_location:
-          description: Position of a thing that does not publish coordinates.
+          description: Default position of the thing.
           allOf:
             - $ref: "#/components/schemas/Location"
         metadata:
@@ -1834,7 +1834,7 @@ components:
                   - controller
                   - gateway
               default_location:
-                description: Position of a thing that does not publish coordinates. Unchanged when omitted, removed when empty.
+                description: Default position of the thing. Unchanged when omitted, removed when empty.
                 allOf:
                   - $ref: "#/components/schemas/Location"
               metadata:

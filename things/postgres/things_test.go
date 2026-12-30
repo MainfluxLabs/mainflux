@@ -270,7 +270,8 @@ func TestUpdateThing(t *testing.T) {
 
 		th, err := thingRepo.RetrieveByID(context.Background(), thID)
 		require.Nil(t, err, fmt.Sprintf("%s: unexpected error: %s", tc.desc, err))
-		assert.Equal(t, tc.location, th.DefaultLocation, fmt.Sprintf("%s: unexpected default location", tc.desc))
+		assert.Equal(t, tc.location, th.DefaultLocation, fmt.Sprintf(
+			"%s: unexpected default location", tc.desc))
 	}
 }
 
@@ -895,7 +896,8 @@ func TestBackupAll(t *testing.T) {
 		assert.Equal(t, tc.size, size, fmt.Sprintf("%s: expected size %d got %d\n", desc, tc.size, size))
 		assert.Nil(t, err, fmt.Sprintf("%s: expected no error got %d\n", desc, err))
 		for _, thing := range things {
-			assert.Equal(t, location, thing.DefaultLocation, fmt.Sprintf("%s: unexpected default location", desc))
+			assert.Equal(t, location, thing.DefaultLocation, fmt.Sprintf(
+				"%s: unexpected default location", desc))
 		}
 	}
 }

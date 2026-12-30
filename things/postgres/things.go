@@ -40,8 +40,10 @@ func (tr thingRepository) Save(ctx context.Context, ths ...things.Thing) ([]thin
 	}
 	defer tx.Rollback()
 
-	q := `INSERT INTO things (id, group_id, profile_id, name, type, key, external_key, default_lat, default_lon, metadata)
-		  VALUES (:id, :group_id, :profile_id, :name, :type, :key, :external_key, :default_lat, :default_lon, :metadata);`
+	q := `INSERT INTO things (id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata)
+		VALUES (:id, :group_id, :profile_id, :name, :type,
+			:key, :external_key, :default_lat, :default_lon, :metadata);`
 
 	dbths := make([]dbThing, 0, len(ths))
 	for _, thing := range ths {
@@ -85,7 +87,10 @@ func (tr thingRepository) UpdateGroupAndProfile(ctx context.Context, t things.Th
 }
 
 func (tr thingRepository) RetrieveByID(ctx context.Context, id string) (things.Thing, error) {
-	q := `SELECT group_id, profile_id, name, type, key, external_key, default_lat, default_lon, metadata FROM things WHERE id = $1;`
+	q := `SELECT group_id, profile_id, name, type, key,
+			external_key, default_lat, default_lon, metadata
+		FROM things
+		WHERE id = $1;`
 
 	dbth := dbThing{ID: id}
 
@@ -171,7 +176,10 @@ func (tr thingRepository) RetrieveByGroups(ctx context.Context, groupIDs []strin
 	}
 
 	whereClause := dbutil.BuildWhereClause(giq, nq, tq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, default_lat, default_lon, metadata FROM things %s ORDER BY %s %s`, whereClause, oq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata
+		FROM things %s
+		ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{
@@ -205,7 +213,9 @@ func (tr thingRepository) RetrieveIDsByGroups(ctx context.Context, groupIDs []st
 }
 
 func (tr thingRepository) BackupAll(ctx context.Context) ([]things.Thing, error) {
-	query := "SELECT id, group_id, profile_id, name, type, key, external_key, default_lat, default_lon, metadata FROM things"
+	query := `SELECT id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata
+		FROM things`
 
 	var items []dbThing
 	err := tr.db.SelectContext(ctx, &items, query)
@@ -237,7 +247,10 @@ func (tr thingRepository) RetrieveAll(ctx context.Context, pm things.PageMetadat
 	}
 
 	whereClause := dbutil.BuildWhereClause(nq, tq, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, default_lat, default_lon, metadata FROM things %s ORDER BY %s %s`, whereClause, oq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata
+		FROM things %s
+		ORDER BY %s %s`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{
@@ -307,7 +320,10 @@ func (tr thingRepository) RetrieveByProfile(ctx context.Context, prID string, pm
 	}
 
 	whereClause := dbutil.BuildWhereClause(baseCondition, mq)
-	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type, key, external_key, default_lat, default_lon, metadata FROM things %s ORDER BY %s %s;`, whereClause, oq, olq)
+	query := fmt.Sprintf(`SELECT id, group_id, profile_id, name, type,
+			key, external_key, default_lat, default_lon, metadata
+		FROM things %s
+		ORDER BY %s %s;`, whereClause, oq, olq)
 	cquery := fmt.Sprintf(`SELECT COUNT(*) FROM things %s;`, whereClause)
 
 	params := map[string]any{

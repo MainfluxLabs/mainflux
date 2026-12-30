@@ -228,7 +228,7 @@ func TestCreateThings(t *testing.T) {
 			response:    emptyValue,
 		},
 		{
-			desc:        "create thing with out of range default location",
+			desc:        "create thing with out-of-range default location",
 			data:        dataInvalidLocation,
 			contentType: contentTypeJSON,
 			auth:        token,
@@ -355,7 +355,7 @@ func TestUpdateThing(t *testing.T) {
 			status:      http.StatusBadRequest,
 		},
 		{
-			desc:        "update thing with out of range default location",
+			desc:        "update thing with out-of-range default location",
 			req:         dataInvalidLocation,
 			id:          th.ID,
 			contentType: contentTypeJSON,

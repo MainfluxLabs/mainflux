@@ -32,7 +32,7 @@ A thing represents a device or endpoint that connects to the platform. Things co
 | `type`             | Device classification: `device`, `sensor`, `actuator`, `controller`, `gateway` |
 | `key`              | Internal authentication key used to authenticate the device                    |
 | `external_key`     | Optional external authentication key (e.g. for hardware-provisioned devices)   |
-| `default_location` | Optional position (`lat`, `lon`) of a thing that does not publish coordinates  |
+| `default_location` | Default position of the thing                                                  |
 | `metadata`         | Arbitrary key-value pairs for custom attributes                                |
 
 ### Thing Stats
