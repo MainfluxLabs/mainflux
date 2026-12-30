@@ -4,6 +4,7 @@
 package domain
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"time"
@@ -29,27 +30,14 @@ type Location struct {
 	Lon *float64 `json:"lon,omitempty"`
 }
 
-// UnmarshalJSON accepts an empty location or one with both coordinates.
+// UnmarshalJSON rejects unknown keys, so a mistyped coordinate does not clear the stored location.
 func (l *Location) UnmarshalJSON(data []byte) error {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return err
-	}
+	type location Location
 
-	if len(fields) == 0 {
-		*l = Location{}
-		return nil
-	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
 
-	var point Point
-	if err := json.Unmarshal(data, &point); err != nil {
-		return err
-	}
-
-	l.Lat = &point.Lat
-	l.Lon = &point.Lon
-
-	return nil
+	return decoder.Decode((*location)(l))
 }
 
 // IsEmpty reports whether the location has no coordinates.
