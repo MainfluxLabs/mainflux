@@ -14,6 +14,7 @@ const (
 	retrieveThingConfigsByThing = "retrieve_thing_configs"
 	retrieveAllThingConfigs     = "retrieve_all_thing_configs"
 	updateThingConfig           = "update_thing_configs"
+	updateThingConfigGroup      = "update_thing_config_group"
 	removeThingConfig           = "remove_thing_config"
 	backupAllThingConfigs       = "backup_all_thing_configs"
 	removeThingConfigByGroup    = "remove_thing_config_by_group"
@@ -66,6 +67,14 @@ func (uirm thingConfigRepositoryMiddleware) Update(ctx context.Context, d uiconf
 	ctx = opentracing.ContextWithSpan(ctx, span)
 
 	return uirm.repo.Update(ctx, d)
+}
+
+func (uirm thingConfigRepositoryMiddleware) UpdateGroup(ctx context.Context, thingID, groupID string) error {
+	span := dbutil.CreateSpan(ctx, uirm.tracer, updateThingConfigGroup)
+	defer span.Finish()
+	ctx = opentracing.ContextWithSpan(ctx, span)
+
+	return uirm.repo.UpdateGroup(ctx, thingID, groupID)
 }
 
 func (uirm thingConfigRepositoryMiddleware) Remove(ctx context.Context, thingID string) error {

@@ -105,6 +105,15 @@ func (ms *metricsMiddleware) UpdateThingConfig(ctx context.Context, token string
 	return ms.svc.UpdateThingConfig(ctx, token, thingConfig)
 }
 
+func (ms *metricsMiddleware) UpdateThingConfigGroup(ctx context.Context, thingID, groupID string) error {
+	defer func(begin time.Time) {
+		ms.counter.With("method", "update_thing_config_group").Add(1)
+		ms.latency.With("method", "update_thing_config_group").Observe(time.Since(begin).Seconds())
+	}(time.Now())
+
+	return ms.svc.UpdateThingConfigGroup(ctx, thingID, groupID)
+}
+
 func (ms *metricsMiddleware) RemoveThingConfig(ctx context.Context, thingID string) error {
 	defer func(begin time.Time) {
 		ms.counter.With("method", "remove_thing_config").Add(1)
